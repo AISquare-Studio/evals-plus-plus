@@ -64,6 +64,8 @@ lists below say what 0.2.0 does and what changed on the way.
   grant has no shell `rm`; the call count is on the `Go` option; a folder is listed only after
   it is seen; a fallback search when Glob or Grep is missing; agent text is data.
 - The tests run on Python 3.9, and CI runs the engine on the macOS system Python.
+- The sdist builds on Python 3.9 too: the build asks for hatchling 1.27 or later, not 1.30.1,
+  which needs Python 3.10.
 
 ### Added
 

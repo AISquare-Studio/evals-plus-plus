@@ -25,6 +25,14 @@ def test_every_manifest_carries_the_package_name_and_version():
         ), manifest
 
 
+def test_the_build_backend_installs_on_the_oldest_python_the_package_supports():
+    # hatchling 1.30 and later need Python 3.10; 1.27 is the first to read the SPDX `license`.
+    text = (ROOT / "pyproject.toml").read_text()
+    assert re.search(r'^requires-python = ">=3\.9"$', text, re.M)
+    floor = re.search(r'^requires = \["hatchling>=(\d+)\.(\d+)', text, re.M)
+    assert floor and (1, 27) <= (int(floor.group(1)), int(floor.group(2))) < (1, 30)
+
+
 def test_the_marketplace_lists_this_plugin():
     market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
     [entry] = market["plugins"]
