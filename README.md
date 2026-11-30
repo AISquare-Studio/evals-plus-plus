@@ -52,21 +52,18 @@ You need:
 In a terminal:
 
 ```sh
-claude plugin marketplace add AISquare-Studio/evals-plus-plus#release/v0.2
+claude plugin marketplace add AISquare-Studio/evals-plus-plus
 claude plugin install evals-plus-plus@evals-plus-plus
 ```
 
 `claude plugin list` then shows `evals-plus-plus@evals-plus-plus`, version 0.2.0.
 
-<!-- RELEASE FLIP. The only lines in this file that change with a later step are the first
-install line above and the note below.
-At the merge into main: remove "#release/v0.2" from the install line, and delete the note's
-first sentence.
+<!-- RELEASE FLIP. The only lines in this file that change with a later step are the note below.
 After the first PyPI release: replace the whole note with
 "> **Also on PyPI.** `uvx evals-plus-plus run` runs the engine with no install, and
 `pip install evals-plus-plus` installs the `evals++` command." -->
 > [!NOTE]
-> **Release status.** Until 0.2 is merged into `main`, the first install line names the release branch, `#release/v0.2`. The engine is not on PyPI yet. After its first release there, `uvx evals-plus-plus run` will run it with no install, and `pip install evals-plus-plus` will install the `evals++` command.
+> **Release status.** The engine is not on PyPI yet. After its first release there, `uvx evals-plus-plus run` will run it with no install, and `pip install evals-plus-plus` will install the `evals++` command.
 
 To install from a folder you keep instead, see [QUICKSTART.md](QUICKSTART.md#install-from-a-folder).
 
