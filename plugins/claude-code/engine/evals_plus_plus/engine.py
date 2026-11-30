@@ -12,8 +12,10 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -110,29 +112,64 @@ def check(c: dict, out: str, tools: list[str], ms: int) -> tuple[bool, str]:
     raise SystemExit(f"unknown check type: {kind}")
 
 
+# The agent runs in a session of its own, so the terminal no longer sends it these: the
+# engine ends the agent before it goes.
+_STOPS = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)]
+
+
+def _stop(signum: int, frame: object) -> None:
+    raise SystemExit(128 + signum)
+
+
+def _end(p: subprocess.Popen) -> None:
+    """Kill the agent and everything it started: its session is its process group."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except AttributeError:  # no process groups: only the command itself can be ended
+        p.kill()
+    except OSError:
+        pass
+    p.wait()
+
+
 def call_agent(
     cmd: list[str], timeout: float, text: str, env: dict
 ) -> tuple[str, list[str], int, str]:
-    """Run the agent command once. Returns (output, tool names, ms, error or '')."""
+    """Run the agent command once, in a session of its own, so a timeout or a stop ends it and
+    everything it started. Returns (output, tool names, ms, error or '')."""
     t0 = time.monotonic()
     try:
-        p = subprocess.run(
+        p = subprocess.Popen(
             cmd,
-            input=json.dumps({"input": text}).encode(),
-            capture_output=True,
-            timeout=timeout,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             env=env,
+            start_new_session=True,
         )
-    except subprocess.TimeoutExpired:
-        return "", [], int((time.monotonic() - t0) * 1000), f"timed out after {timeout}s"
     except OSError as e:
         return "", [], int((time.monotonic() - t0) * 1000), f"could not start: {e.strerror or e}"
+    main = threading.current_thread() is threading.main_thread()
+    before = [(s, signal.signal(s, _stop)) for s in _STOPS] if main else []
+    try:
+        with p:
+            try:
+                stdout, _ = p.communicate(json.dumps({"input": text}).encode(), timeout=timeout)
+            except subprocess.TimeoutExpired:
+                _end(p)
+                return "", [], int((time.monotonic() - t0) * 1000), f"timed out after {timeout}s"
+            except BaseException:
+                _end(p)
+                raise
+    finally:
+        for s, handler in before:
+            signal.signal(s, signal.SIG_DFL if handler is None else handler)
     ms = int((time.monotonic() - t0) * 1000)
-    as_text = p.stdout.decode("utf-8", errors="replace")
+    as_text = stdout.decode("utf-8", errors="replace")
     if p.returncode != 0:
         return as_text, [], ms, f"exit {p.returncode}"
     try:
-        out, tools = p.stdout.decode("utf-8").strip(), []
+        out, tools = stdout.decode("utf-8").strip(), []
     except UnicodeDecodeError:
         return as_text, [], ms, "output is not UTF-8"
     try:

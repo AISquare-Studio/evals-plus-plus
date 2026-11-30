@@ -41,6 +41,13 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`; and `git
 rev-parse` and `git status` in that folder, to record which commit was tested.
 
+Each call runs in a session of its own and may take `timeout_s` seconds (30 when it is not
+set). When a call runs past that, when you press Ctrl-C, or when the engine gets SIGTERM or
+SIGHUP, the engine kills the call's whole process group, so an agent behind `sh -c`, `uv run`
+or `npm run` stops too. Two things it cannot end: a program your agent starts in a new
+session of its own, and a call still running when the engine itself is killed with SIGKILL.
+On Windows, which has no process groups and is not tested, only the command itself is ended.
+
 A break round calls your agent about 40 times: about 20 inputs, each run twice, and never
 more than 25 inputs (50 calls): the engine refuses a larger drafts file before any call. The
 skill says the number and asks before each round. When

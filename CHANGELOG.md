@@ -66,6 +66,9 @@ lists below say what 0.2.0 does and what changed on the way.
 - The tests run on Python 3.9, and CI runs the engine on the macOS system Python.
 - The sdist builds on Python 3.9 too: the build asks for hatchling 1.27 or later, not 1.30.1,
   which needs Python 3.10.
+- Each call runs in a session of its own. A timeout, Ctrl-C, SIGTERM or SIGHUP kills the call's
+  whole process group, so an agent behind `sh -c`, `uv run` or `npm run` no longer keeps
+  running, and spending, after the engine has moved on.
 
 ### Added
 
