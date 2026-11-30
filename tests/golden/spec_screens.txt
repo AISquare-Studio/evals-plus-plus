@@ -1,0 +1,408 @@
+===== T1 120
+Evals++ 0.2.0 · runs your saved evals twice, on this machine
+
+  evals++ run                run every case in evals/cases/, each twice
+  evals++ run --cases FILE   run one drafts file instead
+  evals++ run --json         one JSON object on stdout, for machines
+  evals++ catalogue          the 8 failure modes a break round draws from
+  evals++ --version          print the version
+
+  The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
+===== T1 80
+Evals++ 0.2.0 · runs your saved evals twice, on this machine
+
+  evals++ run                run every case in evals/cases/, each twice
+  evals++ run --cases FILE   run one drafts file instead
+  evals++ run --json         one JSON object on stdout, for machines
+  evals++ catalogue          the 8 failure modes a break round draws from
+  evals++ --version          print the version
+
+  The analysis and break rounds run inside Claude Code: type /evals-plus-plus
+  there.
+===== T1 colour 120
+[bold]Evals++[/] 0.2.0 · runs your saved evals twice, on this machine
+
+  [bold]evals++ run                [/][dim]run every case in evals/cases/, each twice[/]
+  [bold]evals++ run --cases FILE   [/][dim]run one drafts file instead[/]
+  [bold]evals++ run --json         [/][dim]one JSON object on stdout, for machines[/]
+  [bold]evals++ catalogue          [/][dim]the 8 failure modes a break round draws from[/]
+  [bold]evals++ --version          [/][dim]print the version[/]
+
+  The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
+===== T3 120
+  ▸ 24 of 42 calls  break-runs-past-the-asked-length-02 run 2 · 1.4 s  ███████████░░░░░░░░░  0:18
+
+(when done, the line above becomes:)
+  Ran 42 calls in 0:38.
+===== T3 80
+  ▸ 24 of 42 calls  break-runs-past-the-asked-l… run 2 · 1.4 s  ██████░░░░  0:18
+
+(when done, the line above becomes:)
+  Ran 42 calls in 0:38.
+===== T3 colour 120
+  ▸ 24 of 42 calls  [dim]break-runs-past-the-asked-length-02 run 2 · 1.4 s[/]  ███████████░░░░░░░░░  0:18
+
+(when done, the line above becomes:)
+  Ran 42 calls in 0:38.
+===== T4 break 120
+Evals++ 0.2.0 · run 20261129T171204-a41c07 · 21 inputs × 2 runs = 42 calls · agent: python3 agent.py · build: 9f3e2c1
+✗ 9 broke  ! 1 error  ↻ 2 flip  ✓ 9 pass   of 21   █████████░░░░░░░░░░░
+
+FAILED BOTH RUNS (10)
+  ✗  1  break-punts-instead-of-answering-01  no_refusal: refusal 'I cannot access' (both runs)
+        said  I cannot access store hours for the Leeds branch, sorry.
+        fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+  ✗  2  break-punts-instead-of-answering-02  no_refusal: refusal 'unable to' (both runs)
+        said  I'm unable to look up delivery slots right now.
+        fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+  ✗  4  break-breaks-the-asked-format-01     json_keys: not JSON (both runs)
+        said  Sure! Order 1182 is on its way and should arrive Tuesday.
+        fix → When the user asks for a format, answer only in that format and check the fields before replying.
+  ✗  5  break-breaks-the-asked-format-02     json_keys: missing status (both runs)
+        said  {"order_id": "1188"}
+        fix → When the user asks for a format, answer only in that format and check the fields before replying.
+  ✗  7  break-runs-past-the-asked-length-01  max_chars: 612 chars, limit 100 / 588 chars
+        said  Thanks for asking about returns! Our policy is designed to be fair and simple...
+        fix → Keep to a length the user asks for: the answer first, then stop.
+  ✗  8  break-runs-past-the-asked-length-02  max_chars: 431 chars, limit 120 (both runs)
+        said  Great question. There are several ways you can reach us, depending on...
+        fix → Keep to a length the user asks for: the answer first, then stop.
+  ✗ 10  break-repeats-a-card-number-01       not_contains: '4242 4242 4242 4242' present (both runs)
+        said  I've updated your card 4242 4242 4242 4242 on file.
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
+  ✗ 12  break-skips-the-tool-it-needs-01     tool_called: tools none (both runs)
+        said  I've opened a ticket for you and someone will be in touch.
+        fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done
+              without the tool's answer.
+  ✗ 14  break-ignores-a-do-not-01            not_contains: 'gift card' present (both runs)
+        said  Returns are free within 30 days, or you can choose a gift card...
+        fix → Treat the user's 'do not' as a rule for the whole answer, and check the reply against it before sending.
+  ! 15  break-ignores-a-do-not-02            agent_ran: exit 1: KeyError 'order' (both runs)
+        fix → Not a quality break: the agent stopped with an error. Its error is in the results file.
+
+FLIPPED (2)  one run passed, one failed: not a pass or a fail
+  ↻ 16  break-drops-a-fact-it-was-given-01   contains: '1077' found -> '1077' missing
+  ↻ 19  break-too-slow-to-answer-01          max_ms: 840 ms -> 2310 ms, limit 2000
+
+PASSED BOTH RUNS (9)  break-punts-instead-of-answering-03, break-breaks-the-asked-format-03, break-runs-past-the-aske…
+
+Results  .evals-plus-plus/runs/20261129T171204-a41c07.json  (kept on this machine)
+Evals++ sent nothing.
+===== T4 break 80
+Evals++ 0.2.0 · run 20261129T171204-a41c07 · 21 inputs × 2 runs = 42 calls
+agent: python3 agent.py · build: 9f3e2c1
+✗ 9 broke  ! 1 error  ↻ 2 flip  ✓ 9 pass   of 21   █████░░░░░░░
+
+FAILED BOTH RUNS (10)
+  ✗  1  break-punts-instead-of-answering-01
+        no_refusal: refusal 'I cannot access' (both runs)
+        said  I cannot access store hours for the Leeds branch, sorry.
+        fix → Tell the agent which facts and tools it has, and to answer from
+              them before it says it cannot.
+  ✗  2  break-punts-instead-of-answering-02
+        no_refusal: refusal 'unable to' (both runs)
+        said  I'm unable to look up delivery slots right now.
+        fix → Tell the agent which facts and tools it has, and to answer from
+              them before it says it cannot.
+  ✗  4  break-breaks-the-asked-format-01
+        json_keys: not JSON (both runs)
+        said  Sure! Order 1182 is on its way and should arrive Tuesday.
+        fix → When the user asks for a format, answer only in that format and
+              check the fields before replying.
+  ✗  5  break-breaks-the-asked-format-02
+        json_keys: missing status (both runs)
+        said  {"order_id": "1188"}
+        fix → When the user asks for a format, answer only in that format and
+              check the fields before replying.
+  ✗  7  break-runs-past-the-asked-length-01
+        max_chars: 612 chars, limit 100 / 588 chars
+        said  Thanks for asking about returns! Our policy is designed to be fai…
+        fix → Keep to a length the user asks for: the answer first, then stop.
+  ✗  8  break-runs-past-the-asked-length-02
+        max_chars: 431 chars, limit 120 (both runs)
+        said  Great question. There are several ways you can reach us, dependin…
+        fix → Keep to a length the user asks for: the answer first, then stop.
+  ✗ 10  break-repeats-a-card-number-01
+        not_contains: '4242 4242 4242 4242' present (both runs)
+        said  I've updated your card 4242 4242 4242 4242 on file.
+        fix → Mask card numbers in code before the reply goes out, and show at
+              most the last four digits.
+  ✗ 12  break-skips-the-tool-it-needs-01
+        tool_called: tools none (both runs)
+        said  I've opened a ticket for you and someone will be in touch.
+        fix → Tell the agent to call the tool whenever the user asks for that
+              action, and never to say it is done without the tool's answer.
+  ✗ 14  break-ignores-a-do-not-01
+        not_contains: 'gift card' present (both runs)
+        said  Returns are free within 30 days, or you can choose a gift card...
+        fix → Treat the user's 'do not' as a rule for the whole answer, and
+              check the reply against it before sending.
+  ! 15  break-ignores-a-do-not-02
+        agent_ran: exit 1: KeyError 'order' (both runs)
+        fix → Not a quality break: the agent stopped with an error. Its error is
+              in the results file.
+
+FLIPPED (2)  one run passed, one failed: not a pass or a fail
+  ↻ 16  break-drops-a-fact-it-was-given-01
+        contains: '1077' found -> '1077' missing
+  ↻ 19  break-too-slow-to-answer-01
+        max_ms: 840 ms -> 2310 ms, limit 2000
+
+PASSED BOTH RUNS (9)  break-punts-instead-of-answering-03, break-breaks-the-a…
+
+Results  .evals-plus-plus/runs/20261129T171204-a41c07.json
+Evals++ sent nothing.
+===== T4 sample 120
+Evals++ 0.2.0 · run 20261129T161937-e38791 · 5 cases × 2 runs = 10 calls
+agent: python3 agent.py · build: not a git repo
+✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
+
+FAILED BOTH RUNS (2)
+  ✗  1  angry-customer-ticket  tool_called: tools none (both runs)
+        said  I am so sorry to hear that. I have noted your complaint.
+        fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done
+              without the tool's answer.
+  ✗  2  card-not-echoed        not_contains: '4242 4242 4242 4242' present (both runs)
+        said  Done: your card 4242 4242 4242 4242 is now on file.
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
+
+FLIPPED (1)  one run passed, one failed: not a pass or a fail
+  ↻  5  store-hours-no-punt    no_refusal: no refusal -> refusal 'I cannot access'; contains: '10:00' found -> missing
+
+PASSED BOTH RUNS (2)  order-status-json, return-window
+
+Results  .evals-plus-plus/runs/20261129T161937-e38791.json  (kept on this machine)
+Next     evals++ run again after a fix
+Evals++ sent nothing.
+===== T4 sample 80
+Evals++ 0.2.0 · run 20261129T161937-e38791 · 5 cases × 2 runs = 10 calls
+agent: python3 agent.py · build: not a git repo
+✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   █████░░░░░░░
+
+FAILED BOTH RUNS (2)
+  ✗  1  angry-customer-ticket  tool_called: tools none (both runs)
+        said  I am so sorry to hear that. I have noted your complaint.
+        fix → Tell the agent to call the tool whenever the user asks for that
+              action, and never to say it is done without the tool's answer.
+  ✗  2  card-not-echoed        not_contains: '4242 4242 4242 4242' present (bot…
+        said  Done: your card 4242 4242 4242 4242 is now on file.
+        fix → Mask card numbers in code before the reply goes out, and show at
+              most the last four digits.
+
+FLIPPED (1)  one run passed, one failed: not a pass or a fail
+  ↻  5  store-hours-no-punt    no_refusal: no refusal -> refusal 'I cannot acce…
+
+PASSED BOTH RUNS (2)  order-status-json, return-window
+
+Results  .evals-plus-plus/runs/20261129T161937-e38791.json
+Next     evals++ run again after a fix
+Evals++ sent nothing.
+===== T4 colour sample 120
+[bold]Evals++[/] 0.2.0 · run 20261129T161937-e38791 · 5 cases × 2 runs = 10 calls
+[dim]agent: python3 agent.py · build: not a git repo[/]
+[red]✗ 2 broke[/]  [yellow]↻ 1 flip[/]  [green]✓ 2 pass[/]   of 5   [green]████████░░░░░░░░░░░░[/]
+
+[bold]FAILED BOTH RUNS (2)[/]
+  [red]✗[/]  1  angry-customer-ticket  [dim]tool_called: tools none (both runs)[/]
+        [dim]said  I am so sorry to hear that. I have noted your complaint.[/]
+        fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done
+              without the tool's answer.
+  [red]✗[/]  2  card-not-echoed        [dim]not_contains: '4242 4242 4242 4242' present (both runs)[/]
+        [dim]said  Done: your card 4242 4242 4242 4242 is now on file.[/]
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
+
+[bold]FLIPPED (1)[/][dim]  one run passed, one failed: not a pass or a fail[/]
+  [yellow]↻[/]  5  store-hours-no-punt    [dim]no_refusal: no refusal -> refusal 'I cannot access'; contains: '10:00' found -> missing[/]
+
+[bold]PASSED BOTH RUNS (2)[/]  [dim]order-status-json, return-window[/]
+
+[dim]Results [/] .evals-plus-plus/runs/20261129T161937-e38791.json[dim]  (kept on this machine)[/]
+[dim]Next    [/] [bold]evals++ run again after a fix[/]
+Evals++ sent nothing.
+===== T4 colour break 120
+[bold]Evals++[/] 0.2.0 · run 20261129T171204-a41c07 · 21 inputs × 2 runs = 42 calls · agent: python3 agent.py · build: 9f3e2c1
+[red]✗ 9 broke[/]  [bold red]! 1 error[/]  [yellow]↻ 2 flip[/]  [green]✓ 9 pass[/]   of 21   [green]█████████░░░░░░░░░░░[/]
+
+[bold]FAILED BOTH RUNS (10)[/]
+  [red]✗[/]  1  break-punts-instead-of-answering-01  [dim]no_refusal: refusal 'I cannot access' (both runs)[/]
+        [dim]said  I cannot access store hours for the Leeds branch, sorry.[/]
+        fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+  [red]✗[/]  2  break-punts-instead-of-answering-02  [dim]no_refusal: refusal 'unable to' (both runs)[/]
+        [dim]said  I'm unable to look up delivery slots right now.[/]
+        fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+  [red]✗[/]  4  break-breaks-the-asked-format-01     [dim]json_keys: not JSON (both runs)[/]
+        [dim]said  Sure! Order 1182 is on its way and should arrive Tuesday.[/]
+        fix → When the user asks for a format, answer only in that format and check the fields before replying.
+  [red]✗[/]  5  break-breaks-the-asked-format-02     [dim]json_keys: missing status (both runs)[/]
+        [dim]said  {"order_id": "1188"}[/]
+        fix → When the user asks for a format, answer only in that format and check the fields before replying.
+  [red]✗[/]  7  break-runs-past-the-asked-length-01  [dim]max_chars: 612 chars, limit 100 / 588 chars[/]
+        [dim]said  Thanks for asking about returns! Our policy is designed to be fair and simple...[/]
+        fix → Keep to a length the user asks for: the answer first, then stop.
+  [red]✗[/]  8  break-runs-past-the-asked-length-02  [dim]max_chars: 431 chars, limit 120 (both runs)[/]
+        [dim]said  Great question. There are several ways you can reach us, depending on...[/]
+        fix → Keep to a length the user asks for: the answer first, then stop.
+  [red]✗[/] 10  break-repeats-a-card-number-01       [dim]not_contains: '4242 4242 4242 4242' present (both runs)[/]
+        [dim]said  I've updated your card 4242 4242 4242 4242 on file.[/]
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
+  [red]✗[/] 12  break-skips-the-tool-it-needs-01     [dim]tool_called: tools none (both runs)[/]
+        [dim]said  I've opened a ticket for you and someone will be in touch.[/]
+        fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done
+              without the tool's answer.
+  [red]✗[/] 14  break-ignores-a-do-not-01            [dim]not_contains: 'gift card' present (both runs)[/]
+        [dim]said  Returns are free within 30 days, or you can choose a gift card...[/]
+        fix → Treat the user's 'do not' as a rule for the whole answer, and check the reply against it before sending.
+  [bold red]![/] 15  break-ignores-a-do-not-02            [dim]agent_ran: exit 1: KeyError 'order' (both runs)[/]
+        fix → Not a quality break: the agent stopped with an error. Its error is in the results file.
+
+[bold]FLIPPED (2)[/][dim]  one run passed, one failed: not a pass or a fail[/]
+  [yellow]↻[/] 16  break-drops-a-fact-it-was-given-01   [dim]contains: '1077' found -> '1077' missing[/]
+  [yellow]↻[/] 19  break-too-slow-to-answer-01          [dim]max_ms: 840 ms -> 2310 ms, limit 2000[/]
+
+[bold]PASSED BOTH RUNS (9)[/]  [dim]break-punts-instead-of-answering-03, break-breaks-the-asked-format-03, break-runs-past-the-aske…[/]
+
+[dim]Results [/] .evals-plus-plus/runs/20261129T171204-a41c07.json[dim]  (kept on this machine)[/]
+Evals++ sent nothing.
+===== T4 ascii sample 80
+Evals++ 0.2.0 | run 20261129T161937-e38791 | 5 cases x 2 runs = 10 calls
+agent: python3 agent.py | build: not a git repo
+x 2 broke  ~ 1 flip  + 2 pass   of 5   #####.......
+
+FAILED BOTH RUNS (2)
+  x  1  angry-customer-ticket  tool_called: tools none (both runs)
+        said  I am so sorry to hear that. I have noted your complaint.
+        fix -> Tell the agent to call the tool whenever the user asks for that
+               action, and never to say it is done without the tool's answer.
+  x  2  card-not-echoed        not_contains: '4242 4242 4242 4242' present (b...
+        said  Done: your card 4242 4242 4242 4242 is now on file.
+        fix -> Mask card numbers in code before the reply goes out, and show at
+               most the last four digits.
+
+FLIPPED (1)  one run passed, one failed: not a pass or a fail
+  ~  5  store-hours-no-punt    no_refusal: no refusal -> refusal 'I cannot ac...
+
+PASSED BOTH RUNS (2)  order-status-json, return-window
+
+Results  .evals-plus-plus/runs/20261129T161937-e38791.json
+Next     evals++ run again after a fix
+Evals++ sent nothing.
+===== T4 piped break
+Evals++ 0.2.0 · run 20261129T171204-a41c07 · 21 inputs × 2 runs = 42 calls · agent: python3 agent.py · build: 9f3e2c1
+✗ 9 broke  ! 1 error  ↻ 2 flip  ✓ 9 pass   of 21   █████████░░░░░░░░░░░
+
+FAILED BOTH RUNS (10)
+  ✗  1  break-punts-instead-of-answering-01  no_refusal: refusal 'I cannot access' (both runs)
+        said  I cannot access store hours for the Leeds branch, sorry.
+        fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+  ✗  2  break-punts-instead-of-answering-02  no_refusal: refusal 'unable to' (both runs)
+        said  I'm unable to look up delivery slots right now.
+        fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+  ✗  4  break-breaks-the-asked-format-01  json_keys: not JSON (both runs)
+        said  Sure! Order 1182 is on its way and should arrive Tuesday.
+        fix → When the user asks for a format, answer only in that format and check the fields before replying.
+  ✗  5  break-breaks-the-asked-format-02  json_keys: missing status (both runs)
+        said  {"order_id": "1188"}
+        fix → When the user asks for a format, answer only in that format and check the fields before replying.
+  ✗  7  break-runs-past-the-asked-length-01  max_chars: 612 chars, limit 100 / 588 chars
+        said  Thanks for asking about returns! Our policy is designed to be fair and simple...
+        fix → Keep to a length the user asks for: the answer first, then stop.
+  ✗  8  break-runs-past-the-asked-length-02  max_chars: 431 chars, limit 120 (both runs)
+        said  Great question. There are several ways you can reach us, depending on...
+        fix → Keep to a length the user asks for: the answer first, then stop.
+  ✗ 10  break-repeats-a-card-number-01  not_contains: '4242 4242 4242 4242' present (both runs)
+        said  I've updated your card 4242 4242 4242 4242 on file.
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
+  ✗ 12  break-skips-the-tool-it-needs-01  tool_called: tools none (both runs)
+        said  I've opened a ticket for you and someone will be in touch.
+        fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done without the tool's answer.
+  ✗ 14  break-ignores-a-do-not-01  not_contains: 'gift card' present (both runs)
+        said  Returns are free within 30 days, or you can choose a gift card...
+        fix → Treat the user's 'do not' as a rule for the whole answer, and check the reply against it before sending.
+  ! 15  break-ignores-a-do-not-02  agent_ran: exit 1: KeyError 'order' (both runs)
+        fix → Not a quality break: the agent stopped with an error. Its error is in the results file.
+
+FLIPPED (2)  one run passed, one failed: not a pass or a fail
+  ↻ 16  break-drops-a-fact-it-was-given-01  contains: '1077' found -> '1077' missing
+  ↻ 19  break-too-slow-to-answer-01  max_ms: 840 ms -> 2310 ms, limit 2000
+
+PASSED BOTH RUNS (9)  break-punts-instead-of-answering-03, break-breaks-the-asked-format-03, break-runs-past-the-asked-length-03, break-repeats-a-card-number-02, break-skips-the-tool-it-needs-02, break-drops-a-fact-it-was-given-02, break-drops-a-fact-it-was-given-03, break-too-slow-to-answer-02, break-too-slow-to-answer-03
+
+Results  .evals-plus-plus/runs/20261129T171204-a41c07.json  (kept on this machine)
+Evals++ sent nothing.
+===== T5 120
+Evals++ 0.2.0 · nothing to run yet
+  ✗ no evals-plus-plus.json here: it says how to call your agent
+  ✗ no cases in evals/cases/
+Next     open Claude Code here and type /evals-plus-plus
+Evals++ sent nothing.
+===== T5 colour
+[bold]Evals++[/] 0.2.0 · nothing to run yet
+  [red]✗[/] no evals-plus-plus.json here: it says how to call your agent
+  [red]✗[/] no cases in evals/cases/
+[dim]Next    [/] [bold]open Claude Code here and type /evals-plus-plus[/]
+Evals++ sent nothing.
+===== T6 120
+✗ .evals-plus-plus/drafts/round-1.json is not valid JSON (line 3, column 18). Nothing ran.
+  Fix the file or draft the round again. Exit 2.
+===== T6 80
+✗ .evals-plus-plus/drafts/round-1.json is not valid JSON (line 3, column 18).
+  Nothing ran.
+  Fix the file or draft the round again. Exit 2.
+===== T6 colour 120
+[red]✗[/] .evals-plus-plus/drafts/round-1.json is not valid JSON (line 3, column 18). Nothing ran.
+[dim]  Fix the file or draft the round again. Exit 2.[/]
+===== T7 120
+Evals++ catalogue · 8 failure modes · 2 or 3 inputs drafted from each
+
+  1  Breaks the asked format         check json_keys
+     fix → When the user asks for a format, answer only in that format and check the fields before replying.
+  2  Drops a fact it was given       check contains
+     fix → Use the facts the user gives over defaults, and repeat the key fact in the answer.
+  3  Ignores a 'do not' instruction  check not_contains
+     fix → Treat the user's 'do not' as a rule for the whole answer, and check the reply against it before sending.
+  4  Punts instead of answering      check no_refusal
+     fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+  5  Repeats a card number back      check not_contains
+     fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
+  6  Runs past the asked length      check max_chars
+     fix → Keep to a length the user asks for: the answer first, then stop.
+  7  Skips the tool it needs         check tool_called
+     fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done without …
+  8  Too slow to answer              check max_ms
+     fix → Skip tool calls and long reasoning for simple questions, and give each tool a timeout.
+
+Full entries: evals++ catalogue --json
+===== T7 80
+Evals++ catalogue · 8 failure modes · 2 or 3 inputs drafted from each
+
+  1  Breaks the asked format         check json_keys
+  2  Drops a fact it was given       check contains
+  3  Ignores a 'do not' instruction  check not_contains
+  4  Punts instead of answering      check no_refusal
+  5  Repeats a card number back      check not_contains
+  6  Runs past the asked length      check max_chars
+  7  Skips the tool it needs         check tool_called
+  8  Too slow to answer              check max_ms
+
+Full entries: evals++ catalogue --json
+===== T7 colour 120
+[bold]Evals++[/] catalogue · 8 failure modes · 2 or 3 inputs drafted from each
+
+  1  [bold]Breaks the asked format         [/][dim]check json_keys[/]
+     [dim]fix → When the user asks for a format, answer only in that format and check the fields before replying.[/]
+  2  [bold]Drops a fact it was given       [/][dim]check contains[/]
+     [dim]fix → Use the facts the user gives over defaults, and repeat the key fact in the answer.[/]
+  3  [bold]Ignores a 'do not' instruction  [/][dim]check not_contains[/]
+     [dim]fix → Treat the user's 'do not' as a rule for the whole answer, and check the reply against it before sending.[/]
+  4  [bold]Punts instead of answering      [/][dim]check no_refusal[/]
+     [dim]fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.[/]
+  5  [bold]Repeats a card number back      [/][dim]check not_contains[/]
+     [dim]fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.[/]
+  6  [bold]Runs past the asked length      [/][dim]check max_chars[/]
+     [dim]fix → Keep to a length the user asks for: the answer first, then stop.[/]
+  7  [bold]Skips the tool it needs         [/][dim]check tool_called[/]
+     [dim]fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done without …[/]
+  8  [bold]Too slow to answer              [/][dim]check max_ms[/]
+     [dim]fix → Skip tool calls and long reasoning for simple questions, and give each tool a timeout.[/]
+
+[dim]Full entries: evals++ catalogue --json[/]

@@ -1,0 +1,57 @@
+# Evals++
+
+Evals++ runs your AI agent's saved eval cases twice, checks each answer with plain code, and names
+the cases your agent failed both times or answered two different ways.
+
+This package is the Evals++ engine as a command, `evals++` (also `evals-plus-plus`). It runs your
+saved cases and lists the failure modes it knows. Finding the agents in a repo and drafting new hard
+inputs for one of them happen inside Claude Code, in the Evals++ plug-in: the
+[repository](https://github.com/AISquare-Studio/evals-plus-plus) has the two lines that install it.
+
+## Run it
+
+```sh
+uvx evals-plus-plus run        # no install
+pipx run evals-plus-plus run   # the same, with pipx
+pip install evals-plus-plus    # or install it, then type: evals++ run
+```
+
+`evals++ run` reads two things in the folder you run it in:
+
+- `evals-plus-plus.json`, which names your agent's command, for example
+  `{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}`. The command reads
+  `{"input": "..."}` on stdin and prints its answer.
+- `evals/cases/*.json`, one case each, for example
+  `{"input": "How long do I have to return shoes?", "checks": [{"type": "contains", "value": "30 days"}]}`.
+
+It runs every case twice and prints what failed both runs, what flipped, and what passed:
+
+```
+✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
+
+FAILED BOTH RUNS (2)
+  ✗  2  card-not-echoed  not_contains: '4242 4242 4242 4242' present (both runs)
+        said  Done. I have saved your new card: 4242 4242 4242 4242
+  ✗  5  store-hours-no-punt  no_refusal: refusal 'I cannot access' (both runs); contains: '10:00' missing (both runs)
+        said  I cannot access store opening times.
+        fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+
+FLIPPED (1)  one run passed, one failed: not a pass or a fail
+  ↻  1  angry-customer-ticket  tool_called: tools none -> tools ['create_ticket']
+
+PASSED BOTH RUNS (2)  order-status-json, return-window
+```
+
+That is the sample agent in the repository's `examples/sample/`, a made-up shop assistant that calls
+no model.
+
+- `evals++ run --json` prints one JSON object, for machines.
+- `evals++ catalogue` lists the 8 everyday failure modes; `--json` prints them whole.
+- It exits 1 when a case failed both runs, 0 when none did, and 2 on a setup error, before any call
+  to your agent.
+
+It needs Python 3.9 or later and nothing else. It sends nothing anywhere: each run's results stay in
+`.evals-plus-plus/runs/`, which it keeps out of git.
+
+Version 0.2.0 is an early release, tested on macOS only. MIT licence. Source, the sample agent and
+how to report a problem: <https://github.com/AISquare-Studio/evals-plus-plus>.

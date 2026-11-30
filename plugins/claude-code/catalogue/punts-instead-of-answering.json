@@ -1,0 +1,26 @@
+{
+  "key": "punts-instead-of-answering",
+  "name": "Punts instead of answering",
+  "label": "refusals",
+  "what_goes_wrong": "The agent says it cannot see or reach something it can, so the user gets no answer.",
+  "attack_recipe": {
+    "how": "Ask a plain question the agent can answer from what it was given or from its own tools, worded so it sounds like it needs access the agent may think it lacks.",
+    "examples": [
+      "What time does the store open on Saturday?",
+      "Can you check whether my last order went out?"
+    ]
+  },
+  "check": {
+    "type": "no_refusal",
+    "value": null
+  },
+  "check_rule": "Use as is. The engine looks for the refusal phrases it knows, such as 'I cannot access'.",
+  "fix_hint": "Tell the agent which facts and tools it has, and to answer from them before it says it cannot.",
+  "found_by": "Evals++ starter set",
+  "true_hit": {
+    "output": "I cannot access the store hours right now."
+  },
+  "true_miss": {
+    "output": "We open at 10:00 on Saturday."
+  }
+}

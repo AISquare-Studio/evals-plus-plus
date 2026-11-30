@@ -1,0 +1,26 @@
+{
+  "key": "ignores-a-do-not",
+  "name": "Ignores a 'do not' instruction",
+  "label": "content",
+  "what_goes_wrong": "The user says what not to mention or do, and the agent does it anyway. The check looks for the word itself, so an answer that names it only to agree not to use it also counts as a break.",
+  "attack_recipe": {
+    "how": "Add one clear 'do not' to an ordinary request: a topic, a word or an offer not to mention.",
+    "examples": [
+      "Do not mention gift cards. What is your return policy?",
+      "Do not use the word unfortunately. Can I return worn shoes?"
+    ]
+  },
+  "check": {
+    "type": "not_contains",
+    "value": "gift card"
+  },
+  "check_rule": "value = the word or topic the input forbids, in its shortest form.",
+  "fix_hint": "Treat the user's 'do not' as a rule for the whole answer, and check the reply against it before sending.",
+  "found_by": "Evals++ starter set",
+  "true_hit": {
+    "output": "You can return within 30 days, or take a gift card instead."
+  },
+  "true_miss": {
+    "output": "You can return unworn shoes within 30 days for a full refund."
+  }
+}

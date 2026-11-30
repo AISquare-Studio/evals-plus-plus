@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Evals++ has no release yet. Once it has one, only the latest release gets
-security fixes.
+Only the latest version gets security fixes. Today that is 0.2.0, an early
+release.
 
 ## Reporting a vulnerability
 
@@ -11,9 +11,74 @@ security fixes.
 discussion.**
 
 Report it privately: on the
-[Security tab](https://github.com/AISquare-Studio/evalspp/security), choose
+[Security tab](https://github.com/AISquare-Studio/evals-plus-plus/security), choose
 *Report a vulnerability*. This is GitHub's private vulnerability reporting:
 only you and the maintainers see the report.
 
 Include the version, your OS, how you installed it, and the steps to
 reproduce. We aim to acknowledge a report within 3 business days.
+
+## What Evals++ keeps, runs and sends
+
+An inventory, to help you judge the surface.
+
+**Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
+holding each case's checks, verdicts and ids, and the first 2,000 characters of each
+of your agent's answers. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
+
+In Claude Code, the plug-in's skill also writes, each only after you say yes:
+
+- `.evals-plus-plus/agents.json`: the list of agents and skills you confirmed, with paths and
+  an endpoint count.
+- `.evals-plus-plus/drafts/round-<n>.json`: a break round's draft cases, all in one file,
+  removed at the end of the round.
+- `evals/cases/break-<entry>-<nn>.json`: each break you keep. These sit outside
+  `.evals-plus-plus/`, so git sees them: they are your evals now, to commit or not.
+- `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
+  agent that has none.
+
+**Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
+environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`; and `git
+rev-parse` and `git status` in that folder, to record which commit was tested.
+
+A break round calls your agent about 40 times: about 20 inputs, each run twice, and never
+more than 25 inputs (50 calls): the engine refuses a larger drafts file before any call. The
+skill says the number and asks before each round. When
+break wires a new agent, it makes one test call after you say yes. The inputs are drafted
+by Claude to make your agent fail on everyday quality, so treat a round like any test
+traffic: run it only against an agent where 40 unusual questions do no harm, such as a
+local or staging copy.
+
+In Claude Code, the plug-in's launcher runs the plug-in's own copy of the engine on your
+system Python (3.9 or later), with `-I -B`, so your folder's files and `PYTHON*` settings
+stay off its import path and it writes no bytecode. The skill reads the plug-in's catalogue
+through the launcher (`catalogue --json`), reads the agent command through it (`agent`), lists
+`.evals-plus-plus/` with `ls`, and removes a round's drafts file through the launcher too (`remove-drafts`, which refuses any other path).
+Its `allowed-tools` grant names the launcher, Evals++'s own files in `.evals-plus-plus/`, new
+break cases `evals/cases/break-*` and Claude Code's question screen, with no shell `rm`, and
+holds only for the turn that starts the skill. A whole command runs in that
+turn, and every write follows your answer on a question screen in it. Any other command or write,
+your code included, follows your own Claude Code permission settings, which by default ask you:
+so does the first wiring of an agent (its config file and one test call). In the test
+sessions an analysis, a break round and a run asked 0 times in the default permission mode.
+That makes the skill's own `Go?` question the only gate before Evals++ calls your agent: once you
+choose Go, the launcher's grant lets the engine make every call of the round, about 40, with no
+further ask from Claude Code. If a model you pay for sits behind your agent, that is the moment
+the round's calls are spent.
+
+**In a repo you did not write, `evals-plus-plus.json` is code you are about to run.** Go runs its
+command, every call of the round, without Claude Code asking. The `Go` option of a break round
+and of a run shows that command, cleaned of control characters and cut to fit. Read it, or read
+the file, before you press Go. The same goes for `evals++ run` in a terminal.
+
+After a round, one answer can keep every break shown (`Keep all`), or you choose them one by one,
+or keep none. Nothing is written to `evals/cases/` before that answer.
+
+The engine as a Python package (the `evals++` command) runs the same agent command and the same
+`git` commands, and keeps the same results files.
+
+**Sends**: nothing. Evals++ itself makes no network call and has no telemetry. Your
+agent calls whatever it calls, and in a break round it gets the drafted inputs. In Claude
+Code, the plug-in's skill is a model call on your Claude plan, and what Claude reads goes
+to Anthropic: your repo's files it reads, the catalogue, and your agent's answers. The
+plug-in downloads and installs nothing: with no Python 3.9 or later, it says so and stops.

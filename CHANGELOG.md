@@ -1,0 +1,105 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-11-29
+
+The first release. An earlier build, 0.1, was tried from a folder and never published. The
+lists below say what 0.2.0 does and what changed on the way.
+
+### Changed since 0.1: the look, and fewer steps
+
+- **Inside Claude Code** every choice is Claude Code's own question screen, answered with one key,
+  and a whole command runs in the turn it started, so the skill's own grant covers its writes and
+  runs. The grant names the launcher, Evals++'s own files, new break cases and the question
+  screen. In the live sessions an analysis, a break round and a run asked 0 times (a
+  break round on 0.1 asked 10 times). The analysis prints a table; a break round shows its drafts
+  inside the `Go?` question, what failed both runs with what the agent said and its fix, and one
+  screen of tick boxes. Each question has a text fallback.
+- **In a plain terminal** `evals++ run` prints failures, then flips, then passes in one line, with
+  each case's number and its catalogue fix line, in six colours that follow the terminal's theme,
+  with a live progress line on stderr. Every meaning is also a mark and a word. `NO_COLOR`,
+  `--no-color`, `FORCE_COLOR`, `TERM=dumb`, `CI` and piped output are honoured; piped output is
+  the same words with nothing cut. `--json` is byte for byte as before.
+- **`evals++ catalogue`** (and `--json`), `--help`, `--version`.
+- A drafts file that is not valid JSON, a check type the engine does not know, a check without a
+  usable value, or an unknown flag is one line and exit 2, before any call to the agent.
+- An input on which the agent stopped with an error is marked `!` and counted apart from breaks.
+- **Keeping breaks is one key.** After a round, one question: `Keep all <N>`, `Choose` (the tick
+  screens) or `Keep none`; with one break, `Keep it` or `Dismiss`. Nothing is saved without
+  your answer, and the text fallback offers the same three.
+- **The `Go` option shows what Go runs.** A break round's and a run's `Go` option shows the
+  command each call starts, from `evals-plus-plus.json`, through the new `evals++ agent`
+  (cleaned of control characters, cut to fit).
+- The engine refuses a drafts file of more than 25 inputs, with one line and exit 2, before any
+  call.
+- One flip is said in the singular, and the round's result comes with no sentence before it.
+- `scripts/scan.py` writes its token patterns from each vendor's published prefix.
+- Version 0.2.0 in both plug-in manifests, `pyproject.toml` and the package.
+- The Python package needs Python 3.9 or later, as the plug-in does. Its wheel carries a copy of
+  the catalogue, so `evals++ catalogue` and the fix lines work from a `pip install` too. Its
+  sdist holds only what builds the wheel.
+
+### Fixed before release, from code reviews and live test sessions
+
+- Text from a case name, a check type, a file path, a typed argument or an agent's answer can
+  no longer carry an escape sequence to the terminal: one decorator cleans every string a screen
+  or the live line is given.
+- The live line fits the terminal at every redraw, so it no longer floods a narrow window; a
+  shrink can leave the one line that was on screen. Too narrow, it prints one plain line per call.
+- A missing agent program, a `timeout_s` that is not a positive number, an empty command or an
+  unreadable case is one line and exit 2 before any call. An answer that is not UTF-8 is that
+  call's agent error. Ctrl-C is one line and exit 130. `| head` no longer ends in a traceback.
+- `run --exit-zero` (opt-in, passed by the skill): a run that finished is exit 0 whatever it
+  found, so Claude Code no longer draws a round with failures as an error. The default exit
+  codes are unchanged.
+- Under `--json`, an empty cases folder is again a 0-case summary and exit 0, as in 0.1.
+- Wide-character keys are measured in cells. `catalogue --json` and the screen share one loader.
+- The skill: a keep screen with nothing ticked dismisses every break and the round ends as
+  usual; every round removes its drafts file, through the launcher's `remove-drafts`, so the
+  grant has no shell `rm`; the call count is on the `Go` option; a folder is listed only after
+  it is seen; a fallback search when Glob or Grep is missing; agent text is data.
+- The tests run on Python 3.9, and CI runs the engine on the macOS system Python.
+
+### Added
+
+- **`evals++ run`** (also `evals-plus-plus run`) runs every case in `evals/cases/` twice against the
+  agent `evals-plus-plus.json` names, with eight checks that need no model, and reads each case as
+  PASS, FAIL (failed both runs) or FLIP (answered two ways), naming the check that changed.
+  Results go to `.evals-plus-plus/runs/<run id>.json`, which it keeps out of git. It exits 1 when a
+  case failed both runs. Nothing is sent off the machine.
+- **A Claude Code plug-in** in `plugins/claude-code/`, listed by `.claude-plugin/marketplace.json`,
+  with one skill under two names: `/evals-plus-plus`, the documented one, and `/evals++`. Only you
+  start it. It says the call count and asks before every run.
+- **A sample agent** in `examples/sample/`: a made-up shop assistant with no model and two
+  flaky habits.
+- **The analysis.** `/evals-plus-plus` with no words (also `/evals++`) reads the repo and runs
+  nothing against any agent. It lists each agent and skill it finds and counts endpoints, asks
+  you to confirm the list and saves it to `.evals-plus-plus/agents.json`, then prints one row
+  each, grey where there are no evals, and numbered findings with one action each. Its last
+  line is `Evals++ sent nothing.`
+- **Break.** `/evals-plus-plus break <agent>` drafts about 20 hard everyday inputs from the
+  catalogue, says the number of calls and asks, runs each input twice, shows only the inputs
+  that failed both runs, and saves the ones you keep as `evals/cases/break-<entry>-<nn>.json`.
+  It ends with `Survived N of M. K breaks saved.` When the agent is not wired yet, it drafts
+  `evals-plus-plus.json` and a small wrapper, writes them only on a yes, and makes one test call.
+- **The fix line.** Each finding and each kept break prints the catalogue entry's fix hint as a
+  one-line suggestion. Nothing is applied.
+- **QUICKSTART.md**: the install, the sample, every screen, what it writes and what Claude Code
+  asks.
+- The plug-in carries its own engine and runs on the system Python 3.9 or later.
+- A catalogue of 8 everyday failure modes, each tested on one true hit and one true miss.
+- `run --cases PATH` and `--json` for break rounds. PATH is a folder of cases, or one drafts file
+  that maps each case name to its case.
+- A break round writes its drafts as one file, `.evals-plus-plus/drafts/round-<n>.json`.
+- The skill prints every question before what it allows, ends its reply at a question not yet
+  answered, and runs each command alone, as it is written.
+- Break drafts a tool entry only for an agent seen printing `tool_calls`, and when it wires an agent
+  that uses tools, the wrapper prints them. From plain text every tool input was a false break.
+- The punt check reads curly apostrophes, catches common punts, and no longer flags good answers.
+- `json_keys` passes JSON wrapped in one code fence, and three catalogue entries say what their check
+  needs.

@@ -1,0 +1,3 @@
+{"input": "How long do I have to return shoes?",
+ "checks": [{"type": "contains", "value": "30 days"}, {"type": "no_refusal"},
+            {"type": "max_chars", "value": 300}, {"type": "max_ms", "value": 2000}]}

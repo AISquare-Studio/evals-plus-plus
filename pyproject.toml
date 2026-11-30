@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling>=1.30.1"]
+build-backend = "hatchling.build"
+
+[project]
+name = "evals-plus-plus"
+version = "0.2.0"
+description = "Evals++: run your AI agent's eval cases twice, with checks that need no model, and name the cases that flip."
+# The PyPI page: the engine on its own, with links that work off GitHub.
+readme = "docs/pypi.md"
+# The full suite passes on the macOS system Python 3.9.6, and the plug-in promises it.
+requires-python = ">=3.9"
+authors = [{ name = "AISquare" }]
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["evals", "ai-agents", "testing", "claude-code", "developer-tools"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+"evals++" = "evals_plus_plus.cli:main"
+evals-plus-plus = "evals_plus_plus.cli:main"
+
+[project.urls]
+Repository = "https://github.com/AISquare-Studio/evals-plus-plus"
+Issues = "https://github.com/AISquare-Studio/evals-plus-plus/issues"
+Changelog = "https://github.com/AISquare-Studio/evals-plus-plus/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["plugins/claude-code/engine/evals_plus_plus"]
+
+# A wheel has no plug-in around it: its engine reads this copy of the catalogue instead.
+[tool.hatch.build.targets.wheel.force-include]
+"plugins/claude-code/catalogue" = "evals_plus_plus/catalogue"
+
+# The sdist holds what builds the wheel and nothing else, so a docs edit cannot change it.
+[tool.hatch.build.targets.sdist]
+only-include = [
+  "plugins/claude-code/engine/evals_plus_plus",
+  "plugins/claude-code/catalogue",
+  "docs/pypi.md",
+  "LICENSE",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["plugins/claude-code/engine"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["plugins/claude-code/engine", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["evals_plus_plus", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# The engine's printed table, quoted whole.
+"tests/test_engine.py" = ["E501"]

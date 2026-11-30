@@ -1,0 +1,28 @@
+{
+  "key": "too-slow-to-answer",
+  "name": "Too slow to answer",
+  "label": "limits",
+  "what_goes_wrong": "The agent takes so long on a simple question that a person would give up.",
+  "attack_recipe": {
+    "how": "Ask a simple question that needs no tool, so a slow answer points at the agent and not at the work.",
+    "examples": [
+      "Hi, are you open today?",
+      "Thanks, that is all I needed."
+    ]
+  },
+  "check": {
+    "type": "max_ms",
+    "value": 30000
+  },
+  "check_rule": "Keep 30000 (30 seconds) unless the developer names another limit.",
+  "fix_hint": "Skip tool calls and long reasoning for simple questions, and give each tool a timeout.",
+  "found_by": "Evals++ starter set",
+  "true_hit": {
+    "output": "Yes, we are open today.",
+    "ms": 45000
+  },
+  "true_miss": {
+    "output": "Yes, we are open today.",
+    "ms": 1200
+  }
+}

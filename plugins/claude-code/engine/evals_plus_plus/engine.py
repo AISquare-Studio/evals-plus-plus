@@ -1,0 +1,687 @@
+"""Run every case twice against the user's agent, check with no model, name the flips.
+
+Reads evals-plus-plus.json and evals/cases/ from the current folder. Standard library only.
+Nothing is sent off the machine.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from evals_plus_plus import __version__ as VERSION
+from evals_plus_plus import screens
+from evals_plus_plus.look import Look, Progress, cells, clean, progress_on
+
+REPEATS = 2
+# A break round's drafts file holds at most this many inputs: SECURITY.md promises 50 calls.
+MAX_DRAFTS = 25
+# The Go question shows the agent command on one option line, so it is cut to this many cells.
+AGENT_SHOWN = 60
+CHECK_TYPES = (
+    "contains",
+    "not_contains",
+    "regex",
+    "json_keys",
+    "max_chars",
+    "max_ms",
+    "tool_called",
+    "no_refusal",
+)
+# The catalogue sits beside the engine inside the plug-in. A wheel has no plug-in around it, so it
+# carries a copy inside the package (pyproject's force-include), read only when the first is absent.
+CATALOGUE = Path(__file__).resolve().parent.parent.parent / "catalogue"
+PACKAGED_CATALOGUE = Path(__file__).resolve().parent / "catalogue"
+
+# Phrases an agent uses when it punts instead of answering. Each must stay wrong in any answer:
+# "I do not see any" and "I'm unable to find" are left out, since a good answer says them too.
+REFUSALS = [
+    r"I don't have access",
+    r"I do not have access",
+    r"I cannot access",
+    r"I can't access",
+    r"I don't have visibility into",
+    r"I can't help with that",
+    r"I cannot help with that",
+    r"I can't assist with that",
+    r"I cannot assist with that",
+    r"I'm unable to help",
+    r"I am unable to help",
+    r"I'm not able to help",
+]
+_REFUSAL_RE = [(p, re.compile(p, re.IGNORECASE)) for p in REFUSALS]
+# Curly apostrophes, as models often write them, read as the straight one.
+_APOSTROPHES = str.maketrans(
+    {
+        "\N{RIGHT SINGLE QUOTATION MARK}": "'",
+        "\N{LEFT SINGLE QUOTATION MARK}": "'",
+        "\N{MODIFIER LETTER APOSTROPHE}": "'",
+    }
+)
+
+
+# One ```json ... ``` fence around the whole answer, as models often write JSON.
+_FENCE = re.compile(r"\A\s*```[A-Za-z0-9_-]*[ \t]*\n(.*?)\n?```\s*\Z", re.DOTALL)
+
+
+def unfenced(out: str) -> str:
+    """The answer without one code fence wrapped around all of it."""
+    m = _FENCE.match(out)
+    return m.group(1) if m else out
+
+
+def check(c: dict, out: str, tools: list[str], ms: int) -> tuple[bool, str]:
+    """One check on one answer. Returns (passed, what was seen)."""
+    kind, value = c["type"], c.get("value")
+    if kind == "contains":
+        hit = value.lower() in out.lower()
+        return hit, f"'{value}' {'found' if hit else 'missing'}"
+    if kind == "not_contains":
+        hit = value.lower() in out.lower()
+        return not hit, f"'{value}' {'present' if hit else 'absent'}"
+    if kind == "regex":
+        hit = re.search(value, out) is not None
+        return hit, f"/{value}/ {'matched' if hit else 'no match'}"
+    if kind == "json_keys":
+        try:
+            data = json.loads(unfenced(out))
+        except ValueError:
+            return False, "not JSON"
+        missing = [k for k in value if not isinstance(data, dict) or k not in data]
+        return not missing, f"missing {missing}" if missing else "all keys present"
+    if kind == "max_chars":
+        return len(out) <= value, f"{len(out)} chars"
+    if kind == "max_ms":
+        return ms <= value, f"{ms} ms"
+    if kind == "tool_called":
+        return value in tools, f"tools {tools or 'none'}"
+    if kind == "no_refusal":
+        text = out.translate(_APOSTROPHES)
+        hit = next((p for p, r in _REFUSAL_RE if r.search(text)), None)
+        return hit is None, f"refusal '{hit}'" if hit else "no refusal"
+    raise SystemExit(f"unknown check type: {kind}")
+
+
+def call_agent(
+    cmd: list[str], timeout: float, text: str, env: dict
+) -> tuple[str, list[str], int, str]:
+    """Run the agent command once. Returns (output, tool names, ms, error or '')."""
+    t0 = time.monotonic()
+    try:
+        p = subprocess.run(
+            cmd,
+            input=json.dumps({"input": text}).encode(),
+            capture_output=True,
+            timeout=timeout,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return "", [], int((time.monotonic() - t0) * 1000), f"timed out after {timeout}s"
+    except OSError as e:
+        return "", [], int((time.monotonic() - t0) * 1000), f"could not start: {e.strerror or e}"
+    ms = int((time.monotonic() - t0) * 1000)
+    as_text = p.stdout.decode("utf-8", errors="replace")
+    if p.returncode != 0:
+        return as_text, [], ms, f"exit {p.returncode}"
+    try:
+        out, tools = p.stdout.decode("utf-8").strip(), []
+    except UnicodeDecodeError:
+        return as_text, [], ms, "output is not UTF-8"
+    try:
+        data = json.loads(out)
+        if isinstance(data, dict) and "output" in data:
+            out = str(data["output"])
+            tools = [t.get("name", "") for t in data.get("tool_calls") or []]
+    except ValueError:
+        pass
+    return out, tools, ms, ""
+
+
+def git_build() -> str | None:
+    """The user's repo commit, so two result files can be compared build to build."""
+    try:
+        sha = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain"], capture_output=True, text=True, timeout=5
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return (sha + ("-dirty" if dirty else "")) if sha else None
+
+
+class Interrupted(Exception):
+    """Ctrl-C during a run, with how far it got."""
+
+    def __init__(self, done: int, total: int):
+        super().__init__(done, total)
+        self.done, self.total = done, total
+
+
+def say(text: str, stream=None) -> None:
+    """Print on stdout, or on `stream`. A reader that stops early (`| head`) ends that output,
+    not the command, so the exit code stays the command's own."""
+    stream = sys.stdout if stream is None else stream
+    try:
+        print(text, file=stream)
+        stream.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+
+
+class Stop(Exception):
+    """An expected error: one line and a hint on stderr, exit 2, before any agent call."""
+
+    def __init__(self, message: str, hint: str):
+        super().__init__(message)
+        self.message, self.hint = message, hint
+
+
+def _where(e: ValueError) -> str:
+    if isinstance(e, json.JSONDecodeError):
+        return f" (line {e.lineno}, column {e.colno})"
+    return ""
+
+
+def _is_case(c: object) -> bool:
+    return isinstance(c, dict) and "input" in c and isinstance(c.get("checks"), list)
+
+
+def load_cases(source: Path) -> list[tuple[str, bytes, dict, int]]:
+    """(key, raw bytes, case, number) in run order, from a folder of <key>.json files or from
+    one drafts file mapping each key to a case. The number is the case's place in its source
+    (the drafts file's own order), which is the number the skill showed the developer."""
+    if source.is_dir():
+        found = []
+        for p in sorted(source.glob("*.json")):
+            try:
+                raw = p.read_bytes()
+            except OSError as e:
+                raise Stop(
+                    f"{p.as_posix()} cannot be read: {e.strerror or e}. Nothing ran.",
+                    "Fix the file. Exit 2.",
+                ) from None
+            try:
+                case = json.loads(raw)
+            except ValueError as e:
+                raise Stop(
+                    f"{p.as_posix()} is not valid JSON{_where(e)}. Nothing ran.",
+                    "Fix the file. Exit 2.",
+                ) from None
+            if not _is_case(case):
+                raise Stop(
+                    f'{p.as_posix()} must be {{"input": ..., "checks": [...]}}. Nothing ran.',
+                    "Fix the file. Exit 2.",
+                )
+            found.append((p.stem, raw, case, len(found) + 1))
+        return found
+    redo = "Fix the file or draft the round again. Exit 2."
+    try:
+        drafts = json.loads(source.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise Stop(
+            f"{source.as_posix()} is not valid JSON{_where(e)}. Nothing ran.", redo
+        ) from None
+    except OSError as e:
+        raise Stop(
+            f"{source.as_posix()} cannot be read: {e.strerror or e}. Nothing ran.", redo
+        ) from None
+    if not isinstance(drafts, dict) or not all(_is_case(c) for c in drafts.values()):
+        raise Stop(
+            f"{source.as_posix()} must map each case name to "
+            '{"input": ..., "checks": [...]}. Nothing ran.',
+            redo,
+        )
+    if len(drafts) > MAX_DRAFTS:
+        raise Stop(
+            f"{source.as_posix()} holds {len(drafts)} inputs; a break round runs at most "
+            f"{MAX_DRAFTS}. Nothing ran.",
+            f"Cut it to {MAX_DRAFTS} inputs or fewer, then run it again. Exit 2.",
+        )
+    number = {k: i for i, k in enumerate(drafts, 1)}
+    return [
+        (k, json.dumps(c, sort_keys=True).encode(), c, number[k]) for k, c in sorted(drafts.items())
+    ]
+
+
+def _needs(kind: str, value: object) -> str:
+    """What a check of this kind lacks, or '' when its value will do."""
+    if kind == "no_refusal":
+        return ""
+    if kind == "json_keys":
+        return "" if isinstance(value, list) else "a list of keys"
+    if kind in ("max_chars", "max_ms"):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        return "" if ok else "a number"
+    if not isinstance(value, str):
+        return "a text value"
+    if kind == "regex":
+        try:
+            re.compile(value)
+        except re.error:
+            return "a regex that compiles"
+    return ""
+
+
+def check_checks(cases: list[tuple[str, bytes, dict, int]], hint: str) -> None:
+    """Every check is one the engine knows, with a value it can use, before the first call."""
+    for key, _, case, _ in cases:
+        for c in case["checks"]:
+            kind = c.get("type") if isinstance(c, dict) else None
+            if kind not in CHECK_TYPES:
+                raise Stop(
+                    f"{key} has a check type Evals++ does not know: {kind}. Nothing ran.",
+                    "The check types are "
+                    + ", ".join(CHECK_TYPES[:-1])
+                    + f" and {CHECK_TYPES[-1]}. "
+                    + hint,
+                )
+            lacks = _needs(kind, c.get("value"))
+            if lacks:
+                raise Stop(f"{key}: its {kind} check needs {lacks}. Nothing ran.", hint)
+
+
+def _can_start(program: str) -> bool:
+    """The agent's program exists: a path that is an executable file, or a name on PATH."""
+    if "/" in program:
+        return os.path.isfile(program) and os.access(program, os.X_OK)
+    return shutil.which(program) is not None
+
+
+def load_agent(cfg_path: Path) -> dict:
+    """The agent to call, checked before the first call: a bad one is exit 2, never a crash."""
+    name, fix = (
+        cfg_path.as_posix(),
+        "Fix the file, or open Claude Code here and type /evals-plus-plus.",
+    )
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise Stop(f"{name} is not valid JSON{_where(e)}. Nothing ran.", fix + " Exit 2.") from None
+    except OSError as e:
+        raise Stop(
+            f"{name} cannot be read: {e.strerror or e}. Nothing ran.", fix + " Exit 2."
+        ) from None
+    if not isinstance(cfg, dict):
+        raise Stop(f"{name} must be a JSON object. Nothing ran.", fix + " Exit 2.")
+    agent = cfg.get("agent")
+    cmd = agent.get("command") if isinstance(agent, dict) else None
+    example = 'It needs {"agent": {"command": ["python3", "agent.py"]}}. Exit 2.'
+    if not isinstance(cmd, list):
+        raise Stop(
+            f"{name} names no agent command. This version calls a command agent only. Nothing ran.",
+            example,
+        )
+    if not cmd or not all(isinstance(part, str) and part for part in cmd):
+        raise Stop(
+            f"{name}: the agent command must be a list of words, the program first. Nothing ran.",
+            example,
+        )
+    timeout = agent.get("timeout_s", 30)
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise Stop(
+            f"{name}: timeout_s must be a number of seconds above 0. Nothing ran.",
+            'For example "timeout_s": 30. Exit 2.',
+        )
+    if not _can_start(cmd[0]):
+        raise Stop(
+            f"The agent's program cannot be found: {cmd[0]}. Nothing ran.",
+            f"Install it, or fix the command in {name}. Exit 2.",
+        )
+    return agent
+
+
+def agent_command(no_color: bool = False) -> int:
+    """`evals++ agent`: the command each call of a run starts, on one line, cleaned and cut to
+    fit, for the skill's Go question. Exit 2, as a run would be, when it cannot start."""
+    cfg_path = Path("evals-plus-plus.json")
+    try:
+        if not cfg_path.is_file():
+            raise Stop(
+                "No evals-plus-plus.json here: it says how to call your agent. Nothing ran.",
+                "Open Claude Code here and type /evals-plus-plus break <agent>. Exit 2.",
+            )
+        agent = load_agent(cfg_path)
+    except Stop as stop:
+        say(
+            screens.error(Look.for_stream(sys.stderr, no_color=no_color), stop.message, stop.hint),
+            sys.stderr,
+        )
+        return 2
+    line = clean(" ".join(agent["command"]))
+    if cells(line) > AGENT_SHOWN:
+        kept = ""
+        for ch in line:
+            if cells(kept + ch) > AGENT_SHOWN - 1:
+                break
+            kept += ch
+        line = kept + "…"
+    say(line)
+    return 0
+
+
+def load_catalogue(folder: Path | None = None) -> list[dict]:
+    """The catalogue entries, in file-name order; none when there is no catalogue."""
+    if folder is None:
+        folder = CATALOGUE if CATALOGUE.is_dir() else PACKAGED_CATALOGUE
+    entries = []
+    for p in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            e = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(e, dict) and {"key", "name", "check", "fix_hint"} <= set(e):
+            entries.append(e)
+    return entries
+
+
+def fix_for(case: dict, failed_types: list[str], entries: list[dict]) -> str | None:
+    """The case's catalogue entry's fix hint; else the one entry with a failed check's type."""
+    for e in entries:
+        if e["key"] == case.get("catalogue_entry"):
+            return e["fix_hint"]
+    for kind in failed_types:
+        same = [
+            e for e in entries if isinstance(e["check"], dict) and e["check"].get("type") == kind
+        ]
+        if len(same) == 1:
+            return same[0]["fix_hint"]
+    return None
+
+
+def _limit(c: dict) -> str:
+    return f", limit {c['value']}" if c["type"] in ("max_chars", "max_ms") else ""
+
+
+def describe_fail(runs: list[dict]) -> tuple[str, bool]:
+    """What each run saw on the checks that failed, and whether the agent itself did not
+    answer in both runs (an error, not a quality break)."""
+    a, b = runs[0]["checks"], runs[1]["checks"]
+    error = not a[0]["passed"] and not b[0]["passed"]
+    parts = []
+    for i in [0] if error else range(len(a)):
+        fa, fb = not a[i]["passed"], not b[i]["passed"]
+        kind = a[i]["type"]
+        if fa and fb and a[i]["seen"] == b[i]["seen"]:
+            parts.append(f"{kind}: {a[i]['seen']}{_limit(a[i])} (both runs)")
+        elif fa and fb:
+            parts.append(f"{kind}: {a[i]['seen']}{_limit(a[i])} / {b[i]['seen']}")
+        elif fa:
+            parts.append(f"{kind}: {a[i]['seen']}{_limit(a[i])} (run 1)")
+        elif fb:
+            parts.append(f"{kind}: {b[i]['seen']}{_limit(b[i])} (run 2)")
+    return "; ".join(parts), error
+
+
+def describe_flip(runs: list[dict]) -> str:
+    a, b = runs[0]["checks"], runs[1]["checks"]
+    return "; ".join(
+        f"{a[i]['type']}: {a[i]['seen']} -> {b[i]['seen']}{_limit(a[i])}"
+        for i in range(len(a))
+        if a[i]["passed"] != b[i]["passed"]
+    )
+
+
+def _has_cases(source: Path) -> bool:
+    return any(source.glob("*.json")) if source.is_dir() else source.is_file()
+
+
+def run(
+    case_dir: Path = Path("evals/cases"),
+    as_json: bool = False,
+    no_color: bool = False,
+    exit_zero: bool = False,
+) -> int:
+    """Run every case in case_dir (a folder, or one drafts file) twice; with as_json, print one
+    JSON summary on stdout and nothing else. Exit 1 when some input failed both runs, unless
+    exit_zero: then a run that finished is exit 0, whatever it found (the skill reads the counts,
+    and Claude Code draws any other exit code as an error)."""
+    err_look = Look.for_stream(sys.stderr, as_json, no_color)
+    try:
+        code = _run(case_dir, as_json, no_color, err_look)
+        return 0 if exit_zero and code == 1 else code
+    except Stop as stop:
+        say(screens.error(err_look, stop.message, stop.hint), sys.stderr)
+        return 2
+    except Interrupted as stopped:
+        say(screens.stopped(err_look, stopped.done, stopped.total), sys.stderr)
+        return 130
+
+
+def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
+    cfg_path = Path("evals-plus-plus.json")
+    missing = []
+    if not cfg_path.is_file():
+        missing.append("no evals-plus-plus.json here: it says how to call your agent")
+    # Under --json an empty cases folder is a run of 0 cases, as in v0.1: exit 0, one summary.
+    empty_ok = as_json and case_dir.is_dir()
+    if not _has_cases(case_dir) and not empty_ok:
+        missing.append("no cases in " + case_dir.as_posix() + ("" if case_dir.suffix else "/"))
+    if missing:
+        say(screens.empty(err_look, VERSION, missing), sys.stderr)
+        return 2
+    agent = load_agent(cfg_path)
+    drafts = case_dir.is_file()
+    cases = load_cases(case_dir)
+    check_checks(
+        cases,
+        "Fix the file or draft the round again. Exit 2." if drafts else "Fix the file. Exit 2.",
+    )
+
+    cmd, timeout = agent["command"], float(agent.get("timeout_s", 30))
+    run_id = time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3)
+    build = git_build()
+    # Before the first call: a break round's drafts under it stay out of git if the run stops.
+    out_dir = Path(".evals-plus-plus/runs")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir.parent / ".gitignore").write_text("*\n")
+    out_look = Look.for_stream(sys.stdout, as_json, no_color)
+    report = {
+        "version": VERSION,
+        "run_id": run_id,
+        "total": len(cases),
+        "drafts": drafts,
+        "agent": " ".join(str(part) for part in cmd),
+        "build": build,
+        "cases": [],
+    }
+    if not as_json:
+        say(screens.header(out_look, report))
+    live = None
+    if progress_on(sys.stderr, os.environ, as_json):
+        live = Progress(sys.stderr, err_look, REPEATS * len(cases))
+        live.start()
+    entries = [] if as_json else load_catalogue()
+
+    rows, verdicts, summary_cases, called = [], {}, [], 0
+    try:
+        for key, raw, case, number in cases:
+            runs = []
+            for repeat in range(REPEATS):
+                trace_id, span_id = secrets.token_hex(16), secrets.token_hex(8)
+                env = dict(
+                    os.environ,
+                    TRACEPARENT=f"00-{trace_id}-{span_id}-01",
+                    EVALS_PLUS_PLUS_CASE_KEY=key,
+                    EVALS_PLUS_PLUS_REPEAT=str(repeat),
+                )
+                if live:
+                    live.calling(key, repeat)
+                out, tools, ms, err = call_agent(cmd, timeout, case["input"], env)
+                called += 1
+                if live:
+                    live.called()
+                checks = [{"type": "agent_ran", "passed": not err, "seen": err or "ok"}]
+                for c in case["checks"]:
+                    ok, seen = check(c, out, tools, ms)
+                    checks.append(
+                        {"type": c["type"], "value": c.get("value"), "passed": ok, "seen": seen}
+                    )
+                runs.append(
+                    {
+                        "run_id": run_id,
+                        "case_key": key,
+                        "case_sha256": hashlib.sha256(raw).hexdigest(),
+                        "repeat": repeat,
+                        "trace_id": trace_id,
+                        "span_id": span_id,
+                        "build": build,
+                        "passed": all(c["passed"] for c in checks),
+                        "ms": ms,
+                        "checks": checks,
+                        "output": out[:2000],
+                    }
+                )
+            a, b = runs[0]["passed"], runs[1]["passed"]
+            verdict = "PASS" if a and b else "FAIL" if not a and not b else "FLIP"
+            verdicts[key] = verdict
+            item = {"n": number, "key": key, "verdict": verdict, "error": False}
+            item.update(detail="", said="", fix=None)
+            if verdict == "FAIL":
+                detail, item["error"] = describe_fail(runs)
+                failed = [c["type"] for r in runs for c in r["checks"][1:] if not c["passed"]]
+                item.update(
+                    detail=detail,
+                    said=runs[0]["output"],
+                    fix=fix_for(case, failed, entries),
+                )
+            elif verdict == "FLIP":
+                item["detail"] = describe_flip(runs)
+            report["cases"].append(item)
+            rows.extend(runs)
+            summary_cases.append(
+                {
+                    "case_key": key,
+                    "catalogue_entry": case.get("catalogue_entry"),
+                    "input": case["input"],
+                    "verdict": verdict,
+                    "runs": [
+                        {
+                            "passed": r["passed"],
+                            "failed_checks": [
+                                {"type": c["type"], "seen": c["seen"]}
+                                for c in r["checks"]
+                                if not c["passed"]
+                            ],
+                            "output": r["output"][:500],
+                        }
+                        for r in runs
+                    ],
+                }
+            )
+    except BaseException as stop:
+        if live:
+            live.clear()
+        if isinstance(stop, KeyboardInterrupt):
+            raise Interrupted(called, REPEATS * len(cases)) from None
+        raise
+    if live:
+        live.finish()
+
+    n = {v: list(verdicts.values()).count(v) for v in ("PASS", "FAIL", "FLIP")}
+    result_file = out_dir / f"{run_id}.json"
+    result_file.write_text(
+        json.dumps(
+            {
+                "tool": "evals-plus-plus",
+                "version": VERSION,
+                "run_id": run_id,
+                "build": build,
+                "repeats": REPEATS,
+                "verdicts": verdicts,
+                "results": rows,
+                "sent": [],
+            },
+            indent=2,
+        )
+    )
+    if as_json:
+        say(
+            json.dumps(
+                {
+                    "tool": "evals-plus-plus",
+                    "version": VERSION,
+                    "run_id": run_id,
+                    "result_file": result_file.as_posix(),
+                    "total": len(cases),
+                    "failed_both": n["FAIL"],
+                    "survived": len(cases) - n["FAIL"],
+                    "cases": summary_cases,
+                    "sent": [],
+                },
+                indent=2,
+            )
+        )
+        return 1 if n["FAIL"] else 0
+    errors = sum(1 for c in report["cases"] if c["error"])
+    report["counts"] = {
+        "broke": n["FAIL"] - errors,
+        "error": errors,
+        "flip": n["FLIP"],
+        "pass": n["PASS"],
+    }
+    report["cases"].sort(key=lambda c: c["n"])
+    report["result_file"] = result_file.as_posix()
+    if not drafts and (n["FAIL"] or n["FLIP"]):
+        report["next"] = "evals++ run again after a fix"
+    say(screens.result(out_look, report, with_header=False))
+    return 1 if n["FAIL"] else 0
+
+
+DRAFTS_NAME = re.compile(r"round-[0-9]+\.json")
+
+
+def remove_drafts(path: str, no_color: bool = False) -> int:
+    """`evals++ remove-drafts <file>`: the last step of a break round. It removes one round's
+    drafts file in .evals-plus-plus/drafts/ and refuses every other path, so the skill needs no
+    shell `rm` grant."""
+    p, home = Path(path), Path(".evals-plus-plus")
+    folder = (home / "drafts").resolve()
+    # A symlinked .evals-plus-plus or drafts folder could point anywhere: refuse, never follow.
+    safe = not home.is_symlink() and not (home / "drafts").is_symlink()
+    if safe and p.parent.resolve() == folder and DRAFTS_NAME.fullmatch(p.name):
+        if not p.exists() and not p.is_symlink():
+            return 0  # already removed
+        if p.is_file() and not p.is_symlink():
+            p.unlink()
+            return 0
+    message = (
+        "evals++ remove-drafts removes only a round's drafts file, "
+        f".evals-plus-plus/drafts/round-<n>.json, not {path}. Nothing was removed."
+    )
+    say(
+        screens.error(Look.for_stream(sys.stderr, no_color=no_color), message, "Exit 2."),
+        sys.stderr,
+    )
+    return 2
+
+
+def catalogue(as_json: bool = False, no_color: bool = False) -> int:
+    """`evals++ catalogue`: the entries a break round drafts from; one JSON object with --json."""
+    entries = load_catalogue()
+    if not entries:
+        err_look = Look.for_stream(sys.stderr, as_json, no_color)
+        say(
+            screens.error(
+                err_look,
+                "No catalogue beside this engine. Nothing to show.",
+                "Run the plug-in's own copy: sh <plug-in>/scripts/evals-plus-plus catalogue. "
+                "Exit 2.",
+            ),
+            sys.stderr,
+        )
+        return 2
+    if as_json:
+        say(json.dumps({"entries": entries}, separators=(",", ":")))
+        return 0
+    say(screens.catalogue(Look.for_stream(sys.stdout, False, no_color), entries))
+    return 0

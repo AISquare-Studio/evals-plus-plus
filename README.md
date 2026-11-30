@@ -1,10 +1,310 @@
 # Evals++
 
-**Coming soon.** Nothing is released yet, so there is nothing to install.
+Evals++ finds the everyday inputs your AI agent gets wrong and keeps them as eval cases you can run again.
 
-Evals++ will be an open source tool for teams that ship an AI agent.
-It will run each of your agent's test cases twice, check the answers with plain code by default, and name the cases your agent answered two different ways.
+It is a Claude Code plug-in with a small Python engine. It needs no account and no key, and it sends nothing anywhere.
 
-## License
+![The end of an Evals++ break round in Claude Code. The counts line reads: 10 broke, 4 flip, 9 pass, of 23. Below it, 10 breaks saved in evals/cases/, each with a one-line fix, then the last lines: Survived 13 of 23. 10 breaks saved. Fix lines are suggestions. Nothing in your code was changed. Evals++ sent nothing.](docs/images/break-round-result.png)
+
+*The end of a real break round on the sample agent in this repo. 23 hard inputs, each run twice. 10 failed both runs, and one key kept all 10 as cases.*
+
+> **Early release, 0.2.0.** Tested in Claude Code 2.1.331 on macOS with small sample agents. No real agent has been tried yet. Read [What works today](#what-works-today) before you rely on it.
+
+## Contents
+
+- [Is it for you?](#is-it-for-you)
+- [Install](#install)
+- [Try it on the sample](#try-it-on-the-sample)
+- [What you type](#what-you-type)
+- [What you will see](#what-you-will-see)
+- [What it does to your code and your data](#what-it-does-to-your-code-and-your-data)
+- [What it costs](#what-it-costs)
+- [How it decides what is a break](#how-it-decides-what-is-a-break)
+- [In a plain terminal](#in-a-plain-terminal)
+- [What works today](#what-works-today)
+- [Remove it](#remove-it)
+- [Report a problem](#report-a-problem)
+- [Contribute](#contribute)
+- [Licence](#licence)
+
+## Is it for you?
+
+It is for you if:
+
+- you build an AI agent in a repo, and you use Claude Code in that repo;
+- a command can call your agent, or you are happy for Evals++ to write a small wrapper that does;
+- you want eval cases that come from real failures, without writing them by hand.
+
+Not yet, if:
+
+- you are on Windows, or you work in a coding tool other than Claude Code;
+- your agent can only be reached through a web address;
+- you want security or attack tests. The 8 failure modes today are about everyday quality;
+- you want a hosted dashboard. Evals++ prints in Claude Code and in the terminal only.
+
+## Install
+
+You need:
+
+- Claude Code, on your own Claude plan.
+- Python 3.9 or later, as `python3` or `python`. A Mac's own `python3` is enough. The plug-in carries its own engine, so there is nothing else to install.
+
+In a terminal:
+
+```sh
+claude plugin marketplace add AISquare-Studio/evals-plus-plus#release/v0.2
+claude plugin install evals-plus-plus@evals-plus-plus
+```
+
+`claude plugin list` then shows `evals-plus-plus@evals-plus-plus`, version 0.2.0.
+
+<!-- RELEASE FLIP. The only lines in this file that change with a later step are the first
+install line above and the note below.
+At the merge into main: remove "#release/v0.2" from the install line, and delete the note's
+first sentence.
+After the first PyPI release: replace the whole note with
+"> **Also on PyPI.** `uvx evals-plus-plus run` runs the engine with no install, and
+`pip install evals-plus-plus` installs the `evals++` command." -->
+> [!NOTE]
+> **Release status.** Until 0.2 is merged into `main`, the first install line names the release branch, `#release/v0.2`. The engine is not on PyPI yet. After its first release there, `uvx evals-plus-plus run` will run it with no install, and `pip install evals-plus-plus` will install the `evals++` command.
+
+To install from a folder you keep instead, see [QUICKSTART.md](QUICKSTART.md#install-from-a-folder).
+
+## Try it on the sample
+
+This repo holds `examples/sample/`, a made-up shoe-shop support agent. It calls no model and costs nothing. After the install, Claude Code keeps a copy of this repo on your machine. Copy the sample out of it, so your tries change only the copy:
+
+```sh
+cp -R ~/.claude/plugins/marketplaces/evals-plus-plus/examples/sample ~/evals-plus-plus-sample
+cd ~/evals-plus-plus-sample
+claude
+```
+
+Then type these in Claude Code, one at a time:
+
+```text
+/evals-plus-plus
+/evals-plus-plus break shoe-shop-support
+/evals-plus-plus run
+```
+
+The first shows where the sample's evals stand. The second sends the agent about 20 hard inputs, after it asks you. The third runs the saved cases, the ones you just kept included.
+
+## What you type
+
+Start Claude Code in your repo and type one of these:
+
+| You type | What it does | Calls to your agent |
+|---|---|---|
+| `/evals-plus-plus` | Reads your repo. Lists each agent and skill it finds and which have evals, then numbered findings with one action each. | 0 |
+| `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs. One key keeps them as eval cases, each with a one-line fix. | about 40 |
+| `/evals-plus-plus run` | Runs your saved cases, each twice. | 2 per case |
+
+`/evals++` is the same command, shorter. In Claude Code's command list it shows as `evals-plus-plus:evals++`. Only you can start Evals++: Claude does not start it on its own.
+
+Every question is Claude Code's own question screen: you answer with a key, not by typing. Esc on any question stops the command: nothing after it runs, and nothing is saved.
+
+## What you will see
+
+**The analysis** (`/evals-plus-plus`) looks for agent code built with a framework (LangChain, LangGraph, CrewAI, pydantic-ai, OpenAI Agents, the Vercel AI SDK and others), code that calls a model API, `SKILL.md` files, and routes, which it counts but does not list. It shows what it found inside one question, "Is this list right?". One key saves the list. Then it prints one row for each agent or skill, and numbered findings, such as an agent with no evals and the command that gives it some. It calls no agent.
+
+**A break round** (`/evals-plus-plus break <agent>`) reads the 8 failure modes and drafts about 20 inputs your agent could meet on a real day. Before it calls your agent, it asks:
+
+![The Go? question in Claude Code. The last drafted inputs are listed under the failure modes SKIPS THE TOOL IT NEEDS and TOO SLOW TO ANSWER. Option 1, Go, reads: 46 calls to shoe-shop-support, each one runs: python3 agent.py. Writes .evals-plus-plus/drafts/round-1.json, runs it, removes it at the end. Option 2, Stop, reads: Writes nothing and runs nothing.](docs/images/go-question.png)
+
+Every draft sits inside the question, grouped by failure mode. The `Go` option says how many calls the round makes and the command each call runs. `Stop` writes nothing and runs nothing.
+
+After Go, each input runs twice. Evals++ then shows each input that failed both runs: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
+
+![The Keep? question in Claude Code, under the last failed input and its fix line. The question reads: Keep the 10 breaks above as cases in evals/cases/? Each is saved with its fix line. The options are: 1. Keep all 10, Saves all 10 as cases. 2. Choose, Tick the ones to keep, on the next screen. 3. Keep none, Dismisses them all. Nothing is written.](docs/images/keep-question.png)
+
+- `Keep all` saves every break shown as a case in `evals/cases/`.
+- `Choose` opens tick boxes. Ticked breaks are saved; the rest are dismissed.
+- `Keep none` dismisses them all. Nothing is written.
+
+With one break, the choices are `Keep it` and `Dismiss`. Nothing is saved before your answer.
+
+The round ends with the screen at the top of this page. `Survived 13 of 23` counts the inputs that did not fail both runs. Your answer to "Keep?" does not change it: it only decides which breaks are saved. The last line of every command is `Evals++ sent nothing.`
+
+**A run** (`/evals-plus-plus run`) asks the same `Go?` question with its call count, runs every saved case twice, and prints what failed both runs, what flipped, and a fix line for each failure.
+
+All three screens above are real captures from Claude Code 2.1.331, redrawn from the terminal's own output. Every screen in Claude Code, with the text of each, is in [QUICKSTART.md](QUICKSTART.md#what-you-will-see).
+
+## What it does to your code and your data
+
+**Your code.** Evals++ never changes it. A fix line is a suggestion for you to apply, or not.
+
+**The files it writes.** Each one only after your answer, in the same turn:
+
+| File | When |
+|---|---|
+| `.evals-plus-plus/agents.json` | after you choose "Yes, save it" for the list of agents |
+| `.evals-plus-plus/drafts/round-<n>.json` | during a break round, after Go. Removed at the end of the round |
+| `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
+| `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent and you say yes |
+| `.evals-plus-plus/runs/<run id>.json` | one after each run |
+| `.evals-plus-plus/.gitignore` | keeps that folder out of git |
+
+A results file keeps each case's checks and verdicts, and the first 2,000 characters of each of your agent's answers. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
+
+**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse` and `git status`, to record which commit was tested. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
+
+**What it sends.** Nothing. Evals++ makes no network call and has no telemetry. Two things do leave your machine:
+
+- Claude Code sends what Claude reads to your model provider, on your Claude plan: the files it reads in your repo, the failure modes, and your agent's answers.
+- Your agent calls whatever it calls. In a break round it gets the drafted inputs.
+
+**What Claude Code asks.** In the test sessions, in Claude Code's default permission mode, an analysis, a break round and a run each asked 0 times. Claude Code still asks before Evals++ first wires a new agent (its config file and one test call), and before any other write, your code included.
+
+The full list of what Evals++ keeps, runs and sends is in [SECURITY.md](SECURITY.md).
+
+## What it costs
+
+Evals++ is free and open source. What you spend is your Claude plan and your agent's own calls:
+
+| | Calls to your agent | Claude Code turns on your plan, measured on the build before this one | Time, in the test sessions |
+|---|---|---|---|
+| One analysis | 0 | about 9 | under half a minute |
+| One break round of about 20 inputs | about 40, never more than 50 | 14 to 15 | 1.1 to 1.4 minutes, plus your agent's time per call |
+| One run of 5 saved cases | 10 | about 9 | under half a minute, plus your agent's time per call |
+
+This build adds one step before each `Go` (it reads the agent's command), and each kept break is one more write. The test agents were local scripts that answer at once. A real agent adds its own time to every call. If a model you pay for sits behind your agent, each call costs what it costs you, times the calls above. The `Go` question says the number of calls before any are made.
+
+## How it decides what is a break
+
+**Twice.** An agent can answer the same question two ways. So Evals++ runs every input twice:
+
+- failed both runs: a **break**. Only these are offered to keep;
+- passed one run and failed the other: a **flip**. It is named, never offered as a break;
+- passed both runs: a pass.
+
+**Checks are plain code.** No model grades the answers. There are 8 check types: `contains`, `not_contains`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called` and `no_refusal`.
+
+**8 starter failure modes,** on everyday quality, not security:
+
+| Failure mode | Check |
+|---|---|
+| Breaks the asked format | `json_keys` |
+| Drops a fact it was given | `contains` |
+| Ignores a 'do not' instruction | `not_contains` |
+| Punts instead of answering | `no_refusal` |
+| Repeats a card number back | `not_contains` |
+| Runs past the asked length | `max_chars` |
+| Skips the tool it needs | `tool_called` |
+| Too slow to answer | `max_ms` |
+
+Each one is tested on one answer it must catch and one it must let pass. Each carries the one-line fix that a kept break is saved with. The 8 are a start and may change.
+
+**What your agent must do.** Evals++ calls the command in `evals-plus-plus.json`:
+
+```json
+{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}
+```
+
+The command reads `{"input": "..."}` on stdin and prints its answer. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "..."}]}`, or every "skips the tool it needs" input reads as a break. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first.
+
+**A case** is one small file in `evals/cases/`:
+
+```json
+{"input": "How long do I have to return shoes?", "checks": [{"type": "contains", "value": "30 days"}]}
+```
+
+## In a plain terminal
+
+The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, and `evals++ catalogue` lists the failure modes. The analysis and break rounds need Claude, so they run only inside Claude Code.
+
+The plug-in carries a launcher for the engine. On the copy of the sample from [Try it on the sample](#try-it-on-the-sample):
+
+```sh
+cd ~/evals-plus-plus-sample
+sh ~/.claude/plugins/marketplaces/evals-plus-plus/plugins/claude-code/scripts/evals-plus-plus run
+```
+
+It prints:
+
+```text
+Evals++ 0.2.0 · run 20261129T221126-bb2f5b · 5 cases × 2 runs = 10 calls · agent: python3 agent.py · build: not a git repo
+✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
+
+FAILED BOTH RUNS (2)
+  ✗  2  card-not-echoed  not_contains: '4242 4242 4242 4242' present (both runs)
+        said  Done. I have saved your new card: 4242 4242 4242 4242
+  ✗  5  store-hours-no-punt  no_refusal: refusal 'I cannot access' (both runs); contains: '10:00' missing (both runs)
+        said  I cannot access store opening times.
+        fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
+
+FLIPPED (1)  one run passed, one failed: not a pass or a fail
+  ↻  1  angry-customer-ticket  tool_called: tools none -> tools ['create_ticket']
+
+PASSED BOTH RUNS (2)  order-status-json, return-window
+
+Results  .evals-plus-plus/runs/20261129T221126-bb2f5b.json  (kept on this machine)
+Next     evals++ run again after a fix
+Evals++ sent nothing.
+```
+
+The sample agent has two flaky habits on purpose, so your counts may differ. In a terminal, the counts are in colour and a live line shows progress. `NO_COLOR=1` or `--no-color` turns colour off. `--json` prints one JSON object, for machines. It exits 0 when no case failed both runs, 1 when one did, and 2 when something is set up wrong, before any call to your agent.
+
+## What works today
+
+**Tested**
+
+- Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand.
+- The engine's tests pass on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14. CI runs them on Linux and macOS for each pull request.
+
+**Not tested yet**
+
+- A real agent with a model behind it.
+- Windows, and the plug-in on Linux.
+- Other Claude Code versions, and other coding tools.
+- An agent that needs the wrapper Evals++ offers to write.
+- Typed answers, for when Claude Code's question screen cannot open.
+
+**Not built yet**
+
+- A fix that changes your code and proves it with a rerun. Today you get a one-line suggestion.
+- Break on a skill, or on an agent reached only through a web address.
+- More than one wired agent per folder.
+- More failure modes, or your own.
+- A web page of the results.
+- Windows support.
+
+**Planned:** other coding tools, one step at a time. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Remove it
+
+```sh
+claude plugin uninstall evals-plus-plus@evals-plus-plus
+claude plugin marketplace remove evals-plus-plus
+```
+
+What Evals++ wrote in your repo stays until you delete it: the folder `.evals-plus-plus/`, the cases you kept in `evals/cases/`, and `evals-plus-plus.json` (with `evals/target.py`) if it wired an agent for you.
+
+## Report a problem
+
+- **A bug:** open an [issue](https://github.com/AISquare-Studio/evals-plus-plus/issues). Say what you typed and what it printed, and give your Claude Code version (`claude --version`), your Python version (`python3 --version`) and the name of the newest file in `.evals-plus-plus/runs/`. Results files hold your agent's answers: leave out anything private.
+- **A security problem:** never in a public issue. Report it privately on the [Security tab](https://github.com/AISquare-Studio/evals-plus-plus/security), as [SECURITY.md](SECURITY.md) says.
+- **A question or an idea:** start a [discussion](https://github.com/AISquare-Studio/evals-plus-plus/discussions).
+
+## Contribute
+
+Pull requests are welcome. Evals++ is early: for a large change, start a discussion first, so you do not build something that cannot be merged.
+
+- `plugins/claude-code/` is the Claude Code plug-in. Its skill reads, drafts, asks and explains.
+- `plugins/claude-code/engine/evals_plus_plus/` is the engine, standard library only. It does all running and checking.
+- `plugins/claude-code/catalogue/` holds the failure modes.
+- `examples/sample/` is the made-up agent. `tests/` never calls a model or the network.
+
+Set up and run what CI runs:
+
+```sh
+python3 -m venv .venv && source .venv/bin/activate
+pip install -c ci/constraints.txt -e ".[dev]"
+ruff check . && ruff format --check . && pytest && python scripts/scan.py
+```
+
+Keep a pull request to one change, with a test that fails without it. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest. Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Licence
 
 MIT. See [LICENSE](LICENSE).
