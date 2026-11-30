@@ -14,7 +14,7 @@
     "type": "max_ms",
     "value": 30000
   },
-  "check_rule": "Keep 30000 (30 seconds) unless the developer names another limit.",
+  "check_rule": "Keep 30000 (30 seconds) unless the developer names another limit. Never set it above the agent's timeout_s in milliseconds: a call still running at the timeout fails a limit at or under it.",
   "fix_hint": "Skip tool calls and long reasoning for simple questions, and give each tool a timeout.",
   "found_by": "Evals++ starter set",
   "true_hit": {

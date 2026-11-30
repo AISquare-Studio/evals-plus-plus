@@ -597,3 +597,40 @@ def test_agent_with_no_config_or_an_extra_word_is_exit_2(tmp_path, monkeypatch, 
     assert "No evals-plus-plus.json here" in capsys.readouterr().err
     assert run_cli(monkeypatch, "agent", "--json") == 2
     assert "evals++ agent takes nothing after it." in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("limit", "shown"),
+    [
+        (1000, "✗ 1 broke"),  # a call cut at the timeout is slower than the limit: a break
+        (5000, "! 1 error"),  # the limit is past the timeout: how slow is not known
+    ],
+)
+def test_a_call_cut_at_the_timeout_against_a_time_limit_through_run(
+    tmp_path, monkeypatch, capsys, limit, shown
+):
+    work = tmp_path / "slow"
+    (work / "evals" / "cases").mkdir(parents=True)
+    (work / "agent.py").write_text("import json, sys, time\njson.load(sys.stdin)\ntime.sleep(5)\n")
+    agent = {"command": [sys.executable, "agent.py"], "timeout_s": 1}
+    (work / "evals-plus-plus.json").write_text(json.dumps({"agent": agent}))
+    case = {"input": "Hi, are you open today?", "checks": [{"type": "max_ms", "value": limit}]}
+    (work / "evals" / "cases" / "open-today.json").write_text(json.dumps(case))
+    monkeypatch.chdir(work)
+
+    assert run_cli(monkeypatch, "run", "--no-color") == 1
+
+    out = capsys.readouterr().out
+    assert shown in out
+    if limit == 1000:
+        assert "max_ms: no answer in 1 s, limit 1000 (both runs)" in out
+        assert "error" not in out
+
+
+def test_the_too_slow_limit_is_at_or_under_the_timeout_break_wires():
+    entry = json.loads((CATALOGUE / "too-slow-to-answer.json").read_text())
+    skill = (
+        ROOT / "plugins" / "claude-code" / "skills" / "evals-plus-plus" / "SKILL.md"
+    ).read_text()
+    [wired] = set(re.findall(r'"timeout_s": (\d+)', skill))
+    assert entry["check"]["value"] <= int(wired) * 1000

@@ -69,6 +69,9 @@ lists below say what 0.2.0 does and what changed on the way.
 - Each call runs in a session of its own. A timeout, Ctrl-C, SIGTERM or SIGHUP kills the call's
   whole process group, so an agent behind `sh -c`, `uv run` or `npm run` no longer keeps
   running, and spending, after the engine has moved on.
+- "Too slow to answer" can break through `run`: a call cut at `timeout_s` fails a `max_ms`
+  limit at or under it, as a break with its fix line. It was an error, never a break, since the
+  default limit, 30000 ms, equals the default timeout, 30 s.
 
 ### Added
 

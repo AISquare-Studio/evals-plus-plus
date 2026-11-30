@@ -198,7 +198,7 @@ Each one is tested on one answer it must catch and one it must let pass. Each ca
 {"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}
 ```
 
-`timeout_s` is how long one call may take. A call still running then is stopped, with everything it started.
+`timeout_s` is how long one call may take. A call still running then is stopped, with everything it started. It fails a `max_ms` limit at or under `timeout_s`, as a break; for any other case it is an error.
 
 The command reads `{"input": "..."}` on stdin and prints its answer. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "..."}]}`, or every "skips the tool it needs" input reads as a break. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first.
 

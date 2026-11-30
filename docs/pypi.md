@@ -20,7 +20,9 @@ pip install evals-plus-plus    # or install it, then type: evals++ run
 
 - `evals-plus-plus.json`, which names your agent's command, for example
   `{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}`. The command reads
-  `{"input": "..."}` on stdin and prints its answer.
+  `{"input": "..."}` on stdin and prints its answer. A call still running after `timeout_s`
+  seconds is stopped, with everything it started: it fails a `max_ms` limit at or under
+  `timeout_s`, and is an error otherwise.
 - `evals/cases/*.json`, one case each, for example
   `{"input": "How long do I have to return shoes?", "checks": [{"type": "contains", "value": "30 days"}]}`.
 

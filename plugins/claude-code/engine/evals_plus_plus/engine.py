@@ -117,6 +117,10 @@ def check(c: dict, out: str, tools: list[str], ms: int) -> tuple[bool, str]:
 _STOPS = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)]
 
 
+def timed_out(timeout: float) -> str:
+    return f"timed out after {timeout}s"
+
+
 def _stop(signum: int, frame: object) -> None:
     raise SystemExit(128 + signum)
 
@@ -157,7 +161,7 @@ def call_agent(
                 stdout, _ = p.communicate(json.dumps({"input": text}).encode(), timeout=timeout)
             except subprocess.TimeoutExpired:
                 _end(p)
-                return "", [], int((time.monotonic() - t0) * 1000), f"timed out after {timeout}s"
+                return "", [], int((time.monotonic() - t0) * 1000), timed_out(timeout)
             except BaseException:
                 _end(p)
                 raise
@@ -439,14 +443,21 @@ def _limit(c: dict) -> str:
     return f", limit {c['value']}" if c["type"] in ("max_chars", "max_ms") else ""
 
 
+def _too_slow(checks: list[dict]) -> bool:
+    return any(c["type"] == "max_ms" and not c["passed"] for c in checks[1:])
+
+
 def describe_fail(runs: list[dict]) -> tuple[str, bool]:
     """What each run saw on the checks that failed, and whether the agent itself did not
-    answer in both runs (an error, not a quality break)."""
+    answer in both runs (an error, not a quality break). A run that broke its time limit is a
+    break, answer or not."""
     a, b = runs[0]["checks"], runs[1]["checks"]
-    error = not a[0]["passed"] and not b[0]["passed"]
+    slow_a, slow_b = _too_slow(a), _too_slow(b)
+    error = not (a[0]["passed"] or slow_a) and not (b[0]["passed"] or slow_b)
     parts = []
     for i in [0] if error else range(len(a)):
-        fa, fb = not a[i]["passed"], not b[i]["passed"]
+        fa = not a[i]["passed"] and not (i == 0 and slow_a)
+        fb = not b[i]["passed"] and not (i == 0 and slow_b)
         kind = a[i]["type"]
         if fa and fb and a[i]["seen"] == b[i]["seen"]:
             parts.append(f"{kind}: {a[i]['seen']}{_limit(a[i])} (both runs)")
@@ -557,9 +568,13 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                 called += 1
                 if live:
                     live.called()
+                cut = err == timed_out(timeout)
                 checks = [{"type": "agent_ran", "passed": not err, "seen": err or "ok"}]
                 for c in case["checks"]:
                     ok, seen = check(c, out, tools, ms)
+                    if cut and c["type"] == "max_ms" and c["value"] <= timeout * 1000:
+                        # A call cut at the timeout is slower than any limit at or under it.
+                        ok, seen = False, f"no answer in {timeout:g} s"
                     checks.append(
                         {"type": c["type"], "value": c.get("value"), "passed": ok, "seen": seen}
                     )
