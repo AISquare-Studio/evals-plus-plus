@@ -1,5 +1,5 @@
-"""The live line fits the terminal at every redraw: no stale row in a narrow window or after a
-resize, and plain lines when the window is too narrow to redraw in place."""
+"""The live line fits the terminal at every redraw: no stale row in a narrow window, every redraw
+after a shrink fits the new width, and plain lines when the window is too narrow to redraw."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+from evals_plus_plus.look import cells
 from test_terminal import CLEAN_ENV, LAUNCHER, sample
 
 pty = pytest.importorskip("pty")
@@ -86,6 +87,12 @@ def live_rows(rows: list[str]) -> list[str]:
     return [row for row in rows if "▸" in row]
 
 
+def drawn(text: str) -> list[str]:
+    """Each live line as it was written, in order, without its colour codes."""
+    lines = (CODE.sub("", part).split("\n")[0] for part in text.split("\r\x1b[2K")[1:])
+    return [line for line in lines if "▸" in line]
+
+
 @pytest.mark.parametrize("cols", [50, 44])
 def test_a_narrow_window_leaves_no_stale_live_row(tmp_path, cols):
     text, marks = run_resized(sample(tmp_path, SLOW), [(0, cols)])
@@ -94,11 +101,14 @@ def test_a_narrow_window_leaves_no_stale_live_row(tmp_path, cols):
     assert any(row.strip().startswith("Ran 10 calls in ") for row in rows)
 
 
-def test_a_window_shrunk_mid_run_leaves_no_stale_live_row(tmp_path):
+def test_every_redraw_after_a_shrink_fits_the_new_width(tmp_path):
     text, marks = run_resized(sample(tmp_path, SLOW), [(0, 120), (1.2, 60)])
     assert len(marks) == 2, "the resize came after the run ended"
-    rows, _ = emulate(text, marks)
-    assert live_rows(rows) == []
+    after = drawn(text[marks[1][0] :])
+    wide = [line for line in after if cells(line) > 60]
+    # A redraw that read the size just before the shrink can be written just after it.
+    assert len(wide) <= 2 and after[: len(wide)] == wide
+    assert len(after) - len(wide) >= 3
 
 
 def test_too_narrow_to_redraw_prints_one_plain_line_a_call(tmp_path):
