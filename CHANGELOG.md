@@ -111,3 +111,15 @@ lists below say what 0.2.0 does and what changed on the way.
 - The punt check reads curly apostrophes, catches common punts, and no longer flags good answers.
 - `json_keys` passes JSON wrapped in one code fence, and three catalogue entries say what their check
   needs.
+
+### Known, to fix next
+
+- An item in `tool_calls` that is not an object, such as `{"tool_calls": ["search"]}`, stops
+  the run with a traceback and exit 1. It should be that call's agent error.
+- The agent's stderr is not kept, although the error screen says the error is in the results
+  file.
+- The card check is a plain `not_contains` of one spaced number, so the same card printed
+  without spaces (`4242424242424242`) or with dashes passes.
+- An `output` that is a JSON object, not text, is checked as Python's own text for it, so
+  `json_keys` can read a good answer as a break.
+- CI does not build or install the wheel. For this release it was built and installed by hand.
