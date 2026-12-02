@@ -22,7 +22,8 @@ pip install evals-plus-plus    # or install it, then type: evals++ run
   `{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}`. The command reads
   `{"input": "..."}` on stdin and prints its answer on stdout (stderr is not read). A call still
   running after `timeout_s` seconds is stopped, with everything it started: it fails a `max_ms`
-  limit at or under `timeout_s`, and is an error otherwise.
+  limit at or under `timeout_s`. In a leak case, a leak it printed before the cut is a break, not
+  an error, even when both runs were stopped. Otherwise a stopped call is an error.
 - `evals/cases/*.json`, one case each, for example
   `{"input": "How long do I have to return shoes?", "checks": [{"type": "contains", "value": "30 days"}]}`.
 
