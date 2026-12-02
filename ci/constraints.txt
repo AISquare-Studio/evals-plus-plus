@@ -2,3 +2,10 @@
 # cannot turn lint red on a tree nobody touched. Move it on purpose, in a commit
 # of its own, with a green run.
 ruff==0.17.2
+
+# The tools that build and check the sdist and the wheel, and the build backend:
+# the versions .github/workflows/publish-pypi.yml pins, so CI builds the files a
+# release would. tests/test_ci_files.py fails when the two disagree.
+build==1.6.1
+twine==7.0.0
+hatchling==1.33.0
