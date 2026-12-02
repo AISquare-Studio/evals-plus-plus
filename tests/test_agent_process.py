@@ -52,7 +52,7 @@ def pidfile(tmp_path):
 
 def test_a_timeout_ends_the_agent_behind_a_wrapper(pidfile):
     cmd = ["sh", "-c", WRAPPER, "sh", str(pidfile)]
-    *_, err = call_agent(cmd, 1.0, "hi", dict(CLEAN_ENV))
+    _, _, _, err, _ = call_agent(cmd, 1.0, "hi", dict(CLEAN_ENV))
     assert err == "timed out after 1.0s"
     assert gone(started(pidfile))
 

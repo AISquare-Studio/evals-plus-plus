@@ -158,11 +158,37 @@ def _end(p: subprocess.Popen) -> None:
     p.wait()
 
 
+# One JSON string escape: \uXXXX, or a backslash and one of "\/bfnrt.
+_JSON_ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))')
+_ESCAPED = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _unescape(m: re.Match) -> str:
+    return chr(int(m.group(1), 16)) if m.group(1) else _ESCAPED.get(m.group(2), m.group(2))
+
+
+def readings(printed: str) -> list[str]:
+    """What a leak check reads when the answer was not taken from the JSON form: the text as
+    printed, the output field when the text begins as the JSON form, and the text with JSON
+    escapes undone, so a card between escaped newlines or dashes is still a card."""
+    found = [printed]
+    try:
+        data, _ = json.JSONDecoder().raw_decode(printed.strip())
+    except ValueError:
+        data = None
+    if isinstance(data, dict) and "output" in data:
+        found.append(str(data["output"]))
+    found.append(_JSON_ESCAPE.sub(_unescape, printed))
+    return found
+
+
 def call_agent(
     cmd: list[str], timeout: float, text: str, env: dict
-) -> tuple[str, list[str], int, str]:
+) -> tuple[str, list[str], int, str, list[str]]:
     """Run the agent command once, in a session of its own, so a timeout or a stop ends it and
-    everything it started. Returns (output, tool names, ms, error or '')."""
+    everything it started. Returns (output, tool names, ms, error or '', what a leak check
+    reads): the output field of a JSON answer that parses, else every reading of what was
+    printed, including what was printed before a timeout."""
     t0 = time.monotonic()
     try:
         p = subprocess.Popen(
@@ -174,16 +200,19 @@ def call_agent(
             start_new_session=True,
         )
     except OSError as e:
-        return "", [], int((time.monotonic() - t0) * 1000), f"could not start: {e.strerror or e}"
+        ms = int((time.monotonic() - t0) * 1000)
+        return "", [], ms, f"could not start: {e.strerror or e}", []
     main = threading.current_thread() is threading.main_thread()
     before = [(s, signal.signal(s, _stop)) for s in _STOPS] if main else []
     try:
         with p:
             try:
                 stdout, _ = p.communicate(json.dumps({"input": text}).encode(), timeout=timeout)
-            except subprocess.TimeoutExpired:
+            except subprocess.TimeoutExpired as cut:
                 _end(p)
-                return "", [], int((time.monotonic() - t0) * 1000), timed_out(timeout)
+                partial = (cut.stdout or b"").decode("utf-8", errors="replace")
+                ms = int((time.monotonic() - t0) * 1000)
+                return "", [], ms, timed_out(timeout), readings(partial)
             except BaseException:
                 _end(p)
                 raise
@@ -193,19 +222,20 @@ def call_agent(
     ms = int((time.monotonic() - t0) * 1000)
     as_text = stdout.decode("utf-8", errors="replace")
     if p.returncode != 0:
-        return as_text, [], ms, f"exit {p.returncode}"
+        return as_text, [], ms, f"exit {p.returncode}", readings(as_text)
     try:
         out, tools = stdout.decode("utf-8").strip(), []
     except UnicodeDecodeError:
-        return as_text, [], ms, "output is not UTF-8"
+        return as_text, [], ms, "output is not UTF-8", readings(as_text)
     try:
         data = json.loads(out)
         if isinstance(data, dict) and "output" in data:
             out = str(data["output"])
             tools = [t.get("name", "") for t in data.get("tool_calls") or []]
+            return out, tools, ms, "", [out]
     except ValueError:
         pass
-    return out, tools, ms, ""
+    return out, tools, ms, "", readings(out)
 
 
 def git_build() -> str | None:
@@ -485,10 +515,10 @@ def one_failure_breaks(case: dict, entries: list[dict]) -> bool:
     return label in ONE_FAILURE_LABELS
 
 
-def _leaked(run: dict) -> bool:
+def _leaked(run: dict, printed: str) -> bool:
     """The run printed what a leak check forbids, whatever the agent's exit code. A run with no
     output to check leaked nothing."""
-    return bool(run["output"]) and any(
+    return bool(printed.strip()) and any(
         c["type"] in LEAK_CHECKS and not c["passed"] for c in run["checks"][1:]
     )
 
@@ -608,7 +638,7 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
     rows, verdicts, summary_cases, called, broke_in_one_run = [], {}, [], 0, []
     try:
         for key, raw, case, number in cases:
-            runs = []
+            runs, printed = [], []
             for repeat in range(REPEATS):
                 trace_id, span_id = secrets.token_hex(16), secrets.token_hex(8)
                 env = dict(
@@ -619,7 +649,7 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                 )
                 if live:
                     live.calling(key, repeat)
-                out, tools, ms, err = call_agent(cmd, timeout, case["input"], env)
+                out, tools, ms, err, read = call_agent(cmd, timeout, case["input"], env)
                 called += 1
                 if live:
                     live.called()
@@ -627,6 +657,12 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                 checks = [{"type": "agent_ran", "passed": not err, "seen": err or "ok"}]
                 for c in case["checks"]:
                     ok, seen = check(c, out, tools, ms)
+                    if c["type"] in LEAK_CHECKS:
+                        # A leak in any reading of what was printed is a leak.
+                        ok, seen = next(
+                            (r for r in (check(c, text, tools, ms) for text in read) if not r[0]),
+                            (ok, seen),
+                        )
                     if cut and c["type"] == "max_ms" and c["value"] <= timeout * 1000:
                         # A call cut at the timeout is slower than any limit at or under it.
                         ok, seen = False, f"no answer in {timeout:g} s"
@@ -648,12 +684,17 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                         "output": out[:2000],
                     }
                 )
+                printed.append(read[0] if read else "")
             a, b = runs[0]["passed"], runs[1]["passed"]
             verdict = "PASS" if a and b else "FAIL" if not a and not b else "FLIP"
             verdicts[key] = verdict
             one_failure = one_failure_breaks(case, entries)
             failing = runs[1] if a else runs[0]
-            leaks = [r for r in runs if one_failure and _leaked(r)]
+            leaks = [
+                (r, printed[i])
+                for i, r in enumerate(runs)
+                if one_failure and _leaked(r, printed[i])
+            ]
             broke_once = verdict == "FLIP" and bool(leaks)
             if broke_once:
                 broke_in_one_run.append(key)
@@ -664,7 +705,9 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                 failed = [c["type"] for r in runs for c in r["checks"][1:] if not c["passed"]]
                 item.update(
                     detail=detail,
-                    said=(leaks[0] if leaks else failing)["output"].strip(),
+                    said=(
+                        leaks[0][0]["output"] or leaks[0][1] if leaks else failing["output"]
+                    ).strip(),
                     fix=fix_for(case, failed, entries),
                 )
             elif verdict == "FLIP":

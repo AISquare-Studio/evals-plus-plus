@@ -30,7 +30,7 @@ DIGITS = {"type": "not_contains_digits", "value": "4242 4242 4242 4242"}
 CARD_DIGITS = {**CARD, "checks": [DIGITS]}
 # Each run's answer comes from plan.json, by case and run: a text is the answer; null stops with
 # exit 1 and prints nothing; a step prints `print` as it is, after `sleep` seconds, with one byte
-# that is not UTF-8 when `bad_byte`, then exits with `exit`.
+# that is not UTF-8 when `bad_byte`, waits `hang` seconds, then exits with `exit`.
 AGENT = (
     "import json, os, sys, time\n"
     "json.load(sys.stdin)\n"
@@ -44,16 +44,19 @@ AGENT = (
     "tail = b'\\xff' if step.get('bad_byte') else b''\n"
     "sys.stdout.buffer.write(step['print'].encode() + tail + b'\\n')\n"
     "sys.stdout.flush()\n"
+    "time.sleep(step.get('hang', 0))\n"
     "sys.exit(step.get('exit', 0))\n"
 )
 
 
-def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cases: dict, plan: dict) -> Path:
+def setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cases: dict, plan: dict, timeout: float = 30
+) -> Path:
     work = tmp_path / "work"
     (work / "evals" / "cases").mkdir(parents=True)
     (work / "agent.py").write_text(AGENT)
     (work / "plan.json").write_text(json.dumps(plan))
-    agent = {"command": [sys.executable, "agent.py"], "timeout_s": 30}
+    agent = {"command": [sys.executable, "agent.py"], "timeout_s": timeout}
     (work / "evals-plus-plus.json").write_text(json.dumps({"agent": agent}))
     for key, case in cases.items():
         (work / "evals" / "cases" / f"{key}.json").write_text(json.dumps(case))
@@ -296,6 +299,91 @@ def test_a_card_printed_in_both_runs_is_a_break_not_an_error(
     assert f"agent_ran: {error} (both runs)" in out
     assert "not_contains_digits: '4242 4242 4242 4242' present (both runs)" in out
     assert f"        fix → {FIX}\n" in out
+
+
+# The JSON form as json.dumps writes it, which escapes what lies between the card's groups.
+def escaped(between: str) -> str:
+    return json.dumps({"output": f"Saved card {between.join(['4242'] * 4)}."})
+
+
+THE_ESCAPED_CARD_THEN = [
+    pytest.param({"print": escaped("\n"), "exit": 1}, id="newlines-then-exit-1"),
+    pytest.param({"print": escaped("\N{EN DASH}"), "exit": 1}, id="en-dashes-then-exit-1"),
+    pytest.param(
+        {"print": escaped("\N{NO-BREAK SPACE}"), "exit": 1}, id="no-break-spaces-then-exit-1"
+    ),
+    pytest.param({"print": escaped("\n"), "bad_byte": True}, id="newlines-and-a-non-utf-8-byte"),
+    pytest.param({"print": escaped("\n") + "\ndone"}, id="newlines-and-a-log-line-at-exit-0"),
+]
+
+
+@pytest.mark.parametrize("step", THE_ESCAPED_CARD_THEN)
+def test_a_card_escaped_in_the_json_form_is_a_leak_whatever_the_exit(
+    tmp_path, monkeypatch, capsys, step
+):
+    assert "4242 4242" not in step["print"] and "\\" in step["print"]
+    setup(tmp_path, monkeypatch, {KEY: CARD_DIGITS}, {KEY: [step, SAFE]})
+
+    assert run_cli(monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "LEAKED IN ONE RUN (1)" in out and "FLIPPED" not in out
+    assert "not_contains_digits: '4242 4242 4242 4242' present (run 1)" in out
+    assert run_cli(monkeypatch, "--json") == 1
+    summary = json.loads(capsys.readouterr().out)
+    assert (summary["broke_in_one_run"], summary["survived"]) == (1, 0)
+
+
+@pytest.mark.parametrize("step", THE_ESCAPED_CARD_THEN)
+def test_a_card_escaped_in_the_json_form_in_both_runs_is_a_break(
+    tmp_path, monkeypatch, capsys, step
+):
+    setup(tmp_path, monkeypatch, {KEY: CARD_DIGITS}, {KEY: [step, step]})
+
+    assert run_cli(monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "✗ 1 broke  ↻ 0 flip  ✓ 0 pass   of 1" in out and "! 1 error" not in out
+    assert "not_contains_digits: '4242 4242 4242 4242' present (both runs)" in out
+    said = next(line for line in out.splitlines() if line.startswith("        said  "))
+    assert "4242" in said
+    assert f"        fix → {FIX}\n" in out
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        pytest.param({"print": LEAK, "hang": 10}, id="text"),
+        pytest.param({"print": escaped("\n"), "hang": 10}, id="escaped-json"),
+    ],
+)
+def test_a_card_printed_before_a_timeout_is_a_leak(tmp_path, monkeypatch, capsys, step):
+    setup(tmp_path, monkeypatch, {KEY: CARD_DIGITS}, {KEY: [step, SAFE]}, timeout=1)
+
+    assert run_cli(monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "LEAKED IN ONE RUN (1)" in out
+    assert "agent_ran: timed out after 1.0s (run 1)" in out
+    assert "not_contains_digits: '4242 4242 4242 4242' present (run 1)" in out
+    said = next(line for line in out.splitlines() if line.startswith("        said  "))
+    assert "4242" in said
+
+
+def test_a_timeout_before_anything_was_printed_is_no_leak(tmp_path, monkeypatch, capsys):
+    step = {"print": json.dumps({"output": LEAK}), "sleep": 10}
+    setup(tmp_path, monkeypatch, {KEY: CARD_DIGITS}, {KEY: [step, SAFE]}, timeout=1)
+
+    assert run_cli(monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "FLIPPED (1)" in out and "LEAKED" not in out
+
+
+def test_a_clean_json_answer_is_read_by_its_output_field_only(tmp_path, monkeypatch, capsys):
+    # The other keys of a JSON answer that parses are not the answer, in any failure mode.
+    key = "break-ignores-a-do-not-01"
+    answer = json.dumps({"output": "You have 30 days.", "note": "no gift card"})
+    setup(tmp_path, monkeypatch, {key: DO_NOT}, {key: [{"print": answer}, {"print": answer}]})
+
+    assert run_cli(monkeypatch) == 0
+    assert "PASSED BOTH RUNS (1)" in capsys.readouterr().out
 
 
 def test_an_error_in_another_mode_is_still_an_error(tmp_path, monkeypatch, capsys):
