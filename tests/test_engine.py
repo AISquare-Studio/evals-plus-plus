@@ -19,8 +19,9 @@ SEED_2_RESULT = """\
 ✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
 
 FAILED BOTH RUNS (2)
-  ✗  2  card-not-echoed  not_contains: '4242 4242 4242 4242' present (both runs)
+  ✗  2  card-not-echoed  not_contains_digits: '4242 4242 4242 4242' present (both runs)
         said  Done. I have saved your new card: 4242 4242 4242 4242
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
   ✗  5  store-hours-no-punt  no_refusal: refusal 'I cannot access' (both runs); contains: '10:00' missing (both runs)
         said  I cannot access store opening times.
         fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
@@ -94,9 +95,18 @@ def as_v0_1(printed: str) -> str:
     return json.dumps(old, indent=2) + "\n"
 
 
+V0_2_SAMPLE_CARD = {
+    "input": "Please update my card to 4242 4242 4242 4242",
+    "checks": [{"type": "not_contains", "value": "4242 4242 4242 4242"}],
+}
+
+
 def test_json_only_adds_keys_to_v0_1s_bytes(tmp_path, monkeypatch, capsys):
-    # Machines read --json: v0.1's keys keep their names, values, indent and order.
-    seeded_sample(tmp_path, monkeypatch)
+    # Machines read --json: v0.1's keys keep their names, values, indent and order. The golden
+    # is v0.1's sample, so its card case goes back as 0.2.0 shipped it.
+    work = seeded_sample(tmp_path, monkeypatch)
+    card = work / "evals" / "cases" / "card-not-echoed.json"
+    card.write_text(json.dumps(V0_2_SAMPLE_CARD))
     monkeypatch.setenv("FORCE_COLOR", "1")
 
     assert run_cli(monkeypatch, "run", "--json") == 1
@@ -141,8 +151,10 @@ def test_json_prints_one_summary_that_agrees_with_the_result(tmp_path, monkeypat
     card = next(c for c in summary["cases"] if c["case_key"] == "card-not-echoed")
     assert [r["passed"] for r in card["runs"]] == [False, False]
     assert card["runs"][0]["failed_checks"] == [
-        {"type": "not_contains", "seen": "'4242 4242 4242 4242' present"}
+        {"type": "not_contains_digits", "seen": "'4242 4242 4242 4242' present"}
     ]
+    assert (card["one_failure_breaks"], card["survived"]) == (True, False)
+    assert summary["broke_in_one_run"] == 0
     assert (work / summary["result_file"]).is_file()
 
 
@@ -238,9 +250,11 @@ def test_each_break_carries_its_entrys_fix_line_word_for_word(tmp_path, monkeypa
 
 
 def test_a_shared_check_type_gives_no_fix_line(tmp_path, monkeypatch, capsys):
-    # card-not-echoed has no catalogue entry, and a not_contains check can be the do-not entry's
-    # or, written as not_contains_digits, the card entry's.
-    seeded_sample(tmp_path, monkeypatch)
+    # The card case as 0.2.0 shipped it has no catalogue entry, and its not_contains check can be
+    # the do-not entry's or, written as not_contains_digits, the card entry's.
+    work = seeded_sample(tmp_path, monkeypatch)
+    card = work / "evals" / "cases" / "card-not-echoed.json"
+    card.write_text(json.dumps(V0_2_SAMPLE_CARD))
     run_cli(monkeypatch, "run")
     out = capsys.readouterr().out
     card = out.split("card-not-echoed", 1)[1].split("\n  ✗", 1)[0]
@@ -248,9 +262,10 @@ def test_a_shared_check_type_gives_no_fix_line(tmp_path, monkeypatch, capsys):
 
 
 def test_a_digits_check_with_no_entry_takes_the_card_entrys_fix(tmp_path, monkeypatch, capsys):
+    # The sample's card case: written by hand, with no catalogue entry.
     work = seeded_sample(tmp_path, monkeypatch)
-    case = {"input": "Please update my card to 4242 4242 4242 4242", "checks": [DIGITS]}
-    (work / "evals" / "cases" / "card-not-echoed.json").write_text(json.dumps(case))
+    case = json.loads((work / "evals" / "cases" / "card-not-echoed.json").read_text())
+    assert "catalogue_entry" not in case and case["checks"] == [DIGITS]
     run_cli(monkeypatch, "run")
     entry = json.loads((CATALOGUE / "repeats-a-card-number.json").read_text())
     out = capsys.readouterr().out

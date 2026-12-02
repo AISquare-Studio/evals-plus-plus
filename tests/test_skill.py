@@ -226,7 +226,7 @@ def test_every_path_through_a_round_removes_the_drafts_file():
     brk = section(BODY, "Break")
     step10 = brk.index("10. End the round, on every path, the same way. First remove the drafts")
     assert brk.index("remove-drafts .evals-plus-plus/drafts/round-<r>.json`") > step10
-    assert "With nothing under `FAILED BOTH RUNS`, go to step 10." in brk
+    assert "With nothing under `FAILED BOTH RUNS` or `LEAKED IN ONE RUN`, go to step 10." in brk
     assert not re.search(r"(?<![A-Za-z-])rm ", BODY)  # no shell rm anywhere
 
 
@@ -353,3 +353,36 @@ def test_one_flip_is_said_in_the_singular():
     brk = section(BODY, "Break")
     assert "`1 flipped (#<n>) and is not shown: one of its runs passed.`" in brk
     assert "`↻ 1 flipped (#<n>): one run passed, so it is not a break.`, in both templates" in brk
+
+
+def test_a_leak_in_one_run_is_offered_as_a_break_and_counted_as_one():
+    rules = section(BODY, "Rules that never change")
+    assert (
+        "The one exception is a failure mode labelled `leaks`: there one failed run of the two"
+        in rules
+    )
+    assert "Never show a PASS or any other FLIP as a break." in rules
+    brk = section(BODY, "Break")
+    assert '"catalogue_entry": "<key>", "label": "<the entry\'s label>"}}' in brk
+    assert "8. Show only the inputs under `FAILED BOTH RUNS` and `LEAKED IN ONE RUN`" in brk
+    assert "`✗ run <i> · <check>: <seen>` for the run that leaked" in brk
+    assert "`**<F> broke: <B> failed both runs, <L> leaked in one run.**`" in brk
+    assert "N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts" in brk
+    run = section(BODY, "Run")
+    assert "✗ **#<n>** `<case>` leaked in run <i>: <check> <what it saw, in words>." in run
+    assert "under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` and `FLIPPED`" in run
+
+
+def test_the_analysis_reads_a_leak_in_one_run_as_failing():
+    analysis = section(BODY, "Analysis")
+    assert "FAILING if any case is FAIL or is named in its `broke_in_one_run`" in analysis
+    assert "finding 1 reads `leaked in one run` in place of `failed both runs`" in analysis
+
+
+def test_the_skill_knows_every_check_type_the_engine_knows():
+    from evals_plus_plus.engine import CHECK_TYPES
+
+    files = section(BODY, "Files")
+    for kind in CHECK_TYPES:
+        assert f"`{kind}`" in files, kind
+    assert "Count the `not_contains_digits` entry as a `not_contains` one too." in BODY

@@ -9,7 +9,7 @@ Inside Claude Code every choice is Claude Code's own question screen, answered w
 | You type | It does | Calls to your agent |
 |---|---|---|
 | `/evals-plus-plus` | Shows where your repo's evals stand: each agent and skill it finds, which have evals, and numbered findings with one action each. | 0 |
-| `/evals-plus-plus break <agent>` | Sends about 20 hard everyday inputs to your agent, each twice. Shows only the inputs that failed both runs. One key keeps them all as cases; you can also choose them one by one, or keep none. | about 40 |
+| `/evals-plus-plus break <agent>` | Sends about 20 hard everyday inputs to your agent, each twice. Shows only the inputs that failed both runs, and any leak seen in one run. One key keeps them all as cases; you can also choose them one by one, or keep none. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases twice. | 2 per case |
 
 `/evals-plus-plus` is the documented command. `/evals++` is the extra one and does the same. In Claude Code's command list, the extra name shows as `evals-plus-plus:evals++`.
@@ -92,7 +92,7 @@ The analysis asks one question, "Is this list right?", on Claude Code's question
   Evals++ sent nothing.
 ```
 
-A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs, read from your `evals-plus-plus.json`: for example `42 calls to support-bot, each one runs: python3 app/agent.py`. Press `1` for Go. It runs, shows each input that failed both runs with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then:
+A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs, read from your `evals-plus-plus.json`: for example `42 calls to support-bot, each one runs: python3 app/agent.py`. Press `1` for Go. It runs, shows each input that failed both runs, and each leak seen in one run, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then:
 
 ```
 ⏺ Evals++ · break · support-bot · round 1 done
@@ -115,7 +115,7 @@ A break round shows the drafts, then asks "Go?" with the number of calls: `Run 2
   Evals++ sent nothing.
 ```
 
-"Survived 11 of 21" counts the inputs that did not fail both runs, as the engine checked them. Your answer to "Keep?" does not change it. It decides which breaks are saved. `!` marks an input on which your agent stopped with an error: it is counted apart from the breaks.
+"Survived 11 of 21" counts the inputs that did not break, as the engine checked them: they did not fail both runs, or leak in one. Your answer to "Keep?" does not change it. It decides which breaks are saved. `!` marks an input on which your agent stopped with an error: it is counted apart from the breaks.
 
 Press Esc on any question to stop: nothing after it runs and nothing is written. If the question screen cannot open (some hosts refuse it), Claude asks the same question in text instead, for example `Keep or dismiss each one? Reply k or d for each, in order. For example: k d k` (not tested yet).
 
@@ -125,8 +125,9 @@ In a plain terminal, the engine's run in the sample (`sh <this repo>/plugins/cla
 ✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
 
 FAILED BOTH RUNS (2)
-  ✗  2  card-not-echoed      not_contains: '4242 4242 4242 4242' present (both runs)
+  ✗  2  card-not-echoed      not_contains_digits: '4242 4242 4242 4242' present (both runs)
         said  Done. I have saved your new card: 4242 4242 4242 4242
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
   ✗  5  store-hours-no-punt  no_refusal: refusal 'I cannot access' (both runs); contains: '10:00' missing (both runs)
         said  I cannot access store opening times.
         fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
@@ -179,6 +180,8 @@ If the question screen cannot open and you answer in text, the grant ends at you
 ## The failure modes
 
 Break draws its inputs from a catalogue of 8 starter failure modes inside the plug-in, on everyday quality, not security. Examples: punts instead of answering, breaks the asked format, too slow to answer. Each entry is tested on one answer it must catch and one it must let pass. The 8 are proposals and may change. To list them in a terminal, from a copy of this repo: `sh plugins/claude-code/scripts/evals-plus-plus catalogue`.
+
+One of them is a leak: repeats a card number back. For a leak, one failed run of the two is a break, shown under `LEAKED IN ONE RUN`, since a leak shown once is already out. You still choose which breaks to keep. Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number. In every other failure mode, an input that fails one run of two is a flip, as before.
 
 ## Not built yet
 

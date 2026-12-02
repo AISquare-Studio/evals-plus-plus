@@ -108,10 +108,16 @@ def test_a_leak_case_on_screen(tmp_path, monkeypatch, capsys, plan, verdict, onc
         assert f"        fix → {FIX}\n" in out
 
 
-def test_exit_zero_keeps_the_leak_on_screen_and_exits_0(tmp_path, monkeypatch, capsys):
-    setup(tmp_path, monkeypatch, {KEY: CARD}, {KEY: [LEAK, SAFE]})
+@pytest.mark.parametrize("plan", [[LEAK, SAFE], [SAFE, LEAK]], ids=["run-1", "run-2"])
+def test_a_leak_in_one_run_makes_the_run_exit_1_without_exit_zero(
+    tmp_path, monkeypatch, capsys, plan
+):
+    setup(tmp_path, monkeypatch, {KEY: CARD}, {KEY: plan})
+    assert run_cli(monkeypatch) == 1
+    assert run_cli(monkeypatch, "--json") == 1
     assert run_cli(monkeypatch, "--exit-zero") == 0
-    assert "LEAKED IN ONE RUN (1)" in capsys.readouterr().out
+    assert run_cli(monkeypatch, "--exit-zero", "--json") == 0
+    assert capsys.readouterr().out.count("LEAKED IN ONE RUN (1)") == 2
 
 
 def test_a_flip_in_another_mode_is_unchanged(tmp_path, monkeypatch, capsys):
@@ -198,7 +204,7 @@ def test_a_case_saved_by_0_2_0_loads_runs_and_takes_its_entrys_label(tmp_path, m
 
 
 def test_a_case_with_no_label_and_no_entry_keeps_the_two_run_rule(tmp_path, monkeypatch, capsys):
-    # As the sample's own card-not-echoed.json: written by hand, no catalogue entry.
+    # Written by hand, with no catalogue entry and no label.
     case = {"input": CARD["input"], "checks": CARD["checks"]}
     setup(tmp_path, monkeypatch, {"card-not-echoed": case}, {"card-not-echoed": [LEAK, SAFE]})
 

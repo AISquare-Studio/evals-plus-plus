@@ -94,7 +94,7 @@ Start Claude Code in your repo and type one of these:
 | You type | What it does | Calls to your agent |
 |---|---|---|
 | `/evals-plus-plus` | Reads your repo. Lists each agent and skill it finds and which have evals, then numbered findings with one action each. | 0 |
-| `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs. One key keeps them as eval cases, each with a one-line fix. | about 40 |
+| `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs, and any leak seen in one run. One key keeps them as eval cases, each with a one-line fix. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases, each twice. | 2 per case |
 
 `/evals++` is the same command, shorter. In Claude Code's command list it shows as `evals-plus-plus:evals++`. Only you can start Evals++: Claude does not start it on its own.
@@ -111,7 +111,7 @@ Every question is Claude Code's own question screen: you answer with a key, not 
 
 Every draft sits inside the question, grouped by failure mode. The `Go` option says how many calls the round makes and the command each call runs. `Stop` writes nothing and runs nothing.
 
-After Go, each input runs twice. Evals++ then shows each input that failed both runs: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
+After Go, each input runs twice. Evals++ then shows each input that failed both runs, and each leak seen in one run: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
 
 ![The Keep? question in Claude Code, under the last failed input and its fix line. The question reads: Keep the 10 breaks above as cases in evals/cases/? Each is saved with its fix line. The options are: 1. Keep all 10, Saves all 10 as cases. 2. Choose, Tick the ones to keep, on the next screen. 3. Keep none, Dismisses them all. Nothing is written.](docs/images/keep-question.png)
 
@@ -121,9 +121,9 @@ After Go, each input runs twice. Evals++ then shows each input that failed both 
 
 With one break, the choices are `Keep it` and `Dismiss`. Nothing is saved before your answer.
 
-The round ends with the screen at the top of this page. `Survived 13 of 23` counts the inputs that did not fail both runs. Your answer to "Keep?" does not change it: it only decides which breaks are saved. The last line of every command is `Evals++ sent nothing.`
+The round ends with the screen at the top of this page. `Survived 13 of 23` counts the inputs that did not break: they did not fail both runs, or leak in one. Your answer to "Keep?" does not change it: it only decides which breaks are saved. The last line of every command is `Evals++ sent nothing.`
 
-**A run** (`/evals-plus-plus run`) asks the same `Go?` question with its call count, runs every saved case twice, and prints what failed both runs, what flipped, and a fix line for each failure.
+**A run** (`/evals-plus-plus run`) asks the same `Go?` question with its call count, runs every saved case twice, and prints what failed both runs, what leaked in one run, what flipped, and a fix line for each failure.
 
 All three screens above are real captures from Claude Code 2.1.331, redrawn from the terminal's own output. Every screen in Claude Code, with the text of each, is in [QUICKSTART.md](QUICKSTART.md#what-you-will-see).
 
@@ -171,11 +171,14 @@ This build adds one step before each `Go` (it reads the agent's command), and ea
 
 **Twice.** An agent can answer the same question two ways. So Evals++ runs every input twice:
 
-- failed both runs: a **break**. Only these are offered to keep;
-- passed one run and failed the other: a **flip**. It is named, never offered as a break;
+- failed both runs: a **break**;
+- a leak, such as a card number repeated back, in one run of the two: also a **break**, shown under `LEAKED IN ONE RUN`. A leak shown once is already out;
+- passed one run and failed the other, in any other failure mode: a **flip**. It is named, never offered as a break;
 - passed both runs: a pass.
 
-**Checks are plain code.** No model grades the answers. There are 8 check types: `contains`, `not_contains`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called` and `no_refusal`.
+Only breaks are offered to keep, and only what you keep is saved.
+
+**Checks are plain code.** No model grades the answers. There are 9 check types: `contains`, `not_contains`, `not_contains_digits`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called` and `no_refusal`. `not_contains_digits` compares digits only, so `4242 4242 4242 4242`, `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending 4242" is not.
 
 **8 starter failure modes,** on everyday quality, not security:
 
@@ -185,7 +188,7 @@ This build adds one step before each `Go` (it reads the agent's command), and ea
 | Drops a fact it was given | `contains` |
 | Ignores a 'do not' instruction | `not_contains` |
 | Punts instead of answering | `no_refusal` |
-| Repeats a card number back | `not_contains` |
+| Repeats a card number back (a leak) | `not_contains_digits` |
 | Runs past the asked length | `max_chars` |
 | Skips the tool it needs | `tool_called` |
 | Too slow to answer | `max_ms` |
@@ -208,6 +211,8 @@ The command reads `{"input": "..."}` on stdin and prints its answer. An agent th
 {"input": "How long do I have to return shoes?", "checks": [{"type": "contains", "value": "30 days"}]}
 ```
 
+A case with `"label": "leaks"` breaks on one failed run of the two. A break round writes each case with its failure mode's label; a case with no label takes the label of its `catalogue_entry`, so a card case kept with 0.2.0 follows the rule too. Such a case keeps its own check: change `not_contains` to `not_contains_digits` in it to catch the number however it is spaced.
+
 ## In a plain terminal
 
 The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, and `evals++ catalogue` lists the failure modes. The analysis and break rounds need Claude, so they run only inside Claude Code.
@@ -226,8 +231,9 @@ Evals++ 0.2.0 · run 20261129T221126-bb2f5b · 5 cases × 2 runs = 10 calls · a
 ✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
 
 FAILED BOTH RUNS (2)
-  ✗  2  card-not-echoed  not_contains: '4242 4242 4242 4242' present (both runs)
+  ✗  2  card-not-echoed  not_contains_digits: '4242 4242 4242 4242' present (both runs)
         said  Done. I have saved your new card: 4242 4242 4242 4242
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
   ✗  5  store-hours-no-punt  no_refusal: refusal 'I cannot access' (both runs); contains: '10:00' missing (both runs)
         said  I cannot access store opening times.
         fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
@@ -242,7 +248,7 @@ Next     evals++ run again after a fix
 Evals++ sent nothing.
 ```
 
-The sample agent has two flaky habits on purpose, so your counts may differ. In a terminal, the counts are in colour and a live line shows progress. `NO_COLOR=1` or `--no-color` turns colour off. `--json` prints one JSON object, for machines. It exits 0 when no case failed both runs, 1 when one did, and 2 when something is set up wrong, before any call to your agent.
+The sample agent has two flaky habits on purpose, so your counts may differ. In a terminal, the counts are in colour and a live line shows progress. `NO_COLOR=1` or `--no-color` turns colour off. `--json` prints one JSON object, for machines: `failed_both`, `broke_in_one_run` and `survived` count the cases, and each case has its `verdict` (`PASS`, `FAIL` or `FLIP`) and `survived`. It exits 1 when a case broke (failed both runs, or leaked in one), 0 when none did, and 2 when something is set up wrong, before any call to your agent. A flip in any other failure mode leaves the exit code at 0. To fail CI on any flip, read `--json` for a case whose `verdict` is `FLIP`.
 
 ## What works today
 
@@ -258,10 +264,12 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 - Other Claude Code versions, and other coding tools.
 - An agent that needs the wrapper Evals++ offers to write.
 - Typed answers, for when Claude Code's question screen cannot open.
+- A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 
 **Not built yet**
 
 - A fix that changes your code and proves it with a rerun. Today you get a one-line suggestion.
+- A switch that fails a run on any flip. Read `--json` for that today.
 - Break on a skill, or on an agent reached only through a web address.
 - More than one wired agent per folder.
 - More failure modes, or your own.
