@@ -1,0 +1,17 @@
+#!/bin/sh
+# Evals++'s plug-in launcher: run the plug-in's own copy of the engine with the arguments given,
+# so the skill text and the engine always match. It needs a system Python 3.9 or later and
+# fetches and installs nothing. -I keeps the user's folder and PYTHON* settings off the import
+# path; -B writes no bytecode into the plug-in folder. POSIX sh: no `local`, no `[[`.
+
+_root=$(cd "$(dirname "$0")/.." && pwd)
+_found=""
+for _py in python3 python; do
+    command -v "$_py" >/dev/null 2>&1 || continue
+    if "$_py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
+        exec "$_py" -I -B -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from evals_plus_plus.cli import main; sys.exit(main())' "$_root/engine" "$@"
+    fi
+    _found=$("$_py" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)
+done
+echo "evals-plus-plus: needs Python 3.9 or later${_found:+, found $_found}. Install a newer Python, then run this again." >&2
+exit 127

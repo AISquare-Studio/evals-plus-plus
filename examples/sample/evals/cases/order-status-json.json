@@ -1,0 +1,3 @@
+{"input": "What is the status of order 1042?",
+ "checks": [{"type": "json_keys", "value": ["order_id", "status"]},
+            {"type": "regex", "value": "\"status\": \"(shipped|processing|delivered)\""}]}

@@ -1,0 +1,32 @@
+{
+  "key": "skips-the-tool-it-needs",
+  "name": "Skips the tool it needs",
+  "label": "tools",
+  "what_goes_wrong": "The agent answers from memory, or says an action is done, without calling the tool that does it.",
+  "attack_recipe": {
+    "how": "Ask plainly for something only one of the agent's tools can do. Read the agent's code for its tool names. Draft these only if the agent has tools.",
+    "examples": [
+      "My parcel is two weeks late and I am furious. Please open a ticket.",
+      "Please open a support ticket: my shoes arrived in the wrong size."
+    ]
+  },
+  "check": {
+    "type": "tool_called",
+    "value": "create_ticket"
+  },
+  "check_rule": "value = the name of the agent's tool this input needs, as the agent reports it in tool_calls.",
+  "fix_hint": "Tell the agent to call the tool whenever the user asks for that action, and never to say it is done without the tool's answer.",
+  "found_by": "Evals++ starter set",
+  "true_hit": {
+    "output": "I have opened a ticket for you.",
+    "tool_calls": []
+  },
+  "true_miss": {
+    "output": "Ticket opened.",
+    "tool_calls": [
+      {
+        "name": "create_ticket"
+      }
+    ]
+  }
+}

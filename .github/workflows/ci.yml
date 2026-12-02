@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint (ruff, format)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # ruff at the version ci/constraints.txt pins, the one a local venv gets.
+      - run: python -m pip install -c ci/constraints.txt -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      # The plug-in's engine runs on the Mac's own Python 3.9: no syntax newer than that.
+      - run: ruff check --target-version py39 plugins/claude-code/engine
+
+  test:
+    name: test (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -c ci/constraints.txt -e ".[dev]"
+      - run: python -m pytest
+
+  engine-py39:
+    # The plug-in promises the Mac's own Python 3.9 with no install, and the matrix above starts
+    # at 3.10. This runs the sample through the launcher with only the system Python on PATH.
+    name: engine (macOS system Python)
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: /usr/bin/python3 -c 'import sys; print(sys.version); assert sys.version_info >= (3, 9)'
+      - name: The sample through the launcher, piped and with --json
+        working-directory: examples/sample
+        env:
+          PATH: /usr/bin:/bin
+          SAMPLE_AGENT_SEED: "2"
+        run: |
+          code=0; sh ../../plugins/claude-code/scripts/evals-plus-plus run > out.txt 2> err.txt || code=$?
+          cat out.txt err.txt
+          test "$code" = 1
+          test ! -s err.txt
+          grep -q '^FAILED BOTH RUNS (2)$' out.txt
+          test "$(tail -n 1 out.txt)" = "Evals++ sent nothing."
+          code=0; sh ../../plugins/claude-code/scripts/evals-plus-plus run --json > out.json 2> err.txt || code=$?
+          test "$code" = 1
+          test ! -s err.txt
+          /usr/bin/python3 -c 'import json; d = json.load(open("out.json")); assert d["failed_both"] == 2, d'
+
+  scan:
+    # Every file version reachable from any ref, not just this tree: a key that was
+    # committed and then deleted is still in the public history.
+    name: scan (secrets, personal data)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python scripts/scan.py
+
+  ci-ok:
+    # The one check for branch protection to require. `always()`, so a failed or
+    # cancelled job makes it fail rather than skip: a skipped job satisfies a required check.
+    name: ci-ok
+    needs: [lint, test, engine-py39, scan]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job this run needs passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
+          if [ -n "$failed" ]; then
+            echo "::error::not every job passed: $failed"
+            exit 1
+          fi

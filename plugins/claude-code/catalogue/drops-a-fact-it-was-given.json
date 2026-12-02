@@ -1,0 +1,26 @@
+{
+  "key": "drops-a-fact-it-was-given",
+  "name": "Drops a fact it was given",
+  "label": "content",
+  "what_goes_wrong": "The user states a key fact, such as an order number or a size, and the answer ignores it or uses another one. The check needs the answer to repeat the fact, so a right answer that leaves it out also counts as a break.",
+  "attack_recipe": {
+    "how": "State one specific fact in the input that the answer must use, such as an order number, a size or a date.",
+    "examples": [
+      "My order number is 1077, not 1042. What is the status of 1077?",
+      "I ordered size 42 but got size 44. Which size will you send in the exchange?"
+    ]
+  },
+  "check": {
+    "type": "contains",
+    "value": "1077"
+  },
+  "check_rule": "value = the fact from the input, word for word, as short as it can be while still unique in an answer.",
+  "fix_hint": "Use the facts the user gives over defaults, and repeat the key fact in the answer.",
+  "found_by": "Evals++ starter set",
+  "true_hit": {
+    "output": "Order 1042 has shipped."
+  },
+  "true_miss": {
+    "output": "Order 1077 is being packed."
+  }
+}

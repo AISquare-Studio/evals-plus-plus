@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/AISquare-Studio/evals-plus-plus/discussions
+    about: Ask how to do something, or start a discussion before it is a feature.
+  - name: Security vulnerability
+    url: https://github.com/AISquare-Studio/evals-plus-plus/security/policy
+    about: Please report security problems privately, never as a public issue.

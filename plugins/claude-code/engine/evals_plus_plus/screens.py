@@ -1,0 +1,219 @@
+"""The plain-terminal screens, each a pure function of plain data.
+
+Order on every result: header and counts, failures, flips, passes in one line, the results file,
+the next step, and `Evals++ sent nothing.` last. Colour never adds or removes a character.
+"""
+
+from __future__ import annotations
+
+from evals_plus_plus.look import Look, cells, plain, shown
+
+SENT_NOTHING = "Evals++ sent nothing."
+ERROR_FIX = (
+    "Not a quality break: the agent stopped with an error. Its error is in the results file."
+)
+HELP_ROWS = (
+    ("evals++ run", "run every case in evals/cases/, each twice"),
+    ("evals++ run --cases FILE", "run one drafts file instead"),
+    ("evals++ run --json", "one JSON object on stdout, for machines"),
+    ("evals++ catalogue", "the 8 failure modes a break round draws from"),
+    ("evals++ --version", "print the version"),
+)
+PAD = " " * 8
+# Piped, `said` is a preview of run 1's answer: the skill quotes at most 80 characters of it,
+# and a long piped result is cut by Claude Code. The whole answer is in the results file.
+SAID_PIPED = 160
+
+
+def _pack(look: Look, parts: list[str]) -> list[str]:
+    """Facts joined by the separator in as few lines as fit the width; piped, one line."""
+    sep, lines = look.g("sep"), [parts[0]]
+    for part in parts[1:]:
+        if look.fit and cells(plain(lines[-1] + sep + part)) > look.width:
+            lines.append(part)
+        else:
+            lines[-1] += sep + part
+    return lines
+
+
+@shown
+def help_screen(look: Look, version: str) -> str:
+    """T1: what the command does, the five forms, and where the rest lives."""
+    w = max(len(a) for a, _ in HELP_ROWS) + 3
+    out = [
+        look.paint("strong", "Evals++")
+        + " "
+        + version
+        + look.g("sep")
+        + "runs your saved evals twice, on this machine",
+        "",
+    ]
+    for a, b in HELP_ROWS:
+        if look.fit and 2 + w + cells(b) > look.width:
+            out += ["  " + look.paint("strong", a), PAD[:6] + look.paint("dim", b)]
+        else:
+            out.append("  " + look.paint("strong", a.ljust(w)) + look.paint("dim", b))
+    out.append("")
+    out += look.prose(
+        "  ",
+        "The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.",
+        2,
+    )
+    return "\n".join(out)
+
+
+@shown
+def header(look: Look, r: dict) -> str:
+    """T2: the first line, before the first call: what runs and how many calls."""
+    sep = look.g("sep")
+    noun = ("input" if r["drafts"] else "case") + ("" if r["total"] == 1 else "s")
+    calls = f"{r['total']} {noun} {look.g('times')} 2 runs = {2 * r['total']} calls"
+    first = [look.paint("strong", "Evals++") + " " + r["version"], "run " + r["run_id"], calls]
+    rest = ["agent: " + r["agent"], "build: " + (r["build"] or "not a git repo")]
+    one = sep.join(first + rest)
+    if not look.fit or cells(plain(one)) <= look.width:
+        return one
+    return "\n".join(_pack(look, first) + [look.paint("dim", line) for line in _pack(look, rest)])
+
+
+@shown
+def counts_line(look: Look, r: dict) -> str:
+    g, n = look.g, r["counts"]
+    bits = [look.paint("bad", f"{g('bad')} {n['broke']} broke")]
+    if n["error"]:
+        bits.append(look.paint("err", f"{g('err')} {n['error']} error"))
+    bits.append(look.paint("flip", f"{g('flip')} {n['flip']} flip"))
+    bits.append(look.paint("ok", f"{g('ok')} {n['pass']} pass"))
+    line = "  ".join(bits) + f"   of {r['total']}"
+    bar = look.paint("ok", look.bar(n["pass"], r["total"], look.bar_cells))
+    if look.fit and cells(plain(line)) + 3 + look.bar_cells > look.width:
+        return line + "\n  " + bar
+    return line + "   " + bar
+
+
+def _item(look: Look, token: str, c: dict, keyw: int, numw: int) -> list[str]:
+    mark = look.paint(token, look.g(token))
+    num = str(c["n"]).rjust(numw)
+    detail = c["detail"]
+    if not look.fit:
+        return [f"  {mark} {num}  {c['key']}  {look.paint('dim', detail)}"]
+    lead = 2 + 1 + 1 + numw + 2
+    if keyw:
+        head = f"  {mark} {num}  {c['key']}" + " " * (keyw - cells(c["key"]))
+        room = look.width - lead - keyw - 2
+        return [head + "  " + look.paint("dim", look.cut(detail, room))]
+    return [
+        f"  {mark} {num}  {c['key']}",
+        PAD + look.paint("dim", look.cut(detail, look.width - len(PAD))),
+    ]
+
+
+def _fix(look: Look, fix: str) -> list[str]:
+    lead = f"fix {look.g('arrow')} "
+    room = look.width - len(PAD) - len(lead)
+    lines = look.wrap(fix, room)
+    return [PAD + lead + lines[0]] + [PAD + " " * len(lead) + rest for rest in lines[1:]]
+
+
+@shown
+def result(look: Look, r: dict, with_header: bool = True) -> str:
+    """T4: the result of a run, as the terminal shows it and as Claude reads it piped."""
+    fails = [c for c in r["cases"] if c["verdict"] == "FAIL"]
+    flips = [c for c in r["cases"] if c["verdict"] == "FLIP"]
+    passes = [c for c in r["cases"] if c["verdict"] == "PASS"]
+    out = [header(look, r)] if with_header else []
+    out += [counts_line(look, r), ""]
+    longest = max([cells(c["key"]) for c in fails + flips] + [10])
+    keyw = longest if longest <= look.width - 48 else 0
+    numw = max(2, len(str(max([c["n"] for c in r["cases"]] + [0]))))
+    if fails:
+        out.append(look.paint("strong", f"FAILED BOTH RUNS ({len(fails)})"))
+        for c in fails:
+            out += _item(look, "err" if c["error"] else "bad", c, keyw, numw)
+            if c["said"] and not c["error"]:
+                said = c["said"]
+                if not look.fit and len(said) > SAID_PIPED:
+                    said = said[:SAID_PIPED] + look.g("cut")
+                said = "said  " + said
+                out.append(PAD + look.paint("dim", look.cut(said, look.width - len(PAD))))
+            fix = ERROR_FIX if c["error"] else c["fix"]
+            if fix:
+                out += _fix(look, fix)
+        out.append("")
+    if flips:
+        head, why = f"FLIPPED ({len(flips)})", "one run passed, one failed: not a pass or a fail"
+        if look.fit and cells(head) + 2 + cells(why) > look.width:
+            out += [look.paint("strong", head), look.paint("dim", "  " + why)]
+        else:
+            out.append(look.paint("strong", head) + look.paint("dim", "  " + why))
+        for c in flips:
+            out += _item(look, "flip", c, keyw, numw)
+        out.append("")
+    if passes:
+        names = ", ".join(c["key"] for c in passes)
+        lead = f"PASSED BOTH RUNS ({len(passes)})  "
+        room = look.width - len(lead) - 2
+        out.append(
+            look.paint("strong", lead.rstrip()) + "  " + look.paint("dim", look.cut(names, room))
+        )
+        out.append("")
+    res = look.paint("dim", "Results ") + " " + r["result_file"]
+    if not look.fit or 9 + cells(r["result_file"]) + 24 <= look.width:
+        res += look.paint("dim", "  (kept on this machine)")
+    out.append(res)
+    if r.get("next"):
+        out.append(look.paint("dim", "Next    ") + " " + look.paint("strong", r["next"]))
+    out.append(SENT_NOTHING)
+    return "\n".join(out)
+
+
+@shown
+def empty(look: Look, version: str, missing: list[str]) -> str:
+    """T5: what is missing before anything can run. Only what is missing is named."""
+    mark = look.paint("bad", look.g("bad"))
+    out = [look.paint("strong", "Evals++") + " " + version + look.g("sep") + "nothing to run yet"]
+    for m in missing:
+        out += look.prose(f"  {mark} ", m, 4)
+    out.append(
+        look.paint("dim", "Next    ")
+        + " "
+        + look.paint("strong", "open Claude Code here and type /evals-plus-plus")
+    )
+    out.append(SENT_NOTHING)
+    return "\n".join(out)
+
+
+@shown
+def error(look: Look, message: str, hint: str) -> str:
+    """T6: an expected error is one mark and a sentence, then what to do, never a traceback."""
+    out = look.prose(look.paint("bad", look.g("bad")) + " ", message, 2)
+    out += [look.paint("dim", line) for line in look.prose("  ", hint, 2)]
+    return "\n".join(out)
+
+
+@shown
+def stopped(look: Look, done: int | None, total: int | None) -> str:
+    """Ctrl-C: one line that says how far the run got and what it did not write."""
+    mark = look.paint("bad", look.g("bad"))
+    if done is None:
+        return f"{mark} Stopped."
+    return (
+        f"{mark} Stopped after {done} of {total} calls. "
+        "No results file was written and no case was saved."
+    )
+
+
+@shown
+def catalogue(look: Look, entries: list[dict]) -> str:
+    """T7: the failure modes a break round draws from, in file-name order."""
+    title = [look.paint("strong", "Evals++") + " catalogue", f"{len(entries)} failure modes"]
+    out = [*_pack(look, [*title, "2 or 3 inputs drafted from each"]), ""]
+    namew = max([cells(e["name"]) for e in entries] + [0]) + 2
+    for i, e in enumerate(entries, 1):
+        line = f"  {i}  " + look.paint("strong", e["name"] + " " * (namew - cells(e["name"])))
+        out.append(line + look.paint("dim", "check " + e["check"]["type"]))
+        if look.width >= 100:
+            fix = f"fix {look.g('arrow')} {e['fix_hint']}"
+            out.append("     " + look.paint("dim", look.cut(fix, look.width - 5)))
+    out += ["", look.paint("dim", "Full entries: evals++ catalogue --json")]
+    return "\n".join(out)
