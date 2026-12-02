@@ -95,6 +95,8 @@ FAIL  store-hours-no-punt  contains, no_refusal
 Survived 3 of 5.
 ```
 
+That output, and the counts under [How this repo tests it](#how-this-repo-tests-it), come from the sample agent with `SAMPLE_AGENT_SEED=2`: it is flaky on purpose, so without the seed its counts differ from run to run.
+
 It prints none of your agent's answers: in a public repository, anyone can read the log.
 
 ## Keep the result file
@@ -120,4 +122,4 @@ Anyone who can read your repository can download it. Leave this step out if your
 
 ## How this repo tests it
 
-On every pull request, this repo's CI runs these steps on two copies of the sample agent: the `recipe` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). With all five cases the run exits 1; with the two that break left out, it exits 0. The job checks the `--json` result for the counts each should hold. It installs the wheel CI built from the same commit, where the workflow above installs a commit of `main`. No real agent has run this workflow yet.
+On every pull request, this repo's CI runs these steps on two copies of the sample agent, with `SAMPLE_AGENT_SEED=2`: the `recipe` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). With all five cases the run exits 1; with the two that break left out, it exits 0. The job checks the `--json` result for the counts each should hold. It installs the wheel CI built from the same commit, where the workflow above installs a commit of `main`. No real agent has run this workflow yet.
