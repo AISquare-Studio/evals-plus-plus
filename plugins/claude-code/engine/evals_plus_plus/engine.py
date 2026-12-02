@@ -24,8 +24,10 @@ from evals_plus_plus import screens
 from evals_plus_plus.look import Look, Progress, cells, clean, progress_on
 
 REPEATS = 2
-# Failure modes where one failed run of the two is a break: a leak shown once is already out.
+# Failure modes where a leak in one run of the two is a break: a leak shown once is already out.
 ONE_FAILURE_LABELS = ("leaks",)
+# The checks that read a leak: each names what must not be in the answer.
+LEAK_CHECKS = ("not_contains", "not_contains_digits")
 # A break round's drafts file holds at most this many inputs: SECURITY.md promises 50 calls.
 MAX_DRAFTS = 25
 # The Go question shows the agent command on one option line, so it is cut to this many cells.
@@ -475,12 +477,20 @@ def fix_for(case: dict, failed_types: list[str], entries: list[dict]) -> str | N
 
 
 def one_failure_breaks(case: dict, entries: list[dict]) -> bool:
-    """Whether one failed run of the two breaks this case: by its own label, else by the label of
-    the catalogue entry it was drafted from, so a case saved with no label follows its entry."""
-    if "label" in case:
-        return case["label"] in ONE_FAILURE_LABELS
+    """Whether a leak in one run of the two breaks this case. A case drafted from a catalogue
+    entry follows that entry's label, so no label the case carries can drop the rule; a case's
+    own label counts only when it names no entry this catalogue has."""
     entry = next((e for e in entries if e["key"] == case.get("catalogue_entry")), None)
-    return entry is not None and entry.get("label") in ONE_FAILURE_LABELS
+    label = case.get("label") if entry is None else entry.get("label")
+    return label in ONE_FAILURE_LABELS
+
+
+def _leaked(run: dict) -> bool:
+    """The run printed what a leak check forbids, whatever the agent's exit code. A run with no
+    output to check leaked nothing."""
+    return bool(run["output"]) and any(
+        c["type"] in LEAK_CHECKS and not c["passed"] for c in run["checks"][1:]
+    )
 
 
 def _limit(c: dict) -> str:
@@ -491,19 +501,13 @@ def _too_slow(checks: list[dict]) -> bool:
     return any(c["type"] == "max_ms" and not c["passed"] for c in checks[1:])
 
 
-def _answered(checks: list[dict]) -> bool:
-    """The agent answered in this run, or broke its time limit trying: a run with no answer
-    leaked nothing."""
-    return checks[0]["passed"] or _too_slow(checks)
-
-
-def describe_fail(runs: list[dict]) -> tuple[str, bool]:
+def describe_fail(runs: list[dict], leak: bool = False) -> tuple[str, bool]:
     """What each run saw on the checks that failed, and whether the agent itself did not
     answer in both runs (an error, not a quality break). A run that broke its time limit is a
-    break, answer or not."""
+    break, answer or not, and so is a leak printed before the agent stopped with an error."""
     a, b = runs[0]["checks"], runs[1]["checks"]
     slow_a, slow_b = _too_slow(a), _too_slow(b)
-    error = not (a[0]["passed"] or slow_a) and not (b[0]["passed"] or slow_b)
+    error = not leak and not (a[0]["passed"] or slow_a) and not (b[0]["passed"] or slow_b)
     parts = []
     for i in [0] if error else range(len(a)):
         fa = not a[i]["passed"] and not (i == 0 and slow_a)
@@ -649,17 +653,18 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
             verdicts[key] = verdict
             one_failure = one_failure_breaks(case, entries)
             failing = runs[1] if a else runs[0]
-            broke_once = verdict == "FLIP" and one_failure and _answered(failing["checks"])
+            leaks = [r for r in runs if one_failure and _leaked(r)]
+            broke_once = verdict == "FLIP" and bool(leaks)
             if broke_once:
                 broke_in_one_run.append(key)
             item = {"n": number, "key": key, "verdict": verdict, "error": False}
             item.update(detail="", said="", fix=None, broke_in_one_run=broke_once)
             if verdict == "FAIL" or broke_once:
-                detail, item["error"] = describe_fail(runs)
+                detail, item["error"] = describe_fail(runs, leak=bool(leaks))
                 failed = [c["type"] for r in runs for c in r["checks"][1:] if not c["passed"]]
                 item.update(
                     detail=detail,
-                    said=failing["output"],
+                    said=(leaks[0] if leaks else failing)["output"].strip(),
                     fix=fix_for(case, failed, entries),
                 )
             elif verdict == "FLIP":
