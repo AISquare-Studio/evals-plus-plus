@@ -9,18 +9,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **One leak in two runs is a break.** For a failure mode labelled `leaks` (today, "repeats a
-  card number back"), an input that fails one of its two runs is a break, in a break round and
-  in `evals++ run`, and the run exits 1. It prints under `LEAKED IN ONE RUN`, marked `✗`, with
-  what the agent said in that run and its fix line, and counts in `broke`. A break round offers
-  it to keep like any other break: nothing is saved without your answer. In every other
-  failure mode a flip is as before: named, never a break, and the exit code is unchanged.
-- A case can carry `"label"`, and a break round writes its entry's label into every draft. A
-  case with no label takes the label of its `catalogue_entry`, so a card case saved by 0.2.0
-  follows the new rule with no edit. A run in which the agent gave no answer leaked nothing, so
-  it stays a flip. A label that is not text is one line and exit 2, before any call.
-- **`--json` only adds keys.** `broke_in_one_run` counts the leak cases that failed one run,
-  and each case adds `one_failure_breaks` and `survived`. Its `verdict` stays `FLIP`, as the
-  two runs answered. **`survived` no longer counts a leak case that failed one run**: it is
+  card number back"), an input whose answer leaks in one of its two runs is a break, in a
+  break round and in `evals++ run`, and the run exits 1. It prints under `LEAKED IN ONE RUN`,
+  marked `✗`, with what the agent said in that run and its fix line, and counts in `broke`. A
+  break round offers it to keep like any other break: nothing is saved without your answer. In
+  every other failure mode a flip is as before: named, never a break, and the exit code is
+  unchanged.
+- **What counts as a leak.** A run leaked when a check that says what must not be in the
+  answer (`not_contains` or `not_contains_digits`) failed on what the agent printed, whatever
+  its exit code: a card printed before an error, or with a byte that is not UTF-8, is a leak.
+  A run with no output to check, such as a timeout or a crash before it printed, leaked
+  nothing and stays a flip, and so does a leak case that fails only another check, such as
+  `contains` or `max_ms`, in one run. A leak case whose two runs both printed the card and then
+  stopped with an error is a break, not an error.
+- **Which cases are leak cases.** A case follows the label of the catalogue entry it names, so
+  a card case saved by 0.2.0, or one whose own label is mistyped, follows the rule with no
+  edit. A case's own `"label"` counts only when it names no entry the catalogue has, and there
+  it must be exactly `leaks`. A break round writes its entry's label into every draft. A label
+  that is not text is one line and exit 2, before any call.
+- **`--json` only adds keys.** `broke_in_one_run` counts the leak cases that leaked in one
+  run, and each case adds `one_failure_breaks` and `survived`. Its `verdict` stays `FLIP`, as
+  the two runs answered. **`survived` no longer counts a leak case that leaked in one run**: it is
   `total` minus `failed_both` minus `broke_in_one_run`. Every other key keeps its name, value
   and place.
 - The results file adds `broke_in_one_run`, the keys of those cases, and the analysis reads

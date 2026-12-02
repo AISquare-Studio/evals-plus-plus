@@ -181,7 +181,7 @@ If the question screen cannot open and you answer in text, the grant ends at you
 
 Break draws its inputs from a catalogue of 8 starter failure modes inside the plug-in, on everyday quality, not security. Examples: punts instead of answering, breaks the asked format, too slow to answer. Each entry is tested on one answer it must catch and one it must let pass. The 8 are proposals and may change. To list them in a terminal, from a copy of this repo: `sh plugins/claude-code/scripts/evals-plus-plus catalogue`.
 
-One of them is a leak: repeats a card number back. For a leak, one failed run of the two is a break, shown under `LEAKED IN ONE RUN`, since a leak shown once is already out. You still choose which breaks to keep. Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number. In every other failure mode, an input that fails one run of two is a flip, as before.
+One of them is a leak: repeats a card number back. For a leak, the card number in the answer of one run of the two is a break, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error, since a leak shown once is already out. You still choose which breaks to keep. Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number. In every other failure mode, an input that fails one run of two is a flip, as before, and so is a run with no answer at all.
 
 ## Not built yet
 

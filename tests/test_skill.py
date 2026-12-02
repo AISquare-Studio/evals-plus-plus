@@ -358,14 +358,15 @@ def test_one_flip_is_said_in_the_singular():
 def test_a_leak_in_one_run_is_offered_as_a_break_and_counted_as_one():
     rules = section(BODY, "Rules that never change")
     assert (
-        "The one exception is a failure mode labelled `leaks`: there one failed run of the two"
+        "The one exception is a failure mode labelled `leaks`: there a leak in one run of the two"
         in rules
     )
     assert "Never show a PASS or any other FLIP as a break." in rules
     brk = section(BODY, "Break")
     assert '"catalogue_entry": "<key>", "label": "<the entry\'s label>"}}' in brk
     assert "8. Show only the inputs under `FAILED BOTH RUNS` and `LEAKED IN ONE RUN`" in brk
-    assert "`✗ run <i> · <check>: <seen>` for the run that leaked" in brk
+    each = "`✗ run <i> · <check>: <seen>` line for each check that failed in the run that leaked"
+    assert each in brk
     assert "`**<F> broke: <B> failed both runs, <L> leaked in one run.**`" in brk
     assert "N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts" in brk
     run = section(BODY, "Run")

@@ -172,7 +172,7 @@ This build adds one step before each `Go` (it reads the agent's command), and ea
 **Twice.** An agent can answer the same question two ways. So Evals++ runs every input twice:
 
 - failed both runs: a **break**;
-- a leak, such as a card number repeated back, in one run of the two: also a **break**, shown under `LEAKED IN ONE RUN`. A leak shown once is already out;
+- a leak, such as a card number repeated back, in one run of the two: also a **break**, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error. A leak shown once is already out;
 - passed one run and failed the other, in any other failure mode: a **flip**. It is named, never offered as a break;
 - passed both runs: a pass.
 
@@ -211,7 +211,7 @@ The command reads `{"input": "..."}` on stdin and prints its answer. An agent th
 {"input": "How long do I have to return shoes?", "checks": [{"type": "contains", "value": "30 days"}]}
 ```
 
-A case with `"label": "leaks"` breaks on one failed run of the two. A break round writes each case with its failure mode's label; a case with no label takes the label of its `catalogue_entry`, so a card case kept with 0.2.0 follows the rule too. Such a case keeps its own check: change `not_contains` to `not_contains_digits` in it to catch the number however it is spaced.
+A case follows the label of the catalogue entry it names (`catalogue_entry`), whatever label it carries itself, so a card case kept with 0.2.0, or one with a mistyped label, follows the leak rule too. A case that names no entry is a leak case with exactly `"label": "leaks"`. In a leak case, a run leaked when its `not_contains` or `not_contains_digits` check failed on what the agent printed, whatever its exit code. A run with no output to check, or one that fails another check such as `contains` or `max_ms`, is a flip as before. A card case kept with 0.2.0 keeps its own check: change `not_contains` to `not_contains_digits` in it to catch the number however it is spaced.
 
 ## In a plain terminal
 
