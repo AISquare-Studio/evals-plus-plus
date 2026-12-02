@@ -1,0 +1,4 @@
+# The lint tool, pinned for CI and for local venvs alike, so a new ruff release
+# cannot turn lint red on a tree nobody touched. Move it on purpose, in a commit
+# of its own, with a green run.
+ruff==0.17.2

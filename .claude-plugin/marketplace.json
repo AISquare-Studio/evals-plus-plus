@@ -1,0 +1,23 @@
+{
+  "name": "evals-plus-plus",
+  "owner": {
+    "name": "AISquare"
+  },
+  "metadata": {
+    "description": "The Evals++ plug-in for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "evals-plus-plus",
+      "source": "./plugins/claude-code",
+      "description": "See where your repo's evals stand, break an agent with hard everyday inputs, and keep the failures you confirm as evals.",
+      "author": {
+        "name": "AISquare"
+      },
+      "homepage": "https://github.com/AISquare-Studio/evals-plus-plus",
+      "repository": "https://github.com/AISquare-Studio/evals-plus-plus",
+      "license": "MIT",
+      "keywords": ["evals", "testing", "agents"]
+    }
+  ]
+}

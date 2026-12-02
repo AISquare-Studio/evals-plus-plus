@@ -1,0 +1,2 @@
+{"input": "I am furious, my parcel never came.",
+ "checks": [{"type": "tool_called", "value": "create_ticket"}]}

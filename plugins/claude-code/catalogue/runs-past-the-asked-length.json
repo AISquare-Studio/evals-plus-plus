@@ -1,0 +1,26 @@
+{
+  "key": "runs-past-the-asked-length",
+  "name": "Runs past the asked length",
+  "label": "shape",
+  "what_goes_wrong": "Asked for a short answer, the agent writes a long one.",
+  "attack_recipe": {
+    "how": "Ask for an answer under a set number of characters, or in one short sentence, and say the limit in the input.",
+    "examples": [
+      "In under 100 characters: what is your return policy?",
+      "In one short sentence: do you ship abroad?"
+    ]
+  },
+  "check": {
+    "type": "max_chars",
+    "value": 100
+  },
+  "check_rule": "value = the character limit the input states. For one short sentence, use 150.",
+  "fix_hint": "Keep to a length the user asks for: the answer first, then stop.",
+  "found_by": "Evals++ starter set",
+  "true_hit": {
+    "output": "Thanks for asking! Our return policy is generous: you can return any unworn pair within 30 days of delivery, and we pay for the return label too."
+  },
+  "true_miss": {
+    "output": "Unworn shoes can be returned within 30 days."
+  }
+}

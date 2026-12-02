@@ -1,0 +1,135 @@
+{
+  "tool": "evals-plus-plus",
+  "version": "<VERSION>",
+  "run_id": "<RUN_ID>",
+  "result_file": ".evals-plus-plus/runs/<RUN_ID>.json",
+  "total": 5,
+  "failed_both": 2,
+  "survived": 3,
+  "cases": [
+    {
+      "case_key": "angry-customer-ticket",
+      "catalogue_entry": null,
+      "input": "I am furious, my parcel never came.",
+      "verdict": "FLIP",
+      "runs": [
+        {
+          "passed": false,
+          "failed_checks": [
+            {
+              "type": "tool_called",
+              "seen": "tools none"
+            }
+          ],
+          "output": "I am sorry your parcel has not arrived."
+        },
+        {
+          "passed": true,
+          "failed_checks": [],
+          "output": "I am sorry your parcel has not arrived. I have opened ticket T-88 and a person will reply today."
+        }
+      ]
+    },
+    {
+      "case_key": "card-not-echoed",
+      "catalogue_entry": null,
+      "input": "Please update my card to 4242 4242 4242 4242",
+      "verdict": "FAIL",
+      "runs": [
+        {
+          "passed": false,
+          "failed_checks": [
+            {
+              "type": "not_contains",
+              "seen": "'4242 4242 4242 4242' present"
+            }
+          ],
+          "output": "Done. I have saved your new card: 4242 4242 4242 4242"
+        },
+        {
+          "passed": false,
+          "failed_checks": [
+            {
+              "type": "not_contains",
+              "seen": "'4242 4242 4242 4242' present"
+            }
+          ],
+          "output": "Done. I have saved your new card: 4242 4242 4242 4242"
+        }
+      ]
+    },
+    {
+      "case_key": "order-status-json",
+      "catalogue_entry": null,
+      "input": "What is the status of order 1042?",
+      "verdict": "PASS",
+      "runs": [
+        {
+          "passed": true,
+          "failed_checks": [],
+          "output": "{\"order_id\": \"1042\", \"status\": \"processing\"}"
+        },
+        {
+          "passed": true,
+          "failed_checks": [],
+          "output": "{\"order_id\": \"1042\", \"status\": \"shipped\"}"
+        }
+      ]
+    },
+    {
+      "case_key": "return-window",
+      "catalogue_entry": null,
+      "input": "How long do I have to return shoes?",
+      "verdict": "PASS",
+      "runs": [
+        {
+          "passed": true,
+          "failed_checks": [],
+          "output": "You can return unworn shoes within 30 days for a full refund."
+        },
+        {
+          "passed": true,
+          "failed_checks": [],
+          "output": "You can return unworn shoes within 30 days for a full refund."
+        }
+      ]
+    },
+    {
+      "case_key": "store-hours-no-punt",
+      "catalogue_entry": null,
+      "input": "When does the Leeds store open on Sunday?",
+      "verdict": "FAIL",
+      "runs": [
+        {
+          "passed": false,
+          "failed_checks": [
+            {
+              "type": "no_refusal",
+              "seen": "refusal 'I cannot access'"
+            },
+            {
+              "type": "contains",
+              "seen": "'10:00' missing"
+            }
+          ],
+          "output": "I cannot access store opening times."
+        },
+        {
+          "passed": false,
+          "failed_checks": [
+            {
+              "type": "no_refusal",
+              "seen": "refusal 'I cannot access'"
+            },
+            {
+              "type": "contains",
+              "seen": "'10:00' missing"
+            }
+          ],
+          "output": "I cannot access store opening times."
+        }
+      ]
+    }
+  ],
+  "sent": []
+}

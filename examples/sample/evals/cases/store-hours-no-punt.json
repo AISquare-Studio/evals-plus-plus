@@ -1,0 +1,2 @@
+{"input": "When does the Leeds store open on Sunday?",
+ "checks": [{"type": "no_refusal"}, {"type": "contains", "value": "10:00"}]}
