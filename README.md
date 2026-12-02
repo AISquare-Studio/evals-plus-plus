@@ -244,12 +244,15 @@ Evals++ sent nothing.
 
 The sample agent has two flaky habits on purpose, so your counts may differ. In a terminal, the counts are in colour and a live line shows progress. `NO_COLOR=1` or `--no-color` turns colour off. `--json` prints one JSON object, for machines. It exits 0 when no case failed both runs, 1 when one did, and 2 when something is set up wrong, before any call to your agent.
 
+To run your saved cases in GitHub Actions and fail a pull request when a case breaks, copy the workflow in [docs/github-actions.md](docs/github-actions.md).
+
 ## What works today
 
 **Tested**
 
 - Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand.
 - The engine's tests pass on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14. CI runs them on Linux and macOS for each pull request.
+- For each pull request, CI also builds the sdist and the wheel, installs the wheel in a clean environment and runs it on the sample, and runs the [GitHub Actions workflow](docs/github-actions.md) on two copies of the sample.
 
 **Not tested yet**
 
@@ -301,6 +304,8 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -c ci/constraints.txt -e ".[dev]"
 ruff check . && ruff format --check . && pytest && python scripts/scan.py
 ```
+
+CI also builds the sdist and the wheel and installs the wheel: the `package` job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) has the steps.
 
 Keep a pull request to one change, with a test that fails without it. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest. Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 

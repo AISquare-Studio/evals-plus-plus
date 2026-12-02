@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Run your saved cases in GitHub Actions.** `docs/github-actions.md` gives a workflow to copy,
+  `examples/github-actions/evals-plus-plus.yml`, that fails the job when a case breaks and
+  names each case that did not pass. CI runs its steps on two copies of the sample, one with
+  breaks and one without.
+- CI builds the sdist and the wheel for each pull request and push, with the Python, build,
+  twine and hatchling versions the release workflow pins, and checks both with
+  `twine check --strict` and `scripts/check_dist.py`. That script holds the wheel to the
+  committed engine and catalogue, and the sdist to only what builds the wheel. CI then
+  installs the wheel alone, in a new environment outside the checkout, and runs
+  `evals++ --version`, `evals++ catalogue` and a run on a copy of the sample.
+
 ## [0.2.0] - 2026-11-29
 
 The first release. An earlier build, 0.1, was tried from a folder and never published. The
@@ -122,4 +135,3 @@ lists below say what 0.2.0 does and what changed on the way.
   without spaces (`4242424242424242`) or with dashes passes.
 - An `output` that is a JSON object, not text, is checked as Python's own text for it, so
   `json_keys` can read a good answer as a break.
-- CI does not build or install the wheel. For this release it was built and installed by hand.

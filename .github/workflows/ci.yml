@@ -89,11 +89,172 @@ jobs:
           python-version: "3.12"
       - run: python scripts/scan.py
 
+  package:
+    # The files a release would upload, built as publish-pypi.yml builds them: Python 3.12 and
+    # the build, twine and hatchling versions it pins, which ci/constraints.txt repeats. Then the
+    # wheel alone, in a new venv outside the checkout, on a copy of the sample.
+    name: package (sdist, wheel, clean install)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the sdist and the wheel
+        run: |
+          python -m pip install --disable-pip-version-check -c ci/constraints.txt build twine
+          PIP_CONSTRAINT="$PWD/ci/constraints.txt" python -m build
+          ls -l dist
+          sha256sum dist/*
+      # python -m build makes the wheel from the sdist, so the sdist is known to be enough.
+      - name: Check the metadata PyPI will read, and what each file holds
+        run: |
+          python -m twine check --strict dist/*
+          python scripts/check_dist.py dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+      - name: Install the wheel in a new venv, with no index and no checkout
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --disable-pip-version-check --no-index dist/*.whl
+          cp -R examples/sample "$RUNNER_TEMP/sample"
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)" >> "$GITHUB_ENV"
+          set -- plugins/claude-code/catalogue/*.json
+          echo "CATALOGUE_ENTRIES=$#" >> "$GITHUB_ENV"
+      - name: Run the installed evals++ on a copy of the sample
+        working-directory: ${{ runner.temp }}/sample
+        env:
+          SAMPLE_AGENT_SEED: "2"
+        run: |
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH"
+          python -c 'import evals_plus_plus as e, os, sys; print(e.__file__); sys.exit(not e.__file__.startswith(os.environ["RUNNER_TEMP"] + "/venv/"))'
+          test "$(evals++ --version)" = "Evals++ $VERSION"
+          test "$(evals-plus-plus --version)" = "Evals++ $VERSION"
+          evals++ catalogue
+          evals++ catalogue --json > catalogue.json
+          python -c 'import json, sys; n = len(json.load(open("catalogue.json"))["entries"]); print(n, "entries"); sys.exit(n != int(sys.argv[1]))' "$CATALOGUE_ENTRIES"
+          code=0; evals++ run > out.txt 2> err.txt || code=$?
+          cat out.txt err.txt
+          test "$code" = 1
+          grep -q '^FAILED BOTH RUNS (2)$' out.txt
+          test "$(tail -n 1 out.txt)" = "Evals++ sent nothing."
+
+  recipe:
+    # The workflow docs/github-actions.md gives teams, on copies of the sample. Its steps from
+    # "Run the saved cases" on are the page's own lines (tests/test_ci_files.py holds them so);
+    # it installs the wheel the package job checked, where the page installs a commit of main.
+    name: recipe (${{ matrix.copy }})
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - copy: the sample
+            drop: ""
+            exit: 1
+            breaks: card-not-echoed store-hours-no-punt
+            total: 5
+            failed_both: 2
+            survived: 3
+          - copy: the sample without its two breaks
+            drop: card-not-echoed store-hours-no-punt
+            exit: 0
+            breaks: ""
+            total: 3
+            failed_both: 0
+            survived: 3
+    env:
+      SAMPLE_AGENT_SEED: "2"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Install Evals++
+        run: python -m pip install --disable-pip-version-check --no-index dist/*.whl
+      - name: Copy the sample
+        env:
+          DROP: ${{ matrix.drop }}
+        shell: python
+        run: |
+          import os
+          import shutil
+
+          drop = [f"{key}.json" for key in os.environ["DROP"].split()]
+          dest = os.path.join(os.environ["RUNNER_TEMP"], "sample")
+          shutil.copytree("examples/sample", dest, ignore=shutil.ignore_patterns(*drop))
+          print(sorted(os.listdir(os.path.join(dest, "evals", "cases"))))
+      # The page's step is its middle line; set +e and the last line keep the exit code to check.
+      - name: Run the saved cases
+        id: evals
+        working-directory: ${{ runner.temp }}/sample
+        run: |
+          set +e
+          evals++ run --json > evals-plus-plus-result.json
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Say which cases did not pass
+        if: ${{ !cancelled() }}
+        working-directory: ${{ runner.temp }}/sample
+        shell: python
+        run: |
+          import json
+          import os
+
+          try:
+              with open("evals-plus-plus-result.json", encoding="utf-8") as f:
+                  result = json.load(f)
+          except (OSError, ValueError):
+              raise SystemExit("No result: the step above says what went wrong.") from None
+          lines = []
+          for case in result["cases"]:
+              if case["verdict"] != "PASS":
+                  failed = {c["type"] for run in case["runs"] for c in run["failed_checks"]}
+                  lines.append(f"{case['verdict']}  {case['case_key']}  {', '.join(sorted(failed))}")
+          lines.append(f"Survived {result['survived']} of {result['total']}.")
+          print("\n".join(lines))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("### Evals++\n\n```text\n" + "\n".join(lines) + "\n```\n")
+      - name: Check that the run did what the page says
+        working-directory: ${{ runner.temp }}/sample
+        env:
+          CODE: ${{ steps.evals.outputs.code }}
+          WANT: ${{ toJSON(matrix) }}
+        shell: python
+        run: |
+          import json
+          import os
+          import sys
+
+          want = json.loads(os.environ["WANT"])
+          with open("evals-plus-plus-result.json", encoding="utf-8") as f:
+              result = json.load(f)
+          fails = sorted(c["case_key"] for c in result["cases"] if c["verdict"] == "FAIL")
+          got = {"exit": int(os.environ["CODE"]), "breaks": " ".join(fails)}
+          got.update({k: result[k] for k in ("total", "failed_both", "survived")})
+          print(f"{want['copy']}: {got}")
+          if got != {k: want[k] for k in got}:
+              print(f"::error::{want['copy']}: {got}, not what the page says")
+              sys.exit(1)
+
   ci-ok:
     # The one check for branch protection to require. `always()`, so a failed or
     # cancelled job makes it fail rather than skip: a skipped job satisfies a required check.
     name: ci-ok
-    needs: [lint, test, engine-py39, scan]
+    needs: [lint, test, engine-py39, scan, package, recipe]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
