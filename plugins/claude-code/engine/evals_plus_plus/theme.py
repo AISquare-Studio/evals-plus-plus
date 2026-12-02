@@ -7,7 +7,7 @@ that reads on light and on dark. Each glyph has an ASCII twin for a stream that 
 from __future__ import annotations
 
 COLOURS = {
-    "bad": "31",  # failed both runs (a break)
+    "bad": "31",  # a break: failed both runs, or leaked in one
     "err": "1;31",  # the agent did not answer
     "flip": "33",  # answered two ways
     "ok": "32",  # passed both runs; the bar

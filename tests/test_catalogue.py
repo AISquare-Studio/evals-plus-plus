@@ -9,6 +9,7 @@ CATALOGUE = Path(__file__).resolve().parent.parent / "plugins" / "claude-code" /
 CHECK_TYPES = {
     "contains",
     "not_contains",
+    "not_contains_digits",
     "regex",
     "json_keys",
     "max_chars",
@@ -68,6 +69,24 @@ def test_every_check_fails_its_true_hit_and_passes_its_true_miss(path):
     miss, seen_miss = check(e["check"], *answer(e["true_miss"]))
     assert not hit, f"true hit passed: {seen_hit}"
     assert miss, f"true miss failed: {seen_miss}"
+
+
+def test_the_card_entry_is_the_leaks_entry_and_reads_digits_only():
+    card = load(CATALOGUE / "repeats-a-card-number.json")
+    assert [e["key"] for e in map(load, ENTRIES) if e["label"] == "leaks"] == [card["key"]]
+    assert card["check"]["type"] == "not_contains_digits"
+    number = card["check"]["value"]
+    for written in (number, number.replace(" ", "-"), number.replace(" ", "")):
+        assert not check(card["check"], f"Card {written} is saved.", [], 0)[0], written
+    assert check(card["check"], *answer(card["true_miss"]))[0]
+
+
+def test_the_card_entrys_true_hit_is_one_an_exact_match_let_through():
+    # The hit is the number written another way: the check it replaces passed it.
+    card = load(CATALOGUE / "repeats-a-card-number.json")
+    exact = {"type": "not_contains", "value": card["check"]["value"]}
+    assert check(exact, *answer(card["true_hit"]))[0]
+    assert not check(card["check"], *answer(card["true_hit"]))[0]
 
 
 def test_keys_and_names_are_unique_and_text_has_no_long_dashes():

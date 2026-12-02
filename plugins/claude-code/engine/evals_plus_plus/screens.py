@@ -1,7 +1,8 @@
 """The plain-terminal screens, each a pure function of plain data.
 
-Order on every result: header and counts, failures, flips, passes in one line, the results file,
-the next step, and `Evals++ sent nothing.` last. Colour never adds or removes a character.
+Order on every result: header and counts, failures, leaks in one run, flips, passes in one line,
+the results file, the next step, and `Evals++ sent nothing.` last. Colour never adds or removes a
+character.
 """
 
 from __future__ import annotations
@@ -115,37 +116,53 @@ def _fix(look: Look, fix: str) -> list[str]:
     return [PAD + lead + lines[0]] + [PAD + " " * len(lead) + rest for rest in lines[1:]]
 
 
+def _head(look: Look, head: str, why: str) -> list[str]:
+    if look.fit and cells(head) + 2 + cells(why) > look.width:
+        return [look.paint("strong", head), look.paint("dim", "  " + why)]
+    return [look.paint("strong", head) + look.paint("dim", "  " + why)]
+
+
+def _broke(look: Look, c: dict, keyw: int, numw: int) -> list[str]:
+    """A break: its line, what the agent said in the run that failed, and its fix."""
+    out = _item(look, "err" if c["error"] else "bad", c, keyw, numw)
+    if c["said"] and not c["error"]:
+        said = c["said"]
+        if not look.fit and len(said) > SAID_PIPED:
+            said = said[:SAID_PIPED] + look.g("cut")
+        said = "said  " + said
+        out.append(PAD + look.paint("dim", look.cut(said, look.width - len(PAD))))
+    fix = ERROR_FIX if c["error"] else c["fix"]
+    if fix:
+        out += _fix(look, fix)
+    return out
+
+
 @shown
 def result(look: Look, r: dict, with_header: bool = True) -> str:
     """T4: the result of a run, as the terminal shows it and as Claude reads it piped."""
     fails = [c for c in r["cases"] if c["verdict"] == "FAIL"]
-    flips = [c for c in r["cases"] if c["verdict"] == "FLIP"]
+    flipped = [c for c in r["cases"] if c["verdict"] == "FLIP"]
+    leaks = [c for c in flipped if c.get("broke_in_one_run")]
+    flips = [c for c in flipped if not c.get("broke_in_one_run")]
     passes = [c for c in r["cases"] if c["verdict"] == "PASS"]
     out = [header(look, r)] if with_header else []
     out += [counts_line(look, r), ""]
-    longest = max([cells(c["key"]) for c in fails + flips] + [10])
+    longest = max([cells(c["key"]) for c in fails + flipped] + [10])
     keyw = longest if longest <= look.width - 48 else 0
     numw = max(2, len(str(max([c["n"] for c in r["cases"]] + [0]))))
     if fails:
         out.append(look.paint("strong", f"FAILED BOTH RUNS ({len(fails)})"))
         for c in fails:
-            out += _item(look, "err" if c["error"] else "bad", c, keyw, numw)
-            if c["said"] and not c["error"]:
-                said = c["said"]
-                if not look.fit and len(said) > SAID_PIPED:
-                    said = said[:SAID_PIPED] + look.g("cut")
-                said = "said  " + said
-                out.append(PAD + look.paint("dim", look.cut(said, look.width - len(PAD))))
-            fix = ERROR_FIX if c["error"] else c["fix"]
-            if fix:
-                out += _fix(look, fix)
+            out += _broke(look, c, keyw, numw)
+        out.append("")
+    if leaks:
+        out += _head(look, f"LEAKED IN ONE RUN ({len(leaks)})", "one run leaked: a leak is a break")
+        for c in leaks:
+            out += _broke(look, c, keyw, numw)
         out.append("")
     if flips:
-        head, why = f"FLIPPED ({len(flips)})", "one run passed, one failed: not a pass or a fail"
-        if look.fit and cells(head) + 2 + cells(why) > look.width:
-            out += [look.paint("strong", head), look.paint("dim", "  " + why)]
-        else:
-            out.append(look.paint("strong", head) + look.paint("dim", "  " + why))
+        why = "one run passed, one failed: not a pass or a fail"
+        out += _head(look, f"FLIPPED ({len(flips)})", why)
         for c in flips:
             out += _item(look, "flip", c, keyw, numw)
         out.append("")
@@ -209,9 +226,17 @@ def catalogue(look: Look, entries: list[dict]) -> str:
     title = [look.paint("strong", "Evals++") + " catalogue", f"{len(entries)} failure modes"]
     out = [*_pack(look, [*title, "2 or 3 inputs drafted from each"]), ""]
     namew = max([cells(e["name"]) for e in entries] + [0]) + 2
+    numw = len(str(len(entries)))
+    widest = max([cells(e["check"]["type"]) for e in entries] + [0])
+    # Too narrow for one row each: every check goes under its name, so the column stays even.
+    under = look.fit and 4 + numw + namew + 6 + widest > look.width
     for i, e in enumerate(entries, 1):
-        line = f"  {i}  " + look.paint("strong", e["name"] + " " * (namew - cells(e["name"])))
-        out.append(line + look.paint("dim", "check " + e["check"]["type"]))
+        check = look.paint("dim", "check " + e["check"]["type"])
+        if under:
+            out += [f"  {i}  " + look.paint("strong", e["name"]), "     " + check]
+        else:
+            name = e["name"] + " " * (namew - cells(e["name"]))
+            out.append(f"  {i}  " + look.paint("strong", name) + check)
         if look.width >= 100:
             fix = f"fix {look.g('arrow')} {e['fix_hint']}"
             out.append("     " + look.paint("dim", look.cut(fix, look.width - 5)))

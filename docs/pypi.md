@@ -20,20 +20,23 @@ pip install evals-plus-plus    # or install it, then type: evals++ run
 
 - `evals-plus-plus.json`, which names your agent's command, for example
   `{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}`. The command reads
-  `{"input": "..."}` on stdin and prints its answer. A call still running after `timeout_s`
-  seconds is stopped, with everything it started: it fails a `max_ms` limit at or under
-  `timeout_s`, and is an error otherwise.
+  `{"input": "..."}` on stdin and prints its answer on stdout (stderr is not read). A call still
+  running after `timeout_s` seconds is stopped, with everything it started: it fails a `max_ms`
+  limit at or under `timeout_s`. In a leak case, a leak it printed before the cut is a break, not
+  an error, even when both runs were stopped. Otherwise a stopped call is an error.
 - `evals/cases/*.json`, one case each, for example
   `{"input": "How long do I have to return shoes?", "checks": [{"type": "contains", "value": "30 days"}]}`.
 
-It runs every case twice and prints what failed both runs, what flipped, and what passed:
+It runs every case twice and prints what failed both runs, what leaked in one run, what flipped,
+and what passed:
 
 ```
 ✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
 
 FAILED BOTH RUNS (2)
-  ✗  2  card-not-echoed  not_contains: '4242 4242 4242 4242' present (both runs)
+  ✗  2  card-not-echoed  not_contains_digits: '4242 4242 4242 4242' present (both runs)
         said  Done. I have saved your new card: 4242 4242 4242 4242
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
   ✗  5  store-hours-no-punt  no_refusal: refusal 'I cannot access' (both runs); contains: '10:00' missing (both runs)
         said  I cannot access store opening times.
         fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
@@ -49,8 +52,9 @@ no model.
 
 - `evals++ run --json` prints one JSON object, for machines.
 - `evals++ catalogue` lists the 8 everyday failure modes; `--json` prints them whole.
-- It exits 1 when a case failed both runs, 0 when none did, and 2 on a setup error, before any call
-  to your agent.
+- It exits 1 when a case failed both runs, or leaked in one run (a case of a failure mode
+  labelled `leaks`, such as the card entry), 0 when none did, and 2 on a setup error, before any
+  call to your agent. A flip in any other failure mode leaves the exit code at 0.
 
 It needs Python 3.9 or later and nothing else. It sends nothing anywhere: each run's results stay in
 `.evals-plus-plus/runs/`, which it keeps out of git.

@@ -93,7 +93,8 @@ def test_the_skill_keeps_the_never_cut_list_word_for_word():
     # The never-cut list of 07_V0_BUILD.md, word for word, as the skill states it.
     body = split_skill(SKILLS[0])[1].lower()
     for rule in (
-        "only repeat failures are shown",
+        "only repeat failures are shown, except leaks",
+        "either way a break is saved only on the developer's yes",
         "nothing is saved without the developer's yes; one yes can keep all the breaks shown, "
         "or the developer can choose them one by one",
         "no file changes without a yes",

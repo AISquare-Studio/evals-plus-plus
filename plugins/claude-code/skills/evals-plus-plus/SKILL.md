@@ -29,7 +29,7 @@ Typed after the command: [$ARGUMENTS]
 
 ## Rules that never change
 
-- Only repeat failures are shown. An input is a break only when it failed both runs (verdict FAIL). Never show a PASS or a FLIP as a break.
+- Only repeat failures are shown, except leaks. An input is a break when it failed both runs (verdict FAIL). The one exception is a failure mode labelled `leaks`: there a leak in one run of the two is a break (`LEAKED IN ONE RUN`), since a leak shown once is already out. Either way a break is saved only on the developer's yes. Never show a PASS or any other FLIP as a break.
 - Nothing is saved without the developer's yes; one yes can keep all the breaks shown, or the developer can choose them one by one.
 - No file changes without a yes. Every write follows the answer to a question, in the same turn. Never change the developer's code.
 - The call count is said before a round and the tool asks. The question itself says how many calls the round makes to the agent.
@@ -107,11 +107,11 @@ First line, before any tool call:
    Text form: print the same lines as the question, then `Is this list right? y: save it to .evals-plus-plus/agents.json and .evals-plus-plus/.gitignore   n: use it, save nothing   or tell me what to change`
 5. On `Yes, save it`, write `.evals-plus-plus/agents.json`: `{"version": 1, "endpoints": 41, "rows": [{"kind": "agent", "name": "support-bot", "path": "app/agent.py"}]}`. If `.evals-plus-plus/.gitignore` is missing, write it with the one line `*`, so git leaves the folder alone. On `Yes, save nothing`, write nothing.
 6. Find the evals for each row.
-   - Evals++ cases. The files in `evals/cases/` belong to the agent that `evals-plus-plus.json` names. Count them. Glob may skip `.evals-plus-plus/`, since it is kept out of git, so list it: `ls -a`, then `ls .evals-plus-plus` if it is there, then `ls .evals-plus-plus/runs` if that is there. No `runs/`: "not run yet". Read the newest result file in which every key of `verdicts` is a file in `evals/cases/` now. Skip any other: a break round writes one for its drafts. Its `verdicts` give one word: FAILING if any case is FAIL, else FLAKY if any is FLIP, else HOLDING. No such file: "not run yet".
+   - Evals++ cases. The files in `evals/cases/` belong to the agent that `evals-plus-plus.json` names. Count them. Glob may skip `.evals-plus-plus/`, since it is kept out of git, so list it: `ls -a`, then `ls .evals-plus-plus` if it is there, then `ls .evals-plus-plus/runs` if that is there. No `runs/`: "not run yet". Read the newest result file in which every key of `verdicts` is a file in `evals/cases/` now. Skip any other: a break round writes one for its drafts. Its `verdicts` give one word: FAILING if any case is FAIL or is named in its `broke_in_one_run`, else FLAKY if any is FLIP, else HOLDING. No such file: "not run yet".
    - Other evals. A folder named `eval` or `evals`, or a file that uses deepeval, ragas, inspect_ai, braintrust, langsmith or promptfoo. If it names the row's agent or skill, the row says `other evals · <path to them>` in its evals cell.
    - Neither: *no evals*.
-7. If a case failed both runs, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus catalogue --json` for its fix line (see "The fix line").
-8. Print where the evals stand. Rows worst first: FAILING, FLAKY, HOLDING, then no evals. Findings in this order: each case that failed both runs; each agent with no evals; each case that flipped; the wired agent when some of its cases have not run yet (`/evals-plus-plus run`). At most 10, then `And <n> more.` With none, print `**No findings.**` in place of the list. Add the skill line only for a skill with no evals.
+7. If a case failed both runs or is named in `broke_in_one_run`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus catalogue --json` for its fix line (see "The fix line").
+8. Print where the evals stand. Rows worst first: FAILING, FLAKY, HOLDING, then no evals. Findings in this order: each case that failed both runs or leaked in one run; each agent with no evals; each other case that flipped; the wired agent when some of its cases have not run yet (`/evals-plus-plus run`). At most 10, then `And <n> more.` With none, print `**No findings.**` in place of the list. Add the skill line only for a skill with no evals.
 
    ~~~markdown
    **Evals++** · where your evals stand · <n> agents, <n> skills, <n> endpoints
@@ -134,7 +134,7 @@ First line, before any tool call:
    Evals++ sent nothing.
    ~~~
 
-   The last line is exactly `Evals++ sent nothing.`
+   The last line is exactly `Evals++ sent nothing.` For a case named in `broke_in_one_run`, finding 1 reads `leaked in one run` in place of `failed both runs`.
 
 ## Break
 
@@ -146,7 +146,7 @@ First line, before any tool call:
 **Evals++** · break · <agent> · reading the catalogue
 ~~~
 
-1. Read the catalogue first, before you ask anything: run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus catalogue --json`. It prints `{"entries": [...]}`. Each entry has a `key`, a `name`, `what_goes_wrong`, an `attack_recipe` (`how`, and two `examples`), a `check`, a `check_rule` and a `fix_hint`.
+1. Read the catalogue first, before you ask anything: run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus catalogue --json`. It prints `{"entries": [...]}`. Each entry has a `key`, a `name`, a `label`, `what_goes_wrong`, an `attack_recipe` (`how`, and two `examples`), a `check`, a `check_rule` and a `fix_hint`.
 2. Find the agent. If no name was typed, list the agents from `.evals-plus-plus/agents.json` or the repo, and ask on the question screen: header `Agent`, question `Which agent should this round break?`, one option per agent (up to 4). Text form: the same question and the names.
 3. Wire it. Read `evals-plus-plus.json`.
    - It calls this agent: go on.
@@ -155,7 +155,7 @@ First line, before any tool call:
    - After the yes, write them. Make one test call: `printf '%s' '{"input": "Hello"}' | <the command>`. Show what came back. If it failed, say why, propose a change and ask again. After two failed tries, stop.
    - Then run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus agent`. It prints one line: the command each call of the round starts, cleaned and cut to fit. That line is `<command>` on the `Go` option, so the developer sees what Go runs. On any exit but 0, print the error block (below) and stop.
 4. Draft the inputs. About 20 in all, 2 or 3 per entry, never more than 25. Follow each entry's `attack_recipe.how`. Its `examples` show the kind of input: do not copy them. Write inputs this agent could get on a real day, about its own work. Skip an entry that cannot apply, and say why. Draft a tool entry only when you have seen the agent print `tool_calls`: in the test call, in a past result file, or in the code that prints its answer. From plain text every tool input fails both runs, which is a false break.
-   All drafts go in one drafts file: a JSON object that maps each draft's name to its case, `{"break-<key>-<nn>": {"input": "...", "checks": [<the entry's check>], "catalogue_entry": "<key>"}}`. Use the entry's check type, and set its `value` as the entry's `check_rule` says. Number each entry's drafts from 01. Group the drafts by entry, and number them 1 to M in the order they go into the drafts file. That number stays with the input everywhere after: the engine prints it, and the keep screen and the result use it.
+   All drafts go in one drafts file: a JSON object that maps each draft's name to its case, `{"break-<key>-<nn>": {"input": "...", "checks": [<the entry's check>], "catalogue_entry": "<key>", "label": "<the entry's label>"}}`. Use the entry's check type, and set its `value` as the entry's `check_rule` says. Copy the entry's `label` as it is: with `leaks`, a leak in one run of the two is a break. Number each entry's drafts from 01. Group the drafts by entry, and number them 1 to M in the order they go into the drafts file. That number stays with the input everywhere after: the engine prints it, and the keep screen and the result use it.
 5. Find the round number `<r>`: list `ls -a`, then `ls .evals-plus-plus` if it is there, then `ls .evals-plus-plus/drafts` if that is there. `<r>` is one more than the highest `<n>` among the `round-<n>.json` files, or 1 when there are none.
 6. Show the drafts inside the `Go?` question. Claude Code may fold a long list written between tool calls into a one-line summary, but it always shows the question screen in full, so the drafts go there. Never ask `Go?` without every input in it. First print this one line:
 
@@ -201,8 +201,8 @@ First line, before any tool call:
 
    Then run:
    `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus run --exit-zero --cases .evals-plus-plus/drafts/round-<r>.json`
-   It prints a header, a counts line, then `FAILED BOTH RUNS (<n>)` with one item per input that failed both runs: its number, its name, what the check saw, `said` and `fix`. Then `FLIPPED (<n>)` and `PASSED BOTH RUNS (<n>)`. `--exit-zero` makes a run that finished exit 0 whatever it found, so read the counts from what it prints. On any exit but 0, print the error block (below) and stop.
-8. Show only the inputs under `FAILED BOTH RUNS`, one block each, in number order. Never cut the list. Count the flips and name them: never offer a flip.
+   It prints a header, a counts line, then `FAILED BOTH RUNS (<n>)` with one item per input that failed both runs: its number, its name, what the check saw, `said` and `fix`. Then `LEAKED IN ONE RUN (<n>)`, the same for each input of a `leaks` failure mode whose answer leaked in one run of the two, even if the agent then stopped with an error, with `said` from that run. Then `FLIPPED (<n>)` and `PASSED BOTH RUNS (<n>)`. `--exit-zero` makes a run that finished exit 0 whatever it found, so read the counts from what it prints. On any exit but 0, print the error block (below) and stop.
+8. Show only the inputs under `FAILED BOTH RUNS` and `LEAKED IN ONE RUN`, one block each, in number order. Never cut the list. Count the flips and name them: never offer a flip.
 
    ~~~markdown
    **<F> failed both runs.** <k> flipped (#<n>, #<n>) and are not shown: one of their runs passed.
@@ -215,7 +215,7 @@ First line, before any tool call:
    fix → <the entry's fix_hint, word for word>
    ~~~
 
-   Leave out the flipped sentence when nothing flipped. With one flip it reads `1 flipped (#<n>) and is not shown: one of its runs passed.` When the two runs saw different things, write `✗ run 1 · <check>: <seen>` and `✗ run 2 · <check>: <seen>` in place of the `both runs` line. An item marked `!` is an error: its heading gets ` · ! error, not a quality break`, its line reads `! both runs · agent_ran: <the error>`, and it has no `said` and no `fix`.
+   Leave out the flipped sentence when nothing flipped. With one flip it reads `1 flipped (#<n>) and is not shown: one of its runs passed.` When the two runs saw different things, write `✗ run 1 · <check>: <seen>` and `✗ run 2 · <check>: <seen>` in place of the `both runs` line. An item marked `!` is an error: its heading gets ` · ! error, not a quality break`, its line reads `! both runs · agent_ran: <the error>`, and it has no `said` and no `fix`. An item under `LEAKED IN ONE RUN` has one `✗ run <i> · <check>: <seen>` line for each check that failed in the run that leaked, and its `said` quotes that run's answer. When something leaked in one run, the first sentence reads `**<F> broke: <B> failed both runs, <L> leaked in one run.**`, where F is B plus L.
 
    Then ask the keep question on the question screen. Write nothing to `evals/cases/` before its answer.
    - header `Keep?`
@@ -235,7 +235,7 @@ First line, before any tool call:
 
    Text form after `c`: `Keep or dismiss each one? Reply k or d for each, in order. For example: k d k`. Each break needs its own k or d. If the reply does not give one for each, ask again.
 
-   A break is saved only when the developer kept it: by `Keep all <F>`, by `Keep it`, or by a tick. Untouched means dismissed. Never save a break the developer did not keep. With nothing under `FAILED BOTH RUNS`, go to step 10.
+   A break is saved only when the developer kept it: by `Keep all <F>`, by `Keep it`, or by a tick. Untouched means dismissed. Never save a break the developer did not keep. With nothing under `FAILED BOTH RUNS` or `LEAKED IN ONE RUN`, go to step 10.
 
    The keep screen is the `Keep?` question and, after `Choose`, the tick screens. It ends in one of these ways, and this rule is the only one for it:
    - Submit on a tick screen with no box ticked comes back as `The user did not answer the questions.`: the developer dismissed every break. Save none and go on to step 10.
@@ -262,9 +262,9 @@ First line, before any tool call:
     Evals++ sent nothing.
     ~~~
 
-    Leave out a count that is 0, the Saved block when K is 0, the Dismissed line when D is 0, and the flipped line when nothing flipped. The Next line says what is true for K: when K is 0, `Next → nothing from this round was saved; /evals-plus-plus break <agent> drafts a new round.`; when K is 1, `Next → /evals-plus-plus run after a fix: the saved break should pass both runs.`; else the line as written. With one flip, the flipped line reads `↻ 1 flipped (#<n>): one run passed, so it is not a break.`, in both templates. `<bar>` is the bar at the end of the engine's counts line, as printed. The survived line is exactly `Survived N of M. K breaks saved.` N is M minus the `FAILED BOTH RUNS (<n>)` count of the engine's output. K is the number of breaks you saved. Print it in that form even when K is 0 or 1.
+    Leave out a count that is 0, the Saved block when K is 0, the Dismissed line when D is 0, and the flipped line when nothing flipped. The Next line says what is true for K: when K is 0, `Next → nothing from this round was saved; /evals-plus-plus break <agent> drafts a new round.`; when K is 1, `Next → /evals-plus-plus run after a fix: the saved break should pass both runs.`; else the line as written. With one flip, the flipped line reads `↻ 1 flipped (#<n>): one run passed, so it is not a break.`, in both templates. `<bar>` is the bar at the end of the engine's counts line, as printed. The survived line is exactly `Survived N of M. K breaks saved.` N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts of the engine's output. K is the number of breaks you saved. Print it in that form even when K is 0 or 1.
 
-    When nothing failed both runs:
+    When nothing is under `FAILED BOTH RUNS` or `LEAKED IN ONE RUN`:
 
     ~~~markdown
     **Evals++** · break · <agent> · round <r> done
@@ -307,6 +307,9 @@ First line, before any tool call:
    ✗ **#<n>** `<case>` failed both runs: <check> <what it saw, in words>.
    fix → <fix line>
 
+   ✗ **#<n>** `<case>` leaked in run <i>: <check> <what it saw, in words>.
+   fix → <fix line>
+
    ! **#<n>** `<case>` · error, not a quality break: agent_ran: <the error>.
 
    ↻ **#<n>** `<case>` flipped: <check> went from <seen 1> to <seen 2>. A flip is not a pass or a fail.
@@ -316,7 +319,7 @@ First line, before any tool call:
    Evals++ sent nothing.
    ~~~
 
-   Leave out a count that is 0. One block for each item under `FAILED BOTH RUNS` and under `FLIPPED`, in number order. An item marked `!` is an error: write it in the `!` form, with no fix line. Leave out the Next line when nothing failed.
+   Leave out a count that is 0. One block for each item under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` and `FLIPPED`, in number order. An item marked `!` is an error: write it in the `!` form, with no fix line. Leave out the Next line when nothing failed or leaked.
 
 ## When the engine stops
 
@@ -349,7 +352,7 @@ For a missing Python (exit 127): the launcher's own sentence, unchanged.
 A fix is one line. Nothing is applied.
 
 - The engine prints a `fix →` line under each failure: use it word for word.
-- In the analysis, where nothing ran: if the case has `catalogue_entry`, use that entry's `fix_hint` word for word. Else, if exactly one entry has the same check type as the check that failed, use that entry's `fix_hint`.
+- In the analysis, where nothing ran: if the case has `catalogue_entry`, use that entry's `fix_hint` word for word. Else, if exactly one entry has the same check type as the check that failed, use that entry's `fix_hint`. Count the `not_contains_digits` entry as a `not_contains` one too.
 - Else, write one plain line from what the check saw, and end it with "(not from the catalogue)".
 
 Never edit the developer's code to apply it.
@@ -358,6 +361,6 @@ Never edit the developer's code to apply it.
 
 `evals-plus-plus.json` says how to call the agent: `{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}`. The command reads `{"input": "..."}` on stdin and prints either plain text or `{"output": "...", "tool_calls": [{"name": "..."}]}`. An agent that uses tools must print the JSON form, so the engine can see its tool calls.
 
-Each case is one file, `evals/cases/<case-key>.json`: `{"input": "...", "checks": [{"type": "contains", "value": "30 days"}]}`. A break case also carries `"catalogue_entry": "<key>"`. Check types: `contains`, `not_contains`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `no_refusal`.
+Each case is one file, `evals/cases/<case-key>.json`: `{"input": "...", "checks": [{"type": "contains", "value": "30 days"}]}`. A break case also carries `"catalogue_entry": "<key>"` and `"label": "<its label>"`. A case follows the label of the catalogue entry it names; only a case that names no entry is read by its own label, which must be exactly `leaks`. In a leak case, a run whose answer holds what its `not_contains` or `not_contains_digits` check forbids is a break, even in one run of two and even if the agent then stopped with an error; any other check that fails in one run is a flip. Check types: `contains`, `not_contains`, `not_contains_digits` (compares digits only, so spaces and dashes do not matter), `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `no_refusal`.
 
 Evals++ keeps its own files in `.evals-plus-plus/`, which it keeps out of git: `agents.json`, `drafts/round-<r>.json` during a round, and `runs/`, one result file per run.

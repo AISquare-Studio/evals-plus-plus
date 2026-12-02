@@ -23,8 +23,8 @@ reproduce. We aim to acknowledge a report within 3 business days.
 An inventory, to help you judge the surface.
 
 **Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
-holding each case's checks, verdicts and ids, and the first 2,000 characters of each
-of your agent's answers. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
+holding each case's checks, verdicts and ids, the leak cases that broke in one run, and
+the first 2,000 characters of each of your agent's answers. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
 
 In Claude Code, the plug-in's skill also writes, each only after you say yes:
 

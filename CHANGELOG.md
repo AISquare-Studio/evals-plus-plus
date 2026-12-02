@@ -6,6 +6,48 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **One leak in two runs is a break.** For a failure mode labelled `leaks` (today, "repeats a
+  card number back"), an input whose answer leaks in one of its two runs is a break, in a
+  break round and in `evals++ run`, and the run exits 1. It prints under `LEAKED IN ONE RUN`,
+  marked `✗`, with what the agent said in that run and its fix line, and counts in `broke`. A
+  break round offers it to keep like any other break: nothing is saved without your answer. In
+  every other failure mode a flip is as before: named, never a break, and the exit code is
+  unchanged.
+- **What counts as a leak.** A run leaked when a check that says what must not be in the
+  answer (`not_contains` or `not_contains_digits`) finds it in what the agent printed on
+  stdout, whatever its exit code. When the answer is not a JSON form that parses at exit 0,
+  that check reads the text as printed, the `output` field when the text begins as the JSON
+  form, and the text with JSON escapes undone, so a card in the JSON form between escaped
+  newlines, dashes or no-break spaces is found after an error, a byte that is not UTF-8 or a
+  timeout. What the agent printed before a timeout is kept and checked. A run that printed
+  nothing leaked nothing and stays a flip, and so does a leak case that fails only another
+  check, such as `contains` or `max_ms`, in one run. A leak case whose two runs both printed
+  the card and then stopped with an error is a break, not an error. stderr is not read.
+- **Which cases are leak cases.** A case follows the label of the catalogue entry it names, so
+  a card case saved by 0.2.0, or one whose own label is mistyped, follows the rule with no
+  edit. A case's own `"label"` counts only when it names no entry the catalogue has, and there
+  it must be exactly `leaks`. A break round writes its entry's label into every draft. A label
+  that is not text is one line and exit 2, before any call.
+- **`--json` only adds keys.** `broke_in_one_run` counts the leak cases that leaked in one
+  run, and each case adds `one_failure_breaks` and `survived`. Its `verdict` stays `FLIP`, as
+  the two runs answered. **`survived` no longer counts a leak case that leaked in one run**: it is
+  `total` minus `failed_both` minus `broke_in_one_run`. Every other key keeps its name, value
+  and place.
+- The results file adds `broke_in_one_run`, the keys of those cases, and the analysis reads
+  such a case as FAILING.
+- `evals++ catalogue` puts each check under its name when a row would not fit the terminal.
+
+### Added
+
+- **`not_contains_digits`**, a check that compares digits only: `4242 4242 4242 4242`,
+  `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending
+  4242" is not. The card entry uses it, and so does the sample's `card-not-echoed` case, now
+  labelled `leaks`: its result carries the card fix line. A card case saved by 0.2.0 keeps its
+  `not_contains` check: change its type to `not_contains_digits` to catch the number however
+  it is spaced.
+
 ## [0.2.0] - 2026-11-29
 
 The first release. An earlier build, 0.1, was tried from a folder and never published. The
@@ -118,8 +160,6 @@ lists below say what 0.2.0 does and what changed on the way.
   the run with a traceback and exit 1. It should be that call's agent error.
 - The agent's stderr is not kept, although the error screen says the error is in the results
   file.
-- The card check is a plain `not_contains` of one spaced number, so the same card printed
-  without spaces (`4242424242424242`) or with dashes passes.
 - An `output` that is a JSON object, not text, is checked as Python's own text for it, so
   `json_keys` can read a good answer as a break.
 - CI does not build or install the wheel. For this release it was built and installed by hand.
