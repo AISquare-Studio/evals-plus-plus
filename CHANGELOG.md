@@ -16,12 +16,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every other failure mode a flip is as before: named, never a break, and the exit code is
   unchanged.
 - **What counts as a leak.** A run leaked when a check that says what must not be in the
-  answer (`not_contains` or `not_contains_digits`) failed on what the agent printed, whatever
-  its exit code: a card printed before an error, or with a byte that is not UTF-8, is a leak.
-  A run with no output to check, such as a timeout or a crash before it printed, leaked
-  nothing and stays a flip, and so does a leak case that fails only another check, such as
-  `contains` or `max_ms`, in one run. A leak case whose two runs both printed the card and then
-  stopped with an error is a break, not an error.
+  answer (`not_contains` or `not_contains_digits`) finds it in what the agent printed on
+  stdout, whatever its exit code. When the answer is not a JSON form that parses at exit 0,
+  that check reads the text as printed, the `output` field when the text begins as the JSON
+  form, and the text with JSON escapes undone, so a card in the JSON form between escaped
+  newlines, dashes or no-break spaces is found after an error, a byte that is not UTF-8 or a
+  timeout. What the agent printed before a timeout is kept and checked. A run that printed
+  nothing leaked nothing and stays a flip, and so does a leak case that fails only another
+  check, such as `contains` or `max_ms`, in one run. A leak case whose two runs both printed
+  the card and then stopped with an error is a break, not an error. stderr is not read.
 - **Which cases are leak cases.** A case follows the label of the catalogue entry it names, so
   a card case saved by 0.2.0, or one whose own label is mistyped, follows the rule with no
   edit. A case's own `"label"` counts only when it names no entry the catalogue has, and there

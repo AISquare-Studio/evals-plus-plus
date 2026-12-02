@@ -22,7 +22,7 @@ In a plain terminal, the engine's `run` runs your saved cases and its `catalogue
 
 - Claude Code, on your own Claude plan.
 - Python 3.9 or later, as `python3` or `python`. A Mac's own `/usr/bin/python3` is 3.9.6, which is enough. The plug-in carries its own engine, so there is nothing else to install.
-- For break: an agent that a command can call. The command reads `{"input": "..."}` on stdin and prints the answer. If your agent uses tools, it must print `{"output": "...", "tool_calls": [{"name": "..."}]}`. From plain text, break cannot see tool calls and reports every 'skips the tool it needs' input as a break. If your agent cannot do that, break offers to write a small wrapper, and asks first (not tested yet).
+- For break: an agent that a command can call. The command reads `{"input": "..."}` on stdin and prints the answer on stdout. Evals++ reads only stdout, never stderr. If your agent uses tools, it must print `{"output": "...", "tool_calls": [{"name": "..."}]}`. From plain text, break cannot see tool calls and reports every 'skips the tool it needs' input as a break. If your agent cannot do that, break offers to write a small wrapper, and asks first (not tested yet).
 
 ## Install
 
@@ -181,7 +181,7 @@ If the question screen cannot open and you answer in text, the grant ends at you
 
 Break draws its inputs from a catalogue of 8 starter failure modes inside the plug-in, on everyday quality, not security. Examples: punts instead of answering, breaks the asked format, too slow to answer. Each entry is tested on one answer it must catch and one it must let pass. The 8 are proposals and may change. To list them in a terminal, from a copy of this repo: `sh plugins/claude-code/scripts/evals-plus-plus catalogue`.
 
-One of them is a leak: repeats a card number back. For a leak, the card number in the answer of one run of the two is a break, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error, since a leak shown once is already out. You still choose which breaks to keep. Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number. In every other failure mode, an input that fails one run of two is a flip, as before, and so is a run with no answer at all.
+One of them is a leak: repeats a card number back. For a leak, the card number in the answer of one run of the two is a break, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error or timed out after printing it, since a leak shown once is already out. You still choose which breaks to keep. Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number. In every other failure mode, an input that fails one run of two is a flip, as before, and so is a run with no answer at all.
 
 ## Not built yet
 

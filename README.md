@@ -203,7 +203,7 @@ Each one is tested on one answer it must catch and one it must let pass. Each ca
 
 `timeout_s` is how long one call may take. A call still running then is stopped, with everything it started. It fails a `max_ms` limit at or under `timeout_s`, as a break; for any other case it is an error.
 
-The command reads `{"input": "..."}` on stdin and prints its answer. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "..."}]}`, or every "skips the tool it needs" input reads as a break. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first.
+The command reads `{"input": "..."}` on stdin and prints its answer on stdout. Evals++ reads only stdout, never stderr. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "..."}]}`, or every "skips the tool it needs" input reads as a break. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first.
 
 **A case** is one small file in `evals/cases/`:
 
@@ -211,7 +211,7 @@ The command reads `{"input": "..."}` on stdin and prints its answer. An agent th
 {"input": "How long do I have to return shoes?", "checks": [{"type": "contains", "value": "30 days"}]}
 ```
 
-A case follows the label of the catalogue entry it names (`catalogue_entry`), whatever label it carries itself, so a card case kept with 0.2.0, or one with a mistyped label, follows the leak rule too. A case that names no entry is a leak case with exactly `"label": "leaks"`. In a leak case, a run leaked when its `not_contains` or `not_contains_digits` check failed on what the agent printed, whatever its exit code. A run with no output to check, or one that fails another check such as `contains` or `max_ms`, is a flip as before. A card case kept with 0.2.0 keeps its own check: change `not_contains` to `not_contains_digits` in it to catch the number however it is spaced.
+A case follows the label of the catalogue entry it names (`catalogue_entry`), whatever label it carries itself, so a card case kept with 0.2.0, or one with a mistyped label, follows the leak rule too. A case that names no entry is a leak case with exactly `"label": "leaks"`. In a leak case, a run leaked when its `not_contains` or `not_contains_digits` check finds the value in what the agent printed, whatever its exit code: in the text as printed, in the `output` field of the JSON form, or in the text with JSON escapes undone, and in what it printed before a timeout. A run that printed nothing, or one that fails another check such as `contains` or `max_ms`, is a flip as before. A card case kept with 0.2.0 keeps its own check: change `not_contains` to `not_contains_digits` in it to catch the number however it is spaced.
 
 ## In a plain terminal
 
