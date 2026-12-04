@@ -424,3 +424,41 @@ def test_a_saved_case_with_a_key_twice_is_refused_before_any_call(tmp_path, monk
     err = capsys.readouterr().err
     assert 'refund-500.json has the key "checks" twice' in err and "Nothing ran." in err
     assert not (work / ".evals-plus-plus" / "runs").exists()
+
+
+def stray(cfg: dict, where: str) -> None:
+    if where == "top":
+        cfg["mocks"] = {"refund": {"status": "refunded"}}
+    elif where == "agent":
+        cfg["agent"]["timeout"] = 5
+    else:
+        cfg["agent"]["tools"]["create_ticket"]["mocked"] = {"ticket_id": "T-1"}
+
+
+@pytest.mark.parametrize(
+    ("where", "said"),
+    [
+        ("top", 'evals-plus-plus.json has a key Evals++ does not know: "mocks"'),
+        ("agent", 'evals-plus-plus.json: "agent" has a key Evals++ does not know: "timeout"'),
+        (
+            "tool",
+            "evals-plus-plus.json: the tool create_ticket has a key Evals++ does not know: "
+            '"mocked"',
+        ),
+    ],
+)
+def test_a_key_the_engine_does_not_know_is_refused_and_named(
+    tmp_path, monkeypatch, capsys, where, said
+):
+    # Ignored, a misspelt key reads as a setting that is not there: a mock, a time limit.
+    work = seeded_sample(tmp_path, monkeypatch)
+    cfg = json.loads((work / "evals-plus-plus.json").read_text())
+    stray(cfg, where)
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, ROUND)) == 2
+    assert said in capsys.readouterr().err
+    assert run_cli(monkeypatch, "agent") == 2
+    assert said in capsys.readouterr().err
+    assert not (work / ".evals-plus-plus" / "runs").exists()
+    assert not (work / "refunds.txt").exists()

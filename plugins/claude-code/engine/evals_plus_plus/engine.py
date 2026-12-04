@@ -522,6 +522,23 @@ def _twice(name: str, key: str) -> str:
     return f'{name} has the key "{key}" twice, and JSON keeps only the last. Nothing ran.'
 
 
+# The keys evals-plus-plus.json may hold, at each level.
+CONFIG_KEYS = ("agent",)
+AGENT_KEYS = ("command", "timeout_s", "tools")
+TOOL_KEYS = ("changes", "mock", "real")
+
+
+def _unknown(found: dict, known: tuple, where: str, hint: str) -> None:
+    """Refuse the first key the engine does not know: ignored, a misspelt one reads as a setting
+    that is not there."""
+    key = next((k for k in found if k not in known), None)
+    if key is not None:
+        raise Stop(
+            f'{where} has a key Evals++ does not know: "{key}". Nothing ran.',
+            f"Remove it, or fix its spelling: {hint} Exit 2.",
+        )
+
+
 def load_agent(cfg_path: Path) -> dict:
     """The agent to call, checked before the first call: a bad one is exit 2, never a crash."""
     name, fix = (
@@ -540,6 +557,7 @@ def load_agent(cfg_path: Path) -> dict:
         ) from None
     if not isinstance(cfg, dict):
         raise Stop(f"{name} must be a JSON object. Nothing ran.", fix + " Exit 2.")
+    _unknown(cfg, CONFIG_KEYS, name, 'the file holds "agent" only.')
     agent = cfg.get("agent")
     cmd = agent.get("command") if isinstance(agent, dict) else None
     example = 'It needs {"agent": {"command": ["python3", "agent.py"]}}. Exit 2.'
@@ -553,6 +571,7 @@ def load_agent(cfg_path: Path) -> dict:
             f"{name}: the agent command must be a list of words, the program first. Nothing ran.",
             example,
         )
+    _unknown(agent, AGENT_KEYS, f'{name}: "agent"', "its keys are command, timeout_s and tools.")
     timeout = agent.get("timeout_s", 30)
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
         raise Stop(
@@ -586,6 +605,10 @@ def check_tools(tools: object, name: str) -> None:
             f"For example {shape}. Exit 2.",
         )
     for tool, entry in tools.items():
+        if isinstance(entry, dict):
+            _unknown(
+                entry, TOOL_KEYS, f"{name}: the tool {tool}", "its keys are changes, mock and real."
+            )
         changes = entry.get("changes") if isinstance(entry, dict) else None
         if not isinstance(changes, bool):
             raise Stop(
