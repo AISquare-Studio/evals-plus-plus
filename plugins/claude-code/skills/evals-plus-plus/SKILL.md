@@ -369,6 +369,8 @@ Next → `/evals-plus-plus break <agent>` drafts the round again.
 Evals++ sent nothing.
 ~~~
 
+When it stops at the `agent` step, before any drafts exist, write `No drafts were written, and no call was made. Nothing was saved.` in place of the drafts line, and `Next → fix what the engine names in evals-plus-plus.json, then /evals-plus-plus break <agent>.` in place of the Next line. Add nothing else: the engine's line says what is wrong.
+
 For `run`:
 
 ~~~markdown

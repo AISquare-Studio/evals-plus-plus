@@ -588,3 +588,17 @@ def test_the_files_to_write_are_inside_the_wire_it_question():
     )
     assert "Text form: print the files the same way, then `Write these files" in brk
     assert "```` ```json ```` and ```` ```python ```` fences" not in brk
+
+
+def test_a_refusal_before_any_drafts_has_its_own_lines():
+    # Mock mode refuses most configs at the agent step, where the drafts line is not true.
+    stops = section(BODY, "When the engine stops")
+    assert "When it stops at the `agent` step, before any drafts exist, write `No drafts were " in (
+        stops
+    )
+    assert "`No drafts were written, and no call was made. Nothing was saved.`" in stops
+    assert (
+        "`Next → fix what the engine names in evals-plus-plus.json, then /evals-plus-plus break "
+        "<agent>.`" in stops
+    )
+    assert "Add nothing else: the engine's line says what is wrong." in stops
