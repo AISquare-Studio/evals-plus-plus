@@ -35,9 +35,12 @@ def sample(tmp_path: Path, agent_body: str | None = None) -> Path:
     shutil.copytree(SAMPLE, work)
     if agent_body:
         (work / "agent.py").write_text(agent_body)
-        # A stand-in agent has no tools, so it is not asked to confirm the sample's mock.
+        # A stand-in agent has no tools: neither the sample's mock nor its tool check applies.
         cfg = {"agent": {"command": ["python3", "agent.py"], "timeout_s": 30, "tools": {}}}
         (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+        ticket = work / "evals" / "cases" / "angry-customer-ticket.json"
+        case = json.loads(ticket.read_text())
+        ticket.write_text(json.dumps(dict(case, checks=[{"type": "no_refusal"}])))
     return work
 
 

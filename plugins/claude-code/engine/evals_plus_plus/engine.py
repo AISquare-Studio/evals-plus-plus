@@ -222,27 +222,23 @@ class Report(NamedTuple):
     unread: str = ""
 
 
-def _calls(reported: object) -> list[dict] | None:
-    """The agent's `tool_calls`, each as {name, args, mocked}; None when any entry is unreadable.
-    An explicit null is no calls, as model APIs write it."""
+def _calls(reported: object) -> Report:
+    """The agent's `tool_calls`, each as {name, args, mocked}, unread when any entry is. An
+    explicit null is no calls, as model APIs write it; no args is {}."""
     if reported is None:
-        return []
+        return Report([])
     if not isinstance(reported, list):
-        return None
+        return Report(None, "no tool_calls list")
     calls = []
     for t in reported:
         name = t.get("name") if isinstance(t, dict) else None
         if not isinstance(name, str) or not name:
-            return None
-        args = t.get("args")
-        calls.append(
-            {
-                "name": name,
-                "args": args if isinstance(args, dict) else {},
-                "mocked": t.get("mocked") is True,
-            }
-        )
-    return calls
+            return Report(None, "a tool call with no name")
+        args = t.get("args", {})
+        if not isinstance(args, dict):
+            return Report(None, "args not an object")
+        calls.append({"name": name, "args": args, "mocked": t.get("mocked") is True})
+    return Report(calls)
 
 
 def _read(stdout: bytes) -> tuple[str | None, bool, Report]:
@@ -253,14 +249,16 @@ def _read(stdout: bytes) -> tuple[str | None, bool, Report]:
     except UnicodeDecodeError:
         return None, False, Report(None, "not UTF-8")
     try:
-        data = json.loads(text)
+        data = json.loads(text, object_pairs_hook=_no_twice)
+    except Twice:
+        return text, False, Report(None, "a key twice")
     except ValueError:
         return text, False, Report(None, "not JSON")
     if not isinstance(data, dict) or "output" not in data:
         return text, False, Report(None, "no output key")
-    calls = _calls(data["tool_calls"]) if "tool_calls" in data else None
-    report = Report(calls, "" if calls is not None else "no tool_calls list")
-    return str(data["output"]), True, report
+    if "tool_calls" not in data:
+        return str(data["output"]), True, Report(None, "no tool_calls list")
+    return str(data["output"]), True, _calls(data["tool_calls"])
 
 
 def call_agent(
@@ -474,6 +472,22 @@ def check_checks(cases: list[tuple[str, bytes, dict, int]], hint: str) -> None:
             lacks = _needs(kind, c.get("value"))
             if lacks:
                 raise Stop(f"{key}: its {kind} check needs {lacks}. Nothing ran.", hint)
+
+
+def check_tool_names(cases: list[tuple[str, bytes, dict, int]], tools: dict, hint: str) -> None:
+    """Every tool check names a listed tool, exactly: the agent can only report listed tools, so
+    a check on any other name would pass `tool_not_called` whatever the agent did."""
+    for key, _, case, _ in cases:
+        for c in case["checks"]:
+            if c["type"] not in ("tool_called", "tool_called_with", "tool_not_called"):
+                continue
+            name = c["value"]["name"] if c["type"] == "tool_called_with" else c["value"]
+            if name not in tools:
+                raise Stop(
+                    f'{key} checks the tool "{name}", which is not in the tools list of '
+                    "evals-plus-plus.json. Nothing ran.",
+                    "Name a listed tool exactly as it is listed, or list it. " + hint,
+                )
 
 
 def _can_start(program: str) -> bool:
@@ -853,10 +867,11 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
     agent = load_agent(cfg_path)
     drafts = case_dir.is_file()
     cases = load_cases(case_dir)
-    check_checks(
-        cases,
-        "Fix the file or draft the round again. Exit 2." if drafts else "Fix the file. Exit 2.",
+    fix_hint = (
+        "Fix the file or draft the round again. Exit 2." if drafts else "Fix the file. Exit 2."
     )
+    check_checks(cases, fix_hint)
+    check_tool_names(cases, agent["tools"], fix_hint)
 
     cmd, timeout = agent["command"], float(agent.get("timeout_s", 30))
     mocks = mocks_of(agent)

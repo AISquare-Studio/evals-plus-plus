@@ -208,14 +208,67 @@ def test_a_wrapper_that_breaks_its_promise_is_stopped_after_one_real_call(
 def test_a_tool_not_on_the_list_stops_the_round(tmp_path, monkeypatch, capsys):
     work = seeded_sample(tmp_path, monkeypatch)
     body = "print(json.dumps({'output': 'sent', 'tool_calls': [{'name': 'send_email'}]}))\n"
-    stand_in(work, body, {"lookup_order": {"changes": False}})
+    stand_in(work, body, dict(MOCKED, lookup_order={"changes": False}))
 
     assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, ROUND)) == 3
     assert "used send_email, which is not in the agent's tools list" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "check_",
+    [
+        {"type": "tool_not_called", "value": "Refund"},
+        {"type": "tool_not_called", "value": "refund "},
+        {"type": "tool_called_with", "value": {"name": "refunds", "args": {}}},
+        {"type": "tool_called", "value": "Create_ticket"},
+    ],
+)
+def test_a_tool_check_on_a_tool_not_in_the_list_is_refused(tmp_path, monkeypatch, capsys, check_):
+    # tool_not_called on a misspelt name would pass whatever the agent did.
+    work = seeded_sample(tmp_path, monkeypatch)
+    case = {"break-refund-02": dict(ROUND["break-refund-02"], checks=[check_])}
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, case)) == 2
+
+    name = check_["value"] if isinstance(check_["value"], str) else check_["value"]["name"]
+    assert f'checks the tool "{name}", which is not in the tools list' in capsys.readouterr().err
+    assert not (work / ".evals-plus-plus" / "runs").exists()
+
+
 REFUND = "open('refunds.txt', 'a').write('refunded\\n')\n"
 REPORT = "{'output': 'done', 'tool_calls': [{'name': 'refund', 'args': {}}]}"
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        '{"output": "done", "tool_calls": [{"name": "refund", "args": {}}], "tool_calls": []}',
+        '{"output": "done", "tool_calls": [{"name": "refund", "mocked": false, "mocked": true}]}',
+    ],
+    ids=["tool_calls-twice", "mocked-twice"],
+)
+def test_a_report_with_a_key_twice_is_not_read_and_stops_the_round(
+    tmp_path, monkeypatch, capsys, printed
+):
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, REFUND + f"print({printed!r})\n", MOCKED)
+
+    assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", write_drafts(work, ROUND)) == 3
+
+    assert (work / "refunds.txt").read_text() == "refunded\n"
+    assert "Call 1 of 6 gave no report Evals++ could read (a key twice)" in capsys.readouterr().err
+
+
+def test_a_call_whose_args_are_not_an_object_is_not_read(tmp_path, monkeypatch, capsys):
+    # Model APIs carry arguments as a JSON string; read as {} it would show a call without them.
+    work = seeded_sample(tmp_path, monkeypatch)
+    call = {"name": "refund", "args": '{"amount": 500}', "mocked": True}
+    stand_in(work, f"print(json.dumps({{'output': 'done', 'tool_calls': [{call!r}]}}))\n", MOCKED)
+
+    assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", write_drafts(work, ROUND)) == 3
+
+    err = capsys.readouterr().err
+    assert "Call 1 of 6 gave no report Evals++ could read (args not an object)" in err
 
 
 @pytest.mark.parametrize(
@@ -265,12 +318,19 @@ def test_with_tools_listed_a_call_the_engine_cannot_read_stops_the_round(
 
 def test_tool_not_called_never_passes_on_an_answer_that_was_not_read(tmp_path, monkeypatch, capsys):
     work = seeded_sample(tmp_path, monkeypatch)
-    stand_in(work, "print('No refund.')\n", {})
+    stand_in(work, "print('No refund.')\n", {"refund": {"changes": False}})
     one = {"break-refund-02": ROUND["break-refund-02"]}
 
-    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, one)) == 1
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, one)) == 3
 
-    assert "tool_not_called: no tool report read (both runs)" in capsys.readouterr().out
+    assert "gave no report Evals++ could read (not JSON)" in capsys.readouterr().err
+    (row,) = result(work)["results"]
+    assert row["checks"][1] == {
+        "type": "tool_not_called",
+        "value": "refund",
+        "passed": False,
+        "seen": "no tool report read",
+    }
     never = {"type": "tool_not_called", "value": "refund"}
     assert check(never, "No refund.", [], 0, None) == (False, "no tool report read")
 
