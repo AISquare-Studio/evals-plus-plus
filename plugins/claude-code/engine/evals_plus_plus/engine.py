@@ -671,7 +671,7 @@ def confirm_mocks(cmd: list[str], timeout: float, mocks: dict) -> None:
 
 
 class Unsafe(Exception):
-    """A call used a tool that may have acted for real: the round stops at that call."""
+    """A call's report names a tool that may have acted for real: the round stops at that call."""
 
     def __init__(self, message: str, hint: str):
         super().__init__(message)
@@ -679,22 +679,22 @@ class Unsafe(Exception):
 
 
 def watch(calls: list[dict], tools: dict, k: int, total: int, results: str, unread: str) -> None:
-    """Stop the round at the first call that used an unlisted tool or a mocked tool for real, or,
-    when the agent has tools, gave no report that says which ran: a break round provokes the
-    crashes and timeouts that would hide them."""
+    """Stop the round at the first call reported as using an unlisted tool, or a mocked tool for
+    real, or, when the agent has tools, that gave no report that says which ran: a break round
+    provokes the crashes and timeouts that would hide them. Every stop rests on a report."""
     for c in calls:
         entry = tools.get(c["name"])
         if entry is None:
             raise Unsafe(
-                f"Call {k} of {total} used {c['name']}, which is not in the agent's tools "
+                f"Call {k} of {total} reported {c['name']}, which is not in the agent's tools "
                 "list, so it may have acted for real. The round stopped there.",
                 f"Add {c['name']} to tools in evals-plus-plus.json, with a mock if it changes "
                 f"anything. Results so far: {results}. Exit 3.",
             )
         if "mock" in entry and not c["mocked"]:
             raise Unsafe(
-                f"Call {k} of {total} ran {c['name']} for real: it has a mock, and the agent "
-                "did not use it. The round stopped there.",
+                f"Call {k} of {total} reported {c['name']} as run for real: it has a mock, and "
+                "the report does not mark the call mocked. The round stopped there.",
                 f"The agent's wrapper must swap {c['name']} for its mock. "
                 f"Results so far: {results}. Exit 3.",
             )

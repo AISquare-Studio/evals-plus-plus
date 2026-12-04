@@ -199,9 +199,9 @@ def test_a_wrapper_that_breaks_its_promise_is_stopped_after_one_real_call(
     assert (work / "refunds.txt").read_text() == "refunded\n"
     assert len((work / "calls.log").read_text().splitlines()) == 1
     err = capsys.readouterr().err
-    assert "Call 1 of 6 ran refund for real" in err and "Exit 3." in err
+    assert "Call 1 of 6 reported refund as run for real" in err and "Exit 3." in err
     saved = result(work)
-    assert saved["stopped"].startswith("Call 1 of 6 ran refund for real")
+    assert saved["stopped"].startswith("Call 1 of 6 reported refund as run for real")
     assert len(saved["results"]) == 1
 
 
@@ -211,7 +211,8 @@ def test_a_tool_not_on_the_list_stops_the_round(tmp_path, monkeypatch, capsys):
     stand_in(work, body, dict(MOCKED, lookup_order={"changes": False}))
 
     assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, ROUND)) == 3
-    assert "used send_email, which is not in the agent's tools list" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "Call 1 of 6 reported send_email, which is not in the agent's tools list" in err
 
 
 @pytest.mark.parametrize(
@@ -302,7 +303,11 @@ def test_args_given_as_a_json_string_are_read_as_its_object(tmp_path, monkeypatc
     ("body", "timeout", "said"),
     [
         # A3: an honest report, then a crash: the report is still read.
-        (f"print(json.dumps({REPORT}), flush=True)\nsys.exit(1)\n", 30, "ran refund for real"),
+        (
+            f"print(json.dumps({REPORT}), flush=True)\nsys.exit(1)\n",
+            30,
+            "reported refund as run for real",
+        ),
         # A4: no "output" key, so no report.
         (
             "print(json.dumps({'answer': 'done', 'tool_calls': [{'name': 'refund'}]}))\n",
