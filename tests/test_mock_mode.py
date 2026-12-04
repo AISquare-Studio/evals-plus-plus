@@ -864,3 +864,19 @@ def test_with_json_a_key_twice_or_unknown_is_one_json_object(
     said = json.loads(printed.out)
     assert said["exit"] == 2 and f'"{key}"' in said["reason"]
     assert not (work / ".evals-plus-plus" / "runs").exists()
+
+
+def test_a_mock_check_answer_with_a_key_twice_confirms_nothing(tmp_path, monkeypatch, capsys):
+    # JSON keeps the last "mocked", which a reader of the first would not see.
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, "print('ok')\n", MOCKED)
+    agent = work / "agent.py"
+    twice = 'print(\'{"mocked": [], "mocked": ["refund"]}\')'
+    agent.write_text(agent.read_text().replace("print(json.dumps({'mocked': ['refund']}))", twice))
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, ROUND)) == 2
+
+    err = capsys.readouterr().err
+    assert "did not confirm that it mocks refund (a key twice). No input was sent to it." in err
+    assert not (work / "calls.log").exists()
+    assert not (work / ".evals-plus-plus" / "runs").exists()

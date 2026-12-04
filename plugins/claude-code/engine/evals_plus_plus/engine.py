@@ -729,10 +729,15 @@ def confirm_mocks(cmd: list[str], timeout: float, mocks: dict) -> None:
     env = dict(os.environ, EVALS_PLUS_PLUS_PROBE="mocks", EVALS_PLUS_PLUS_MOCKS=",".join(mocks))
     out, _, _, err, _ = call_agent(cmd, timeout, "", env, stdin=b"")
     try:
-        said = json.loads(out).get("mocked")
-    except (ValueError, AttributeError, RecursionError):
+        said = _strict(out)
+    except Twice:
+        said, err = None, err or "a key twice"
+    except Unreadable as e:
+        said, err = None, err or str(e)
+    except ValueError:
         said = None
-    missing = [t for t in mocks if not isinstance(said, list) or t not in said]
+    listed = said.get("mocked") if isinstance(said, dict) else None
+    missing = [t for t in mocks if not isinstance(listed, list) or t not in listed]
     if missing:
         why = f" ({err})" if err else ""
         raise Refused(
