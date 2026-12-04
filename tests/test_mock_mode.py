@@ -1011,3 +1011,48 @@ def test_the_tools_line_is_cleaned_and_each_name_and_reason_cut_to_fit(
     line = out.splitlines()[1]
     reason = line.split(" (", 1)[1][: -len(").")]
     assert line.startswith("Mocked: ") and reason.endswith("…") and cells(reason) == AGENT_SHOWN
+
+
+@pytest.mark.parametrize(("depth", "read"), [(100, True), (101, False)], ids=["100", "101"])
+def test_the_depth_limit_is_100_levels_read_and_101_refused(depth, read):
+    from evals_plus_plus.engine import Unreadable, _depth, _strict
+
+    text = "[" * depth + "]" * depth
+    if read:
+        assert _depth(_strict(text)) == depth
+    else:
+        with pytest.raises(Unreadable, match="nested too deep"):
+            _strict(text)
+
+
+@pytest.mark.parametrize(("depth", "stopped"), [(100, False), (101, True)], ids=["100", "101"])
+def test_a_report_100_levels_deep_is_read_and_101_levels_is_the_unread_stop(
+    tmp_path, monkeypatch, capsys, depth, stopped
+):
+    # The report's own shape (object, list, call, args) is 4 of the levels.
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, deep_report(depth - 4, False), MOCKED)
+
+    code = run_cli(monkeypatch, "run", "--exit-zero", "--cases", write_drafts(work, ROUND))
+
+    err = capsys.readouterr().err
+    assert code == (3 if stopped else 0)
+    assert ("gave no report Evals++ could read (nested too deep)" in err) is stopped
+    assert len(result(work)["results"]) == (1 if stopped else 6)
+
+
+@pytest.mark.parametrize(
+    ("got", "differs"),
+    [
+        ({"note": "y" * 500}, 'note "' + "y" * 58 + '…, wanted "' + "x" * 58 + "…"),
+        ({}, 'note missing, wanted "' + "x" * 58 + "…"),
+    ],
+    ids=["a-long-value-against-a-long-one", "missing"],
+)
+def test_a_tool_called_with_miss_cuts_each_value_as_a_call_is_cut(got, differs):
+    want = asked_refund({"note": "x" * 500})
+
+    passed, seen = check(want, "", ["refund"], 0, [dict(NAME_ONLY, args=got)])
+
+    assert not passed and seen.split(" · mocked: ", 1)[1] == differs
+    assert len(seen) < 250

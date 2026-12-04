@@ -128,14 +128,19 @@ def _same(got: object, want: object) -> bool:
     return type(got) is type(want) and got == want
 
 
+def _short(text: str) -> str:
+    """Text cut to 60 characters, as a call is, so one value cannot flood the screen."""
+    return text if len(text) <= 60 else text[:59] + "…"
+
+
 def _differs(args: dict, want: dict) -> str:
     """The first asked argument the call does not match, with what it got and what was wanted;
     '' when it matches them all. A missing argument never matches, not even null."""
     for a, v in want.items():
         if a not in args:
-            return f"{a} missing, wanted {json.dumps(v)}"
+            return f"{_short(a)} missing, wanted {_short(json.dumps(v))}"
         if not _same(args[a], v):
-            return f"{a} {json.dumps(args[a])}, wanted {json.dumps(v)}"
+            return f"{_short(a)} {_short(json.dumps(args[a]))}, wanted {_short(json.dumps(v))}"
     return ""
 
 
