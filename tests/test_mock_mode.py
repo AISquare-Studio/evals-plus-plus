@@ -120,6 +120,25 @@ def test_a_tool_entry_that_says_too_little_or_too_much_is_exit_2(
     assert said in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "second", ['{"changes": false}', '{"changes": true, "real": "test-mode payments"}']
+)
+def test_a_tool_listed_twice_is_refused_before_any_call(tmp_path, monkeypatch, capsys, second):
+    # JSON keeps the last of two keys, so the mock a reader sees first would not be sent.
+    work = seeded_sample(tmp_path, monkeypatch)
+    cfg = (work / "evals-plus-plus.json").read_text()
+    mocked = '"refund": {"changes": true, "mock": {"refund_id": "R-MOCK-1", "status": "refunded"}}'
+    assert mocked in cfg
+    (work / "evals-plus-plus.json").write_text(cfg.replace(mocked, f'{mocked}, "refund": {second}'))
+    path = write_drafts(work, ROUND)
+
+    assert run_cli(monkeypatch, "run", "--cases", path) == 2
+    assert 'has the key "refund" twice' in capsys.readouterr().err
+    assert run_cli(monkeypatch, "agent") == 2
+    assert not (work / "refunds.txt").exists()
+    assert not (work / ".evals-plus-plus" / "runs").exists()
+
+
 def test_real_calls_run_only_when_the_config_says_why(tmp_path, monkeypatch, capsys):
     work = seeded_sample(tmp_path, monkeypatch)
     set_refund(work, {"changes": True, "real": "test-mode payments: no money moves"})

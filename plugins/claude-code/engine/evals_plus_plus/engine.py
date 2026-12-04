@@ -483,6 +483,23 @@ def _can_start(program: str) -> bool:
     return shutil.which(program) is not None
 
 
+class Twice(ValueError):
+    """A JSON object with one key twice: the reader sees the first, json keeps the last."""
+
+    def __init__(self, key: str):
+        super().__init__(key)
+        self.key = key
+
+
+def _no_twice(pairs: list[tuple[str, object]]) -> dict:
+    seen: dict = {}
+    for k, v in pairs:
+        if k in seen:
+            raise Twice(k)
+        seen[k] = v
+    return seen
+
+
 def load_agent(cfg_path: Path) -> dict:
     """The agent to call, checked before the first call: a bad one is exit 2, never a crash."""
     name, fix = (
@@ -490,7 +507,12 @@ def load_agent(cfg_path: Path) -> dict:
         "Fix the file, or open Claude Code here and type /evals-plus-plus.",
     )
     try:
-        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
+    except Twice as e:
+        raise Stop(
+            f'{name} has the key "{e.key}" twice, and JSON keeps only the last. Nothing ran.',
+            "Keep one of them. Exit 2.",
+        ) from None
     except ValueError as e:
         raise Stop(f"{name} is not valid JSON{_where(e)}. Nothing ran.", fix + " Exit 2.") from None
     except OSError as e:
