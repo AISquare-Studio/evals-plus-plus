@@ -602,3 +602,27 @@ def test_a_refusal_before_any_drafts_has_its_own_lines():
         "<agent>.`" in stops
     )
     assert "Add nothing else: the engine's line says what is wrong." in stops
+
+
+def test_the_quickstart_shows_the_tools_question_and_the_go_option_as_drawn():
+    import json
+
+    from evals_plus_plus.engine import tools_line
+
+    quick = " ".join((ROOT / "QUICKSTART.md").read_text().replace("│", " ").split())
+    body = " ".join(BODY.split())
+    for words in (
+        "Are these the tools of",
+        "and is each one right?",
+        "Mocked: the tool does not run, and its mock comes back. Real: the tool runs on every "
+        "call that uses it.",
+        "Yes, they are right Shows the files next. Nothing is written yet",
+    ):
+        assert words.replace("right Shows", "right`, description `Shows") in body, words
+        assert words in quick, words
+    sample = json.loads((ROOT / "examples" / "sample" / "evals-plus-plus.json").read_text())
+    go = (
+        f"each one runs: python3 agent.py. {tools_line(sample['agent']['tools'])} Checks the "
+        "mocks first, with no input. Writes .evals-plus-plus/drafts/round-1.json"
+    )
+    assert go in quick

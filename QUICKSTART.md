@@ -103,32 +103,40 @@ The analysis asks one question, "Is this list right?", on Claude Code's question
   Evals++ sent nothing.
 ```
 
-The first break round on an agent wires it. Break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. On the sample with its `evals-plus-plus.json` taken out, it looks like this:
+The first break round on an agent wires it. Break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. On the sample with its `evals-plus-plus.json` taken out, in a test session at 80 columns:
 
 ```
-Are these the tools of shoe-shop-support, and is each one right?
+ ☐ Tools
 
- refund · pays money back on an order · changes: yes · mock: {"refund_id": "R-MOCK-1", "status": "refunded"}
- create_ticket · opens a support ticket · changes: yes · real: no reason yet
-
-Mocked: the tool does not run, and its mock comes back. Real: the tool runs on every call that uses it.
-
-create_ticket cannot be mocked here: the agent reports it in its own code, with no function to swap.
-Type why real calls to create_ticket are fine, such as a test account, or choose Stop.
+│ Are these the tools of shoe-shop-support, and is each one right?
+│
+│  refund · pays money back on an order (here it writes refunds.txt) · changes:
+│ yes · mock: {"refund_id": "R-MOCK-1", "status": "refunded"}
+│  create_ticket · reports a support ticket as opened; no code runs behind it in
+│ agent.py · changes: no
+│
+│ Mocked: the tool does not run, and its mock comes back. Real: the tool runs on
+│ every call that uses it.
 
 ❯ 1. Yes, they are right
      Shows the files next. Nothing is written yet
   2. Stop
      Writes nothing and runs nothing
+  3. Type something.
+────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
 ```
 
-`changes: yes` means the tool sends, writes, pays, deletes or bills; when break is unsure, it says yes. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks you why real calls are fine: type the reason, or choose Stop. A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) and asks before it writes them and makes one test call.
+`changes: yes` means the tool sends, writes, pays, deletes or bills; when break is unsure, it says yes. Here break saw that the sample's `create_ticket` has no code behind it and said `changes: no`. In a real shop a ticket tool opens tickets, so in that session the developer typed the change ("mark it changes: yes. Real calls are fine here: made up: the sample opens no ticket anywhere"), and the list came back with `create_ticket · opens a support ticket · changes: yes · real: made up: the sample opens no ticket anywhere`. A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, break says so in one line and asks you why real calls are fine, such as a test account, or you choose Stop (not tested yet: the sample needs no wrapper). Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question, and Claude Code asks before it writes them and before the one test call.
 
-A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample:
+A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample, in a test session at 80 columns:
 
 ```
 ❯ 1. Go
-     46 calls to shoe-shop-support, each one runs: python3 agent.py. Mocked: refund. Real: create_ticket (made up: the sample opens no ticket anywhere). Checks the mocks first, with no input. Writes .evals-plus-plus/drafts/round-1.json, runs it, removes it at the end
+     44 calls to shoe-shop-support, each one runs: python3 agent.py. Mocked:
+     refund. Real: create_ticket (made up: the sample opens no ticket anywhere).
+     Checks the mocks first, with no input. Writes
+     .evals-plus-plus/drafts/round-1.json, runs it, removes it at the end
   2. Stop
      Writes nothing and runs nothing
 ```
