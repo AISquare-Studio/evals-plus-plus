@@ -678,3 +678,17 @@ def test_a_call_reported_with_a_name_and_no_args_as_the_engine_reads_it_today(
         True,
         "refund() · mocked",
     )
+
+
+def test_a_mock_of_null_is_refused_before_any_call(tmp_path, monkeypatch, capsys):
+    # Sent as null, a mock reads as "no mock" to a wrapper that tests its value, not its name.
+    work = seeded_sample(tmp_path, monkeypatch)
+    set_refund(work, {"changes": True, "mock": None})
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, ROUND)) == 2
+    said = "the mock for the tool refund is null, and a mock must be the result the tool returns"
+    assert said in capsys.readouterr().err
+    assert run_cli(monkeypatch, "agent") == 2
+    assert said in capsys.readouterr().err
+    assert not (work / ".evals-plus-plus" / "runs").exists()
+    assert not (work / "refunds.txt").exists()

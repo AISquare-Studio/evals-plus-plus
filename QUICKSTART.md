@@ -69,7 +69,7 @@ The sample's `evals-plus-plus.json` lists its two tools. Its refund would write 
                      "refund": {"changes": true, "mock": {"refund_id": "R-MOCK-1", "status": "refunded"}}}}}
 ```
 
-Take the mock out (leave `"refund": {"changes": true}`) and the round refuses before any call, with exit 2.
+Take the mock out (leave `"refund": {"changes": true}`) and the round refuses before any call, with exit 2. A mock is the result the tool returns, never null. A wrapper checks whether the tool's name is in the mocks it was sent, never whether the mock's value is truthy, as the sample's `use()` does: a mock can be `false`, `0` or `{}`.
 
 ## What you will see
 

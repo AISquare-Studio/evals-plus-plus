@@ -640,6 +640,12 @@ def check_tools(tools: object, name: str) -> None:
                 "fine. Nothing ran.",
                 'For example "real": "test-mode payments: no money moves". Exit 2.',
             )
+        if "mock" in entry and entry["mock"] is None:
+            raise Refused(
+                f"{name}: the mock for the tool {tool} is null, and a mock must be the result "
+                "the tool returns. Nothing ran.",
+                'For example "mock": {"status": "refunded"}. Exit 2.',
+            )
         if changes and "mock" not in entry and real is None:
             raise Refused(
                 f"The tool {tool} changes something and has no mock: a round would run it "

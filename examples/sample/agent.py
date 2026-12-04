@@ -36,6 +36,7 @@ tools = []
 
 def use(name, real, **args):
     """Run a tool, or return its mock when Evals++ sent one. Either way, report the call."""
+    # By name, never by value: a mock can be false, 0 or {}, and is still a mock.
     if name in mocks:
         tools.append({"name": name, "args": args, "mocked": True})
         return mocks[name]

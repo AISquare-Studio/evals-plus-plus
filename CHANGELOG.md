@@ -71,6 +71,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `"tools": {}`, the run says under its header that Evals++ cannot see a tool the agent
   uses: an agent that has one and prints plain text acts for real, and every case can pass.
 - The sample agent has a refund tool, mocked in its config, with a bug: no refund limit.
+- A mock of `null` is refused before any call, exit 2: a mock is the result the tool returns.
+  A wrapper checks whether a tool's name is in the mocks it was sent, never whether the mock's
+  value is truthy.
 
 - **`not_contains_digits`**, a check that compares digits only: `4242 4242 4242 4242`,
   `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending

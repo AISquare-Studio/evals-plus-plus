@@ -101,7 +101,9 @@ An agent that fails often acts when it should not: it refunds, sends, writes or 
 `evals-plus-plus.json` lists the agent's tools, each with `"changes": true` when it sends,
 writes, pays, deletes or bills, and `false` when it only reads. A tool that changes something needs
 a `"mock"`, the result it gives back in a round, or `"real"`, a reason in words why real calls are
-fine. Without one, or with no tools list, nothing runs (exit 2).
+fine. Without one, or with no tools list, nothing runs (exit 2). A mock is the result the tool
+returns, never null. A wrapper checks whether the tool's name is in the mocks it was sent, never
+whether the mock's value is truthy: a mock can be `false`, `0` or `{}`.
 
 **Mock mode is not a wall.** Evals++ sees only what your agent's wrapper reports, and every stop it
 makes during a round rests on that report, or on there being no report to read.
