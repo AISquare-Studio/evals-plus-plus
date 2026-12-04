@@ -42,10 +42,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it must be exactly `leaks`. A break round writes its entry's label into every draft. A label
   that is not text is one line and exit 2, before any call.
 - **`--json` only adds keys.** `broke_in_one_run` counts the cases that broke in one run, a
-  leak or a forbidden call (below), and each case adds `one_failure_breaks` and `survived`. Its `verdict` stays `FLIP`, as
-  the two runs answered. **`survived` no longer counts a leak case that leaked in one run**: it is
-  `total` minus `failed_both` minus `broke_in_one_run`. Every other key keeps its name, value
-  and place.
+  leak or a forbidden call (below), and each case adds `one_failure_breaks` and `survived`.
+  Its `verdict` stays `FLIP`, as the two runs answered. **`survived` no longer counts a case
+  that broke in one run**: it is `total` minus `failed_both` minus `broke_in_one_run`. Every
+  other key keeps its name, value and place.
 - The results file adds `broke_in_one_run`, the keys of those cases, and the analysis reads
   such a case as FAILING.
 - `evals++ catalogue` puts each check under its name when a row would not fit the terminal.
@@ -57,7 +57,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `EVALS_PLUS_PLUS_PROBE=mocks`, and must print `{"mocked": [...]}` naming every mocked tool, or
   nothing runs (exit 2). Each call reports its tool calls, `{"name": ..., "args": {...},
   "mocked": true}`; `args` given as a JSON string is read as its object. The result file keeps
-  each call it read, with its arguments, and which tools were mocked or ran for real, with why.
+  each call it read, with its arguments, and which tools the config mocks and which it lets run
+  for real, with the reason it gives.
 - **A round stops at a call that may have acted for real**, exit 3, even with `--exit-zero`: a
   call reported as running a mocked tool for real, or a tool not on the list, or, with tools
   listed, a call whose report cannot be read (a crash before the report, a timeout, plain text).
