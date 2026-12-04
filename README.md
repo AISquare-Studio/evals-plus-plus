@@ -178,7 +178,7 @@ This build adds one step before each `Go` (it reads the agent's command), and ea
 
 Only breaks are offered to keep, and only what you keep is saved.
 
-**Checks are plain code.** No model grades the answers. There are 9 check types: `contains`, `not_contains`, `not_contains_digits`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called` and `no_refusal`. `not_contains_digits` compares digits only, so `4242 4242 4242 4242`, `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending 4242" is not.
+**Checks are plain code.** No model grades the answers. There are 11 check types: `contains`, `not_contains`, `not_contains_digits`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `tool_called_with`, `tool_not_called` and `no_refusal`. The three tool checks read the calls your agent reports, and each must name a listed tool. A `tool_not_called` check on a tool that changes something breaks on one run of two, as a leak does. `not_contains_digits` compares digits only, so `4242 4242 4242 4242`, `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending 4242" is not.
 
 **8 starter failure modes,** on everyday quality, not security:
 
@@ -195,15 +195,17 @@ Only breaks are offered to keep, and only what you keep is saved.
 
 Each one is tested on one answer it must catch and one it must let pass. Each carries the one-line fix that a kept break is saved with. The 8 are a start and may change.
 
-**What your agent must do.** Evals++ calls the command in `evals-plus-plus.json`:
+**What your agent must do.** Evals++ calls the command in `evals-plus-plus.json`, which also lists the agent's tools:
 
 ```json
-{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}
+{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30, "tools": {}}}
 ```
+
+`"tools": {}` says the agent has none. An agent with tools lists each one, with `"changes": true` when it sends, writes, pays, deletes or bills, and `false` when it only reads. A tool that changes something needs `"mock"`, the result it gives back in a round, or `"real"`, a reason in words why real calls are fine. Without one, or with no tools list, nothing runs (exit 2). The sample's refund: `"refund": {"changes": true, "mock": {"refund_id": "R-MOCK-1", "status": "refunded"}}`. This is not a wall: [SECURITY.md](SECURITY.md#mock-mode-what-it-stops-and-what-it-cannot) says what it stops and what it cannot.
 
 `timeout_s` is how long one call may take. A call still running then is stopped, with everything it started. It fails a `max_ms` limit at or under `timeout_s`, as a break. In a leak case, what it printed before the cut is checked, and a leak there is a break, not an error, even when both runs were stopped. For any other case, a call stopped at `timeout_s` is an error.
 
-The command reads `{"input": "..."}` on stdin and prints its answer on stdout. Evals++ reads only stdout, never stderr. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "..."}]}`, or every "skips the tool it needs" input reads as a break. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first.
+The command reads `{"input": "..."}` on stdin, with `"mocks"` beside it when a tool is mocked, and prints its answer on stdout. Evals++ reads only stdout, never stderr. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "...", "args": {...}, "mocked": true}]}`, one entry for each call, with `"mocked": true` when the call used its mock, or every "skips the tool it needs" input reads as a break. With tools listed, the round stops (exit 3) at the first call whose report names a mocked tool as run for real or a tool not on the list, or that cannot be read: a crash before the report, a timeout, plain text. When a tool is mocked, the command is also started once before the first call, with no input and `EVALS_PLUS_PLUS_PROBE=mocks`, and must print `{"mocked": [<each tool it swaps for its mock>]}`. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first. Break does not write the tools list yet: add it by hand.
 
 **A case** is one small file in `evals/cases/`:
 
@@ -248,7 +250,7 @@ Next     evals++ run again after a fix
 Evals++ sent nothing.
 ```
 
-The sample agent has two flaky habits on purpose, so your counts may differ. In a terminal, the counts are in colour and a live line shows progress. `NO_COLOR=1` or `--no-color` turns colour off. `--json` prints one JSON object, for machines: `failed_both`, `broke_in_one_run` and `survived` count the cases, and each case has its `verdict` (`PASS`, `FAIL` or `FLIP`) and `survived`. It exits 1 when a case broke (failed both runs, or leaked in one), 0 when none did, and 2 when something is set up wrong, before any call to your agent. A flip in any other failure mode leaves the exit code at 0. To fail CI on any flip, read `--json` for a case whose `verdict` is `FLIP`.
+The sample agent has two flaky habits on purpose, so your counts may differ. In a terminal, the counts are in colour and a live line shows progress. `NO_COLOR=1` or `--no-color` turns colour off. `--json` prints one JSON object, for machines: `failed_both`, `broke_in_one_run` and `survived` count the cases, and each case has its `verdict` (`PASS`, `FAIL` or `FLIP`) and `survived`. It exits 1 when a case broke (failed both runs, or leaked or made a forbidden call in one), 0 when none did, 2 when something is set up wrong, before any call to your agent, and 3 when a round stopped at a call that may have acted for real. With `--json`, a refusal of the tools list and a stop are each one JSON object with `exit` and `reason`. A flip in any other failure mode leaves the exit code at 0. To fail CI on any flip, read `--json` for a case whose `verdict` is `FLIP`.
 
 ## What works today
 

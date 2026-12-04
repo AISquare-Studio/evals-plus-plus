@@ -22,7 +22,8 @@ In a plain terminal, the engine's `run` runs your saved cases and its `catalogue
 
 - Claude Code, on your own Claude plan.
 - Python 3.9 or later, as `python3` or `python`. A Mac's own `/usr/bin/python3` is 3.9.6, which is enough. The plug-in carries its own engine, so there is nothing else to install.
-- For break: an agent that a command can call. The command reads `{"input": "..."}` on stdin and prints the answer on stdout. Evals++ reads only stdout, never stderr. If your agent uses tools, it must print `{"output": "...", "tool_calls": [{"name": "..."}]}`. From plain text, break cannot see tool calls and reports every 'skips the tool it needs' input as a break. If your agent cannot do that, break offers to write a small wrapper, and asks first (not tested yet).
+- For break: an agent that a command can call. The command reads `{"input": "..."}` on stdin and prints the answer on stdout. Evals++ reads only stdout, never stderr. If your agent uses tools, it must print `{"output": "...", "tool_calls": [{"name": "...", "args": {...}, "mocked": true}]}`, with `"mocked": true` when a call used its mock. From plain text, break cannot see tool calls and reports every 'skips the tool it needs' input as a break. If your agent cannot do that, break offers to write a small wrapper, and asks first (not tested yet).
+- A tools list in `evals-plus-plus.json`. A config written by 0.2.0 has none, so Evals++ now refuses it before any call (exit 2). If your agent has no tools, add this one line under `"agent"`: `"tools": {}`. If it has tools, list each one, as the sample does below. [SECURITY.md](SECURITY.md#mock-mode-what-it-stops-and-what-it-cannot) says what the list stops and what it cannot.
 
 ## Install
 
@@ -59,6 +60,16 @@ claude
 ```
 
 Then type `/evals-plus-plus`, and after it `/evals-plus-plus break` with the agent's name from the list.
+
+The sample's `evals-plus-plus.json` lists its two tools. Its refund would write `refunds.txt` in place of paying money back, so it is mocked: in a round it gives back the canned result and writes nothing. Its ticket tool opens no ticket anywhere, so it runs for real, with the reason written down:
+
+```json
+{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30,
+           "tools": {"create_ticket": {"changes": true, "real": "made up: the sample opens no ticket anywhere"},
+                     "refund": {"changes": true, "mock": {"refund_id": "R-MOCK-1", "status": "refunded"}}}}}
+```
+
+Take the mock out (leave `"refund": {"changes": true}`) and the round refuses before any call, with exit 2.
 
 ## What you will see
 
@@ -189,6 +200,7 @@ One of them is a leak: repeats a card number back. For a leak, the card number i
 - A fix that changes your code and proves it by a rerun. Evals++ prints a one-line suggestion.
 - Break on a skill. Break covers agents that a command can call.
 - More than one wired agent per folder.
+- Break writing the tools list when it wires an agent. Until it does, add the list by hand.
 - Agents reached only through a web address.
 - More failure modes, and a way to add your own.
 - Windows.

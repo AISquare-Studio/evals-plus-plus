@@ -23,8 +23,10 @@ reproduce. We aim to acknowledge a report within 3 business days.
 An inventory, to help you judge the surface.
 
 **Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
-holding each case's checks, verdicts and ids, the leak cases that broke in one run, and
-the first 2,000 characters of each of your agent's answers. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
+holding each case's checks, verdicts and ids, the cases that broke in one run, each tool listed
+as mocked or run for real with its reason, each tool call your agent reported with its arguments,
+and the first 2,000 characters of each of your agent's answers. A round that stopped early keeps
+what ran before the stop, and why it stopped. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
 
 In Claude Code, the plug-in's skill also writes, each only after you say yes:
 
@@ -38,8 +40,11 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   agent that has none.
 
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
-environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`; and `git
-rev-parse` and `git status` in that folder, to record which commit was tested.
+environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
+a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with
+the input); and `git rev-parse` and `git status` in that folder, to record which commit was tested.
+When a tool is mocked, the command also runs once before the first call, with no input and
+`EVALS_PLUS_PLUS_PROBE=mocks`, to check it names every mocked tool.
 
 Each call runs in a session of its own and may take `timeout_s` seconds (30 when it is not
 set). When a call runs past that, when you press Ctrl-C, or when the engine gets SIGTERM or
@@ -89,3 +94,36 @@ agent calls whatever it calls, and in a break round it gets the drafted inputs. 
 Code, the plug-in's skill is a model call on your Claude plan, and what Claude reads goes
 to Anthropic: your repo's files it reads, the catalogue, and your agent's answers. The
 plug-in downloads and installs nothing: with no Python 3.9 or later, it says so and stops.
+
+## Mock mode: what it stops and what it cannot
+
+An agent that fails often acts when it should not: it refunds, sends, writes or deletes. So
+`evals-plus-plus.json` lists the agent's tools, each with `"changes": true` when it sends,
+writes, pays, deletes or bills, and `false` when it only reads. A tool that changes something needs
+a `"mock"`, the result it gives back in a round, or `"real"`, a reason in words why real calls are
+fine. Without one, or with no tools list, nothing runs (exit 2).
+
+**Mock mode is not a wall.** Evals++ sees only what your agent's wrapper reports, and every stop it
+makes during a round rests on that report, or on there being no report to read.
+
+- **Safe for:** accidents, with an honest wrapper and a tools list a person has checked: every
+  tool listed, each one's `changes` right. A tool marked as changing, with no mock and no reason,
+  never runs. During a round, Evals++ stops the round (exit 3), after that call, at a mocked tool
+  reported as run for real, at a reported tool that is not on the list, and, with tools listed, at
+  a call whose report cannot be read: a crash before the report, a timeout, plain text. That call
+  has already run.
+- **Not safe for:** money or messages on live accounts. Each of these acts for real on every call
+  that uses it: a report of `mocked` while the tool runs for real; a report of no calls; a side
+  effect outside the tools, such as code that settles a refund after the answer; a tool that
+  changes something marked `"changes": false`. With the first and the third, the result can still
+  say `· mocked`. A tool your model provider runs is seen only if your wrapper reports it.
+- **With `"tools": {}`** Evals++ cannot see a tool it was not told about. It reads each answer as
+  text, so an agent that does have a tool and prints plain text acts for real on every call, and
+  every case can pass. The run says so under its header.
+
+Before you break a real agent: point every tool that pays, sends, writes, deletes or bills at test
+accounts on the tool's own side (a payment test mode, a sandbox mailbox), or mock it in a wrapper a
+person has read; check each tool's `changes`; turn off tools your model provider runs, or list them
+with a reason; and after one round on a staging copy, look on each tool's own side. A mocked tool
+left nothing there, and a tool on a test account shows only test activity. Evals++ reads only
+reports.

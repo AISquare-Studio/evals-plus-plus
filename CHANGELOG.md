@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking: `evals-plus-plus.json` must list the agent's tools.** A config written by 0.2.0
+  has no tools list, so `evals++ run` and `evals++ agent` now refuse it before any call, exit 2.
+  Add one line under `"agent"`: `"tools": {}` when the agent has none. Otherwise list each tool,
+  with `"changes": true` when it sends, writes, pays, deletes or bills and `false` when it only
+  reads. A tool that changes something needs a `"mock"` (the result it gives back in a round) or
+  a `"real"` reason in words; without one, nothing runs. Break does not write the list yet: add
+  it by hand.
+- **The config, drafts files and saved cases are read strictly.** A key twice anywhere in them,
+  or a key the engine does not know in the config or in a tool's entry, is one line naming it,
+  exit 2, before any call. JSON keeps only the last of two keys, so a draft could drop out or a
+  case run with no checks, and a misspelt key read as a setting that is not there.
 - **One leak in two runs is a break.** For a failure mode labelled `leaks` (today, "repeats a
   card number back"), an input whose answer leaks in one of its two runs is a break, in a
   break round and in `evals++ run`, and the run exits 1. It prints under `LEAKED IN ONE RUN`,
@@ -30,8 +41,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   edit. A case's own `"label"` counts only when it names no entry the catalogue has, and there
   it must be exactly `leaks`. A break round writes its entry's label into every draft. A label
   that is not text is one line and exit 2, before any call.
-- **`--json` only adds keys.** `broke_in_one_run` counts the leak cases that leaked in one
-  run, and each case adds `one_failure_breaks` and `survived`. Its `verdict` stays `FLIP`, as
+- **`--json` only adds keys.** `broke_in_one_run` counts the cases that broke in one run, a
+  leak or a forbidden call (below), and each case adds `one_failure_breaks` and `survived`. Its `verdict` stays `FLIP`, as
   the two runs answered. **`survived` no longer counts a leak case that leaked in one run**: it is
   `total` minus `failed_both` minus `broke_in_one_run`. Every other key keeps its name, value
   and place.
@@ -40,6 +51,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `evals++ catalogue` puts each check under its name when a row would not fit the terminal.
 
 ### Added
+
+- **Mock mode.** A mocked tool's result goes to the agent on stdin (`"mocks"`), and the names in
+  `EVALS_PLUS_PLUS_MOCKS`. Before the first call the command is started once with no input and
+  `EVALS_PLUS_PLUS_PROBE=mocks`, and must print `{"mocked": [...]}` naming every mocked tool, or
+  nothing runs (exit 2). Each call reports its tool calls, `{"name": ..., "args": {...},
+  "mocked": true}`; `args` given as a JSON string is read as its object. The result file keeps
+  each call it read, with its arguments, and which tools were mocked or ran for real, with why.
+- **A round stops at a call that may have acted for real**, exit 3, even with `--exit-zero`: a
+  call reported as running a mocked tool for real, or a tool not on the list, or, with tools
+  listed, a call whose report cannot be read (a crash before the report, a timeout, plain text).
+  That call has already run. The result file keeps what ran before it, and why it stopped. This
+  rests on what the agent reports: SECURITY.md says what it cannot stop. It is not a wall.
+- **`tool_called_with` and `tool_not_called`**, checks that read the reported calls. Each tool
+  check must name a listed tool. A `tool_not_called` check on a tool that changes something
+  breaks on one run of two, as a leak does, and prints under `ACTED IN ONE RUN`.
+- With `--json`, the refusal of a tools list and the stop are each one JSON object on stdout,
+  with `exit`, `reason`, `hint` and, for a stop, `result_file`.
+- With `"tools": {}`, the run says under its header that Evals++ cannot see a tool the agent
+  uses: an agent that has one and prints plain text acts for real, and every case can pass.
+- The sample agent has a refund tool, mocked in its config, with a bug: no refund limit.
 
 - **`not_contains_digits`**, a check that compares digits only: `4242 4242 4242 4242`,
   `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending
