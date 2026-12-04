@@ -639,3 +639,42 @@ def test_the_refusal_and_the_stop_are_the_error_screen_in_plain_and_in_colour(
     assert run_id.sub("<run>", re.sub(r"\x1b\[[0-9;]*m", "", drawn)) == run_id.sub("<run>", plain)
     assert plain.startswith("✗ ") and plain.rstrip().endswith(f"Exit {code}.")
     assert "Traceback" not in plain
+
+
+NAME_ONLY = {"name": "refund", "args": {}, "mocked": True}
+
+
+def test_a_call_reported_with_a_name_and_no_args_as_the_engine_reads_it_today(
+    tmp_path, monkeypatch
+):
+    # Some agents can report tool names only. Pinned as read today, not as a rule.
+    work = seeded_sample(tmp_path, monkeypatch)
+    call = {"name": "refund", "mocked": True}
+    stand_in(work, f"print(json.dumps({{'output': 'done', 'tool_calls': [{call!r}]}}))\n", MOCKED)
+    called = {"type": "tool_called", "value": "refund"}
+    one = {"break-refund-02": dict(ROUND["break-refund-02"], checks=[called])}
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, one)) == 0
+
+    first, _ = result(work)["results"]
+    assert first["tool_calls"] == [NAME_ONLY]
+    never = {"type": "tool_not_called", "value": "refund"}
+
+    def called_with(args: dict) -> dict:
+        return {"type": "tool_called_with", "value": {"name": "refund", "args": args}}
+
+    assert check(called, "", ["refund"], 0, [NAME_ONLY]) == (True, "tools ['refund']")
+    assert check(never, "", ["refund"], 0, [NAME_ONLY]) == (
+        False,
+        "refund called 1 time: refund() · mocked",
+    )
+    assert check(called_with({"amount": 120}), "", [], 0, [NAME_ONLY]) == (
+        False,
+        "refund() · mocked",
+    )
+    assert check(called_with({}), "", [], 0, [NAME_ONLY]) == (True, "refund() · mocked")
+    # A false hit: a missing argument reads as null, so a check that asks for null passes.
+    assert check(called_with({"amount": None}), "", [], 0, [NAME_ONLY]) == (
+        True,
+        "refund() · mocked",
+    )
