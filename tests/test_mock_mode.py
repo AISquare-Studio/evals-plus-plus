@@ -880,3 +880,71 @@ def test_a_mock_check_answer_with_a_key_twice_confirms_nothing(tmp_path, monkeyp
     assert "did not confirm that it mocks refund (a key twice). No input was sent to it." in err
     assert not (work / "calls.log").exists()
     assert not (work / ".evals-plus-plus" / "runs").exists()
+
+
+def strict_json(path: Path) -> object:
+    def refuse(word: str) -> None:
+        raise ValueError(f"not strict JSON: {word}")
+
+    return json.loads(path.read_text(), parse_constant=refuse)
+
+
+@pytest.mark.parametrize(
+    ("printed", "why"),
+    [
+        ('"args": {"amount": NaN}', "NaN or Infinity is not JSON"),
+        ('"args": {"amount": Infinity}', "NaN or Infinity is not JSON"),
+        ('"args": {"amount": -Infinity}', "NaN or Infinity is not JSON"),
+        ('"args": "{\\"amount\\": NaN}"', "NaN or Infinity is not JSON"),
+        ('"args": {"amount": 1e400}', "a number too large for JSON"),
+    ],
+    ids=["nan", "infinity", "minus-infinity", "nan-in-an-args-string", "a-number-too-large"],
+)
+def test_a_report_that_holds_nan_or_infinity_is_not_read(
+    tmp_path, monkeypatch, capsys, printed, why
+):
+    # Python reads these as numbers, and they would make the result file JSON no other reader takes.
+    work = seeded_sample(tmp_path, monkeypatch)
+    report = (
+        '{"output": "done", "tool_calls": [{"name": "refund", ' + printed + ', "mocked": true}]}'
+    )
+    stand_in(work, f"print({report!r})\n", MOCKED)
+
+    assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", write_drafts(work, ROUND)) == 3
+
+    assert f"Call 1 of 6 gave no report Evals++ could read ({why})" in capsys.readouterr().err
+    (path,) = (work / ".evals-plus-plus" / "runs").glob("*.json")
+    assert strict_json(path)["results"][0]["tool_calls"] is None
+
+
+@pytest.mark.parametrize("where", ["a-check-value", "timeout_s", "a-mock"])
+def test_a_case_or_config_that_holds_nan_or_infinity_is_refused(
+    tmp_path, monkeypatch, capsys, where
+):
+    # A check's value is copied into the result file, and a mock is sent to the agent as JSON.
+    work = seeded_sample(tmp_path, monkeypatch)
+    config = work / "evals-plus-plus.json"
+    path = write_drafts(work, ROUND)
+    if where == "a-check-value":
+        path = drafts_text(
+            work, '{"a": {"input": "Hi", "checks": [{"type": "max_ms", "value": NaN}]}}'
+        )
+        name = path
+    else:
+        text = config.read_text()
+        if where == "timeout_s":
+            text = text.replace('"timeout_s": 30', '"timeout_s": Infinity')
+        else:
+            text = text.replace(
+                '"mock": {"refund_id": "R-MOCK-1", "status": "refunded"}', '"mock": NaN'
+            )
+        assert "Infinity" in text or "NaN" in text
+        config.write_text(text)
+        name = "evals-plus-plus.json"
+
+    assert run_cli(monkeypatch, "run", "--cases", path) == 2
+
+    assert f"{name} is not valid JSON (NaN or Infinity is not JSON). Nothing ran." in (
+        capsys.readouterr().err
+    )
+    assert not (work / ".evals-plus-plus" / "runs").exists()

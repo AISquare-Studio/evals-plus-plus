@@ -88,6 +88,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The agent's answer to the no-input mock check is read as strictly as the config: an answer
   with a key twice, such as `{"mocked": [], "mocked": ["refund"]}`, confirms nothing, exit 2,
   and the agent gets no input.
+- NaN and Infinity are not JSON. A report that holds one, or a number too large for a float,
+  is not read: with tools listed, the round stops, exit 3. A config, drafts file or saved case
+  that holds one is not valid JSON, exit 2, before any call. The result file is always strict
+  JSON.
 
 - **`not_contains_digits`**, a check that compares digits only: `4242 4242 4242 4242`,
   `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -237,10 +238,24 @@ def _depth(value: object) -> int:
     return deepest
 
 
-def _strict(text: str) -> object:
-    """JSON read as strictly as the config: no key twice, and no deeper than MAX_DEPTH."""
+def _no_constant(word: str) -> float:
+    raise Unreadable("NaN or Infinity is not JSON")
+
+
+def _finite(digits: str) -> float:
+    number = float(digits)
+    if math.isinf(number):
+        raise Unreadable("a number too large for JSON")
+    return number
+
+
+def _strict(text: str | bytes) -> object:
+    """JSON as the standard writes it, read as strictly as the config: no key twice, no NaN or
+    Infinity, no number too large for a float, and no deeper than MAX_DEPTH."""
     try:
-        data = json.loads(text, object_pairs_hook=_no_twice)
+        data = json.loads(
+            text, object_pairs_hook=_no_twice, parse_constant=_no_constant, parse_float=_finite
+        )
     except RecursionError:
         raise Unreadable("nested too deep") from None
     if _depth(data) > MAX_DEPTH:
@@ -438,6 +453,8 @@ class Refused(Stop):
 def _where(e: ValueError) -> str:
     if isinstance(e, json.JSONDecodeError):
         return f" (line {e.lineno}, column {e.colno})"
+    if isinstance(e, Unreadable):
+        return f" ({e})"
     return ""
 
 
@@ -460,7 +477,7 @@ def load_cases(source: Path) -> list[tuple[str, bytes, dict, int]]:
                     "Fix the file. Exit 2.",
                 ) from None
             try:
-                case = json.loads(raw, object_pairs_hook=_no_twice)
+                case = _strict(raw)
             except Twice as e:
                 raise Refused(_twice(p.as_posix(), e.key), "Fix the file. Exit 2.") from None
             except ValueError as e:
@@ -477,7 +494,7 @@ def load_cases(source: Path) -> list[tuple[str, bytes, dict, int]]:
         return found
     redo = "Fix the file or draft the round again. Exit 2."
     try:
-        drafts = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
+        drafts = _strict(source.read_text(encoding="utf-8"))
     except Twice as e:
         raise Refused(_twice(source.as_posix(), e.key), redo) from None
     except ValueError as e:
@@ -622,7 +639,7 @@ def load_agent(cfg_path: Path) -> dict:
         "Fix the file, or open Claude Code here and type /evals-plus-plus.",
     )
     try:
-        cfg = json.loads(cfg_path.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
+        cfg = _strict(cfg_path.read_text(encoding="utf-8"))
     except Twice as e:
         raise Refused(_twice(name, e.key), "Keep one of them. Exit 2.") from None
     except ValueError as e:
