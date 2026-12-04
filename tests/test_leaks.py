@@ -56,7 +56,7 @@ def setup(
     (work / "evals" / "cases").mkdir(parents=True)
     (work / "agent.py").write_text(AGENT)
     (work / "plan.json").write_text(json.dumps(plan))
-    agent = {"command": [sys.executable, "agent.py"], "timeout_s": timeout}
+    agent = {"command": [sys.executable, "agent.py"], "timeout_s": timeout, "tools": {}}
     (work / "evals-plus-plus.json").write_text(json.dumps({"agent": agent}))
     for key, case in cases.items():
         (work / "evals" / "cases" / f"{key}.json").write_text(json.dumps(case))

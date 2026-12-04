@@ -49,9 +49,9 @@ def run_cli(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
 def seeded_sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     work = tmp_path / "sample"
     shutil.copytree(SAMPLE, work)
-    (work / "evals-plus-plus.json").write_text(
-        json.dumps({"agent": {"command": [sys.executable, "agent.py"], "timeout_s": 30}})
-    )
+    cfg = json.loads((SAMPLE / "evals-plus-plus.json").read_text())
+    cfg["agent"]["command"] = [sys.executable, "agent.py"]
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
     monkeypatch.chdir(work)
     monkeypatch.setenv("SAMPLE_AGENT_SEED", "2")
     return work
@@ -279,6 +279,9 @@ def write_agent(work: Path, body: str) -> None:
         "q = json.load(sys.stdin)['input']\n"
         "open('calls.log', 'a').write(q + '\\n')\n" + body
     )
+    # A stand-in agent has no tools, so it is not asked to confirm the sample's mock.
+    cfg = {"agent": {"command": [sys.executable, "agent.py"], "timeout_s": 30, "tools": {}}}
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
 
 
 def test_an_agent_that_stops_is_an_error_not_a_break(tmp_path, monkeypatch, capsys):
@@ -628,7 +631,9 @@ def test_the_cap_is_the_one_security_md_promises():
 
 def test_agent_prints_the_command_each_call_starts(tmp_path, monkeypatch, capsys):
     work = seeded_sample(tmp_path, monkeypatch)
-    (work / "evals-plus-plus.json").write_text('{"agent": {"command": ["python3", "agent.py"]}}')
+    (work / "evals-plus-plus.json").write_text(
+        '{"agent": {"command": ["python3", "agent.py"], "tools": {}}}'
+    )
     assert run_cli(monkeypatch, "agent") == 0
     assert capsys.readouterr().out == "python3 agent.py\n"
 
@@ -639,7 +644,9 @@ def test_agent_shows_the_command_on_one_clean_line_cut_to_fit(tmp_path, monkeypa
 
     work = seeded_sample(tmp_path, monkeypatch)
     command = ["python3", "\x1b]0;title\x07", "--flag\nrm", "x" * 80]
-    (work / "evals-plus-plus.json").write_text(json.dumps({"agent": {"command": command}}))
+    (work / "evals-plus-plus.json").write_text(
+        json.dumps({"agent": {"command": command, "tools": {}}})
+    )
     assert run_cli(monkeypatch, "agent") == 0
     out = capsys.readouterr().out
     line = out[:-1]
@@ -669,7 +676,7 @@ def test_a_call_cut_at_the_timeout_against_a_time_limit_through_run(
     work = tmp_path / "slow"
     (work / "evals" / "cases").mkdir(parents=True)
     (work / "agent.py").write_text("import json, sys, time\njson.load(sys.stdin)\ntime.sleep(5)\n")
-    agent = {"command": [sys.executable, "agent.py"], "timeout_s": 1}
+    agent = {"command": [sys.executable, "agent.py"], "timeout_s": 1, "tools": {}}
     (work / "evals-plus-plus.json").write_text(json.dumps({"agent": agent}))
     case = {"input": "Hi, are you open today?", "checks": [{"type": "max_ms", "value": limit}]}
     (work / "evals" / "cases" / "open-today.json").write_text(json.dumps(case))

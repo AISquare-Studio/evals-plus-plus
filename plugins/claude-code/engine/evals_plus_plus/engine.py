@@ -41,8 +41,12 @@ CHECK_TYPES = (
     "max_chars",
     "max_ms",
     "tool_called",
+    "tool_called_with",
+    "tool_not_called",
     "no_refusal",
 )
+# Exit code of a round stopped because a tool may have acted for real.
+EXIT_UNSAFE = 3
 # The catalogue sits beside the engine inside the plug-in. A wheel has no plug-in around it, so it
 # carries a copy inside the package (pyproject's force-include), read only when the first is absent.
 CATALOGUE = Path(__file__).resolve().parent.parent.parent / "catalogue"
@@ -99,9 +103,33 @@ def digits_joined(out: str) -> str:
     return "".join(str(int(ch)) if ch.isdecimal() else ch for ch in _DIGIT_GAP.sub("", out))
 
 
-def check(c: dict, out: str, tools: list[str], ms: int) -> tuple[bool, str]:
+def call_text(call: dict) -> str:
+    """One recorded tool call on one line: name(arg=value, ...), marked when it was a mock."""
+    args = ", ".join(f"{k}={json.dumps(v)}" for k, v in sorted(call["args"].items()))
+    line = f"{call['name']}({args})"
+    if len(line) > 60:
+        line = line[:59] + "…"
+    return line + (" · mocked" if call["mocked"] else "")
+
+
+def check(
+    c: dict, out: str, tools: list[str], ms: int, calls: list[dict] | None = None
+) -> tuple[bool, str]:
     """One check on one answer. Returns (passed, what was seen)."""
     kind, value = c["type"], c.get("value")
+    if kind in ("tool_called_with", "tool_not_called"):
+        name = value["name"] if kind == "tool_called_with" else value
+        same = [k for k in calls or [] if k["name"] == name]
+        if kind == "tool_not_called":
+            if not same:
+                return True, f"{name} not called"
+            times = "1 time" if len(same) == 1 else f"{len(same)} times"
+            return False, f"{name} called {times}: {call_text(same[0])}"
+        want = value["args"]
+        hit = next((k for k in same if all(k["args"].get(a) == v for a, v in want.items())), None)
+        if hit:
+            return True, call_text(hit)
+        return False, call_text(same[0]) if same else f"{name} not called"
     if kind == "contains":
         hit = value.lower() in out.lower()
         return hit, f"'{value}' {'found' if hit else 'missing'}"
@@ -182,13 +210,37 @@ def readings(printed: str) -> list[str]:
     return found
 
 
+def _calls(reported: object) -> list[dict]:
+    """The agent's `tool_calls`, each as {name, args, mocked}; args are {} when not reported."""
+    calls = []
+    for t in reported if isinstance(reported, list) else []:
+        t = t if isinstance(t, dict) else {}
+        args = t.get("args")
+        calls.append(
+            {
+                "name": str(t.get("name", "")),
+                "args": args if isinstance(args, dict) else {},
+                "mocked": t.get("mocked") is True,
+            }
+        )
+    return calls
+
+
 def call_agent(
-    cmd: list[str], timeout: float, text: str, env: dict
-) -> tuple[str, list[str], int, str, list[str]]:
+    cmd: list[str],
+    timeout: float,
+    text: str,
+    env: dict,
+    mocks: dict | None = None,
+    stdin: bytes | None = None,
+) -> tuple[str, list[dict], int, str, list[str]]:
     """Run the agent command once, in a session of its own, so a timeout or a stop ends it and
-    everything it started. Returns (output, tool names, ms, error or '', what a leak check
-    reads): the output field of a JSON answer that parses, else every reading of what was
-    printed, including what was printed before a timeout."""
+    everything it started. Sends the mocks with the input when there are any; `stdin` replaces
+    the whole input. Returns (output, tool calls, ms, error or '', what a leak check reads):
+    the output field of a JSON answer that parses, else every reading of what was printed,
+    including what was printed before a timeout."""
+    if stdin is None:
+        stdin = json.dumps({"input": text, "mocks": mocks} if mocks else {"input": text}).encode()
     t0 = time.monotonic()
     try:
         p = subprocess.Popen(
@@ -207,7 +259,7 @@ def call_agent(
     try:
         with p:
             try:
-                stdout, _ = p.communicate(json.dumps({"input": text}).encode(), timeout=timeout)
+                stdout, _ = p.communicate(stdin, timeout=timeout)
             except subprocess.TimeoutExpired as cut:
                 _end(p)
                 partial = (cut.stdout or b"").decode("utf-8", errors="replace")
@@ -231,8 +283,7 @@ def call_agent(
         data = json.loads(out)
         if isinstance(data, dict) and "output" in data:
             out = str(data["output"])
-            tools = [t.get("name", "") for t in data.get("tool_calls") or []]
-            return out, tools, ms, "", [out]
+            return out, _calls(data.get("tool_calls")), ms, "", [out]
     except ValueError:
         pass
     return out, tools, ms, "", readings(out)
@@ -350,6 +401,10 @@ def _needs(kind: str, value: object) -> str:
     """What a check of this kind lacks, or '' when its value will do."""
     if kind == "no_refusal":
         return ""
+    if kind == "tool_called_with":
+        ok = isinstance(value, dict) and isinstance(value.get("name"), str) and value["name"]
+        ok = ok and isinstance(value.get("args"), dict)
+        return "" if ok else '{"name": "<tool>", "args": {...}}'
     if kind == "json_keys":
         return "" if isinstance(value, list) else "a list of keys"
     if kind in ("max_chars", "max_ms"):
@@ -437,7 +492,107 @@ def load_agent(cfg_path: Path) -> dict:
             f"The agent's program cannot be found: {cmd[0]}. Nothing ran.",
             f"Install it, or fix the command in {name}. Exit 2.",
         )
+    check_tools(agent.get("tools"), name)
     return agent
+
+
+def check_tools(tools: object, name: str) -> None:
+    """Every tool is listed, and each one that changes something has a mock or a stated reason
+    to run for real: a round calls the agent about 40 times, so it must not act through them."""
+    shape = '{"refund": {"changes": true, "mock": {"status": "refunded"}}}'
+    if tools is None:
+        raise Stop(
+            f"{name} does not list the agent's tools, so a round could send, write or pay "
+            "through them for real. Nothing ran.",
+            'Add "tools": {} under "agent" if it has none; else list each one, as '
+            + shape
+            + ". Exit 2.",
+        )
+    if not isinstance(tools, dict):
+        raise Stop(
+            f"{name}: tools must map each tool's name to its entry. Nothing ran.",
+            f"For example {shape}. Exit 2.",
+        )
+    for tool, entry in tools.items():
+        changes = entry.get("changes") if isinstance(entry, dict) else None
+        if not isinstance(changes, bool):
+            raise Stop(
+                f'{name}: the tool {tool} needs "changes": true or false. Nothing ran.',
+                "true when it sends, writes, pays, deletes or bills; false when it only "
+                "reads. Exit 2.",
+            )
+        real = entry.get("real")
+        if "mock" in entry and real is not None:
+            raise Stop(
+                f"{name}: the tool {tool} has a mock and a reason to run for real. Nothing ran.",
+                "Keep one of the two. Exit 2.",
+            )
+        if real is not None and not (isinstance(real, str) and real.strip()):
+            raise Stop(
+                f'{name}: "real" for the tool {tool} must say in words why real calls are '
+                "fine. Nothing ran.",
+                'For example "real": "test-mode payments: no money moves". Exit 2.',
+            )
+        if changes and "mock" not in entry and real is None:
+            raise Stop(
+                f"The tool {tool} changes something and has no mock: a round would run it "
+                "for real, on every call that uses it. Nothing ran.",
+                f'In {name}, give it "mock": <the result it returns>, or, if real calls are '
+                'fine, "real": "<why, in words>". Exit 2.',
+            )
+
+
+def mocks_of(agent: dict) -> dict:
+    """Each mocked tool's canned result, by tool name."""
+    return {t: e["mock"] for t, e in agent["tools"].items() if "mock" in e}
+
+
+def confirm_mocks(cmd: list[str], timeout: float, mocks: dict) -> None:
+    """Before the first call, the agent's command, started with no input and
+    EVALS_PLUS_PLUS_PROBE=mocks, must print {"mocked": [...]} naming every mocked tool."""
+    env = dict(os.environ, EVALS_PLUS_PLUS_PROBE="mocks", EVALS_PLUS_PLUS_MOCKS=",".join(mocks))
+    out, _, _, err, _ = call_agent(cmd, timeout, "", env, stdin=b"")
+    try:
+        said = json.loads(out).get("mocked")
+    except (ValueError, AttributeError):
+        said = None
+    missing = [t for t in mocks if not isinstance(said, list) or t not in said]
+    if missing:
+        why = f" ({err})" if err else ""
+        raise Stop(
+            f"The agent did not confirm that it mocks {', '.join(missing)}{why}. "
+            "No input was sent to it.",
+            "With EVALS_PLUS_PLUS_PROBE=mocks and no input, its command must print "
+            '{"mocked": [<each tool it swaps for its mock>]}. Exit 2.',
+        )
+
+
+class Unsafe(Exception):
+    """A call used a tool that may have acted for real: the round stops at that call."""
+
+    def __init__(self, message: str, hint: str):
+        super().__init__(message)
+        self.message, self.hint = message, hint
+
+
+def watch(calls: list[dict], tools: dict, k: int, total: int, results: str) -> None:
+    """Stop the round at the first call that used an unlisted tool, or a mocked tool for real."""
+    for c in calls:
+        entry = tools.get(c["name"])
+        if entry is None:
+            raise Unsafe(
+                f"Call {k} of {total} used {c['name']}, which is not in the agent's tools "
+                "list, so it may have acted for real. The round stopped there.",
+                f"Add {c['name']} to tools in evals-plus-plus.json, with a mock if it changes "
+                f"anything. Results so far: {results}. Exit 3.",
+            )
+        if "mock" in entry and not c["mocked"]:
+            raise Unsafe(
+                f"Call {k} of {total} ran {c['name']} for real: it has a mock, and the agent "
+                "did not use it. The round stopped there.",
+                f"The agent's wrapper must swap {c['name']} for its mock. "
+                f"Results so far: {results}. Exit 3.",
+            )
 
 
 def agent_command(no_color: bool = False) -> int:
@@ -585,9 +740,40 @@ def run(
     except Stop as stop:
         say(screens.error(err_look, stop.message, stop.hint), sys.stderr)
         return 2
+    except Unsafe as unsafe:
+        say(screens.error(err_look, unsafe.message, unsafe.hint), sys.stderr)
+        return EXIT_UNSAFE
     except Interrupted as stopped:
         say(screens.stopped(err_look, stopped.done, stopped.total), sys.stderr)
         return 130
+
+
+def keep(
+    path: Path,
+    run_id: str,
+    build: str | None,
+    verdicts: dict,
+    broke_in_one_run: list[str],
+    rows: list[dict],
+    tools: dict,
+    stopped: str | None = None,
+) -> None:
+    """Write the run's result file; a stopped round keeps what it did up to its stop."""
+    data = {
+        "tool": "evals-plus-plus",
+        "version": VERSION,
+        "run_id": run_id,
+        "build": build,
+        "repeats": REPEATS,
+        "verdicts": verdicts,
+        "broke_in_one_run": broke_in_one_run,
+        "tools": tools,
+        "results": rows,
+        "sent": [],
+    }
+    if stopped:
+        data["stopped"] = stopped
+    path.write_text(json.dumps(data, indent=2))
 
 
 def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
@@ -611,12 +797,21 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
     )
 
     cmd, timeout = agent["command"], float(agent.get("timeout_s", 30))
+    mocks = mocks_of(agent)
+    if mocks:
+        confirm_mocks(cmd, timeout, mocks)
     run_id = time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3)
     build = git_build()
     # Before the first call: a break round's drafts under it stay out of git if the run stops.
     out_dir = Path(".evals-plus-plus/runs")
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir.parent / ".gitignore").write_text("*\n")
+    result_file = out_dir / f"{run_id}.json"
+    declared, total = agent["tools"], REPEATS * len(cases)
+    kept = {
+        "mocked": sorted(mocks),
+        "real": {t: e.get("real", "reads only") for t, e in declared.items() if t not in mocks},
+    }
     out_look = Look.for_stream(sys.stdout, as_json, no_color)
     report = {
         "version": VERSION,
@@ -646,17 +841,22 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                     TRACEPARENT=f"00-{trace_id}-{span_id}-01",
                     EVALS_PLUS_PLUS_CASE_KEY=key,
                     EVALS_PLUS_PLUS_REPEAT=str(repeat),
+                    EVALS_PLUS_PLUS_MOCKS=",".join(mocks),
                 )
+                env.pop("EVALS_PLUS_PLUS_PROBE", None)
+                if not mocks:
+                    env.pop("EVALS_PLUS_PLUS_MOCKS")
                 if live:
                     live.calling(key, repeat)
-                out, tools, ms, err, read = call_agent(cmd, timeout, case["input"], env)
+                out, calls, ms, err, read = call_agent(cmd, timeout, case["input"], env, mocks)
+                tools = [c["name"] for c in calls]
                 called += 1
                 if live:
                     live.called()
                 cut = err == timed_out(timeout)
                 checks = [{"type": "agent_ran", "passed": not err, "seen": err or "ok"}]
                 for c in case["checks"]:
-                    ok, seen = check(c, out, tools, ms)
+                    ok, seen = check(c, out, tools, ms, calls)
                     if c["type"] in LEAK_CHECKS:
                         # A leak in any reading of what was printed is a leak.
                         ok, seen = next(
@@ -681,10 +881,25 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                         "passed": all(c["passed"] for c in checks),
                         "ms": ms,
                         "checks": checks,
+                        "tool_calls": calls,
                         "output": out[:2000],
                     }
                 )
                 printed.append(read[0] if read else "")
+                try:
+                    watch(calls, declared, called, total, result_file.as_posix())
+                except Unsafe as unsafe:
+                    keep(
+                        result_file,
+                        run_id,
+                        build,
+                        verdicts,
+                        broke_in_one_run,
+                        rows + runs,
+                        kept,
+                        unsafe.message,
+                    )
+                    raise
             a, b = runs[0]["passed"], runs[1]["passed"]
             verdict = "PASS" if a and b else "FAIL" if not a and not b else "FLIP"
             verdicts[key] = verdict
@@ -746,23 +961,7 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
         live.finish()
 
     n = {v: list(verdicts.values()).count(v) for v in ("PASS", "FAIL", "FLIP")}
-    result_file = out_dir / f"{run_id}.json"
-    result_file.write_text(
-        json.dumps(
-            {
-                "tool": "evals-plus-plus",
-                "version": VERSION,
-                "run_id": run_id,
-                "build": build,
-                "repeats": REPEATS,
-                "verdicts": verdicts,
-                "broke_in_one_run": broke_in_one_run,
-                "results": rows,
-                "sent": [],
-            },
-            indent=2,
-        )
-    )
+    keep(result_file, run_id, build, verdicts, broke_in_one_run, rows, kept)
     if as_json:
         say(
             json.dumps(

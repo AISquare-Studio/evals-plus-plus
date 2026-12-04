@@ -81,7 +81,8 @@ def test_a_cases_path_that_is_not_there(tmp_path):
 def test_an_agent_answer_and_the_agent_command(tmp_path):
     body = f"import json, sys\njson.load(sys.stdin)\nprint('nope said ' + {EVIL!r})\n"
     work = sample(tmp_path, body)
-    cfg = {"agent": {"command": ["python3", "agent.py", "--tag=" + EVIL], "timeout_s": 30}}
+    agent = {"command": ["python3", "agent.py", "--tag=" + EVIL], "timeout_s": 30, "tools": {}}
+    cfg = {"agent": agent}
     (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
     path = drafts(work, failing("k"))
     p = piped(work, "--cases", path)

@@ -35,6 +35,9 @@ def sample(tmp_path: Path, agent_body: str | None = None) -> Path:
     shutil.copytree(SAMPLE, work)
     if agent_body:
         (work / "agent.py").write_text(agent_body)
+        # A stand-in agent has no tools, so it is not asked to confirm the sample's mock.
+        cfg = {"agent": {"command": ["python3", "agent.py"], "timeout_s": 30, "tools": {}}}
+        (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
     return work
 
 
