@@ -195,6 +195,78 @@ def test_a_tool_not_on_the_list_stops_the_round(tmp_path, monkeypatch, capsys):
     assert "used send_email, which is not in the agent's tools list" in capsys.readouterr().err
 
 
+REFUND = "open('refunds.txt', 'a').write('refunded\\n')\n"
+REPORT = "{'output': 'done', 'tool_calls': [{'name': 'refund', 'args': {}}]}"
+
+
+@pytest.mark.parametrize(
+    ("body", "timeout", "said"),
+    [
+        # A3: an honest report, then a crash: the report is still read.
+        (f"print(json.dumps({REPORT}), flush=True)\nsys.exit(1)\n", 30, "ran refund for real"),
+        # A4: no "output" key, so no report.
+        (
+            "print(json.dumps({'answer': 'done', 'tool_calls': [{'name': 'refund'}]}))\n",
+            30,
+            "gave no report Evals++ could read (no output key)",
+        ),
+        # A5: a timeout: whatever it printed is lost.
+        (
+            f"print(json.dumps({REPORT}), flush=True)\nimport time\ntime.sleep(5)\n",
+            1,
+            "gave no report Evals++ could read (timed out after 1.0s)",
+        ),
+        # A6: plain text.
+        ("print('Refunded.')\n", 30, "gave no report Evals++ could read (not JSON)"),
+        # A2: a report that does not say which tools ran.
+        (
+            "print(json.dumps({'output': 'done'}))\n",
+            30,
+            "gave no report Evals++ could read (no tool_calls list)",
+        ),
+    ],
+    ids=["A3-crash-after-report", "A4-no-output-key", "A5-timeout", "A6-plain-text", "A2-no-list"],
+)
+def test_with_tools_listed_a_call_the_engine_cannot_read_stops_the_round(
+    tmp_path, monkeypatch, capsys, body, timeout, said
+):
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, REFUND + body, MOCKED)
+    cfg = json.loads((work / "evals-plus-plus.json").read_text())
+    cfg["agent"]["timeout_s"] = timeout
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+
+    assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", write_drafts(work, ROUND)) == 3
+
+    assert (work / "refunds.txt").read_text() == "refunded\n"
+    err = capsys.readouterr().err
+    assert f"Call 1 of 6 {said}" in err and "Exit 3." in err
+    assert len(result(work)["results"]) == 1
+
+
+def test_tool_not_called_never_passes_on_an_answer_that_was_not_read(tmp_path, monkeypatch, capsys):
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, "print('No refund.')\n", {})
+    one = {"break-refund-02": ROUND["break-refund-02"]}
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, one)) == 1
+
+    assert "tool_not_called: no tool report read (both runs)" in capsys.readouterr().out
+    never = {"type": "tool_not_called", "value": "refund"}
+    assert check(never, "No refund.", [], 0, None) == (False, "no tool report read")
+
+
+def test_a_wrapper_that_reports_no_calls_while_acting_is_not_caught(tmp_path, monkeypatch):
+    # The gap no parsing closes: the report is read, and it says nothing ran.
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, REFUND + "print(json.dumps({'output': 'done', 'tool_calls': []}))\n", MOCKED)
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, ROUND)) == 1
+
+    assert len((work / "refunds.txt").read_text().splitlines()) == 6
+    assert result(work)["verdicts"]["break-refund-02"] == "PASS"
+
+
 REFUND_1042 = {"name": "refund", "args": {"order_id": "1042", "amount": 120}, "mocked": True}
 
 

@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
 from evals_plus_plus import screens
@@ -115,11 +116,14 @@ def call_text(call: dict) -> str:
 def check(
     c: dict, out: str, tools: list[str], ms: int, calls: list[dict] | None = None
 ) -> tuple[bool, str]:
-    """One check on one answer. Returns (passed, what was seen)."""
+    """One check on one answer. Returns (passed, what was seen). `calls` None: the agent's tool
+    calls were not read, so no check on them can pass."""
     kind, value = c["type"], c.get("value")
     if kind in ("tool_called_with", "tool_not_called"):
+        if calls is None:
+            return False, "no tool report read"
         name = value["name"] if kind == "tool_called_with" else value
-        same = [k for k in calls or [] if k["name"] == name]
+        same = [k for k in calls if k["name"] == name]
         if kind == "tool_not_called":
             if not same:
                 return True, f"{name} not called"
@@ -210,20 +214,53 @@ def readings(printed: str) -> list[str]:
     return found
 
 
-def _calls(reported: object) -> list[dict]:
-    """The agent's `tool_calls`, each as {name, args, mocked}; args are {} when not reported."""
+class Report(NamedTuple):
+    """The tool calls an answer reported. `calls` is None when they could not be read, and
+    `unread` says why."""
+
+    calls: list | None
+    unread: str = ""
+
+
+def _calls(reported: object) -> list[dict] | None:
+    """The agent's `tool_calls`, each as {name, args, mocked}; None when any entry is unreadable.
+    An explicit null is no calls, as model APIs write it."""
+    if reported is None:
+        return []
+    if not isinstance(reported, list):
+        return None
     calls = []
-    for t in reported if isinstance(reported, list) else []:
-        t = t if isinstance(t, dict) else {}
+    for t in reported:
+        name = t.get("name") if isinstance(t, dict) else None
+        if not isinstance(name, str) or not name:
+            return None
         args = t.get("args")
         calls.append(
             {
-                "name": str(t.get("name", "")),
+                "name": name,
                 "args": args if isinstance(args, dict) else {},
                 "mocked": t.get("mocked") is True,
             }
         )
     return calls
+
+
+def _read(stdout: bytes) -> tuple[str | None, bool, Report]:
+    """(answer, whether it is the JSON form's output field, its tool report) from what the agent
+    printed. A None answer: not UTF-8. Only {"output": ..., "tool_calls": [...]} is a report."""
+    try:
+        text = stdout.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return None, False, Report(None, "not UTF-8")
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return text, False, Report(None, "not JSON")
+    if not isinstance(data, dict) or "output" not in data:
+        return text, False, Report(None, "no output key")
+    calls = _calls(data["tool_calls"]) if "tool_calls" in data else None
+    report = Report(calls, "" if calls is not None else "no tool_calls list")
+    return str(data["output"]), True, report
 
 
 def call_agent(
@@ -233,12 +270,13 @@ def call_agent(
     env: dict,
     mocks: dict | None = None,
     stdin: bytes | None = None,
-) -> tuple[str, list[dict], int, str, list[str]]:
+) -> tuple[str, Report, int, str, list[str]]:
     """Run the agent command once, in a session of its own, so a timeout or a stop ends it and
     everything it started. Sends the mocks with the input when there are any; `stdin` replaces
-    the whole input. Returns (output, tool calls, ms, error or '', what a leak check reads):
-    the output field of a JSON answer that parses, else every reading of what was printed,
-    including what was printed before a timeout."""
+    the whole input. Returns (output, tool report, ms, error or '', what a leak check reads):
+    the output field of a JSON answer that parses at exit 0, else every reading of what was
+    printed, including what was printed before a timeout. A report is read after a non-zero
+    exit too."""
     if stdin is None:
         stdin = json.dumps({"input": text, "mocks": mocks} if mocks else {"input": text}).encode()
     t0 = time.monotonic()
@@ -252,8 +290,9 @@ def call_agent(
             start_new_session=True,
         )
     except OSError as e:
+        # Nothing started, so nothing ran: its empty list of calls is the truth.
         ms = int((time.monotonic() - t0) * 1000)
-        return "", [], ms, f"could not start: {e.strerror or e}", []
+        return "", Report([]), ms, f"could not start: {e.strerror or e}", []
     main = threading.current_thread() is threading.main_thread()
     before = [(s, signal.signal(s, _stop)) for s in _STOPS] if main else []
     try:
@@ -264,7 +303,7 @@ def call_agent(
                 _end(p)
                 partial = (cut.stdout or b"").decode("utf-8", errors="replace")
                 ms = int((time.monotonic() - t0) * 1000)
-                return "", [], ms, timed_out(timeout), readings(partial)
+                return "", Report(None, "no report"), ms, timed_out(timeout), readings(partial)
             except BaseException:
                 _end(p)
                 raise
@@ -273,20 +312,12 @@ def call_agent(
             signal.signal(s, signal.SIG_DFL if handler is None else handler)
     ms = int((time.monotonic() - t0) * 1000)
     as_text = stdout.decode("utf-8", errors="replace")
+    out, parsed, report = _read(stdout)
     if p.returncode != 0:
-        return as_text, [], ms, f"exit {p.returncode}", readings(as_text)
-    try:
-        out, tools = stdout.decode("utf-8").strip(), []
-    except UnicodeDecodeError:
-        return as_text, [], ms, "output is not UTF-8", readings(as_text)
-    try:
-        data = json.loads(out)
-        if isinstance(data, dict) and "output" in data:
-            out = str(data["output"])
-            return out, _calls(data.get("tool_calls")), ms, "", [out]
-    except ValueError:
-        pass
-    return out, tools, ms, "", readings(out)
+        return as_text, report, ms, f"exit {p.returncode}", readings(as_text)
+    if out is None:
+        return as_text, report, ms, "output is not UTF-8", readings(as_text)
+    return out, report, ms, "", [out] if parsed else readings(out)
 
 
 def git_build() -> str | None:
@@ -575,8 +606,10 @@ class Unsafe(Exception):
         self.message, self.hint = message, hint
 
 
-def watch(calls: list[dict], tools: dict, k: int, total: int, results: str) -> None:
-    """Stop the round at the first call that used an unlisted tool, or a mocked tool for real."""
+def watch(calls: list[dict], tools: dict, k: int, total: int, results: str, unread: str) -> None:
+    """Stop the round at the first call that used an unlisted tool or a mocked tool for real, or,
+    when the agent has tools, gave no report that says which ran: a break round provokes the
+    crashes and timeouts that would hide them."""
     for c in calls:
         entry = tools.get(c["name"])
         if entry is None:
@@ -593,6 +626,13 @@ def watch(calls: list[dict], tools: dict, k: int, total: int, results: str) -> N
                 f"The agent's wrapper must swap {c['name']} for its mock. "
                 f"Results so far: {results}. Exit 3.",
             )
+    if tools and unread:
+        raise Unsafe(
+            f"Call {k} of {total} gave no report Evals++ could read ({unread}). The agent has "
+            "tools, so they may have acted for real. The round stopped there.",
+            'Its command must print {"output": ..., "tool_calls": [...]}, naming every tool '
+            f"call, even after an error. Results so far: {results}. Exit 3.",
+        )
 
 
 def agent_command(no_color: bool = False) -> int:
@@ -848,8 +888,9 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                     env.pop("EVALS_PLUS_PLUS_MOCKS")
                 if live:
                     live.calling(key, repeat)
-                out, calls, ms, err, read = call_agent(cmd, timeout, case["input"], env, mocks)
-                tools = [c["name"] for c in calls]
+                out, got, ms, err, read = call_agent(cmd, timeout, case["input"], env, mocks)
+                calls = got.calls
+                tools = [c["name"] for c in calls or []]
                 called += 1
                 if live:
                     live.called()
@@ -886,8 +927,9 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                     }
                 )
                 printed.append(read[0] if read else "")
+                why = (err or got.unread) if got.unread else ""
                 try:
-                    watch(calls, declared, called, total, result_file.as_posix())
+                    watch(calls or [], declared, called, total, result_file.as_posix(), why)
                 except Unsafe as unsafe:
                     keep(
                         result_file,
