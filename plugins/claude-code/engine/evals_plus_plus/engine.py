@@ -711,6 +711,15 @@ def watch(calls: list[dict], tools: dict, k: int, total: int, results: str, unre
                 f"Results so far: {results}. Exit 3.",
                 results,
             )
+        if "mock" not in entry and c["mocked"]:
+            raise Unsafe(
+                f"Call {k} of {total} reported {c['name']} as mocked, but no mock was sent for "
+                f"{c['name']}, so the report is false and the tool may have acted for real. The "
+                "round stopped there.",
+                "Mark a call mocked only when it used the mock Evals++ sent. "
+                f"Results so far: {results}. Exit 3.",
+                results,
+            )
     if tools and unread:
         raise Unsafe(
             f"Call {k} of {total} gave no report Evals++ could read ({unread}). The agent has "
@@ -1009,7 +1018,10 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                 if live:
                     live.calling(key, repeat)
                 out, got, ms, err, read = call_agent(cmd, timeout, case["input"], env, mocks)
-                calls = got.calls
+                # Kept and shown as mocked only when Evals++ sent that tool a mock.
+                calls = got.calls and [
+                    dict(c, mocked=c["mocked"] and c["name"] in mocks) for c in got.calls
+                ]
                 tools = [c["name"] for c in calls or []]
                 called += 1
                 if live:
@@ -1049,7 +1061,7 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                 printed.append(read[0] if read else "")
                 why = (err or got.unread) if got.unread else ""
                 try:
-                    watch(calls or [], declared, called, total, result_file.as_posix(), why)
+                    watch(got.calls or [], declared, called, total, result_file.as_posix(), why)
                 except Unsafe as unsafe:
                     keep(
                         result_file,

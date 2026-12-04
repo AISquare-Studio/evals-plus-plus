@@ -74,6 +74,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A mock of `null` is refused before any call, exit 2: a mock is the result the tool returns.
   A wrapper checks whether a tool's name is in the mocks it was sent, never whether the mock's
   value is truthy.
+- A call reported as mocked for a tool that has no mock stops the round, exit 3: Evals++ sent no
+  mock for it, so the report is false. Such a call is never shown or kept as mocked.
 
 - **`not_contains_digits`**, a check that compares digits only: `4242 4242 4242 4242`,
   `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending

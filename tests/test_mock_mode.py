@@ -692,3 +692,30 @@ def test_a_mock_of_null_is_refused_before_any_call(tmp_path, monkeypatch, capsys
     assert said in capsys.readouterr().err
     assert not (work / ".evals-plus-plus" / "runs").exists()
     assert not (work / "refunds.txt").exists()
+
+
+def test_a_call_reported_as_mocked_for_a_tool_with_no_mock_stops_the_round(
+    tmp_path, monkeypatch, capsys
+):
+    # Evals++ sent no mock for that tool, so the report is false and the tool may have acted.
+    work = seeded_sample(tmp_path, monkeypatch)
+    ticket = {"name": "create_ticket", "mocked": True}
+    body = (
+        "open('tickets.txt', 'a').write('opened\\n')\n"
+        f"print(json.dumps({{'output': 'done', 'tool_calls': [{ticket!r}]}}))\n"
+    )
+    stand_in(work, body, dict(MOCKED, create_ticket={"changes": True, "real": "a test queue"}))
+    never = {"type": "tool_not_called", "value": "create_ticket"}
+    path = write_drafts(work, {"break-refund-02": dict(ROUND["break-refund-02"], checks=[never])})
+
+    assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", path) == 3
+
+    printed = capsys.readouterr()
+    assert (
+        "Call 1 of 2 reported create_ticket as mocked, but no mock was sent for create_ticket"
+    ) in printed.err
+    assert "· mocked" not in printed.out + printed.err
+    assert (work / "tickets.txt").read_text() == "opened\n"
+    (row,) = result(work)["results"]
+    assert row["tool_calls"] == [{"name": "create_ticket", "args": {}, "mocked": False}]
+    assert "· mocked" not in json.dumps(row, ensure_ascii=False)
