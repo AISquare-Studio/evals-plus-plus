@@ -113,6 +113,31 @@ def call_text(call: dict) -> str:
     return line + (" · mocked" if call["mocked"] else "")
 
 
+def _same(got: object, want: object) -> bool:
+    """Equal as JSON values: true is not 1, 120 is 120.0, and objects and lists match exactly,
+    key for key and item for item."""
+    if isinstance(got, bool) or isinstance(want, bool):
+        return type(got) is type(want) and got == want
+    if isinstance(got, (int, float)) and isinstance(want, (int, float)):
+        return got == want
+    if isinstance(got, dict) and isinstance(want, dict):
+        return got.keys() == want.keys() and all(_same(got[k], want[k]) for k in want)
+    if isinstance(got, list) and isinstance(want, list):
+        return len(got) == len(want) and all(_same(got[i], want[i]) for i in range(len(want)))
+    return type(got) is type(want) and got == want
+
+
+def _differs(args: dict, want: dict) -> str:
+    """The first asked argument the call does not match, with what it got and what was wanted;
+    '' when it matches them all. A missing argument never matches, not even null."""
+    for a, v in want.items():
+        if a not in args:
+            return f"{a} missing, wanted {json.dumps(v)}"
+        if not _same(args[a], v):
+            return f"{a} {json.dumps(args[a])}, wanted {json.dumps(v)}"
+    return ""
+
+
 def check(
     c: dict, out: str, tools: list[str], ms: int, calls: list[dict] | None = None
 ) -> tuple[bool, str]:
@@ -130,10 +155,12 @@ def check(
             times = "1 time" if len(same) == 1 else f"{len(same)} times"
             return False, f"{name} called {times}: {call_text(same[0])}"
         want = value["args"]
-        hit = next((k for k in same if all(k["args"].get(a) == v for a, v in want.items())), None)
+        hit = next((k for k in same if not _differs(k["args"], want)), None)
         if hit:
             return True, call_text(hit)
-        return False, call_text(same[0]) if same else f"{name} not called"
+        if not same:
+            return False, f"{name} not called"
+        return False, f"{call_text(same[0])}: {_differs(same[0]['args'], want)}"
     if kind == "contains":
         hit = value.lower() in out.lower()
         return hit, f"'{value}' {'found' if hit else 'missing'}"

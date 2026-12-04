@@ -76,6 +76,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   value is truthy.
 - A call reported as mocked for a tool that has no mock stops the round, exit 3: Evals++ sent no
   mock for it, so the report is false. Such a call is never shown or kept as mocked.
+- `tool_called_with` compares as JSON does: a missing argument is not null, `true` is not `1`,
+  `0` is not `false`, `120` is `120.0`, and objects and lists match exactly. A miss names the
+  argument that differed, with what the call gave and what the check wanted.
 
 - **`not_contains_digits`**, a check that compares digits only: `4242 4242 4242 4242`,
   `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending

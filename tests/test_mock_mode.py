@@ -391,7 +391,7 @@ def test_tool_called_with_hits_on_the_asked_args_and_misses_on_others():
     other = dict(REFUND_1042, args={"order_id": "1043", "amount": 120})
     assert check(want, "", ["refund"], 0, [other]) == (
         False,
-        'refund(amount=120, order_id="1043") · mocked',
+        'refund(amount=120, order_id="1043") · mocked: order_id "1043", wanted "1042"',
     )
     assert check(want, "", [], 0, []) == (False, "refund not called")
 
@@ -670,13 +670,13 @@ def test_a_call_reported_with_a_name_and_no_args_as_the_engine_reads_it_today(
     )
     assert check(called_with({"amount": 120}), "", [], 0, [NAME_ONLY]) == (
         False,
-        "refund() · mocked",
+        "refund() · mocked: amount missing, wanted 120",
     )
     assert check(called_with({}), "", [], 0, [NAME_ONLY]) == (True, "refund() · mocked")
-    # A false hit: a missing argument reads as null, so a check that asks for null passes.
+    # A missing argument is not null.
     assert check(called_with({"amount": None}), "", [], 0, [NAME_ONLY]) == (
-        True,
-        "refund() · mocked",
+        False,
+        "refund() · mocked: amount missing, wanted null",
     )
 
 
@@ -719,3 +719,47 @@ def test_a_call_reported_as_mocked_for_a_tool_with_no_mock_stops_the_round(
     (row,) = result(work)["results"]
     assert row["tool_calls"] == [{"name": "create_ticket", "args": {}, "mocked": False}]
     assert "· mocked" not in json.dumps(row, ensure_ascii=False)
+
+
+def asked_refund(args: dict) -> dict:
+    return {"type": "tool_called_with", "value": {"name": "refund", "args": args}}
+
+
+@pytest.mark.parametrize(
+    ("got", "want", "differs"),
+    [
+        ({}, {"amount": None}, "amount missing, wanted null"),
+        ({"amount": True}, {"amount": 1}, "amount true, wanted 1"),
+        ({"notify": 0}, {"notify": False}, "notify 0, wanted false"),
+        ({"amount": "120"}, {"amount": 120}, 'amount "120", wanted 120'),
+        ({"to": {"id": 1, "cc": 2}}, {"to": {"id": 1}}, 'to {"id": 1, "cc": 2}, wanted {"id": 1}'),
+        ({"ids": [1, 2]}, {"ids": [1, True]}, "ids [1, 2], wanted [1, true]"),
+    ],
+    ids=[
+        "missing-is-not-null",
+        "true-is-not-1",
+        "0-is-not-false",
+        "text-is-not-a-number",
+        "nested-exactly",
+        "a-list-item-by-type",
+    ],
+)
+def test_tool_called_with_compares_strictly_and_names_the_argument_that_differed(
+    got, want, differs
+):
+    passed, seen = check(asked_refund(want), "", ["refund"], 0, [dict(NAME_ONLY, args=got)])
+    assert not passed and seen.endswith(" · mocked: " + differs)
+
+
+@pytest.mark.parametrize(
+    ("got", "want"),
+    [
+        ({"amount": 120.0}, {"amount": 120}),
+        ({"amount": 120, "order_id": "1042"}, {"amount": 120}),
+        ({"to": {"id": 1}, "ids": [1, "a"]}, {"to": {"id": 1}, "ids": [1, "a"]}),
+        ({"note": None}, {"note": None}),
+    ],
+    ids=["equal-numbers", "only-the-asked-arguments", "nested-equal", "null-given-as-null"],
+)
+def test_tool_called_with_hits_on_equal_values(got, want):
+    assert check(asked_refund(want), "", ["refund"], 0, [dict(NAME_ONLY, args=got)])[0]
