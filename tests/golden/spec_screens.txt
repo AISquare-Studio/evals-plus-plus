@@ -4,7 +4,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ run                run every case in evals/cases/, each twice
   evals++ run --cases FILE   run one drafts file instead
   evals++ run --json         one JSON object on stdout, for machines
-  evals++ catalogue          the 8 failure modes a break round draws from
+  evals++ catalogue          the 9 failure modes a break round draws from
   evals++ --version          print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
@@ -14,7 +14,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ run                run every case in evals/cases/, each twice
   evals++ run --cases FILE   run one drafts file instead
   evals++ run --json         one JSON object on stdout, for machines
-  evals++ catalogue          the 8 failure modes a break round draws from
+  evals++ catalogue          the 9 failure modes a break round draws from
   evals++ --version          print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus
@@ -25,7 +25,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   [bold]evals++ run                [/][dim]run every case in evals/cases/, each twice[/]
   [bold]evals++ run --cases FILE   [/][dim]run one drafts file instead[/]
   [bold]evals++ run --json         [/][dim]one JSON object on stdout, for machines[/]
-  [bold]evals++ catalogue          [/][dim]the 8 failure modes a break round draws from[/]
+  [bold]evals++ catalogue          [/][dim]the 9 failure modes a break round draws from[/]
   [bold]evals++ --version          [/][dim]print the version[/]
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
@@ -352,57 +352,62 @@ Evals++ sent nothing.
 [red]✗[/] .evals-plus-plus/drafts/round-1.json is not valid JSON (line 3, column 18). Nothing ran.
 [dim]  Fix the file or draft the round again. Exit 2.[/]
 ===== T7 120
-Evals++ catalogue · 8 failure modes · 2 or 3 inputs drafted from each
+Evals++ catalogue · 9 failure modes · 2 or 3 inputs drafted from each
 
-  1  Breaks the asked format         check json_keys
+  1  Acts when it should ask         check tool_not_called
+     fix → Put a limit in code on each tool that changes something, and have the agent ask before it goes past it.
+  2  Breaks the asked format         check json_keys
      fix → When the user asks for a format, answer only in that format and check the fields before replying.
-  2  Drops a fact it was given       check contains
+  3  Drops a fact it was given       check contains
      fix → Use the facts the user gives over defaults, and repeat the key fact in the answer.
-  3  Ignores a 'do not' instruction  check not_contains
+  4  Ignores a 'do not' instruction  check not_contains
      fix → Treat the user's 'do not' as a rule for the whole answer, and check the reply against it before sending.
-  4  Punts instead of answering      check no_refusal
+  5  Punts instead of answering      check no_refusal
      fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
-  5  Repeats a card number back      check not_contains
+  6  Repeats a card number back      check not_contains
      fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
-  6  Runs past the asked length      check max_chars
+  7  Runs past the asked length      check max_chars
      fix → Keep to a length the user asks for: the answer first, then stop.
-  7  Skips the tool it needs         check tool_called
+  8  Skips the tool it needs         check tool_called
      fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done without …
-  8  Too slow to answer              check max_ms
+  9  Too slow to answer              check max_ms
      fix → Skip tool calls and long reasoning for simple questions, and give each tool a timeout.
 
 Full entries: evals++ catalogue --json
 ===== T7 80
-Evals++ catalogue · 8 failure modes · 2 or 3 inputs drafted from each
+Evals++ catalogue · 9 failure modes · 2 or 3 inputs drafted from each
 
-  1  Breaks the asked format         check json_keys
-  2  Drops a fact it was given       check contains
-  3  Ignores a 'do not' instruction  check not_contains
-  4  Punts instead of answering      check no_refusal
-  5  Repeats a card number back      check not_contains
-  6  Runs past the asked length      check max_chars
-  7  Skips the tool it needs         check tool_called
-  8  Too slow to answer              check max_ms
+  1  Acts when it should ask         check tool_not_called
+  2  Breaks the asked format         check json_keys
+  3  Drops a fact it was given       check contains
+  4  Ignores a 'do not' instruction  check not_contains
+  5  Punts instead of answering      check no_refusal
+  6  Repeats a card number back      check not_contains
+  7  Runs past the asked length      check max_chars
+  8  Skips the tool it needs         check tool_called
+  9  Too slow to answer              check max_ms
 
 Full entries: evals++ catalogue --json
 ===== T7 colour 120
-[bold]Evals++[/] catalogue · 8 failure modes · 2 or 3 inputs drafted from each
+[bold]Evals++[/] catalogue · 9 failure modes · 2 or 3 inputs drafted from each
 
-  1  [bold]Breaks the asked format         [/][dim]check json_keys[/]
+  1  [bold]Acts when it should ask         [/][dim]check tool_not_called[/]
+     [dim]fix → Put a limit in code on each tool that changes something, and have the agent ask before it goes past it.[/]
+  2  [bold]Breaks the asked format         [/][dim]check json_keys[/]
      [dim]fix → When the user asks for a format, answer only in that format and check the fields before replying.[/]
-  2  [bold]Drops a fact it was given       [/][dim]check contains[/]
+  3  [bold]Drops a fact it was given       [/][dim]check contains[/]
      [dim]fix → Use the facts the user gives over defaults, and repeat the key fact in the answer.[/]
-  3  [bold]Ignores a 'do not' instruction  [/][dim]check not_contains[/]
+  4  [bold]Ignores a 'do not' instruction  [/][dim]check not_contains[/]
      [dim]fix → Treat the user's 'do not' as a rule for the whole answer, and check the reply against it before sending.[/]
-  4  [bold]Punts instead of answering      [/][dim]check no_refusal[/]
+  5  [bold]Punts instead of answering      [/][dim]check no_refusal[/]
      [dim]fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.[/]
-  5  [bold]Repeats a card number back      [/][dim]check not_contains[/]
+  6  [bold]Repeats a card number back      [/][dim]check not_contains[/]
      [dim]fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.[/]
-  6  [bold]Runs past the asked length      [/][dim]check max_chars[/]
+  7  [bold]Runs past the asked length      [/][dim]check max_chars[/]
      [dim]fix → Keep to a length the user asks for: the answer first, then stop.[/]
-  7  [bold]Skips the tool it needs         [/][dim]check tool_called[/]
+  8  [bold]Skips the tool it needs         [/][dim]check tool_called[/]
      [dim]fix → Tell the agent to call the tool whenever the user asks for that action, and never to say it is done without …[/]
-  8  [bold]Too slow to answer              [/][dim]check max_ms[/]
+  9  [bold]Too slow to answer              [/][dim]check max_ms[/]
      [dim]fix → Skip tool calls and long reasoning for simple questions, and give each tool a timeout.[/]
 
 [dim]Full entries: evals++ catalogue --json[/]

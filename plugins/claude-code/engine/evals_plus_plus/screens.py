@@ -18,7 +18,7 @@ HELP_ROWS = (
     ("evals++ run", "run every case in evals/cases/, each twice"),
     ("evals++ run --cases FILE", "run one drafts file instead"),
     ("evals++ run --json", "one JSON object on stdout, for machines"),
-    ("evals++ catalogue", "the 8 failure modes a break round draws from"),
+    ("evals++ catalogue", "the 9 failure modes a break round draws from"),
     ("evals++ --version", "print the version"),
 )
 PAD = " " * 8

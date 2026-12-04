@@ -419,11 +419,11 @@ def test_anything_else_is_one_line_and_exit_2(monkeypatch, capsys, args, said):
     )
 
 
-def test_catalogue_lists_the_eight_entries_in_file_order(monkeypatch, capsys):
+def test_catalogue_lists_the_nine_entries_in_file_order(monkeypatch, capsys):
     assert run_cli(monkeypatch, "catalogue") == 0
     out = capsys.readouterr().out.splitlines()
     entries = [json.loads(p.read_text()) for p in sorted(CATALOGUE.glob("*.json"))]
-    assert out[0] == "Evals++ catalogue · 8 failure modes · 2 or 3 inputs drafted from each"
+    assert out[0] == "Evals++ catalogue · 9 failure modes · 2 or 3 inputs drafted from each"
     for i, e in enumerate(entries, 1):
         assert any(line.startswith(f"  {i}  {e['name']}") for line in out), e["name"]
     assert out[-1] == "Full entries: evals++ catalogue --json"
@@ -496,7 +496,7 @@ def test_the_plugins_own_catalogue_comes_before_the_packaged_copy(tmp_path, monk
     from evals_plus_plus import engine
 
     monkeypatch.setattr(engine, "PACKAGED_CATALOGUE", tmp_path)
-    assert len(engine.load_catalogue()) == 8
+    assert len(engine.load_catalogue()) == 9
 
 
 def test_the_wheel_puts_the_catalogue_where_the_engine_looks_for_it():

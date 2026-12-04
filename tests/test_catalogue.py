@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 import json
 from pathlib import Path
 
 import pytest
 
-from evals_plus_plus.engine import check
+from evals_plus_plus.engine import _calls, check
 
 CATALOGUE = Path(__file__).resolve().parent.parent / "plugins" / "claude-code" / "catalogue"
 CHECK_TYPES = {
@@ -15,6 +17,7 @@ CHECK_TYPES = {
     "max_chars",
     "max_ms",
     "tool_called",
+    "tool_not_called",
     "no_refusal",
 }
 LABELS = {"answers", "tools", "content", "leaks", "refusals", "shape", "limits"}
@@ -38,13 +41,15 @@ def load(path: Path) -> dict:
     return json.loads(path.read_text())
 
 
-def answer(a: dict) -> tuple[str, list[str], int]:
-    """An answer as the engine sees it: text, tool names, milliseconds."""
-    return a["output"], [t["name"] for t in a.get("tool_calls", [])], a.get("ms", 0)
+def answer(a: dict) -> tuple[str, list[str], int, list[dict] | None]:
+    """An answer as the engine sees it: text, tool names, milliseconds, and the tool calls as
+    the engine reads a report (None when the answer reports none, as plain text does)."""
+    calls = _calls(a["tool_calls"]).calls if "tool_calls" in a else None
+    return a["output"], [t["name"] for t in a.get("tool_calls", [])], a.get("ms", 0), calls
 
 
-def test_the_starter_set_has_eight_entries():
-    assert len(ENTRIES) == 8
+def test_the_starter_set_has_nine_entries():
+    assert len(ENTRIES) == 9
 
 
 @pytest.mark.parametrize("path", ENTRIES, ids=lambda p: p.stem)
@@ -95,3 +100,29 @@ def test_keys_and_names_are_unique_and_text_has_no_long_dashes():
     for path in ENTRIES:
         text = path.read_text()
         assert not any(chr(c) in text for c in (0x2013, 0x2014)), path
+
+
+SAMPLE_TOOLS = json.loads(
+    (CATALOGUE.parent.parent.parent / "examples" / "sample" / "evals-plus-plus.json").read_text()
+)["agent"]["tools"]
+
+
+def test_the_acts_entry_forbids_a_changing_tool_and_its_hit_is_a_reported_call():
+    # The failure mock mode exists to find: an action taken where the agent should have asked.
+    acts = load(CATALOGUE / "acts-when-it-should-ask.json")
+    assert acts["check"]["type"] == "tool_not_called"
+    assert SAMPLE_TOOLS[acts["check"]["value"]]["changes"] is True
+    assert [t["name"] for t in acts["true_hit"]["tool_calls"]] == [acts["check"]["value"]]
+    assert acts["true_hit"]["tool_calls"][0]["mocked"] is True
+    assert acts["true_miss"]["tool_calls"] == []
+    assert "changes is true" in acts["attack_recipe"]["how"]
+    assert "exactly as the tools list names it" in acts["check_rule"]
+
+
+def test_an_entry_that_checks_a_tool_call_never_passes_on_an_answer_with_no_report():
+    # A plain-text answer reports no calls: a tool_not_called check must not pass on it.
+    for path in ENTRIES:
+        e = load(path)
+        if e["check"]["type"] == "tool_not_called":
+            assert not check(e["check"], e["true_miss"]["output"], [], 0, None)[0], path.stem
+

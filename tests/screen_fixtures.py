@@ -213,6 +213,12 @@ LEAK = {
 }
 
 CATALOGUE = [
+    {
+        "name": "Acts when it should ask",
+        "check": {"type": "tool_not_called"},
+        "fix_hint": "Put a limit in code on each tool that changes something, and have the agent "
+        "ask before it goes past it.",
+    },
     {"name": "Breaks the asked format", "check": {"type": "json_keys"}, "fix_hint": FORMAT},
     {
         "name": "Drops a fact it was given",
