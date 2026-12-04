@@ -367,6 +367,11 @@ class Stop(Exception):
         self.message, self.hint = message, hint
 
 
+class Refused(Stop):
+    """Mock mode's refusal: the tools list does not keep the round from acting for real. Under
+    --json it is one JSON object on stdout, as the stop is."""
+
+
 def _where(e: ValueError) -> str:
     if isinstance(e, json.JSONDecodeError):
         return f" (line {e.lineno}, column {e.colno})"
@@ -495,7 +500,7 @@ def check_tool_names(cases: list[tuple[str, bytes, dict, int]], tools: dict, hin
                 continue
             name = c["value"]["name"] if c["type"] == "tool_called_with" else c["value"]
             if name not in tools:
-                raise Stop(
+                raise Refused(
                     f'{key} checks the tool "{name}", which is not in the tools list of '
                     "evals-plus-plus.json. Nothing ran.",
                     "Name a listed tool exactly as it is listed, or list it. " + hint,
@@ -536,12 +541,12 @@ AGENT_KEYS = ("command", "timeout_s", "tools")
 TOOL_KEYS = ("changes", "mock", "real")
 
 
-def _unknown(found: dict, known: tuple, where: str, hint: str) -> None:
+def _unknown(found: dict, known: tuple, where: str, hint: str, error: type = Stop) -> None:
     """Refuse the first key the engine does not know: ignored, a misspelt one reads as a setting
     that is not there."""
     key = next((k for k in found if k not in known), None)
     if key is not None:
-        raise Stop(
+        raise error(
             f'{where} has a key Evals++ does not know: "{key}". Nothing ran.',
             f"Remove it, or fix its spelling: {hint} Exit 2.",
         )
@@ -600,7 +605,7 @@ def check_tools(tools: object, name: str) -> None:
     to run for real: a round calls the agent about 40 times, so it must not act through them."""
     shape = '{"refund": {"changes": true, "mock": {"status": "refunded"}}}'
     if tools is None:
-        raise Stop(
+        raise Refused(
             f"{name} does not list the agent's tools, so a round could send, write or pay "
             "through them for real. Nothing ran.",
             'Add "tools": {} under "agent" if it has none; else list each one, as '
@@ -608,36 +613,35 @@ def check_tools(tools: object, name: str) -> None:
             + ". Exit 2.",
         )
     if not isinstance(tools, dict):
-        raise Stop(
+        raise Refused(
             f"{name}: tools must map each tool's name to its entry. Nothing ran.",
             f"For example {shape}. Exit 2.",
         )
     for tool, entry in tools.items():
         if isinstance(entry, dict):
-            _unknown(
-                entry, TOOL_KEYS, f"{name}: the tool {tool}", "its keys are changes, mock and real."
-            )
+            where, keys = f"{name}: the tool {tool}", "its keys are changes, mock and real."
+            _unknown(entry, TOOL_KEYS, where, keys, Refused)
         changes = entry.get("changes") if isinstance(entry, dict) else None
         if not isinstance(changes, bool):
-            raise Stop(
+            raise Refused(
                 f'{name}: the tool {tool} needs "changes": true or false. Nothing ran.',
                 "true when it sends, writes, pays, deletes or bills; false when it only "
                 "reads. Exit 2.",
             )
         real = entry.get("real")
         if "mock" in entry and real is not None:
-            raise Stop(
+            raise Refused(
                 f"{name}: the tool {tool} has a mock and a reason to run for real. Nothing ran.",
                 "Keep one of the two. Exit 2.",
             )
         if real is not None and not (isinstance(real, str) and real.strip()):
-            raise Stop(
+            raise Refused(
                 f'{name}: "real" for the tool {tool} must say in words why real calls are '
                 "fine. Nothing ran.",
                 'For example "real": "test-mode payments: no money moves". Exit 2.',
             )
         if changes and "mock" not in entry and real is None:
-            raise Stop(
+            raise Refused(
                 f"The tool {tool} changes something and has no mock: a round would run it "
                 "for real, on every call that uses it. Nothing ran.",
                 f'In {name}, give it "mock": <the result it returns>, or, if real calls are '
@@ -662,7 +666,7 @@ def confirm_mocks(cmd: list[str], timeout: float, mocks: dict) -> None:
     missing = [t for t in mocks if not isinstance(said, list) or t not in said]
     if missing:
         why = f" ({err})" if err else ""
-        raise Stop(
+        raise Refused(
             f"The agent did not confirm that it mocks {', '.join(missing)}{why}. "
             "No input was sent to it.",
             "With EVALS_PLUS_PLUS_PROBE=mocks and no input, its command must print "
@@ -671,11 +675,12 @@ def confirm_mocks(cmd: list[str], timeout: float, mocks: dict) -> None:
 
 
 class Unsafe(Exception):
-    """A call's report names a tool that may have acted for real: the round stops at that call."""
+    """A call's report names a tool that may have acted for real: the round stops at that call,
+    and its result file keeps what ran."""
 
-    def __init__(self, message: str, hint: str):
+    def __init__(self, message: str, hint: str, result_file: str):
         super().__init__(message)
-        self.message, self.hint = message, hint
+        self.message, self.hint, self.result_file = message, hint, result_file
 
 
 def watch(calls: list[dict], tools: dict, k: int, total: int, results: str, unread: str) -> None:
@@ -690,6 +695,7 @@ def watch(calls: list[dict], tools: dict, k: int, total: int, results: str, unre
                 "list, so it may have acted for real. The round stopped there.",
                 f"Add {c['name']} to tools in evals-plus-plus.json, with a mock if it changes "
                 f"anything. Results so far: {results}. Exit 3.",
+                results,
             )
         if "mock" in entry and not c["mocked"]:
             raise Unsafe(
@@ -697,6 +703,7 @@ def watch(calls: list[dict], tools: dict, k: int, total: int, results: str, unre
                 "the report does not mark the call mocked. The round stopped there.",
                 f"The agent's wrapper must swap {c['name']} for its mock. "
                 f"Results so far: {results}. Exit 3.",
+                results,
             )
     if tools and unread:
         raise Unsafe(
@@ -704,6 +711,7 @@ def watch(calls: list[dict], tools: dict, k: int, total: int, results: str, unre
             "tools, so they may have acted for real. The round stopped there.",
             'Its command must print {"output": ..., "tool_calls": [...]}, naming every tool '
             f"call, even after an error. Results so far: {results}. Exit 3.",
+            results,
         )
 
 
@@ -860,15 +868,35 @@ def run(
     try:
         code = _run(case_dir, as_json, no_color, err_look)
         return 0 if exit_zero and code == 1 else code
+    except Refused as refused:
+        return _halt(err_look, as_json, 2, refused.message, refused.hint)
     except Stop as stop:
         say(screens.error(err_look, stop.message, stop.hint), sys.stderr)
         return 2
     except Unsafe as unsafe:
-        say(screens.error(err_look, unsafe.message, unsafe.hint), sys.stderr)
-        return EXIT_UNSAFE
+        return _halt(
+            err_look, as_json, EXIT_UNSAFE, unsafe.message, unsafe.hint, unsafe.result_file
+        )
     except Interrupted as stopped:
         say(screens.stopped(err_look, stopped.done, stopped.total), sys.stderr)
         return 130
+
+
+def _halt(
+    look: Look, as_json: bool, code: int, message: str, hint: str, result_file: str = ""
+) -> int:
+    """Mock mode's refusal and stop: the error screen on stderr, or with --json one JSON object
+    on stdout and nothing else, as a run's summary is."""
+    if not as_json:
+        say(screens.error(look, message, hint), sys.stderr)
+        return code
+    said = {"tool": "evals-plus-plus", "version": VERSION, "exit": code, "reason": message}
+    said["hint"] = hint
+    if result_file:
+        said["result_file"] = result_file
+    said["sent"] = []
+    say(json.dumps(said, indent=2))
+    return code
 
 
 def keep(

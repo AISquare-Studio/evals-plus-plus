@@ -4,6 +4,7 @@ config says in words why real calls are fine. The sample's refund would write re
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -583,3 +584,58 @@ def test_with_tools_listed_the_run_start_says_nothing_of_them(tmp_path, monkeypa
     seeded_sample(tmp_path, monkeypatch)
     assert run_cli(monkeypatch, "run") == 1
     assert NO_TOOLS_LINE not in capsys.readouterr().out
+
+
+def test_with_json_the_refusal_is_one_json_object(tmp_path, monkeypatch, capsys):
+    work = seeded_sample(tmp_path, monkeypatch)
+    set_refund(work, {"changes": True})
+
+    assert run_cli(monkeypatch, "run", "--json", "--cases", write_drafts(work, ROUND)) == 2
+
+    printed = capsys.readouterr()
+    assert printed.err == ""
+    said = json.loads(printed.out)
+    assert said["exit"] == 2 and said["sent"] == []
+    assert said["reason"].startswith("The tool refund changes something and has no mock")
+    assert "result_file" not in said
+    assert not (work / ".evals-plus-plus" / "runs").exists()
+
+
+def test_with_json_the_stop_is_one_json_object(tmp_path, monkeypatch, capsys):
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, REFUNDS_FOR_REAL, MOCKED)
+    path = write_drafts(work, ROUND)
+
+    assert run_cli(monkeypatch, "run", "--json", "--exit-zero", "--cases", path) == 3
+
+    printed = capsys.readouterr()
+    assert printed.err == ""
+    said = json.loads(printed.out)
+    assert said["exit"] == 3 and said["sent"] == []
+    assert said["reason"].startswith("Call 1 of 6 reported refund as run for real")
+    assert json.loads(Path(said["result_file"]).read_text())["stopped"] == said["reason"]
+
+
+@pytest.mark.parametrize("which", ["refusal", "stop"])
+def test_the_refusal_and_the_stop_are_the_error_screen_in_plain_and_in_colour(
+    tmp_path, monkeypatch, capsys, which
+):
+    work = seeded_sample(tmp_path, monkeypatch)
+    if which == "refusal":
+        set_refund(work, {"changes": True})
+    else:
+        stand_in(work, REFUNDS_FOR_REAL, MOCKED)
+    path, code = write_drafts(work, ROUND), 2 if which == "refusal" else 3
+
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    assert run_cli(monkeypatch, "run", "--cases", path) == code
+    drawn = capsys.readouterr().err
+    monkeypatch.delenv("FORCE_COLOR")
+    assert run_cli(monkeypatch, "run", "--cases", path) == code
+    plain = capsys.readouterr().err
+
+    assert "\x1b[" in drawn and "\x1b[" not in plain
+    run_id = re.compile(r"\d{8}T\d{6}-[0-9a-f]{6}")
+    assert run_id.sub("<run>", re.sub(r"\x1b\[[0-9;]*m", "", drawn)) == run_id.sub("<run>", plain)
+    assert plain.startswith("✗ ") and plain.rstrip().endswith(f"Exit {code}.")
+    assert "Traceback" not in plain
