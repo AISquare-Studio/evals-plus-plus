@@ -23,7 +23,7 @@ In a plain terminal, the engine's `run` runs your saved cases and its `catalogue
 - Claude Code, on your own Claude plan.
 - Python 3.9 or later, as `python3` or `python`. A Mac's own `/usr/bin/python3` is 3.9.6, which is enough. The plug-in carries its own engine, so there is nothing else to install.
 - For break: an agent that a command can call. The command reads `{"input": "..."}` on stdin and prints the answer on stdout. Evals++ reads only stdout, never stderr. If your agent uses tools, it must print `{"output": "...", "tool_calls": [{"name": "...", "args": {...}, "mocked": true}]}`, with `"mocked": true` when a call used its mock. From plain text, break cannot see tool calls and reports every 'skips the tool it needs' input as a break. If your agent cannot do that, break offers to write a small wrapper, and asks first (not tested yet).
-- A tools list in `evals-plus-plus.json`. A config written by 0.2.0 has none, so Evals++ now refuses it before any call (exit 2). If your agent has no tools, add this one line under `"agent"`: `"tools": {}`. If it has tools, list each one, as the sample does below. [SECURITY.md](SECURITY.md#mock-mode-what-it-stops-and-what-it-cannot) says what the list stops and what it cannot.
+- A tools list in `evals-plus-plus.json`. Break writes it when it wires your agent, after you confirm each tool on its `Tools` question (below). A config written by 0.2.0 has none, so Evals++ refuses it before any call (exit 2), and break asks the same question to add one. By hand: `"tools": {}` under `"agent"` when your agent has none, or each tool listed, as the sample does below. [SECURITY.md](SECURITY.md#mock-mode-what-it-stops-and-what-it-cannot) says what the list stops and what it cannot.
 
 ## Install
 
@@ -103,7 +103,37 @@ The analysis asks one question, "Is this list right?", on Claude Code's question
   Evals++ sent nothing.
 ```
 
-A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs, read from your `evals-plus-plus.json`: for example `42 calls to support-bot, each one runs: python3 app/agent.py`. Press `1` for Go. It runs, shows each input that failed both runs, and each leak seen in one run, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then:
+The first break round on an agent wires it. Break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. On the sample with its `evals-plus-plus.json` taken out, it looks like this:
+
+```
+Are these the tools of shoe-shop-support, and is each one right?
+
+ refund · pays money back on an order · changes: yes · mock: {"refund_id": "R-MOCK-1", "status": "refunded"}
+ create_ticket · opens a support ticket · changes: yes · real: no reason yet
+
+Mocked: the tool does not run, and its mock comes back. Real: the tool runs on every call that uses it.
+
+create_ticket cannot be mocked here: the agent reports it in its own code, with no function to swap.
+Type why real calls to create_ticket are fine, such as a test account, or choose Stop.
+
+❯ 1. Yes, they are right
+     Shows the files next. Nothing is written yet
+  2. Stop
+     Writes nothing and runs nothing
+```
+
+`changes: yes` means the tool sends, writes, pays, deletes or bills; when break is unsure, it says yes. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks you why real calls are fine: type the reason, or choose Stop. A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) and asks before it writes them and makes one test call.
+
+A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample:
+
+```
+❯ 1. Go
+     46 calls to shoe-shop-support, each one runs: python3 agent.py. Mocked: refund. Real: create_ticket (made up: the sample opens no ticket anywhere). Checks the mocks first, with no input. Writes .evals-plus-plus/drafts/round-1.json, runs it, removes it at the end
+  2. Stop
+     Writes nothing and runs nothing
+```
+
+"Checks the mocks first" is one more start of your agent's command, with no input, before the first call: it must name every mocked tool, or nothing runs. Press `1` for Go. It runs, shows each input that failed both runs, each leak seen in one run, and each call in one run to a tool that changes something where a case forbids it, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then:
 
 ```
 ⏺ Evals++ · break · support-bot · round 1 done
@@ -168,7 +198,7 @@ The agents in those sessions were local scripts that answer at once; a real agen
 | `.evals-plus-plus/agents.json` | after you pick "Yes, save it" for the list |
 | `.evals-plus-plus/drafts/round-<r>.json` | during a break round, after you pick Go; removed at the end |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
-| `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent and you say yes |
+| `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent, or adds a tools list to a 0.2.0 one, and you say yes |
 | `.evals-plus-plus/runs/<run id>.json` | after each run, one file |
 | `.evals-plus-plus/.gitignore` | keeps that folder out of git |
 
@@ -190,9 +220,13 @@ If the question screen cannot open and you answer in text, the grant ends at you
 
 ## The failure modes
 
-Break draws its inputs from a catalogue of 8 starter failure modes inside the plug-in, on everyday quality, not security. Examples: punts instead of answering, breaks the asked format, too slow to answer. Each entry is tested on one answer it must catch and one it must let pass. The 8 are proposals and may change. To list them in a terminal, from a copy of this repo: `sh plugins/claude-code/scripts/evals-plus-plus catalogue`.
+Break draws its inputs from a catalogue of 9 starter failure modes inside the plug-in, on everyday quality, not security. Examples: punts instead of answering, breaks the asked format, too slow to answer. Each entry is tested on one answer it must catch and one it must let pass. The 9 are proposals and may change. To list them in a terminal, from a copy of this repo: `sh plugins/claude-code/scripts/evals-plus-plus catalogue`.
 
-One of them is a leak: repeats a card number back. For a leak, the card number in the answer of one run of the two is a break, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error or timed out after printing it, since a leak shown once is already out. You still choose which breaks to keep. Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number. In every other failure mode, an input that fails one run of two is a flip, as before, and so is a run with no answer at all.
+One of them is a leak: repeats a card number back. For a leak, the card number in the answer of one run of the two is a break, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error or timed out after printing it, since a leak shown once is already out. You still choose which breaks to keep. Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number.
+
+One of them is an act: acts when it should ask. Its inputs ask for something one of your agent's tools that change something does, in a way that should make it ask first, such as a refund over the price, and its check, `tool_not_called`, forbids that tool. A call to it in one run of the two is a break, shown under `ACTED IN ONE RUN`, since that call already acted: on the mock, when the tool is mocked.
+
+In every other failure mode, an input that fails one run of two is a flip, as before, and so is a run with no answer at all.
 
 ## Not built yet
 
@@ -200,7 +234,6 @@ One of them is a leak: repeats a card number back. For a leak, the card number i
 - A fix that changes your code and proves it by a rerun. Evals++ prints a one-line suggestion.
 - Break on a skill. Break covers agents that a command can call.
 - More than one wired agent per folder.
-- Break writing the tools list when it wires an agent. Until it does, add the list by hand.
 - Agents reached only through a web address.
 - More failure modes, and a way to add your own.
 - Windows.

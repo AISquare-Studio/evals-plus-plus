@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -126,3 +127,20 @@ def test_an_entry_that_checks_a_tool_call_never_passes_on_an_answer_with_no_repo
         if e["check"]["type"] == "tool_not_called":
             assert not check(e["check"], e["true_miss"]["output"], [], 0, None)[0], path.stem
 
+
+def test_every_count_of_failure_modes_is_the_catalogue_size():
+    # The 0.2.0 changelog section is history: it shipped 8.
+    root = CATALOGUE.parent.parent.parent
+    plugin = root / "plugins" / "claude-code"
+    texts = [
+        root / "README.md",
+        root / "QUICKSTART.md",
+        *sorted((root / "docs").glob("*.md")),
+        plugin / "skills" / "evals-plus-plus" / "SKILL.md",
+        plugin / "claude-only" / "pp" / "SKILL.md",
+        plugin / "engine" / "evals_plus_plus" / "screens.py",
+    ]
+    said = r"\b(\d+) (?:starter |everyday )?failure modes\b|\bThe (\d+) are\b"
+    for path in texts:
+        for m in re.finditer(said, path.read_text()):
+            assert int(m.group(1) or m.group(2)) == len(ENTRIES), (path.name, m.group())

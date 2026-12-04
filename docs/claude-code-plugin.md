@@ -36,7 +36,7 @@ The words after the command pick the path:
 | Typed | Path | Calls to the agent |
 |---|---|---|
 | nothing | the analysis: reads the repo, asks you to confirm the list of agents and skills, prints one row each and numbered findings. Last line: `Evals++ sent nothing.` | 0 |
-| `break <agent>` | a break round: reads the catalogue with `catalogue --json`, drafts about 20 inputs, asks `Go?` with the call count and the drafts on Claude Code's question screen, writes them as one file and runs it with `run --cases .evals-plus-plus/drafts/round-<r>.json`, shows only the inputs that failed both runs and any leak seen in one run, and asks one question: `Keep all <N>`, `Choose` (tick boxes) or `Keep none`. Ends with `Survived N of M. K breaks saved.` | about 40 |
+| `break <agent>` | a break round: reads the catalogue with `catalogue --json`; the first time, wires the agent, with its tools on one `Tools` question to confirm (each tool's `changes`, and its mock or why it runs for real) before anything is written; drafts about 20 inputs, asks `Go?` with the call count, the drafts, and the tools it mocks and runs for real (the second line of `evals++ agent`) on Claude Code's question screen, writes them as one file and runs it with `run --cases .evals-plus-plus/drafts/round-<r>.json`, shows only the inputs that failed both runs and any leak or forbidden act seen in one run, and asks one question: `Keep all <N>`, `Choose` (tick boxes) or `Keep none`. Ends with `Survived N of M. K breaks saved.` | about 40 |
 | `run` | says the call count and asks, then runs the saved cases | 2 per case |
 
 Each finding and each kept break prints a one-line fix from the catalogue. Nothing is applied.

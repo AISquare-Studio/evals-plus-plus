@@ -123,6 +123,15 @@ makes during a round rests on that report, or on there being no report to read.
   text, so an agent that does have a tool and prints plain text acts for real on every call, and
   every case can pass. The run says so under its header.
 
+When break wires an agent, it reads the agent's code and lists every tool it finds, those your
+model provider runs included when the agent's request names them, on one question screen: each
+tool's `changes`, and its mock or its reason to run for real. When unsure whether a tool changes
+something, it says it does. It gives a tool a mock only where its wrapper can really replace that
+tool's function; a tool that runs inside a server the wrapper only calls, or that your model
+provider runs, needs a reason to run for real, or the round does not start. Nothing is written
+before you say yes. Before each round, the `Go` option names the tools the round mocks and the ones
+it runs for real, as the engine read them from `evals-plus-plus.json` (`evals++ agent`).
+
 Before you break a real agent: point every tool that pays, sends, writes, deletes or bills at test
 accounts on the tool's own side (a payment test mode, a sandbox mailbox), or mock it in a wrapper a
 person has read; check each tool's `changes`; turn off tools your model provider runs, or list them

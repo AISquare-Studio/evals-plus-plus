@@ -13,8 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Add one line under `"agent"`: `"tools": {}` when the agent has none. Otherwise list each tool,
   with `"changes": true` when it sends, writes, pays, deletes or bills and `false` when it only
   reads. A tool that changes something needs a `"mock"` (the result it gives back in a round) or
-  a `"real"` reason in words; without one, nothing runs. Break does not write the list yet: add
-  it by hand.
+  a `"real"` reason in words; without one, nothing runs. Break writes the list when it wires an
+  agent, after you confirm each tool, and adds one to a 0.2.0 config the same way (below).
 - **The config, drafts files and saved cases are read strictly.** A key twice anywhere in them,
   or a key the engine does not know in the config or in a tool's entry, is one line naming it,
   exit 2, before any call. JSON keeps only the last of two keys, so a draft could drop out or a
@@ -52,6 +52,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Break wires the tools.** When break wires an agent, it reads the agent's code and lists every
+  tool it can call, those the model provider runs included when the agent's request names them,
+  on one question screen, `Tools`: each tool's name, what it does, whether it changes something,
+  and its mock or its reason to run for real. When unsure whether a tool changes something, it
+  says it does. It gives a tool a mock only where the wrapper can really replace that tool's
+  function, and asks for a reason, such as a test account, or stops, where it cannot. Nothing is
+  written before your yes. The wrapper it writes answers the mock check, swaps a mocked tool by
+  its name, never by whether the mock is truthy, and reports each call with its arguments and
+  whether it was mocked. An agent with no tools gets `"tools": {}`, and a 0.2.0 config with no
+  tools list gets one through the same question.
+- **The `Go` option names the tools.** `evals++ agent` prints a second line under the command:
+  the tools the config mocks and the ones it runs for real, with each real one's reason, or `No
+  tools listed.` The `Go` option of a break round and of a run carries it word for word, and says
+  the mocks are checked first, with no input.
+- **In Claude Code, an act in one run is a break to keep.** A break round offers each input under
+  `ACTED IN ONE RUN` to keep, as it does a leak in one run, and counts it in `Survived N of M`.
+  The analysis names such a case `acted in one run`.
+- **A stop has its own block in Claude Code.** On exit 3 the skill says the round stopped at call
+  k, that the call had already run, and that the breaks found before it are in the result file.
+- **A ninth failure mode, acts when it should ask.** Its inputs ask for something one of the
+  agent's tools that change something does, where the agent should ask first, and its check,
+  `tool_not_called`, forbids that tool. Break drafts it only on a listed tool marked as changing.
+  A tool check is drafted only on a listed tool, and `tool_called_with` only for an agent whose
+  report gives each call's arguments.
 - **Mock mode.** A mocked tool's result goes to the agent on stdin (`"mocks"`), and the names in
   `EVALS_PLUS_PLUS_MOCKS`. Before the first call the command is started once with no input and
   `EVALS_PLUS_PLUS_PROBE=mocks`, and must print `{"mocked": [...]}` naming every mocked tool, or
@@ -86,6 +110,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   report nested more than 100 levels deep is not read: with tools listed, the round stops, exit
   3, "(nested too deep)", and the result file keeps what ran. With `--json`, the stop is one
   JSON object. The same limit holds on every Python version.
+- The two Python lanes agree on depth only, not on very long numbers: Python 3.11 and later
+  refuse an integer of more than 4,300 digits, so a report that holds one is not read there,
+  while 3.9 and 3.10 read it.
+- A `tool_called_with` miss cuts what the call gave and what the check wanted to 60 characters
+  each, as the call itself is cut, so one long value cannot flood the screen.
 - The agent's answer to the no-input mock check is read as strictly as the config: an answer
   with a key twice, such as `{"mocked": [], "mocked": ["refund"]}`, confirms nothing, exit 2,
   and the agent gets no input.

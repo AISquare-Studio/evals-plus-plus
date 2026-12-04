@@ -39,7 +39,7 @@ Not yet, if:
 
 - you are on Windows, or you work in a coding tool other than Claude Code;
 - your agent can only be reached through a web address;
-- you want security or attack tests. The 8 failure modes today are about everyday quality;
+- you want security or attack tests. The 9 failure modes today are about everyday quality;
 - you want a hosted dashboard. Evals++ prints in Claude Code and in the terminal only.
 
 ## Install
@@ -105,13 +105,13 @@ Every question is Claude Code's own question screen: you answer with a key, not 
 
 **The analysis** (`/evals-plus-plus`) looks for agent code built with a framework (LangChain, LangGraph, CrewAI, pydantic-ai, OpenAI Agents, the Vercel AI SDK and others), code that calls a model API, `SKILL.md` files, and routes, which it counts but does not list. It shows what it found inside one question, "Is this list right?". One key saves the list. Then it prints one row for each agent or skill, and numbered findings, such as an agent with no evals and the command that gives it some. It calls no agent.
 
-**A break round** (`/evals-plus-plus break <agent>`) reads the 8 failure modes and drafts about 20 inputs your agent could meet on a real day. Before it calls your agent, it asks:
+**A break round** (`/evals-plus-plus break <agent>`) reads the 9 failure modes and drafts about 20 inputs your agent could meet on a real day. The first time, it wires your agent: it lists each tool it finds in your agent's code on one question, `Tools`, with whether it changes something and the mock it gives back in a round, or why it runs for real, and writes nothing before you say yes. Before it calls your agent, it asks:
 
 ![The Go? question in Claude Code. The last drafted inputs are listed under the failure modes SKIPS THE TOOL IT NEEDS and TOO SLOW TO ANSWER. Option 1, Go, reads: 46 calls to shoe-shop-support, each one runs: python3 agent.py. Writes .evals-plus-plus/drafts/round-1.json, runs it, removes it at the end. Option 2, Stop, reads: Writes nothing and runs nothing.](docs/images/go-question.png)
 
-Every draft sits inside the question, grouped by failure mode. The `Go` option says how many calls the round makes and the command each call runs. `Stop` writes nothing and runs nothing.
+Every draft sits inside the question, grouped by failure mode. The `Go` option says how many calls the round makes and the command each call runs. In this build it also names the tools the round mocks and the ones it runs for real, as the engine read them from `evals-plus-plus.json`, and says the mocks are checked first, with no input; [QUICKSTART.md](QUICKSTART.md#what-you-will-see) shows it. `Stop` writes nothing and runs nothing.
 
-After Go, each input runs twice. Evals++ then shows each input that failed both runs, and each leak seen in one run: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
+After Go, each input runs twice. Evals++ then shows each input that failed both runs, each leak seen in one run, and each call in one run to a tool that changes something where a case forbids it: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
 
 ![The Keep? question in Claude Code, under the last failed input and its fix line. The question reads: Keep the 10 breaks above as cases in evals/cases/? Each is saved with its fix line. The options are: 1. Keep all 10, Saves all 10 as cases. 2. Choose, Tick the ones to keep, on the next screen. 3. Keep none, Dismisses them all. Nothing is written.](docs/images/keep-question.png)
 
@@ -173,6 +173,7 @@ This build adds one step before each `Go` (it reads the agent's command), and ea
 
 - failed both runs: a **break**;
 - a leak, such as a card number repeated back, in one run of the two: also a **break**, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error. A leak shown once is already out;
+- a call, in one run of the two, to a tool that changes something, where a `tool_not_called` check forbids it: also a **break**, shown under `ACTED IN ONE RUN`. That call already acted;
 - passed one run and failed the other, in any other failure mode: a **flip**. It is named, never offered as a break;
 - passed both runs: a pass.
 
@@ -180,10 +181,11 @@ Only breaks are offered to keep, and only what you keep is saved.
 
 **Checks are plain code.** No model grades the answers. There are 11 check types: `contains`, `not_contains`, `not_contains_digits`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `tool_called_with`, `tool_not_called` and `no_refusal`. The three tool checks read the calls your agent reports, and each must name a listed tool. A `tool_not_called` check on a tool that changes something breaks on one run of two, as a leak does. `not_contains_digits` compares digits only, so `4242 4242 4242 4242`, `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending 4242" is not.
 
-**8 starter failure modes,** on everyday quality, not security:
+**9 starter failure modes,** on everyday quality, not security:
 
 | Failure mode | Check |
 |---|---|
+| Acts when it should ask | `tool_not_called` |
 | Breaks the asked format | `json_keys` |
 | Drops a fact it was given | `contains` |
 | Ignores a 'do not' instruction | `not_contains` |
@@ -193,7 +195,7 @@ Only breaks are offered to keep, and only what you keep is saved.
 | Skips the tool it needs | `tool_called` |
 | Too slow to answer | `max_ms` |
 
-Each one is tested on one answer it must catch and one it must let pass. Each carries the one-line fix that a kept break is saved with. The 8 are a start and may change.
+Each one is tested on one answer it must catch and one it must let pass. Each carries the one-line fix that a kept break is saved with. The 9 are a start and may change.
 
 **What your agent must do.** Evals++ calls the command in `evals-plus-plus.json`, which also lists the agent's tools:
 
@@ -205,7 +207,7 @@ Each one is tested on one answer it must catch and one it must let pass. Each ca
 
 `timeout_s` is how long one call may take. A call still running then is stopped, with everything it started. It fails a `max_ms` limit at or under `timeout_s`, as a break. In a leak case, what it printed before the cut is checked, and a leak there is a break, not an error, even when both runs were stopped. For any other case, a call stopped at `timeout_s` is an error.
 
-The command reads `{"input": "..."}` on stdin, with `"mocks"` beside it when a tool is mocked, and prints its answer on stdout. Evals++ reads only stdout, never stderr. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "...", "args": {...}, "mocked": true}]}`, one entry for each call, with `"mocked": true` when the call used its mock, or every "skips the tool it needs" input reads as a break. With tools listed, the round stops (exit 3) at the first call whose report names a mocked tool as run for real or a tool not on the list, or that cannot be read: a crash before the report, a timeout, plain text. When a tool is mocked, the command is also started once before the first call, with no input and `EVALS_PLUS_PLUS_PROBE=mocks`, and must print `{"mocked": [<each tool it swaps for its mock>]}`. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first. Break does not write the tools list yet: add it by hand.
+The command reads `{"input": "..."}` on stdin, with `"mocks"` beside it when a tool is mocked, and prints its answer on stdout. Evals++ reads only stdout, never stderr. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "...", "args": {...}, "mocked": true}]}`, one entry for each call, with `"mocked": true` when the call used its mock, or every "skips the tool it needs" input reads as a break. With tools listed, the round stops (exit 3) at the first call whose report names a mocked tool as run for real or a tool not on the list, or that cannot be read: a crash before the report, a timeout, plain text. When a tool is mocked, the command is also started once before the first call, with no input and `EVALS_PLUS_PLUS_PROBE=mocks`, and must print `{"mocked": [<each tool it swaps for its mock>]}`. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first. Break writes the tools list when it wires your agent, after you confirm each tool on its `Tools` question, and it gives a tool a mock only where the wrapper can replace that tool's function. A tool that runs inside a server the wrapper only calls, or that your model provider runs, needs a reason to run for real, such as a test account, or the round does not start. A config from 0.2.0 gets its list through the same question.
 
 **A case** is one small file in `evals/cases/`:
 
