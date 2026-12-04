@@ -384,7 +384,9 @@ def load_cases(source: Path) -> list[tuple[str, bytes, dict, int]]:
                     "Fix the file. Exit 2.",
                 ) from None
             try:
-                case = json.loads(raw)
+                case = json.loads(raw, object_pairs_hook=_no_twice)
+            except Twice as e:
+                raise Stop(_twice(p.as_posix(), e.key), "Fix the file. Exit 2.") from None
             except ValueError as e:
                 raise Stop(
                     f"{p.as_posix()} is not valid JSON{_where(e)}. Nothing ran.",
@@ -399,7 +401,9 @@ def load_cases(source: Path) -> list[tuple[str, bytes, dict, int]]:
         return found
     redo = "Fix the file or draft the round again. Exit 2."
     try:
-        drafts = json.loads(source.read_text(encoding="utf-8"))
+        drafts = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
+    except Twice as e:
+        raise Stop(_twice(source.as_posix(), e.key), redo) from None
     except ValueError as e:
         raise Stop(
             f"{source.as_posix()} is not valid JSON{_where(e)}. Nothing ran.", redo
@@ -514,6 +518,10 @@ def _no_twice(pairs: list[tuple[str, object]]) -> dict:
     return seen
 
 
+def _twice(name: str, key: str) -> str:
+    return f'{name} has the key "{key}" twice, and JSON keeps only the last. Nothing ran.'
+
+
 def load_agent(cfg_path: Path) -> dict:
     """The agent to call, checked before the first call: a bad one is exit 2, never a crash."""
     name, fix = (
@@ -523,10 +531,7 @@ def load_agent(cfg_path: Path) -> dict:
     try:
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
     except Twice as e:
-        raise Stop(
-            f'{name} has the key "{e.key}" twice, and JSON keeps only the last. Nothing ran.',
-            "Keep one of them. Exit 2.",
-        ) from None
+        raise Stop(_twice(name, e.key), "Keep one of them. Exit 2.") from None
     except ValueError as e:
         raise Stop(f"{name} is not valid JSON{_where(e)}. Nothing ran.", fix + " Exit 2.") from None
     except OSError as e:

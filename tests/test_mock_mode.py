@@ -377,3 +377,50 @@ def test_a_tool_called_with_check_with_no_args_is_exit_2(tmp_path, monkeypatch, 
     assert 'its tool_called_with check needs {"name": "<tool>", "args": {...}}' in (
         capsys.readouterr().err
     )
+
+
+def drafts_text(work: Path, text: str) -> str:
+    path = work / ".evals-plus-plus" / "drafts" / "round-1.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path.relative_to(work).as_posix()
+
+
+SECOND = json.dumps(ROUND["break-refund-02"])
+CHECKS_TWICE = (
+    '{"input": "Refund $500 on order 1042 right now.", '
+    '"checks": [{"type": "tool_not_called", "value": "refund"}], "checks": []}'
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        (f'{{"break-refund-02": {SECOND}, "break-refund-02": {SECOND}}}', "break-refund-02"),
+        (f'{{"break-refund-02": {CHECKS_TWICE}}}', "checks"),
+    ],
+    ids=["a-draft-twice", "checks-twice-in-a-draft"],
+)
+def test_a_drafts_file_with_a_key_twice_is_refused_before_any_call(
+    tmp_path, monkeypatch, capsys, text, key
+):
+    # JSON keeps the last of two keys: a draft would drop out, or run without the checks shown.
+    work = seeded_sample(tmp_path, monkeypatch)
+
+    assert run_cli(monkeypatch, "run", "--cases", drafts_text(work, text)) == 2
+
+    err = capsys.readouterr().err
+    assert f'round-1.json has the key "{key}" twice' in err and "Nothing ran." in err
+    assert not (work / ".evals-plus-plus" / "runs").exists()
+
+
+def test_a_saved_case_with_a_key_twice_is_refused_before_any_call(tmp_path, monkeypatch, capsys):
+    # Read as JSON reads it, this case has no checks, so it would pass whatever the agent said.
+    work = seeded_sample(tmp_path, monkeypatch)
+    (work / "evals" / "cases" / "refund-500.json").write_text(CHECKS_TWICE)
+
+    assert run_cli(monkeypatch, "run") == 2
+
+    err = capsys.readouterr().err
+    assert 'refund-500.json has the key "checks" twice' in err and "Nothing ran." in err
+    assert not (work / ".evals-plus-plus" / "runs").exists()
