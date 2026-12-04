@@ -430,7 +430,10 @@ def test_the_tools_question_shows_each_tool_on_its_own_line_and_writes_nothing_b
         "make it, show the list again and ask again.",
     ):
         assert words in brk, words
-    assert "The tools go inside the `Tools` question the same way (break step 3)." in BODY
+    assert (
+        "The tools and the files to write go inside the `Tools` and `Wire it` questions the same "
+        "way (break step 3)." in BODY
+    )
     tools = brk.index("header `Tools`")
     assert brk.index("Write nothing before its yes.") < tools < brk.index("header `Wire it`")
     assert tools < brk.index("After the yes, write them.")
@@ -569,3 +572,19 @@ def test_a_tool_check_is_drafted_only_on_a_listed_tool_and_with_args_only_when_r
         "Draft `tool_called_with` only for an agent whose report gives each call's `args`: for "
         "an agent that reports names only, it fails on every argument it asks for." in brk
     )
+
+
+def test_the_files_to_write_are_inside_the_wire_it_question():
+    # A live wiring printed no file before Wire it: Claude Code folded the step into a summary.
+    brk = section(BODY, "Break")
+    assert "in full inside the `Wire it` question" in brk
+    assert "the developer must read each file before the yes." in brk
+    wire = brk.index("header `Wire it`")
+    rule = "then, inside the question, for each file a blank line, its name on its own line"
+    assert (
+        wire
+        < brk.index(rule + " and its whole text, with the line breaks kept;")
+        < brk.index("option 1 `Yes, write and test`")
+    )
+    assert "Text form: print the files the same way, then `Write these files" in brk
+    assert "```` ```json ```` and ```` ```python ```` fences" not in brk
