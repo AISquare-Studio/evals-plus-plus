@@ -41,7 +41,13 @@ def test_a_whole_command_runs_in_one_turn_with_every_question_on_the_question_sc
 
 QUESTIONS = {
     "Analysis": ["header `List`", "Is this list right?"],
-    "Break": ["header `Wire it`", "header `Go?`", "header `Keep?`", "header `Keep 1 of <q>`"],
+    "Break": [
+        "header `Tools`",
+        "header `Wire it`",
+        "header `Go?`",
+        "header `Keep?`",
+        "header `Keep 1 of <q>`",
+    ],
     "Run": ["header `Go?`"],
 }
 
@@ -66,15 +72,17 @@ def test_the_question_screens_carry_the_specs_words():
         "question: the line `Run <M> inputs, each twice: <2M> calls to <agent>?`, "
         "a blank line, then the drafts",
         # The call count sits on the option the person presses: always on screen (B1).
-        "option 1 `Go`, description `<2M> calls to <agent>, each one runs: <command>. "
-        "Writes .evals-plus-plus/drafts/round-<r>.json, runs it, removes it at the end`",
+        "option 1 `Go`, description `<2M> calls to <agent>, each one runs: <command>. <tools> "
+        "Checks the mocks first, with no input. Writes .evals-plus-plus/drafts/round-<r>.json, "
+        "runs it, removes it at the end`",
         "option 2 `Stop`, description `Writes nothing and runs nothing`",
         "question `Tick the breaks to keep (#<first> to #<last>). Ticked ones are saved to "
         "evals/cases/. The rest are dismissed.`",
         "label `<what it did, 3 to 5 words> · #<n>`",
         "question `Run <n> cases, each twice: <2n> calls to <agent>?`",
-        "description `<2n> calls to <agent>, each one runs: <command>. Runs evals/cases/. "
-        "Writes one result file in .evals-plus-plus/runs/`",
+        "description `<2n> calls to <agent>, each one runs: <command>. <tools> Checks the mocks "
+        "first, with no input. Runs evals/cases/. Writes one result file in "
+        ".evals-plus-plus/runs/`",
     ):
         assert words in BODY, words
 
@@ -226,7 +234,10 @@ def test_every_path_through_a_round_removes_the_drafts_file():
     brk = section(BODY, "Break")
     step10 = brk.index("10. End the round, on every path, the same way. First remove the drafts")
     assert brk.index("remove-drafts .evals-plus-plus/drafts/round-<r>.json`") > step10
-    assert "With nothing under `FAILED BOTH RUNS` or `LEAKED IN ONE RUN`, go to step 10." in brk
+    assert (
+        "With nothing under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` or `ACTED IN ONE RUN`, go to "
+        "step 10." in brk
+    )
     assert not re.search(r"(?<![A-Za-z-])rm ", BODY)  # no shell rm anywhere
 
 
@@ -358,7 +369,7 @@ def test_one_flip_is_said_in_the_singular():
 def test_a_leak_in_one_run_is_offered_as_a_break_and_counted_as_one():
     rules = section(BODY, "Rules that never change")
     assert (
-        "The one exception is a failure mode labelled `leaks`: there a leak in one run of the two"
+        "One exception is a failure mode labelled `leaks`: there a leak in one run of the two"
         in rules
     )
     assert "Never show a PASS or any other FLIP as a break." in rules
@@ -371,7 +382,7 @@ def test_a_leak_in_one_run_is_offered_as_a_break_and_counted_as_one():
     assert "N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts" in brk
     run = section(BODY, "Run")
     assert "✗ **#<n>** `<case>` leaked in run <i>: <check> <what it saw, in words>." in run
-    assert "under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` and `FLIPPED`" in run
+    assert "under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN`, `ACTED IN ONE RUN` and `FLIPPED`" in run
 
 
 def test_the_analysis_reads_a_leak_in_one_run_as_failing():
@@ -387,3 +398,174 @@ def test_the_skill_knows_every_check_type_the_engine_knows():
     for kind in CHECK_TYPES:
         assert f"`{kind}`" in files, kind
     assert "Count the `not_contains_digits` entry as a `not_contains` one too." in BODY
+
+
+def test_the_wiring_finds_every_tool_and_calls_a_tool_changing_when_unsure():
+    brk = section(BODY, "Break")
+    assert (
+        "Find the tools. Read the agent's code and list every tool it can call: its name as the "
+        "agent reports it in `tool_calls`, one line on what it does, and whether it changes "
+        "something outside the run: it sends, writes, pays, deletes or bills per call." in brk
+    )
+    assert "Include each tool the model provider runs" in brk
+    assert "when the agent's request to the model names it." in brk
+    assert "When unsure whether a tool changes something, it does." in brk
+
+
+def test_the_tools_question_shows_each_tool_on_its_own_line_and_writes_nothing_before_its_yes():
+    brk = section(BODY, "Break")
+    for words in (
+        "question: the line `Are these the tools of <agent>, and is each one right?`, a blank "
+        "line, then one line per tool, with the line breaks kept: "
+        "` <name> · <what it does> · changes: no`, "
+        "` <name> · <what it does> · changes: yes · mock: <the mock, as JSON>` or "
+        "` <name> · <what it does> · changes: yes · real: <the reason>`.",
+        "`Mocked: the tool does not run, and its mock comes back. Real: the tool runs on every "
+        "call that uses it.`",
+        "option 1 `Yes, they are right`, description `Shows the files next. Nothing is written "
+        "yet`; option 2 `Stop`, description `Writes nothing and runs nothing`",
+        "Text form: print the same lines as the question, then `Are these the tools? y: yes   "
+        "n: stop   or tell me what to change`.",
+        "A typed answer is a change, such as a reason, a mock, a `changes` or a missed tool: "
+        "make it, show the list again and ask again.",
+    ):
+        assert words in brk, words
+    assert "The tools go inside the `Tools` question the same way (break step 3)." in BODY
+    tools = brk.index("header `Tools`")
+    assert brk.index("Write nothing before its yes.") < tools < brk.index("header `Wire it`")
+    assert tools < brk.index("After the yes, write them.")
+    example = brk[tools : brk.index("With no tools found", tools)]
+    assert "\n        refund · pays money back on an order · changes: yes · mock: {" in example
+
+
+def test_a_mock_is_claimed_only_where_the_wrapper_can_make_it():
+    brk = section(BODY, "Break")
+    assert (
+        "Give a tool a mock only when the wrapper can really replace that tool's function." in brk
+    )
+    assert (
+        "because the tool runs inside a server the wrapper only calls or the model provider runs "
+        "it, say so in one plain line, `<tool> cannot be mocked here: <why>.`, and ask for a "
+        "`real` reason, such as a test account, or stop." in brk
+    )
+    assert "Never claim a mock the wrapper cannot make." in brk
+    assert "While a line says `real: no reason yet`, a yes is not an answer: ask again." in brk
+    assert "`Type why real calls to <tool> are fine, such as a test account, or choose Stop.`" in (
+        brk
+    )
+
+
+def test_the_wrapper_answers_the_mock_check_swaps_by_name_and_reports_each_call():
+    brk = section(BODY, "Break")
+    for words in (
+        "Started with `EVALS_PLUS_PLUS_PROBE=mocks` and no input, it prints "
+        '`{"mocked": [<each tool it swaps>]}` and exits.',
+        'It reads `{"input": "...", "mocks": {...}}` on stdin.',
+        "returns the mock when the tool's name is in the mocks (`if name in mocks`), never by "
+        "whether the mock's value is truthy",
+        "one entry for each tool call, the model provider's own included,",
+        'with `args` when it has them and `"mocked": true` only when the call returned the mock.',
+    ):
+        assert words in brk, words
+
+
+def test_an_agent_with_no_tools_and_a_0_2_0_config_go_through_the_same_question():
+    brk = section(BODY, "Break")
+    assert "Ask it on the question screen, even when the agent has no tools." in brk
+    assert "and is `{}` when there are none." in brk
+    assert "`I found no tools in <agent>. Is that right?`" in brk
+    assert (
+        "It calls this agent with no tools list, as a config from 0.2.0 does: find the tools and "
+        "ask the `Tools` question" in brk
+    )
+
+
+def test_every_config_the_skill_shows_lists_tools_the_engine_takes(tmp_path):
+    import json
+
+    from evals_plus_plus.engine import load_agent
+
+    shown = re.findall(r'`(\{"agent": [^`]*)`', BODY)
+    loaded = 0
+    for i, text in enumerate(shown):
+        if "<" in text:
+            assert '"tools": {<the tools>}' in text, text
+            continue
+        path = tmp_path / f"{i}.json"
+        path.write_text(text)
+        assert "tools" in json.loads(text)["agent"], text
+        load_agent(path)
+        loaded += 1
+    assert loaded, "no whole config in the skill"
+
+
+def test_the_go_option_carries_the_engines_tools_line_word_for_word():
+    from evals_plus_plus.engine import tools_line
+
+    brk = section(BODY, "Break")
+    assert "It prints two lines." in brk
+    assert "`<tools>` on the `Go` option, word for word." in brk
+    assert "`<tools>` is the second line the `agent` step printed, word for word." in brk
+    run = section(BODY, "Run")
+    assert "(`<tools>` below, word for word)" in run
+    for part in (brk, run):
+        assert part.index("scripts/evals-plus-plus agent`") < part.index("header `Go?`")
+        assert ", each one runs: <command>. <tools> Checks the mocks first, with no input." in part
+    none = (tools_line({"lookup_order": {"changes": False}}), tools_line({}))
+    assert none[0].startswith("Mocked: none.") and none[1] == "No tools listed."
+    assert "when it mocks nothing: `Mocked: none.` or `No tools listed.`" in brk
+
+
+def test_an_act_in_one_run_is_offered_as_a_break_as_a_leak_is():
+    from evals_plus_plus import screens
+    from evals_plus_plus.look import Look
+    from test_mock_screens import ACTED
+
+    printed = screens.result(Look(colour=False, ascii=False, fit=False, width=100), ACTED)
+    assert "\nACTED IN ONE RUN (1)" in printed
+    rules = section(BODY, "Rules that never change")
+    assert "Only repeat failures are shown, except leaks and acts." in rules
+    assert "is a break (`ACTED IN ONE RUN`), since that call already acted." in rules
+    brk = section(BODY, "Break")
+    for words in (
+        "Then `ACTED IN ONE RUN (<n>)`, the same for each input whose `tool_not_called` check on "
+        "a tool that changes something failed in one run of the two.",
+        "8. Show only the inputs under `FAILED BOTH RUNS` and `LEAKED IN ONE RUN`, and those "
+        "under `ACTED IN ONE RUN`, one block each",
+        "An item under `ACTED IN ONE RUN` is shown the same way, for the run that made the call.",
+        "add `, <A> acted in one run` before the full stop, and F is B plus L plus A.",
+        "and minus its `ACTED IN ONE RUN (<n>)` count.",
+        "When nothing is under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` or `ACTED IN ONE RUN`:",
+    ):
+        assert words in brk, words
+    run = section(BODY, "Run")
+    assert "✗ **#<n>** `<case>` acted in run <i>: <check> <what it saw, in words>." in run
+    analysis = section(BODY, "Analysis")
+    assert "or `acted in one run` when the check that failed is `tool_not_called`." in analysis
+
+
+def test_a_stop_at_call_k_has_its_own_error_block():
+    from evals_plus_plus.engine import EXIT_UNSAFE
+
+    stops = section(BODY, "When the engine stops")
+    assert f"{EXIT_UNSAFE}: it stopped the round at a call that may have acted for real" in stops
+    assert "the engine's `✗` line names the call, `Call <k> of <total>`" in stops
+    [block] = [
+        b for b in re.findall(r"~~~markdown\n(.*?)~~~", stops, re.S) if "stopped at call" in b
+    ]
+    assert block.startswith("✗ **The round stopped at call <k> of <total>.** The engine said:\n")
+    assert "Call <k> had already run, so its tool may have acted for real." in block
+    assert "The breaks found before it are in `<the result file>`. Nothing was saved." in block
+    assert "`**The run stopped at call <k> of <total>.**`" in stops
+
+
+def test_a_tool_check_is_drafted_only_on_a_listed_tool_and_with_args_only_when_reported():
+    brk = section(BODY, "Break")
+    assert (
+        "A tool check names only a tool in the tools list, exactly as it is listed: the engine "
+        "refuses any other name." in brk
+    )
+    assert (
+        "Draft `tool_called_with` only for an agent whose report gives each call's `args`: for "
+        "an agent that reports names only, it fails on every argument it asks for." in brk
+    )
