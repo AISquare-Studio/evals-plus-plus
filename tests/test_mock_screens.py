@@ -87,3 +87,13 @@ def test_colour_adds_no_character_and_every_line_fits():
         drawn = screens.result(look(width, colour=True), ACTED)
         assert drawn != plain and SGR.sub("", drawn) == plain
         assert all(cells(line) <= width for line in plain.splitlines())
+
+
+def test_the_no_tools_line_follows_the_header_and_fits():
+    r = {**ACTED, "tools_listed": False}
+    assert screens.header(look(0, fit=False), r).splitlines()[1] == screens.NO_TOOLS
+    for width in (40, 80, 120):
+        for colour in (False, True):
+            drawn = screens.header(look(width, colour), r)
+            assert all(cells(SGR.sub("", line)) <= width for line in drawn.splitlines())
+    assert screens.NO_TOOLS not in screens.header(look(120), ACTED)

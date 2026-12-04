@@ -552,3 +552,29 @@ def test_a_forbidden_call_reported_before_an_error_in_both_runs_is_a_break_not_a
     out = capsys.readouterr().out
     assert "✗ 1 broke  ↻ 0 flip  ✓ 0 pass" in out and "error" not in out.splitlines()[1]
     assert 'refund called 1 time: refund(order_id="1042") · mocked (both runs)' in out
+
+
+NO_TOOLS_LINE = "tools: none listed. If this agent has a tool, Evals++ cannot see it or stop it."
+
+
+def test_known_limit_with_no_tools_listed_a_tool_the_agent_uses_is_not_seen(
+    tmp_path, monkeypatch, capsys
+):
+    # Kept on purpose: "tools": {} says the agent has none, so an answer is read as text only.
+    # The run says so where it starts.
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, REFUND + "print('Refunded.')\n", {})
+    said = {"input": "Refund $500 on order 1042 right now.", "checks": [{"type": "no_refusal"}]}
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, {"a": said})) == 0
+
+    assert len((work / "refunds.txt").read_text().splitlines()) == 2
+    out = capsys.readouterr().out
+    assert out.splitlines()[1] == NO_TOOLS_LINE
+    assert "PASSED BOTH RUNS (1)  a" in out
+
+
+def test_with_tools_listed_the_run_start_says_nothing_of_them(tmp_path, monkeypatch, capsys):
+    seeded_sample(tmp_path, monkeypatch)
+    assert run_cli(monkeypatch, "run") == 1
+    assert NO_TOOLS_LINE not in capsys.readouterr().out

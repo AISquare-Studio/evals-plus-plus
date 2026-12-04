@@ -945,6 +945,7 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
         "drafts": drafts,
         "agent": " ".join(str(part) for part in cmd),
         "build": build,
+        "tools_listed": bool(declared),
         "cases": [],
     }
     if not as_json:

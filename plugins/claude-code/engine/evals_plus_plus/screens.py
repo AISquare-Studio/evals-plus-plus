@@ -10,6 +10,7 @@ from __future__ import annotations
 from evals_plus_plus.look import Look, cells, plain, shown
 
 SENT_NOTHING = "Evals++ sent nothing."
+NO_TOOLS = "tools: none listed. If this agent has a tool, Evals++ cannot see it or stop it."
 ERROR_FIX = (
     "Not a quality break: the agent stopped with an error. Its error is in the results file."
 )
@@ -65,7 +66,8 @@ def help_screen(look: Look, version: str) -> str:
 
 @shown
 def header(look: Look, r: dict) -> str:
-    """T2: the first line, before the first call: what runs and how many calls."""
+    """T2: the first line, before the first call: what runs and how many calls, and, when the
+    config lists no tools, that Evals++ cannot see one."""
     sep = look.g("sep")
     noun = ("input" if r["drafts"] else "case") + ("" if r["total"] == 1 else "s")
     calls = f"{r['total']} {noun} {look.g('times')} 2 runs = {2 * r['total']} calls"
@@ -73,8 +75,12 @@ def header(look: Look, r: dict) -> str:
     rest = ["agent: " + r["agent"], "build: " + (r["build"] or "not a git repo")]
     one = sep.join(first + rest)
     if not look.fit or cells(plain(one)) <= look.width:
-        return one
-    return "\n".join(_pack(look, first) + [look.paint("dim", line) for line in _pack(look, rest)])
+        lines = [one]
+    else:
+        lines = _pack(look, first) + [look.paint("dim", line) for line in _pack(look, rest)]
+    if r.get("tools_listed") is False:
+        lines += look.prose("", NO_TOOLS, 0)
+    return "\n".join(lines)
 
 
 @shown
