@@ -176,7 +176,7 @@ def check(
     if kind == "json_keys":
         try:
             data = json.loads(unfenced(out))
-        except ValueError:
+        except (ValueError, RecursionError):
             return False, "not JSON"
         missing = [k for k in value if not isinstance(data, dict) or k not in data]
         return not missing, f"missing {missing}" if missing else "all keys present"
@@ -217,6 +217,37 @@ def _end(p: subprocess.Popen) -> None:
     p.wait()
 
 
+# Deeper JSON is not read: Python's own recursion fails on it at a depth that differs from one
+# version to the next, and can fail again later, when the result file is written.
+MAX_DEPTH = 100
+
+
+class Unreadable(ValueError):
+    """JSON the engine will not read; the message says why in a few words."""
+
+
+def _depth(value: object) -> int:
+    """How deeply objects and lists nest in a parsed JSON value, counted without recursion."""
+    deepest, todo = 0, [(value, 1)]
+    while todo:
+        v, d = todo.pop()
+        if isinstance(v, (dict, list)):
+            deepest = max(deepest, d)
+            todo.extend((x, d + 1) for x in (v.values() if isinstance(v, dict) else v))
+    return deepest
+
+
+def _strict(text: str) -> object:
+    """JSON read as strictly as the config: no key twice, and no deeper than MAX_DEPTH."""
+    try:
+        data = json.loads(text, object_pairs_hook=_no_twice)
+    except RecursionError:
+        raise Unreadable("nested too deep") from None
+    if _depth(data) > MAX_DEPTH:
+        raise Unreadable("nested too deep")
+    return data
+
+
 # One JSON string escape: \uXXXX, or a backslash and one of "\/bfnrt.
 _JSON_ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))')
 _ESCAPED = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
@@ -233,9 +264,9 @@ def readings(printed: str) -> list[str]:
     found = [printed]
     try:
         data, _ = json.JSONDecoder().raw_decode(printed.strip())
-    except ValueError:
+    except (ValueError, RecursionError):
         data = None
-    if isinstance(data, dict) and "output" in data:
+    if isinstance(data, dict) and "output" in data and _depth(data) <= MAX_DEPTH:
         found.append(str(data["output"]))
     found.append(_JSON_ESCAPE.sub(_unescape, printed))
     return found
@@ -265,9 +296,11 @@ def _calls(reported: object) -> Report:
         if isinstance(args, str):
             # Model APIs carry a call's arguments as a JSON string.
             try:
-                args = json.loads(args, object_pairs_hook=_no_twice)
+                args = _strict(args)
             except Twice:
                 return Report(None, "a key twice")
+            except Unreadable as e:
+                return Report(None, str(e))
             except ValueError:
                 return Report(None, "args not an object")
         if not isinstance(args, dict):
@@ -284,9 +317,11 @@ def _read(stdout: bytes) -> tuple[str | None, bool, Report]:
     except UnicodeDecodeError:
         return None, False, Report(None, "not UTF-8")
     try:
-        data = json.loads(text, object_pairs_hook=_no_twice)
+        data = _strict(text)
     except Twice:
         return text, False, Report(None, "a key twice")
+    except Unreadable as e:
+        return text, False, Report(None, str(e))
     except ValueError:
         return text, False, Report(None, "not JSON")
     if not isinstance(data, dict) or "output" not in data:
@@ -694,7 +729,7 @@ def confirm_mocks(cmd: list[str], timeout: float, mocks: dict) -> None:
     out, _, _, err, _ = call_agent(cmd, timeout, "", env, stdin=b"")
     try:
         said = json.loads(out).get("mocked")
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         said = None
     missing = [t for t in mocks if not isinstance(said, list) or t not in said]
     if missing:

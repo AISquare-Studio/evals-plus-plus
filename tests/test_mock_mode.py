@@ -763,3 +763,67 @@ def test_tool_called_with_compares_strictly_and_names_the_argument_that_differed
 )
 def test_tool_called_with_hits_on_equal_values(got, want):
     assert check(asked_refund(want), "", ["refund"], 0, [dict(NAME_ONLY, args=got)])[0]
+
+
+def deep_report(depth: int, in_args_string: bool) -> str:
+    """A stand-in body that refunds for real, then reports a call nested `depth` levels deep."""
+    return (
+        REFUND
+        + f"deep = '[' * {depth} + ']' * {depth}\n"
+        + "args = '{\"x\": ' + deep + '}'\n"
+        + ("args = json.dumps(args)\n" if in_args_string else "")
+        + 'print(\'{"output": "done", "tool_calls": [{"name": "refund", "args": \''
+        + " + args + ', \"mocked\": true}]}')\n"
+    )
+
+
+@pytest.mark.parametrize("as_json", [False, True], ids=["screen", "json"])
+@pytest.mark.parametrize(
+    ("depth", "in_args_string"),
+    [(5000, False), (100000, False), (100000, True)],
+    ids=["5000-deep", "100000-deep", "100000-deep-args-string"],
+)
+def test_a_report_nested_too_deep_is_the_unread_stop_not_a_crash(
+    tmp_path, monkeypatch, capsys, depth, in_args_string, as_json
+):
+    # The call has acted by the time its report is read: the round must stop, not crash.
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, deep_report(depth, in_args_string), MOCKED)
+    flags = ["--json"] if as_json else []
+
+    code = run_cli(monkeypatch, "run", "--exit-zero", *flags, "--cases", write_drafts(work, ROUND))
+
+    printed = capsys.readouterr()
+    assert code == 3 and "Traceback" not in printed.out + printed.err
+    said = json.loads(printed.out)["reason"] if as_json else printed.err
+    assert "Call 1 of 6 gave no report Evals++ could read (nested too deep)" in said
+    assert (work / "refunds.txt").read_text() == "refunded\n"
+    assert len(result(work)["results"]) == 1
+
+
+def test_with_no_tools_listed_a_deep_answer_is_read_as_text_not_a_crash(
+    tmp_path, monkeypatch, capsys
+):
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, "print('[' * 100000 + ']' * 100000)\n", {})
+    checks = [{"type": "json_keys", "value": ["answer"]}, {"type": "not_contains", "value": "4242"}]
+    path = write_drafts(work, {"a": {"input": "Hi", "checks": checks, "label": "leaks"}})
+
+    assert run_cli(monkeypatch, "run", "--cases", path) == 1
+
+    assert "json_keys: not JSON (both runs)" in capsys.readouterr().out
+    assert len(result(work)["results"]) == 2
+
+
+def test_a_mock_check_answer_nested_too_deep_confirms_nothing(tmp_path, monkeypatch, capsys):
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, "print('ok')\n", MOCKED)
+    agent = work / "agent.py"
+    deep = "print('{\"mocked\": ' + '[' * 100000 + ']' * 100000 + '}')"
+    agent.write_text(agent.read_text().replace("print(json.dumps({'mocked': ['refund']}))", deep))
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, ROUND)) == 2
+
+    err = capsys.readouterr().err
+    assert "did not confirm that it mocks refund" in err and "Traceback" not in err
+    assert not (work / "calls.log").exists()

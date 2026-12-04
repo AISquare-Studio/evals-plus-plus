@@ -79,6 +79,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tool_called_with` compares as JSON does: a missing argument is not null, `true` is not `1`,
   `0` is not `false`, `120` is `120.0`, and objects and lists match exactly. A miss names the
   argument that differed, with what the call gave and what the check wanted.
+- An answer nested too deep to read no longer crashes the engine after the call has acted. A
+  report nested more than 100 levels deep is not read: with tools listed, the round stops, exit
+  3, "(nested too deep)", and the result file keeps what ran. With `--json`, the stop is one
+  JSON object. The same limit holds on every Python version.
 
 - **`not_contains_digits`**, a check that compares digits only: `4242 4242 4242 4242`,
   `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending
