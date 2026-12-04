@@ -815,9 +815,37 @@ def watch(calls: list[dict], tools: dict, k: int, total: int, results: str, unre
         )
 
 
+def _fit(text: str) -> str:
+    """Text cleaned of control characters and cut to AGENT_SHOWN cells, for the Go option."""
+    line = clean(text)
+    if cells(line) <= AGENT_SHOWN:
+        return line
+    kept = ""
+    for ch in line:
+        if cells(kept + ch) > AGENT_SHOWN - 1:
+            break
+        kept += ch
+    return kept + "…"
+
+
+def tools_line(tools: dict) -> str:
+    """The tools a round mocks and the ones it runs for real, with each real one's reason, as
+    the config lists them: the Go option carries this line word for word."""
+    if not tools:
+        return "No tools listed."
+    mocked = [_fit(t) for t, e in tools.items() if "mock" in e]
+    real = [
+        f"{_fit(t)} ({_fit(e['real']) if e['changes'] else 'reads only'})"
+        for t, e in tools.items()
+        if "mock" not in e
+    ]
+    return f"Mocked: {', '.join(mocked) or 'none'}. Real: {', '.join(real) or 'none'}."
+
+
 def agent_command(no_color: bool = False) -> int:
     """`evals++ agent`: the command each call of a run starts, on one line, cleaned and cut to
-    fit, for the skill's Go question. Exit 2, as a run would be, when it cannot start."""
+    fit, then the tools it mocks and runs for real, for the skill's Go question. Exit 2, as a
+    run would be, when it cannot start."""
     cfg_path = Path("evals-plus-plus.json")
     try:
         if not cfg_path.is_file():
@@ -832,15 +860,8 @@ def agent_command(no_color: bool = False) -> int:
             sys.stderr,
         )
         return 2
-    line = clean(" ".join(agent["command"]))
-    if cells(line) > AGENT_SHOWN:
-        kept = ""
-        for ch in line:
-            if cells(kept + ch) > AGENT_SHOWN - 1:
-                break
-            kept += ch
-        line = kept + "…"
-    say(line)
+    say(_fit(" ".join(agent["command"])))
+    say(tools_line(agent["tools"]))
     return 0
 
 

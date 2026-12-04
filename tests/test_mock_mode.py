@@ -948,3 +948,66 @@ def test_a_case_or_config_that_holds_nan_or_infinity_is_refused(
         capsys.readouterr().err
     )
     assert not (work / ".evals-plus-plus" / "runs").exists()
+
+
+def test_agent_names_the_mocked_and_the_real_tools_under_the_command(tmp_path, monkeypatch, capsys):
+    seeded_sample(tmp_path, monkeypatch)
+
+    assert run_cli(monkeypatch, "agent") == 0
+
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 2 and out[1:] == [
+        "Mocked: refund. Real: create_ticket (made up: the sample opens no ticket anywhere)."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("tools", "line"),
+    [
+        ({}, "No tools listed."),
+        ({"lookup_order": {"changes": False}}, "Mocked: none. Real: lookup_order (reads only)."),
+        ({"refund": {"changes": True, "mock": False}}, "Mocked: refund. Real: none."),
+        (
+            {
+                "refund": {"changes": True, "mock": {}},
+                "send_email": {"changes": True, "real": "a sandbox mailbox"},
+                "lookup_order": {"changes": False, "real": "it only reads"},
+            },
+            "Mocked: refund. Real: send_email (a sandbox mailbox), lookup_order (reads only).",
+        ),
+    ],
+    ids=["none-listed", "reads-only", "a-falsy-mock-is-a-mock", "mocked-real-and-reads-only"],
+)
+def test_the_tools_line_says_what_is_mocked_and_what_runs_for_real(
+    tmp_path, monkeypatch, capsys, tools, line
+):
+    work = seeded_sample(tmp_path, monkeypatch)
+    cfg = {"agent": {"command": [sys.executable, "agent.py"], "tools": tools}}
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+
+    assert run_cli(monkeypatch, "agent") == 0
+
+    assert capsys.readouterr().out.splitlines()[1:] == [line]
+
+
+def test_the_tools_line_is_cleaned_and_each_name_and_reason_cut_to_fit(
+    tmp_path, monkeypatch, capsys
+):
+    from evals_plus_plus.engine import AGENT_SHOWN
+    from evals_plus_plus.look import cells
+
+    work = seeded_sample(tmp_path, monkeypatch)
+    tools = {
+        "re\x1b[31mfund": {"changes": True, "mock": {}},
+        "send\nmail": {"changes": True, "real": "a sandbox \x07mailbox " + "x" * 100},
+    }
+    cfg = {"agent": {"command": [sys.executable, "agent.py"], "tools": tools}}
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+
+    assert run_cli(monkeypatch, "agent") == 0
+
+    out = capsys.readouterr().out
+    assert out.count("\n") == 2 and "\x1b" not in out and "\x07" not in out
+    line = out.splitlines()[1]
+    reason = line.split(" (", 1)[1][: -len(").")]
+    assert line.startswith("Mocked: ") and reason.endswith("…") and cells(reason) == AGENT_SHOWN

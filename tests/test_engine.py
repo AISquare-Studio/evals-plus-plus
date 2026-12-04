@@ -635,7 +635,7 @@ def test_agent_prints_the_command_each_call_starts(tmp_path, monkeypatch, capsys
         '{"agent": {"command": ["python3", "agent.py"], "tools": {}}}'
     )
     assert run_cli(monkeypatch, "agent") == 0
-    assert capsys.readouterr().out == "python3 agent.py\n"
+    assert capsys.readouterr().out == "python3 agent.py\nNo tools listed.\n"
 
 
 def test_agent_shows_the_command_on_one_clean_line_cut_to_fit(tmp_path, monkeypatch, capsys):
@@ -649,8 +649,8 @@ def test_agent_shows_the_command_on_one_clean_line_cut_to_fit(tmp_path, monkeypa
     )
     assert run_cli(monkeypatch, "agent") == 0
     out = capsys.readouterr().out
-    line = out[:-1]
-    assert out.endswith("\n") and "\n" not in line
+    line, tools = out[:-1].split("\n")
+    assert out.endswith("\n") and tools == "No tools listed."
     assert "\x1b" not in line and "\x07" not in line
     assert line.endswith("…") and cells(line) == AGENT_SHOWN
 
