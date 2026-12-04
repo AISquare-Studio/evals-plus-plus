@@ -430,8 +430,9 @@ class Stop(Exception):
 
 
 class Refused(Stop):
-    """Mock mode's refusal: the tools list does not keep the round from acting for real. Under
-    --json it is one JSON object on stdout, as the stop is."""
+    """Mock mode's refusal: the tools list would let the round act for real, or a file holds a
+    key twice or one the engine does not know. Under --json it is one JSON object on stdout, as
+    the stop is."""
 
 
 def _where(e: ValueError) -> str:
@@ -461,7 +462,7 @@ def load_cases(source: Path) -> list[tuple[str, bytes, dict, int]]:
             try:
                 case = json.loads(raw, object_pairs_hook=_no_twice)
             except Twice as e:
-                raise Stop(_twice(p.as_posix(), e.key), "Fix the file. Exit 2.") from None
+                raise Refused(_twice(p.as_posix(), e.key), "Fix the file. Exit 2.") from None
             except ValueError as e:
                 raise Stop(
                     f"{p.as_posix()} is not valid JSON{_where(e)}. Nothing ran.",
@@ -478,7 +479,7 @@ def load_cases(source: Path) -> list[tuple[str, bytes, dict, int]]:
     try:
         drafts = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
     except Twice as e:
-        raise Stop(_twice(source.as_posix(), e.key), redo) from None
+        raise Refused(_twice(source.as_posix(), e.key), redo) from None
     except ValueError as e:
         raise Stop(
             f"{source.as_posix()} is not valid JSON{_where(e)}. Nothing ran.", redo
@@ -603,12 +604,12 @@ AGENT_KEYS = ("command", "timeout_s", "tools")
 TOOL_KEYS = ("changes", "mock", "real")
 
 
-def _unknown(found: dict, known: tuple, where: str, hint: str, error: type = Stop) -> None:
+def _unknown(found: dict, known: tuple, where: str, hint: str) -> None:
     """Refuse the first key the engine does not know: ignored, a misspelt one reads as a setting
     that is not there."""
     key = next((k for k in found if k not in known), None)
     if key is not None:
-        raise error(
+        raise Refused(
             f'{where} has a key Evals++ does not know: "{key}". Nothing ran.',
             f"Remove it, or fix its spelling: {hint} Exit 2.",
         )
@@ -623,7 +624,7 @@ def load_agent(cfg_path: Path) -> dict:
     try:
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
     except Twice as e:
-        raise Stop(_twice(name, e.key), "Keep one of them. Exit 2.") from None
+        raise Refused(_twice(name, e.key), "Keep one of them. Exit 2.") from None
     except ValueError as e:
         raise Stop(f"{name} is not valid JSON{_where(e)}. Nothing ran.", fix + " Exit 2.") from None
     except OSError as e:
@@ -682,7 +683,7 @@ def check_tools(tools: object, name: str) -> None:
     for tool, entry in tools.items():
         if isinstance(entry, dict):
             where, keys = f"{name}: the tool {tool}", "its keys are changes, mock and real."
-            _unknown(entry, TOOL_KEYS, where, keys, Refused)
+            _unknown(entry, TOOL_KEYS, where, keys)
         changes = entry.get("changes") if isinstance(entry, dict) else None
         if not isinstance(changes, bool):
             raise Refused(

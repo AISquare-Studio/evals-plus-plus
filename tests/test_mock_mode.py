@@ -827,3 +827,40 @@ def test_a_mock_check_answer_nested_too_deep_confirms_nothing(tmp_path, monkeypa
     err = capsys.readouterr().err
     assert "did not confirm that it mocks refund" in err and "Traceback" not in err
     assert not (work / "calls.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("where", "key"),
+    [
+        ("config-twice", "agent"),
+        ("drafts-twice", "break-refund-02"),
+        ("case-twice", "checks"),
+        ("top", "mocks"),
+        ("agent", "timeout"),
+    ],
+)
+def test_with_json_a_key_twice_or_unknown_is_one_json_object(
+    tmp_path, monkeypatch, capsys, where, key
+):
+    work = seeded_sample(tmp_path, monkeypatch)
+    config = work / "evals-plus-plus.json"
+    args = ["--cases", write_drafts(work, ROUND)]
+    if where == "config-twice":
+        config.write_text(config.read_text().replace('{"agent": ', '{"agent": {}, "agent": ', 1))
+    elif where == "drafts-twice":
+        args = ["--cases", drafts_text(work, f'{{"{key}": {SECOND}, "{key}": {SECOND}}}')]
+    elif where == "case-twice":
+        (work / "evals" / "cases" / "refund-500.json").write_text(CHECKS_TWICE)
+        args = []
+    else:
+        cfg = json.loads(config.read_text())
+        stray(cfg, where)
+        config.write_text(json.dumps(cfg))
+
+    assert run_cli(monkeypatch, "run", "--json", *args) == 2
+
+    printed = capsys.readouterr()
+    assert printed.err == ""
+    said = json.loads(printed.out)
+    assert said["exit"] == 2 and f'"{key}"' in said["reason"]
+    assert not (work / ".evals-plus-plus" / "runs").exists()

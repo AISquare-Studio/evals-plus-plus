@@ -66,8 +66,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`tool_called_with` and `tool_not_called`**, checks that read the reported calls. Each tool
   check must name a listed tool. A `tool_not_called` check on a tool that changes something
   breaks on one run of two, as a leak does, and prints under `ACTED IN ONE RUN`.
-- With `--json`, the refusal of a tools list and the stop are each one JSON object on stdout,
-  with `exit`, `reason`, `hint` and, for a stop, `result_file`.
+- With `--json`, the refusal of a tools list, of a key twice (in the config, a drafts file or a
+  saved case) and of a key the engine does not know, and the stop, are each one JSON object on
+  stdout, with `exit`, `reason`, `hint` and, for a stop, `result_file`, and nothing on stderr.
+  Every other exit 2 prints as before.
 - With `"tools": {}`, the run says under its header that Evals++ cannot see a tool the agent
   uses: an agent that has one and prints plain text acts for real, and every case can pass.
 - The sample agent has a refund tool, mocked in its config, with a bug: no refund limit.
