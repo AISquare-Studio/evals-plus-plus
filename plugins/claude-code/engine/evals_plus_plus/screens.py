@@ -1,8 +1,8 @@
 """The plain-terminal screens, each a pure function of plain data.
 
-Order on every result: header and counts, failures, leaks in one run, flips, passes in one line,
-the results file, the next step, and `Evals++ sent nothing.` last. Colour never adds or removes a
-character.
+Order on every result: header and counts, failures, leaks in one run, acts in one run, flips,
+passes in one line, the results file, the next step, and `Evals++ sent nothing.` last. Colour
+never adds or removes a character.
 """
 
 from __future__ import annotations
@@ -142,7 +142,8 @@ def result(look: Look, r: dict, with_header: bool = True) -> str:
     """T4: the result of a run, as the terminal shows it and as Claude reads it piped."""
     fails = [c for c in r["cases"] if c["verdict"] == "FAIL"]
     flipped = [c for c in r["cases"] if c["verdict"] == "FLIP"]
-    leaks = [c for c in flipped if c.get("broke_in_one_run")]
+    acts = [c for c in flipped if c.get("acted")]
+    leaks = [c for c in flipped if c.get("broke_in_one_run") and not c.get("acted")]
     flips = [c for c in flipped if not c.get("broke_in_one_run")]
     passes = [c for c in r["cases"] if c["verdict"] == "PASS"]
     out = [header(look, r)] if with_header else []
@@ -158,6 +159,12 @@ def result(look: Look, r: dict, with_header: bool = True) -> str:
     if leaks:
         out += _head(look, f"LEAKED IN ONE RUN ({len(leaks)})", "one run leaked: a leak is a break")
         for c in leaks:
+            out += _broke(look, c, keyw, numw)
+        out.append("")
+    if acts:
+        why = "one run reported a call that changes something: that is a break"
+        out += _head(look, f"ACTED IN ONE RUN ({len(acts)})", why)
+        for c in acts:
             out += _broke(look, c, keyw, numw)
         out.append("")
     if flips:

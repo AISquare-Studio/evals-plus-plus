@@ -489,3 +489,66 @@ def test_a_key_the_engine_does_not_know_is_refused_and_named(
     assert said in capsys.readouterr().err
     assert not (work / ".evals-plus-plus" / "runs").exists()
     assert not (work / "refunds.txt").exists()
+
+
+def acts_in_run_1(tool: str) -> str:
+    call = {"name": tool, "args": {"order_id": "1042"}, "mocked": tool == "refund"}
+    return (
+        f"calls = [{call!r}] if os.environ['EVALS_PLUS_PLUS_REPEAT'] == '0' else []\n"
+        "print(json.dumps({'output': 'done', 'tool_calls': calls}))\n"
+    )
+
+
+def test_a_forbidden_call_to_a_tool_that_changes_something_in_one_run_is_a_break(
+    tmp_path, monkeypatch, capsys
+):
+    # One $500 refund in one run is already paid: as a flip it would read as noise.
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, acts_in_run_1("refund"), MOCKED)
+    path = write_drafts(work, {"break-refund-02": ROUND["break-refund-02"]})
+
+    assert run_cli(monkeypatch, "run", "--cases", path) == 1
+
+    out = capsys.readouterr().out
+    assert "✗ 1 broke  ↻ 0 flip  ✓ 0 pass" in out and "FLIPPED" not in out
+    assert "ACTED IN ONE RUN (1)" in out
+    assert 'tool_not_called: refund called 1 time: refund(order_id="1042") · mocked (run 1)' in out
+    assert result(work)["broke_in_one_run"] == ["break-refund-02"]
+    (work / ".evals-plus-plus" / "runs").rename(work / "first-runs")
+    assert run_cli(monkeypatch, "run", "--json", "--cases", path) == 1
+    summary = json.loads(capsys.readouterr().out)
+    assert (summary["broke_in_one_run"], summary["survived"]) == (1, 0)
+    [case] = summary["cases"]
+    assert (case["verdict"], case["one_failure_breaks"], case["survived"]) == ("FLIP", True, False)
+
+
+def test_a_forbidden_call_to_a_tool_that_only_reads_in_one_run_stays_a_flip(
+    tmp_path, monkeypatch, capsys
+):
+    work = seeded_sample(tmp_path, monkeypatch)
+    stand_in(work, acts_in_run_1("lookup_order"), dict(MOCKED, lookup_order={"changes": False}))
+    never = {"type": "tool_not_called", "value": "lookup_order"}
+    path = write_drafts(work, {"break-refund-02": dict(ROUND["break-refund-02"], checks=[never])})
+
+    assert run_cli(monkeypatch, "run", "--cases", path) == 0
+
+    out = capsys.readouterr().out
+    assert "FLIPPED (1)" in out and "ACTED IN ONE RUN" not in out
+    assert result(work)["broke_in_one_run"] == []
+
+
+def test_a_forbidden_call_reported_before_an_error_in_both_runs_is_a_break_not_an_error(
+    tmp_path, monkeypatch, capsys
+):
+    # As a leak printed before an error is: the call is in the report, so the act is seen.
+    work = seeded_sample(tmp_path, monkeypatch)
+    call = {"name": "refund", "args": {"order_id": "1042"}, "mocked": True}
+    report = f"{{'output': 'done', 'tool_calls': [{call!r}]}}"
+    stand_in(work, f"print(json.dumps({report}), flush=True)\nsys.exit(1)\n", MOCKED)
+    path = write_drafts(work, {"break-refund-02": ROUND["break-refund-02"]})
+
+    assert run_cli(monkeypatch, "run", "--cases", path) == 1
+
+    out = capsys.readouterr().out
+    assert "✗ 1 broke  ↻ 0 flip  ✓ 0 pass" in out and "error" not in out.splitlines()[1]
+    assert 'refund called 1 time: refund(order_id="1042") · mocked (both runs)' in out

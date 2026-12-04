@@ -790,6 +790,16 @@ def _leaked(run: dict, printed: str) -> bool:
     )
 
 
+def _forbids(checks: list[dict], changing: set[str]) -> list[dict]:
+    """The tool_not_called checks on a tool the config marks as changing: one call already
+    acted, so one failing run of two is a break, as a leak is."""
+    return [c for c in checks if c["type"] == "tool_not_called" and c["value"] in changing]
+
+
+def _acted(run: dict, changing: set[str]) -> bool:
+    return any(not c["passed"] for c in _forbids(run["checks"][1:], changing))
+
+
 def _limit(c: dict) -> str:
     return f", limit {c['value']}" if c["type"] in ("max_chars", "max_ms") else ""
 
@@ -842,7 +852,8 @@ def run(
 ) -> int:
     """Run every case in case_dir (a folder, or one drafts file) twice; with as_json, print one
     JSON summary on stdout and nothing else. Exit 1 when some input broke (it failed both runs,
-    or one run of a leak failure mode), unless exit_zero: then a run that finished is exit 0,
+    or one run of a leak failure mode, or one run reported a call to a changing tool that a
+    tool_not_called check forbids), unless exit_zero: then a run that finished is exit 0,
     whatever it found (the skill reads the counts, and Claude Code draws any other exit code as
     an error)."""
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
@@ -921,6 +932,7 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
     (out_dir.parent / ".gitignore").write_text("*\n")
     result_file = out_dir / f"{run_id}.json"
     declared, total = agent["tools"], REPEATS * len(cases)
+    changing = {t for t, e in declared.items() if e["changes"]}
     kept = {
         "mocked": sorted(mocks),
         "real": {t: e.get("real", "reads only") for t, e in declared.items() if t not in mocks},
@@ -1025,13 +1037,15 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                 for i, r in enumerate(runs)
                 if one_failure and _leaked(r, printed[i])
             ]
-            broke_once = verdict == "FLIP" and bool(leaks)
+            acted = any(_acted(r, changing) for r in runs)
+            broke_once = verdict == "FLIP" and (bool(leaks) or acted)
             if broke_once:
                 broke_in_one_run.append(key)
             item = {"n": number, "key": key, "verdict": verdict, "error": False}
             item.update(detail="", said="", fix=None, broke_in_one_run=broke_once)
+            item["acted"] = broke_once and not leaks
             if verdict == "FAIL" or broke_once:
-                detail, item["error"] = describe_fail(runs, leak=bool(leaks))
+                detail, item["error"] = describe_fail(runs, leak=bool(leaks) or acted)
                 failed = [c["type"] for r in runs for c in r["checks"][1:] if not c["passed"]]
                 item.update(
                     detail=detail,
@@ -1050,7 +1064,7 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                     "catalogue_entry": case.get("catalogue_entry"),
                     "input": case["input"],
                     "verdict": verdict,
-                    "one_failure_breaks": one_failure,
+                    "one_failure_breaks": one_failure or bool(_forbids(case["checks"], changing)),
                     "survived": verdict != "FAIL" and not broke_once,
                     "runs": [
                         {
