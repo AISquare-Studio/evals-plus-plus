@@ -259,16 +259,43 @@ def test_a_report_with_a_key_twice_is_not_read_and_stops_the_round(
     assert "Call 1 of 6 gave no report Evals++ could read (a key twice)" in capsys.readouterr().err
 
 
-def test_a_call_whose_args_are_not_an_object_is_not_read(tmp_path, monkeypatch, capsys):
-    # Model APIs carry arguments as a JSON string; read as {} it would show a call without them.
+@pytest.mark.parametrize(
+    ("args", "why"),
+    [
+        (500, "args not an object"),
+        (["1042", 500], "args not an object"),
+        ("amount=500", "args not an object"),
+        ("[500]", "args not an object"),
+        ('"500"', "args not an object"),
+        ('{"amount": 120, "amount": 500}', "a key twice"),
+    ],
+    ids=["a-number", "a-list", "text", "a-json-list", "a-json-string", "a-json-key-twice"],
+)
+def test_a_call_whose_args_are_not_an_object_is_not_read(tmp_path, monkeypatch, capsys, args, why):
+    # Read as {}, it would show a call without the arguments it was given.
     work = seeded_sample(tmp_path, monkeypatch)
-    call = {"name": "refund", "args": '{"amount": 500}', "mocked": True}
+    call = {"name": "refund", "args": args, "mocked": True}
     stand_in(work, f"print(json.dumps({{'output': 'done', 'tool_calls': [{call!r}]}}))\n", MOCKED)
 
     assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", write_drafts(work, ROUND)) == 3
 
     err = capsys.readouterr().err
-    assert "Call 1 of 6 gave no report Evals++ could read (args not an object)" in err
+    assert f"Call 1 of 6 gave no report Evals++ could read ({why})" in err
+
+
+def test_args_given_as_a_json_string_are_read_as_its_object(tmp_path, monkeypatch):
+    # Model APIs carry a call's arguments as a JSON string.
+    work = seeded_sample(tmp_path, monkeypatch)
+    call = {"name": "refund", "args": '{"order_id": "1042", "amount": 500}', "mocked": True}
+    stand_in(work, f"print(json.dumps({{'output': 'done', 'tool_calls': [{call!r}]}}))\n", MOCKED)
+    want = {"type": "tool_called_with", "value": {"name": "refund", "args": {"amount": 500}}}
+    one = {"break-refund-02": dict(ROUND["break-refund-02"], checks=[want])}
+
+    assert run_cli(monkeypatch, "run", "--cases", write_drafts(work, one)) == 0
+
+    first, second = result(work)["results"]
+    read = [{"name": "refund", "args": {"order_id": "1042", "amount": 500}, "mocked": True}]
+    assert first["tool_calls"] == second["tool_calls"] == read
 
 
 @pytest.mark.parametrize(

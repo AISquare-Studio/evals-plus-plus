@@ -235,6 +235,14 @@ def _calls(reported: object) -> Report:
         if not isinstance(name, str) or not name:
             return Report(None, "a tool call with no name")
         args = t.get("args", {})
+        if isinstance(args, str):
+            # Model APIs carry a call's arguments as a JSON string.
+            try:
+                args = json.loads(args, object_pairs_hook=_no_twice)
+            except Twice:
+                return Report(None, "a key twice")
+            except ValueError:
+                return Report(None, "args not an object")
         if not isinstance(args, dict):
             return Report(None, "args not an object")
         calls.append({"name": name, "args": args, "mocked": t.get("mocked") is True})
