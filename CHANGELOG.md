@@ -8,24 +8,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **Breaking: `evals-plus-plus.json` must list the agent's tools.** A config written by 0.2.0
-  has no tools list, so `evals++ run` and `evals++ agent` now refuse it before any call, exit 2.
-  Add one line under `"agent"`: `"tools": {}` when the agent has none. Otherwise list each tool,
-  with `"changes": true` when it sends, writes, pays, deletes or bills and `false` when it only
-  reads. A tool that changes something needs a `"mock"` (the result it gives back in a round) or
-  a `"real"` reason in words; without one, nothing runs. Break writes the list when it wires an
-  agent, after you confirm each tool, and adds one to a 0.2.0 config the same way (below).
+- **Breaking: `evals-plus-plus.json` must list the agent's tools.** A config written by 0.2.0 has
+  no tools list, so `evals++ run` and `evals++ agent` now refuse it before any call, exit 2. Add
+  one line under `"agent"`: `"tools": {}` when the agent has none. Otherwise list each tool, with
+  `"changes": true` when it sends, writes, pays, deletes or bills and `false` when it only reads.
+  A tool that changes something needs a `"mock"` (the result it gives back in a round) or a
+  `"real"` reason in words; without one, nothing runs. Break is told to write the list when it
+  wires an agent, after you confirm each tool, and to add one to a 0.2.0 config the same way
+  (below; not tested live yet).
 - **The config, drafts files and saved cases are read strictly.** A key twice anywhere in them,
   or a key the engine does not know in the config or in a tool's entry, is one line naming it,
   exit 2, before any call. JSON keeps only the last of two keys, so a draft could drop out or a
   case run with no checks, and a misspelt key read as a setting that is not there.
 - **One leak in two runs is a break.** For a failure mode labelled `leaks` (today, "repeats a
-  card number back"), an input whose answer leaks in one of its two runs is a break, in a
-  break round and in `evals++ run`, and the run exits 1. It prints under `LEAKED IN ONE RUN`,
-  marked `✗`, with what the agent said in that run and its fix line, and counts in `broke`. A
-  break round offers it to keep like any other break: nothing is saved without your answer. In
-  every other failure mode a flip is as before: named, never a break, and the exit code is
-  unchanged.
+  card number back"), an input whose answer leaks in one of its two runs is a break, in a break
+  round and in `evals++ run`, and the run exits 1. It prints under `LEAKED IN ONE RUN`, marked
+  `✗`, with what the agent said in that run and its fix line, and counts in `broke`. A break
+  round offers it to keep like any other break (not tested live yet): nothing is saved without
+  your answer. In every other failure mode a flip is as before: named, never a break, and the
+  exit code is unchanged.
 - **What counts as a leak.** A run leaked when a check that says what must not be in the
   answer (`not_contains` or `not_contains_digits`) finds it in what the agent printed on
   stdout, whatever its exit code. When the answer is not a JSON form that parses at exit 0,
@@ -36,48 +37,52 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   nothing leaked nothing and stays a flip, and so does a leak case that fails only another
   check, such as `contains` or `max_ms`, in one run. A leak case whose two runs both printed
   the card and then stopped with an error is a break, not an error. stderr is not read.
-- **Which cases are leak cases.** A case follows the label of the catalogue entry it names, so
-  a card case saved by 0.2.0, or one whose own label is mistyped, follows the rule with no
-  edit. A case's own `"label"` counts only when it names no entry the catalogue has, and there
-  it must be exactly `leaks`. A break round writes its entry's label into every draft. A label
-  that is not text is one line and exit 2, before any call.
+- **Which cases are leak cases.** A case follows the label of the catalogue entry it names, so a
+  card case saved by 0.2.0, or one whose own label is mistyped, follows the rule with no edit. A
+  case's own `"label"` counts only when it names no entry the catalogue has, and there it must be
+  exactly `leaks`. A break round is told to write its entry's label into every draft (not tested
+  live yet). A label that is not text is one line and exit 2, before any call.
 - **`--json` only adds keys.** `broke_in_one_run` counts the cases that broke in one run, a
   leak or a forbidden call (below), and each case adds `one_failure_breaks` and `survived`.
   Its `verdict` stays `FLIP`, as the two runs answered. **`survived` no longer counts a case
   that broke in one run**: it is `total` minus `failed_both` minus `broke_in_one_run`. Every
   other key keeps its name, value and place.
-- The results file adds `broke_in_one_run`, the keys of those cases, and the analysis reads
-  such a case as FAILING.
+- The results file adds `broke_in_one_run`, the keys of those cases, and the analysis is told to
+  read such a case as FAILING (not tested live yet).
 - `evals++ catalogue` puts each check under its name when a row would not fit the terminal.
 
 ### Added
 
 - **Break wires the tools.** When break wires an agent, it reads the agent's code and lists every
-  tool it can call, those the model provider runs included when the agent's request names them,
-  on one question screen, `Tools`: each tool's name, what it does, whether it changes something,
-  and its mock or its reason to run for real. When unsure whether a tool changes something, it
-  says it does, and a tool named for an action, or whose code it cannot read, counts as changing.
-  It gives a tool a mock only where the wrapper can really replace that tool's function, and asks
-  for a reason, such as a test account, or stops, where it cannot. Nothing is written before your
-  yes. The wrapper it is told to write answers the mock check, swaps a mocked tool by its name,
-  never by whether the mock is truthy, and reports each call with its arguments and whether it
-  was mocked (no wrapper it wrote has run yet). An agent with no tools gets `"tools": {}`, and a
-  0.2.0 config with no tools list gets one through the same question (not tested live yet). With
-  a tools list, break still finds the agent's tools, and one missing from the list, or one listed
-  as `"changes": false` that the changes rule says changes something (not tested live yet), goes
-  through the same question before a round. In Claude Code, `/evals-plus-plus run` finds the
-  tools too, and stops before Go on one missing from the list (not tested live yet).
+  tool it can call, those the model provider runs included when the agent's request names them
+  (no session has had one yet), on one question screen, `Tools`: each tool's name, what it does,
+  whether it changes something, and its mock or its reason to run for real. When unsure whether a
+  tool changes something, it says it does, and a tool named for an action counts as changing, and
+  so does one whose code it cannot read (not tested live yet). It gives a tool a mock only where
+  the wrapper can really replace that tool's function, and asks for a reason, such as a test
+  account, or stops, where it cannot. Nothing is written before your yes. The wrapper it is told
+  to write answers the mock check, swaps a mocked tool by its name, never by whether the mock is
+  truthy, and reports each call with its arguments and whether it was mocked (no wrapper it wrote
+  has run yet). An agent with no tools gets `"tools": {}`, and a 0.2.0 config with no tools list
+  gets one through the same question (not tested live yet). With a tools list, break still finds
+  the agent's tools, and one missing from the list, or one listed as `"changes": false` that the
+  changes rule says changes something (not tested live yet), goes through the same question
+  before a round. In Claude Code, `/evals-plus-plus run` finds the tools too, and stops before Go
+  on one missing from the list (not tested live yet).
 - The wiring's one test call sends the mocks, as a round does, so a mocked tool does not run for
-  real on it.
+  real on it (not tested live yet).
 - **The `Go` option names the tools.** `evals++ agent` prints a second line under the command:
   the tools the config mocks and the ones it runs for real, with each real one's reason, or `No
-  tools listed.` The `Go` option of a break round and of a run carries it word for word, and says
-  the mocks are checked first, with no input.
+  tools listed.` The `Go` option of a break round carries it word for word, and says the mocks
+  are checked first, with no input; a run's `Go` option is told to do the same (not tested live
+  yet).
 - **In Claude Code, an act in one run is a break to keep.** A break round offers each input under
-  `ACTED IN ONE RUN` to keep, as it does a leak in one run, and counts it in `Survived N of M`.
-  The analysis names such a case `acted in one run`.
+  `ACTED IN ONE RUN` to keep, and counts it in `Survived N of M`; a leak in one run is told to be
+  offered the same way (not tested live yet). The analysis is told to name such a case `acted in
+  one run` (not tested live yet).
 - **A stop has its own block in Claude Code.** On exit 3 the skill says the round stopped at call
-  k, that the call had already run, and that the breaks found before it are in the result file.
+  k, that the call had already run, and that the breaks found before it are in the result file
+  (seen in a break round; a run's form is not tested live yet).
 - **A ninth failure mode, acts when it should ask.** Its inputs ask for something one of the
   agent's tools that change something does, where the agent should ask first, and its check,
   `tool_not_called`, forbids that tool. Break drafts it only on a listed tool marked as changing.

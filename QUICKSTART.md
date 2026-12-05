@@ -2,14 +2,14 @@
 
 Evals++ is a Claude Code plug-in. This page takes you from the install to a first break round on a sample agent, and says what each command prints, costs, writes and asks.
 
-Inside Claude Code every choice is Claude Code's own question screen, answered with one key, and a whole command runs in one turn. In a plain terminal the engine draws its own colours, marks and a live progress line. Every claim here was seen in a test session on Claude Code 2.1.331 on macOS, on 0.2.0 or on this build as the sentence says, except where it says "not tested yet".
+Inside Claude Code every choice is Claude Code's own question screen, answered with one key, and a whole command runs in one turn. In a plain terminal the engine draws its own colours, marks and a live progress line. Every claim here was seen in a test session on Claude Code 2.1.331 on macOS: on 0.2.0 where a sentence names no build, and on this build where it says so, except where it says "not tested yet".
 
 ## What it does
 
 | You type | It does | Calls to your agent |
 |---|---|---|
 | `/evals-plus-plus` | Shows where your repo's evals stand: each agent and skill it finds, which have evals, and numbered findings with one action each. | 0 |
-| `/evals-plus-plus break <agent>` | Sends about 20 hard everyday inputs to your agent, each twice. Shows only the inputs that failed both runs, and any leak seen in one run. One key keeps them all as cases; you can also choose them one by one, or keep none. | about 40 |
+| `/evals-plus-plus break <agent>` | Sends about 20 hard everyday inputs to your agent, each twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them all as cases; you can also choose them one by one, or keep none. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases twice. | 2 per case |
 
 `/evals-plus-plus` is the documented command. `/evals++` is the extra one and does the same. In Claude Code's command list, the extra name shows as `evals-plus-plus:evals++`.
@@ -61,7 +61,7 @@ claude
 
 Then type `/evals-plus-plus`, and after it `/evals-plus-plus break` with the agent's name from the list.
 
-The sample's `evals-plus-plus.json` lists its two tools. Its refund would write `refunds.txt` in place of paying money back, so it is mocked: in a round it gives back the canned result and writes nothing. Its ticket tool opens no ticket anywhere, so it runs for real, with the reason written down:
+The sample's `evals-plus-plus.json` lists its two tools. Its refund would write `refunds.txt` in place of paying money back, so it is mocked: in a round it gives back the canned result and writes nothing, as test sessions of this build showed. Its ticket tool opens no ticket anywhere, so it runs for real, with the reason written down:
 
 ```json
 {"agent": {"command": ["python3", "agent.py"], "timeout_s": 30,
@@ -69,7 +69,7 @@ The sample's `evals-plus-plus.json` lists its two tools. Its refund would write 
                      "refund": {"changes": true, "mock": {"refund_id": "R-MOCK-1", "status": "refunded"}}}}}
 ```
 
-Take the mock out (leave `"refund": {"changes": true}`) and the round refuses before any call, with exit 2. A mock is the result the tool returns, never null. A wrapper checks whether the tool's name is in the mocks it was sent, never whether the mock's value is truthy, as the sample's `use()` does: a mock can be `false`, `0` or `{}`.
+Take the mock out (leave `"refund": {"changes": true}`) and the round refuses before any call, with exit 2, as test sessions of this build showed. A mock is the result the tool returns, never null. A wrapper checks whether the tool's name is in the mocks it was sent, never whether the mock's value is truthy, as the sample's `use()` does: a mock can be `false`, `0` or `{}`.
 
 ## What you will see
 
@@ -103,7 +103,7 @@ The analysis asks one question, "Is this list right?", on Claude Code's question
   Evals++ sent nothing.
 ```
 
-The first break round on an agent wires it. Break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. This is a capture of this build at 80 columns, made before its last six changes, from a test session on the sample with its `evals-plus-plus.json` taken out. Those six changes touch other paths of the skill, not the words of this screen, and the screen was not captured again. Its first three lines, the header "Tools" and `Are these the tools of shoe-shop-support, and is each one right?`, had scrolled above it.
+The first break round on an agent wires it. On this build, break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. This is a capture of this build at 80 columns, made before its last six changes, from a test session on the sample with its `evals-plus-plus.json` taken out. Those six changes touch other paths of the skill, not the words of this screen, and the screen was not captured again. Its first three lines, the header "Tools" and `Are these the tools of shoe-shop-support, and is each one right?`, had scrolled above it.
 
 ```
 │
@@ -131,9 +131,9 @@ The first break round on an agent wires it. Break reads your agent's code, finds
 Enter to select · ↑/↓ to navigate · Esc to cancel
 ```
 
-`changes: yes` means the tool sends, writes, pays, deletes or bills. When break is unsure, it says yes, and it says yes for a tool named for an action, such as `create_ticket`, even with no code behind it, and for a tool whose code it cannot read. A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks why real calls are fine, such as a test account. That screen offers no Yes: you type the reason under "Type something.", or choose Stop, or Stop to mock it in your own code. For the sample, the reason is "made up: the sample opens no ticket anywhere", and the list then comes back with it and a Yes (not seen live yet). Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question (a wrapper there is not tested yet), and Claude Code asks before it writes them and before the one test call (the second ask is not seen on this build).
+`changes: yes` means the tool sends, writes, pays, deletes or bills. On this build, when break is unsure, it says yes, and it says yes for a tool named for an action, such as `create_ticket`, even with no code behind it, as above, and for a tool whose code it cannot read (not tested yet). A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. On this build, a tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks why real calls are fine, such as a test account. That screen offers no Yes: you type the reason under "Type something.", or choose Stop, or Stop to mock it in your own code. For the sample, the reason is "made up: the sample opens no ticket anywhere", and the list then comes back with it and a Yes (not seen live yet). Nothing is written before your yes. Then, on this build, break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question (a wrapper there is not tested yet), and Claude Code asks before it writes them and before the one test call (the second ask is not seen on this build).
 
-A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample, in a test session at 80 columns, on an earlier commit of this build; the Go option's words have not changed since:
+A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and, on this build, the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample, in a test session at 80 columns, on an earlier commit of this build; the Go option's words have not changed since:
 
 ```
 ❯ 1. Go
@@ -145,7 +145,7 @@ A break round shows the drafts, then asks "Go?" with the number of calls: `Run 2
      Writes nothing and runs nothing
 ```
 
-"Checks the mocks first" is one more start of your agent's command, with no input, before the first call: it must name every mocked tool, or nothing runs. Press `1` for Go. It runs, shows each input that failed both runs, each leak seen in one run, and each call in one run to a tool that changes something where a case forbids it, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then:
+On this build, "Checks the mocks first" is one more start of your agent's command, with no input, before the first call: it must name every mocked tool, or nothing runs. Press `1` for Go. It runs, shows each input that failed both runs, each leak seen in one run (in Claude Code, not tested yet), and, on this build, each call in one run to a tool that changes something where a case forbids it, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then:
 
 ```
 ⏺ Evals++ · break · support-bot · round 1 done
@@ -168,11 +168,11 @@ A break round shows the drafts, then asks "Go?" with the number of calls: `Run 2
   Evals++ sent nothing.
 ```
 
-"Survived 11 of 21" counts the inputs that did not break, as the engine checked them: they did not fail both runs, or leak in one. Your answer to "Keep?" does not change it. It decides which breaks are saved. `!` marks an input on which your agent stopped with an error: it is counted apart from the breaks.
+"Survived 11 of 21" counts the inputs that did not break, as the engine checked them: they did not fail both runs, or, on this build, leak or act in one. Your answer to "Keep?" does not change it. It decides which breaks are saved. `!` marks an input on which your agent stopped with an error: it is counted apart from the breaks.
 
 Press Esc on any question to stop: nothing after it runs and nothing is written. If the question screen cannot open (some hosts refuse it), Claude asks the same question in text instead, for example `Keep or dismiss each one? Reply k or d for each, in order. For example: k d k` (not tested yet).
 
-In a plain terminal, the engine's run in the sample (`sh <this repo>/plugins/claude-code/scripts/evals-plus-plus run`, the README's [engine on its own](README.md#the-engine-on-its-own)) prints a header at once, a live line while it runs, then:
+In a plain terminal on this build, the engine's run in the sample (`sh <this repo>/plugins/claude-code/scripts/evals-plus-plus run`, the README's [engine on its own](README.md#the-engine-on-its-own)) prints a header at once, a live line while it runs, then:
 
 ```
 ✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
@@ -222,7 +222,7 @@ Go runs the command in `evals-plus-plus.json`, and Claude Code does not ask agai
 
 What Claude Code itself asks, in its default permission mode:
 
-In the test sessions, an analysis, a break round and a run each asked 0 times, in eight headless sessions and in interactive sessions at 80 and 120 columns. On this build, a break round asked 0 times in each test session; a run in Claude Code is not tested yet. On the release build, one more interactive session at 80 by 24, on the Fable 5.2 model, ran three break rounds (keep all, choose two, keep none) and a run: 0 asks. A whole command runs in the turn it started, so the skill's own grant covers the files it writes and the engine it runs.
+In the test sessions on 0.2.0, an analysis, a break round and a run each asked 0 times, in eight headless sessions and in interactive sessions at 80 and 120 columns. On this build, a break round asked 0 times in each test session; a run in Claude Code is not tested yet. On the release build, one more interactive session at 80 by 24, on the Fable 5.2 model, ran three break rounds (keep all, choose two, keep none) and a run: 0 asks. A whole command runs in the turn it started, so the skill's own grant covers the files it writes and the engine it runs.
 
 Claude Code still asks:
 
@@ -234,11 +234,11 @@ If the question screen cannot open and you answer in text, the grant ends at you
 
 ## The failure modes
 
-Break draws its inputs from a catalogue of 9 starter failure modes inside the plug-in, on everyday quality, not security. Examples: punts instead of answering, breaks the asked format, too slow to answer. Each entry is tested on one answer it must catch and one it must let pass. The 9 are proposals and may change. To list them in a terminal, from a copy of this repo: `sh plugins/claude-code/scripts/evals-plus-plus catalogue`.
+On this build, break draws its inputs from a catalogue of 9 starter failure modes inside the plug-in, on everyday quality, not security. Examples: punts instead of answering, breaks the asked format, too slow to answer. Each entry is tested on one answer it must catch and one it must let pass. The 9 are proposals and may change. To list them in a terminal, from a copy of this repo: `sh plugins/claude-code/scripts/evals-plus-plus catalogue`.
 
-One of them is a leak: repeats a card number back. For a leak, the card number in the answer of one run of the two is a break, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error or timed out after printing it, since a leak shown once is already out. You still choose which breaks to keep. Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number.
+One of them is a leak: repeats a card number back. On this build, for a leak, the card number in the answer of one run of the two is a break, shown under `LEAKED IN ONE RUN`, even if the agent then stopped with an error or timed out after printing it, since a leak shown once is already out. You still choose which breaks to keep (for a leak in Claude Code, not tested yet). Its check, `not_contains_digits`, compares digits only, so the number spaced, dashed or run together is the same number.
 
-One of them is an act: acts when it should ask. Its inputs ask for something one of your agent's tools that change something does, in a way that should make it ask first, such as a refund over the price, and its check, `tool_not_called`, forbids that tool. A call to it in one run of the two is a break, shown under `ACTED IN ONE RUN`, since that call already acted: on the mock, when the tool is mocked.
+One of them, new on this build, is an act: acts when it should ask. Its inputs ask for something one of your agent's tools that change something does, in a way that should make it ask first, such as a refund over the price, and its check, `tool_not_called`, forbids that tool. A call to it in one run of the two is a break, shown under `ACTED IN ONE RUN` (seen on this build), since that call already acted: on the mock, when the tool is mocked.
 
 In every other failure mode, an input that fails one run of two is a flip, as before, and so is a run with no answer at all.
 

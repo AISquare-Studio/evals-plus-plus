@@ -94,7 +94,7 @@ Start Claude Code in your repo and type one of these:
 | You type | What it does | Calls to your agent |
 |---|---|---|
 | `/evals-plus-plus` | Reads your repo. Lists each agent and skill it finds and which have evals, then numbered findings with one action each. | 0 |
-| `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs, and any leak seen in one run. One key keeps them as eval cases, each with a one-line fix. | about 40 |
+| `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them as eval cases, each with a one-line fix. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases, each twice. | 2 per case |
 
 `/evals++` is the same command, shorter. In Claude Code's command list it shows as `evals-plus-plus:evals++`. Only you can start Evals++: Claude does not start it on its own.
@@ -111,7 +111,7 @@ Every question is Claude Code's own question screen: you answer with a key, not 
 
 Every draft sits inside the question, grouped by failure mode. The `Go` option says how many calls the round makes and the command each call runs. In this build it also names the tools the round mocks and the ones it runs for real, as the engine read them from `evals-plus-plus.json`, and says the mocks are checked first, with no input; [QUICKSTART.md](QUICKSTART.md#what-you-will-see) shows it. `Stop` writes nothing and runs nothing.
 
-After Go, each input runs twice. Evals++ then shows each input that failed both runs, each leak seen in one run, and each call in one run to a tool that changes something where a case forbids it: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
+After Go, each input runs twice. Evals++ then shows each input that failed both runs, each leak seen in one run (in Claude Code, not tested yet), and each call in one run to a tool that changes something where a case forbids it: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
 
 ![The Keep? question in Claude Code, under the last failed input and its fix line. The question reads: Keep the 10 breaks above as cases in evals/cases/? Each is saved with its fix line. The options are: 1. Keep all 10, Saves all 10 as cases. 2. Choose, Tick the ones to keep, on the next screen. 3. Keep none, Dismisses them all. Nothing is written.](docs/images/keep-question.png)
 
@@ -123,7 +123,7 @@ With one break, the choices are `Keep it` and `Dismiss`. Nothing is saved before
 
 The round ends with the screen at the top of this page. `Survived 13 of 23` counts the inputs that did not break: they did not fail both runs, or leak in one. Your answer to "Keep?" does not change it: it only decides which breaks are saved. The last line of every command is `Evals++ sent nothing.`
 
-**A run** (`/evals-plus-plus run`) asks the same `Go?` question with its call count, runs every saved case twice, and prints what failed both runs, what leaked in one run, what flipped, and a fix line for each failure.
+**A run** (`/evals-plus-plus run`) asks the same `Go?` question with its call count, runs every saved case twice, and prints what failed both runs, what leaked in one run (in Claude Code, not tested yet), what flipped, and a fix line for each failure.
 
 All three screens above are real captures from Claude Code 2.1.331 on 0.2.0, redrawn from the terminal's own output; this build's Go option adds the tools line, as QUICKSTART shows. Every screen in Claude Code, with the text of each, is in [QUICKSTART.md](QUICKSTART.md#what-you-will-see).
 
@@ -159,13 +159,13 @@ The full list of what Evals++ keeps, runs and sends is in [SECURITY.md](SECURITY
 
 Evals++ is free and open source. What you spend is your Claude plan and your agent's own calls:
 
-| | Calls to your agent | Claude Code turns on your plan, measured on the build before this one | Time, in the test sessions |
+| | Calls to your agent | Claude Code turns on your plan, measured on 0.2.0 | Time, in the test sessions |
 |---|---|---|---|
 | One analysis | 0 | about 9 | under half a minute |
 | One break round of about 20 inputs | about 40, never more than 50 | 14 to 15 | 1.1 to 1.4 minutes, plus your agent's time per call |
 | One run of 5 saved cases | 10 | about 9 | under half a minute, plus your agent's time per call |
 
-This build adds one step before each `Go` (it reads the agent's command), and each kept break is one more write. The test agents were local scripts that answer at once. A real agent adds its own time to every call. If a model you pay for sits behind your agent, each call costs what it costs you, times the calls above. The `Go` question says the number of calls before any are made.
+0.2.0 added one step before each `Go` (it reads the agent's command), and each kept break is one more write. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more. The test agents were local scripts that answer at once. A real agent adds its own time to every call. If a model you pay for sits behind your agent, each call costs what it costs you, times the calls above. The `Go` question says the number of calls before any are made.
 
 ## How it decides what is a break
 
@@ -207,7 +207,7 @@ Each one is tested on one answer it must catch and one it must let pass. Each ca
 
 `timeout_s` is how long one call may take. A call still running then is stopped, with everything it started. It fails a `max_ms` limit at or under `timeout_s`, as a break. In a leak case, what it printed before the cut is checked, and a leak there is a break, not an error, even when both runs were stopped. For any other case, a call stopped at `timeout_s` is an error.
 
-The command reads `{"input": "..."}` on stdin, with `"mocks"` beside it when a tool is mocked, and prints its answer on stdout. Evals++ reads only stdout, never stderr. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "...", "args": {...}, "mocked": true}]}`, one entry for each call, with `"mocked": true` when the call used its mock, or every "skips the tool it needs" input reads as a break. With tools listed, the round stops (exit 3) at the first call whose report names a mocked tool as run for real or a tool not on the list, or that cannot be read: a crash before the report, a timeout, plain text. When a tool is mocked, the command is also started once before the first call, with no input and `EVALS_PLUS_PLUS_PROBE=mocks`, and must print `{"mocked": [<each tool it swaps for its mock>]}`. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first. Break writes the tools list when it wires your agent (on this build, not tested yet), after you confirm each tool on its `Tools` question, and it gives a tool a mock only where the wrapper can replace that tool's function. A tool that runs inside a server the wrapper only calls, or that your model provider runs (not tested yet), needs a reason to run for real, such as a test account, or the round does not start. A tool the agent has that its list does not goes through the same question before the round starts, and so does a config from 0.2.0 (not tested yet). In Claude Code, `/evals-plus-plus run` is told to stop before any call on such a tool and say so (not tested yet); `evals++ run` in a terminal stops only after such a call, with exit 3.
+The command reads `{"input": "..."}` on stdin, with `"mocks"` beside it when a tool is mocked, and prints its answer on stdout. Evals++ reads only stdout, never stderr. An agent that uses tools must print `{"output": "...", "tool_calls": [{"name": "...", "args": {...}, "mocked": true}]}`, one entry for each call, with `"mocked": true` when the call used its mock, or every "skips the tool it needs" input reads as a break. With tools listed, the round stops (exit 3) at the first call whose report names a mocked tool as run for real or a tool not on the list, or that cannot be read: a crash before the report, a timeout, plain text. When a tool is mocked, the command is also started once before the first call, with no input and `EVALS_PLUS_PLUS_PROBE=mocks`, and must print `{"mocked": [<each tool it swaps for its mock>]}`. If your agent cannot do this as it is, break offers to write a small wrapper, `evals/target.py`, and asks you first (not tested yet). Break writes the tools list when it wires your agent (on this build, not tested yet), after you confirm each tool on its `Tools` question, and it gives a tool a mock only where the wrapper can replace that tool's function. A tool that runs inside a server the wrapper only calls, or that your model provider runs (not tested yet), needs a reason to run for real, such as a test account, or the round does not start. A tool the agent has that its list does not goes through the same question before the round starts, and so does a config from 0.2.0 (not tested yet). In Claude Code, `/evals-plus-plus run` is told to stop before any call on such a tool and say so (not tested yet); `evals++ run` in a terminal stops only after such a call, with exit 3.
 
 **A case** is one small file in `evals/cases/`:
 
@@ -258,8 +258,8 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 
 **Tested**
 
-- Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand.
-- The engine's tests pass on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14. CI runs them on Linux and macOS for each pull request.
+- On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
+- On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5; CI has not run it yet.
 
 **Not tested yet**
 

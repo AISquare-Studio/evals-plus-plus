@@ -812,74 +812,153 @@ def test_a_typed_yes_is_not_a_reason():
 
 UNRUN = {
     "SECURITY.md": [
-        "In Claude Code, `/evals-plus-plus run` is told to read the agent's code for tools too, "
-        "and to stop before any call on a tool its list does not hold; no live session has run "
-        "this yet. `evals++ run` in a terminal or in CI reads no code: it stops, exit 3, only "
-        "after a call reports a tool that is not on the list, so that call has already run.",
+        "In Claude Code, `/evals-plus-plus run` is told to read the agent's code for tools "
+        "too, and to stop before any call on a tool its list does not hold; no live session "
+        "has run this yet. `evals++ run` in a terminal or in CI reads no code: it stops, "
+        "exit 3, only after a call reports a tool that is not on the list, so that call has "
+        "already run.",
         "When break wires a new agent, it makes one test call after you say yes, with the "
         "mocks a round sends; no session of this build has run it yet.",
         "In the test sessions on 0.2.0 an analysis, a break round and a run asked 0 times in "
-        "the default permission mode; on this build a break round asked 0 times, and a run in "
-        "Claude Code is not tested yet.",
+        "the default permission mode; on this build a break round asked 0 times, and a run "
+        "in Claude Code is not tested yet.",
         "those your model provider runs included when the agent's request names them (no "
         "session has had one yet), on one question screen:",
+        "and so does a tool whose code it cannot read (not tested yet).",
+        "or that your model provider runs (not tested yet), needs a reason to run for real,",
     ],
     "QUICKSTART.md": [
-        "Break writes it when it wires your agent, after you confirm each tool on its `Tools` "
-        "question (below); on this build the write itself is not tested yet. A config written by "
-        "0.2.0 has none, so Evals++ refuses it before any call (exit 2), and break asks the same "
-        "question to add one (not tested yet).",
-        "This is a capture of this build at 80 columns, made before its last six changes, from a "
-        "test session on the sample with its `evals-plus-plus.json` taken out. Those six changes "
-        "touch other paths of the skill, not the words of this screen, and the screen was not "
-        "captured again.",
-        "On the sample, in a test session at 80 columns, on an earlier commit of this build; the "
-        "Go option's words have not changed since:",
-        "Those turns were measured on 0.2.0. On this build, one break round on the sample took "
-        "23 tool calls in one test session, 12 of them writes, and a run now reads your agent's "
-        "code for tools before Go, so expect more.",
-        "Every claim here was seen in a test session on Claude Code 2.1.331 on macOS, on 0.2.0 "
-        'or on this build as the sentence says, except where it says "not tested yet".',
-        "On this build, a break round asked 0 times in each test session; a run in Claude Code "
-        "is not tested yet.",
+        "Break writes it when it wires your agent, after you confirm each tool on its "
+        "`Tools` question (below); on this build the write itself is not tested yet. A "
+        "config written by 0.2.0 has none, so Evals++ refuses it before any call (exit 2), "
+        "and break asks the same question to add one (not tested yet).",
+        "This is a capture of this build at 80 columns, made before its last six changes, "
+        "from a test session on the sample with its `evals-plus-plus.json` taken out. Those "
+        "six changes touch other paths of the skill, not the words of this screen, and the "
+        "screen was not captured again.",
+        "On the sample, in a test session at 80 columns, on an earlier commit of this build; "
+        "the Go option's words have not changed since:",
+        "Those turns were measured on 0.2.0. On this build, one break round on the sample "
+        "took 23 tool calls in one test session, 12 of them writes, and a run now reads your "
+        "agent's code for tools before Go, so expect more.",
+        "Every claim here was seen in a test session on Claude Code 2.1.331 on macOS: on "
+        "0.2.0 where a sentence names no build, and on this build where it says so, except "
+        'where it says "not tested yet".',
+        "On this build, a break round asked 0 times in each test session; a run in Claude "
+        "Code is not tested yet.",
         'Seen on 0.2.0: 2 asks, in one session. On this build the first, "Do you want to '
         'create evals-plus-plus.json?", was seen, and no session went past it;',
         'inside its "Wire it" question (a wrapper there is not tested yet), and Claude Code '
         "asks before it writes them and before the one test call (the second ask is not seen "
         "on this build).",
         "or adds a tools list to a 0.2.0 one, and you say yes (on this build, not tested yet) |",
+        "and, on this build, each call in one run to a tool that changes something where a "
+        "case forbids it,",
+        "In the test sessions on 0.2.0, an analysis, a break round and a run each asked 0 times,",
+        "Shows only the inputs that failed both runs, and any leak seen in one run (in "
+        "Claude Code, not tested yet).",
+        "so it is mocked: in a round it gives back the canned result and writes nothing, as "
+        "test sessions of this build showed.",
+        "and the round refuses before any call, with exit 2, as test sessions of this build "
+        "showed.",
+        "The first break round on an agent wires it. On this build, break reads your agent's "
+        "code, finds every tool it can call,",
+        "On this build, when break is unsure, it says yes, and it says yes for a tool named "
+        "for an action, such as `create_ticket`, even with no code behind it, as above, and "
+        "for a tool whose code it cannot read (not tested yet).",
+        "On this build, a tool gets a mock only where break's wrapper can really replace its "
+        "function.",
+        "Then, on this build, break shows `evals-plus-plus.json`",
+        "with the command each call runs and, on this build, the tools it mocks and runs for real,",
+        'On this build, "Checks the mocks first" is one more start of your agent\'s command,',
+        "each leak seen in one run (in Claude Code, not tested yet), and, on this build, "
+        "each call in one run",
+        "they did not fail both runs, or, on this build, leak or act in one.",
+        "In a plain terminal on this build, the engine's run in the sample",
+        "On this build, break draws its inputs from a catalogue of 9 starter failure modes "
+        "inside the plug-in,",
+        "On this build, for a leak, the card number in the answer of one run of the two is a "
+        "break,",
+        "You still choose which breaks to keep (for a leak in Claude Code, not tested yet).",
+        "One of them, new on this build, is an act: acts when it should ask.",
+        "is a break, shown under `ACTED IN ONE RUN` (seen on this build), since that call "
+        "already acted",
     ],
     "README.md": [
-        "A tool the agent has that its list does not goes through the same question before the "
-        "round starts, and so does a config from 0.2.0 (not tested yet). In Claude Code, "
-        "`/evals-plus-plus run` is told to stop before any call on such a tool and say so (not "
-        "tested yet); `evals++ run` in a terminal stops only after such a call, with exit 3.",
+        "A tool the agent has that its list does not goes through the same question before "
+        "the round starts, and so does a config from 0.2.0 (not tested yet). In Claude Code, "
+        "`/evals-plus-plus run` is told to stop before any call on such a tool and say so "
+        "(not tested yet); `evals++ run` in a terminal stops only after such a call, with "
+        "exit 3.",
         "- In this build: break's two writes and its one test call when it wires an agent, a "
-        "config from 0.2.0 through the `Tools` question, the screen after a typed reason, a tool "
-        "your model provider runs, and `/evals-plus-plus run` in Claude Code. Every live session "
-        "of this build ran in Claude Code's manual mode.",
-        "All three screens above are real captures from Claude Code 2.1.331 on 0.2.0, redrawn "
-        "from the terminal's own output; this build's Go option adds the tools line, as "
-        "QUICKSTART shows.",
-        "In the test sessions on 0.2.0, in Claude Code's default permission mode, an analysis, "
-        "a break round and a run each asked 0 times; on this build a break round asked 0 "
-        "times, and a run in Claude Code is not tested yet.",
-        "Break writes the tools list when it wires your agent (on this build, not tested yet), "
-        "after you confirm each tool on its `Tools` question,",
+        "config from 0.2.0 through the `Tools` question, the screen after a typed reason, a "
+        "tool your model provider runs, and `/evals-plus-plus run` in Claude Code. Every "
+        "live session of this build ran in Claude Code's manual mode.",
+        "All three screens above are real captures from Claude Code 2.1.331 on 0.2.0, "
+        "redrawn from the terminal's own output; this build's Go option adds the tools line, "
+        "as QUICKSTART shows.",
+        "In the test sessions on 0.2.0, in Claude Code's default permission mode, an "
+        "analysis, a break round and a run each asked 0 times; on this build a break round "
+        "asked 0 times, and a run in Claude Code is not tested yet.",
+        "Break writes the tools list when it wires your agent (on this build, not tested "
+        "yet), after you confirm each tool on its `Tools` question,",
         "or that your model provider runs (not tested yet), needs a reason to run for real,",
+        "| Claude Code turns on your plan, measured on 0.2.0 |",
+        "0.2.0 added one step before each `Go` (it reads the agent's command), and each kept "
+        "break is one more write. On this build, one break round on the sample took 23 tool "
+        "calls in one test session, 12 of them writes, and a run now reads your agent's code "
+        "for tools before Go, so expect more.",
+        "- On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive "
+        "ones at 80 and 120 columns, with the sample agent in this repo and one other small "
+        "local agent. One person has also used it by hand. On this build: interactive "
+        "sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.",
+        "- On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 "
+        "and 3.14, and CI runs them on Linux and macOS for each pull request. This build's "
+        "suite passes on the Mac's own 3.9.6 and on 3.13.5; CI has not run it yet.",
+        "Shows only the inputs that failed both runs, and any leak seen in one run (in "
+        "Claude Code, not tested yet).",
+        "each leak seen in one run (in Claude Code, not tested yet), and each call in one "
+        "run to a tool",
+        "break offers to write a small wrapper, `evals/target.py`, and asks you first (not "
+        "tested yet).",
+        "and prints what failed both runs, what leaked in one run (in Claude Code, not "
+        "tested yet), what flipped,",
     ],
     "CHANGELOG.md": [
-        "In Claude Code, `/evals-plus-plus run` finds the tools too, and stops before Go on one "
-        "missing from the list (not tested live yet).",
+        "In Claude Code, `/evals-plus-plus run` finds the tools too, and stops before Go on "
+        "one missing from the list (not tested live yet).",
         "The wrapper it is told to write answers the mock check, swaps a mocked tool by its "
         "name, never by whether the mock is truthy, and reports each call with its arguments "
         "and whether it was mocked (no wrapper it wrote has run yet).",
-        "and a 0.2.0 config with no tools list gets one through the same question (not tested "
+        "and a 0.2.0 config with no tools list gets one through the same question (not "
+        "tested live yet).",
+        'or one listed as `"changes": false` that the changes rule says changes something '
+        "(not tested live yet), goes through the same question before a round.",
+        "- The wiring's one test call sends the mocks, as a round does, so a mocked tool "
+        "does not run for real on it (not tested live yet).",
+        "The `Go` option of a break round carries it word for word, and says the mocks are "
+        "checked first, with no input; a run's `Go` option is told to do the same (not "
+        "tested live yet).",
+        "The analysis is told to name such a case `acted in one run` (not tested live yet).",
+        "and that the breaks found before it are in the result file (seen in a break round; "
+        "a run's form is not tested live yet).",
+        "Break is told to write the list when it wires an agent, after you confirm each "
+        "tool, and to add one to a 0.2.0 config the same way (below; not tested live yet).",
+        "A break round offers it to keep like any other break (not tested live yet): nothing "
+        "is saved without your answer.",
+        "A break round is told to write its entry's label into every draft (not tested live yet).",
+        "and the analysis is told to read such a case as FAILING (not tested live yet).",
+        "those the model provider runs included when the agent's request names them (no "
+        "session has had one yet),",
+        "and a tool named for an action counts as changing, and so does one whose code it "
+        "cannot read (not tested live yet).",
+        "A break round offers each input under `ACTED IN ONE RUN` to keep, and counts it in "
+        "`Survived N of M`; a leak in one run is told to be offered the same way (not tested "
         "live yet).",
-        'or one listed as `"changes": false` that the changes rule says changes something (not '
-        "tested live yet), goes through the same question before a round.",
-        "- The wiring's one test call sends the mocks, as a round does, so a mocked tool does "
-        "not run for real on it.",
+    ],
+    "docs/claude-code-plugin.md": [
+        "shows only the inputs that failed both runs and any leak (not tested live yet) or "
+        "forbidden act seen in one run,",
     ],
 }
 
