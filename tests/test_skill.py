@@ -855,3 +855,25 @@ def test_the_docs_say_what_no_live_session_has_run(name):
     text = " ".join((ROOT / name).read_text().split())
     for sentence in UNRUN[name]:
         assert sentence in text, sentence
+
+
+def test_the_wiring_test_call_sends_the_mocks_as_a_round_does():
+    # Sent with no mocks, a mocked tool the agent calls on "Hello" would run for real.
+    import inspect
+
+    from evals_plus_plus import engine
+
+    brk = section(BODY, "Break")
+    call = brk.index("Make one test call, with the mocks sent as a round sends them")
+    for words in (
+        'so no mocked tool runs for real on it: `printf \'%s\' \'{"input": "Hello", "mocks": '
+        "<the mocks, as JSON>}' | EVALS_PLUS_PLUS_MOCKS=<the mocked tools' names, joined by "
+        "commas with no space> <the command>`",
+        "With no tool mocked: `printf '%s' '{\"input\": \"Hello\"}' | <the command>`.",
+    ):
+        assert brk.index(words) > call, words
+    assert "Make one test call: `printf '%s' '{\"input\": \"Hello\"}'" not in brk
+    # The engine's own call: the mocks on stdin, their names joined by commas in the env.
+    source = inspect.getsource(engine)
+    assert 'EVALS_PLUS_PLUS_MOCKS=",".join(mocks)' in source
+    assert '{"input": text, "mocks": mocks} if mocks else {"input": text}' in source
