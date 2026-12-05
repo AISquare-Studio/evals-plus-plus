@@ -650,15 +650,17 @@ def test_a_config_that_lists_tools_still_has_the_agents_tools_found():
         "as below, and judge each listed tool marked `changes: false` again by the changes rule. "
         "If one is not in the list, or the rule says a tool marked `changes: false` changes "
         "something, ask the `Tools` question with it added or shown as `changes: yes`, then show "
-        "the file with those changes, and nothing else in it changed, and ask `Wire it`, all "
-        "before the `agent` step. Else go on to the `agent` step, the last of this step."
+        "the file with those changes, and nothing else in it changed but the command of a new "
+        "wrapper, and ask `Wire it`, all before the `agent` step."
     )
     never = (
         "A round never starts with a tool the developer has not seen on the `Tools` screen or in "
         "the list."
     )
     assert bullet in brk and never in brk
-    assert brk.index(bullet) < brk.index(never) < brk.index("The `agent` step. Run")
+    go_on = "Else go on to the `agent` step, the last of this step."
+    assert brk.index(bullet) < brk.index(go_on) < brk.index(never)
+    assert brk.index(never) < brk.index("The `agent` step. Run")
 
 
 def test_the_swap_is_made_where_the_agent_looks_the_tool_up():
@@ -765,3 +767,20 @@ def test_a_listed_tool_marked_as_not_changing_is_judged_again():
         "question with it added or shown as `changes: yes`,"
     )
     assert brk.index(again) < brk.index(shown) < brk.index("The `agent` step. Run")
+
+
+def test_a_tool_new_to_the_list_is_marked_and_its_wrapper_shown():
+    # Live, the model wrote its own "is new" line and offered a wrapper the bullet did not name.
+    brk = section(BODY, "Break")
+    listed = brk.index('It calls this agent and lists its tools under `"tools"`')
+    for words in (
+        "and nothing else in it changed but the command of a new wrapper,",
+        "When a new tool needs a mock the command does not make, add a wrapper for its swap, as "
+        "on the path with no tools list, and the `Wire it` question shows every file that would "
+        "change.",
+    ):
+        assert listed < brk.index(words) < brk.index("The `agent` step. Run"), words
+    assert (
+        "On the path where the config lists tools, a tool new to the list has the word `new` "
+        "after its name: ` <name> · new · <what it does> · changes: ...`." in brk
+    )
