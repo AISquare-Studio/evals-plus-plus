@@ -784,3 +784,11 @@ def test_a_tool_new_to_the_list_is_marked_and_its_wrapper_shown():
         "On the path where the config lists tools, a tool new to the list has the word `new` "
         "after its name: ` <name> · new · <what it does> · changes: ...`." in brk
     )
+
+
+def test_a_typed_yes_is_not_a_reason():
+    # Stored as the reason, "yes" would read as "real: yes" on the next screen.
+    brk = section(BODY, "Break")
+    options = brk.index("While a line says `real: no reason yet`, offer no `Yes, they are right`")
+    typed = "A typed `y` or `yes` is not a reason: ask for the reason again."
+    assert options < brk.index(typed) < brk.index("Text form: print the same lines as the question")

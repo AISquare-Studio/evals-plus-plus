@@ -174,7 +174,7 @@ First line, before any tool call:
 
        With no tools found, the question is the line `I found no tools in <agent>. Is that right?`, a blank line, and `With no tools listed, Evals++ cannot see a tool or stop it.`
      - one choice; option 1 `Yes, they are right`, description `Shows the files next. Nothing is written yet`; option 2 `Stop`, description `Writes nothing and runs nothing`
-     - While a line says `real: no reason yet`, offer no `Yes, they are right`: the developer types the reason. The options are then option 1 `Stop`, description `Writes nothing and runs nothing`, and option 2 `Stop to mock it`, description `Writes nothing. Mock it in your own code, then run break again`.
+     - While a line says `real: no reason yet`, offer no `Yes, they are right`: the developer types the reason. The options are then option 1 `Stop`, description `Writes nothing and runs nothing`, and option 2 `Stop to mock it`, description `Writes nothing. Mock it in your own code, then run break again`. A typed `y` or `yes` is not a reason: ask for the reason again.
 
      Text form: print the same lines as the question, then `Are these the tools? y: yes   n: stop   or tell me what to change`. While a line says `real: no reason yet`, the text form ends `Type the reason, or n to stop.` in place of the y line.
 
