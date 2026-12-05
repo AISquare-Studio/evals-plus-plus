@@ -707,3 +707,24 @@ def test_the_pypi_page_names_every_way_a_run_exits_1():
         "labelled `leaks`, such as the card entry), or acted in one run (a call to a tool that "
         "changes something, which a `tool_not_called` check forbids), 0 when none did," in page
     )
+
+
+def test_the_0_2_0_path_the_wrapper_rule_and_the_unmockable_example_are_kept():
+    brk = section(BODY, "Break")
+    old_config = brk.index("It calls this agent with no tools list, as a config from 0.2.0 does")
+    for words in (
+        'Then show the file with the list added under `"agent"`, and nothing else in it changed, '
+        "and ask `Wire it`.",
+        "Add a wrapper only when a mocked tool needs a swap the command does not make.",
+    ):
+        assert brk.index(words) > old_config, words
+    example = brk[brk.index("For example:", brk.index("header `Tools`")) :]
+    example = example[: example.index("With no tools found")]
+    for line in (
+        "        send_email · emails the customer · changes: yes · real: no reason yet\n",
+        "       send_email cannot be mocked here: it runs inside the mail server, which the "
+        "wrapper only calls.\n",
+        "       Type why real calls to send_email are fine, such as a test account, or choose "
+        "Stop.\n",
+    ):
+        assert line in example, line

@@ -140,10 +140,16 @@ def test_every_count_of_failure_modes_is_the_catalogue_size():
         plugin / "claude-only" / "pp" / "SKILL.md",
         plugin / "engine" / "evals_plus_plus" / "screens.py",
     ]
-    said = r"\b(\d+) (?:starter |everyday )?failure modes\b|\bThe (\d+) are\b"
+    words = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+    words += ["eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"]
+    words += ["eighteen", "nineteen", "twenty"]
+    number = r"(\d+|" + "|".join(words) + ")"
+    said = rf"\b{number} (?:starter |everyday )?failure modes\b|\bThe {number} are\b"
     for path in texts:
-        for m in re.finditer(said, path.read_text()):
-            assert int(m.group(1) or m.group(2)) == len(ENTRIES), (path.name, m.group())
+        for m in re.finditer(said, path.read_text(), re.IGNORECASE):
+            n = (m.group(1) or m.group(2)).lower()
+            count = int(n) if n.isdigit() else words.index(n) + 1
+            assert count == len(ENTRIES), (path.name, m.group())
 
 
 def test_the_acts_entry_prefers_a_mocked_tool():
