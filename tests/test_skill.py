@@ -626,3 +626,17 @@ def test_the_quickstart_shows_the_tools_question_and_the_go_option_as_drawn():
         "mocks first, with no input. Writes .evals-plus-plus/drafts/round-1.json"
     )
     assert go in quick
+
+
+CHANGES_RULE = (
+    "When unsure whether a tool changes something, it does. A tool named or described for an "
+    "action, such as create_ticket, send_email or refund, changes something, even when the code "
+    "you can read behind it does nothing. So does a tool whose code you cannot read, because it "
+    "runs in a library, a server or the model provider: mark a tool `changes: no` only when you "
+    "have read every line its call runs and none of it sends, writes, pays, deletes or bills."
+)
+
+
+def test_a_tool_named_for_an_action_or_run_out_of_sight_changes_something():
+    # A live wiring called the sample's create_ticket "changes: no": no code ran behind it.
+    assert CHANGES_RULE in section(BODY, "Break")

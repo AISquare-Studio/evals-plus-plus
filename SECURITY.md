@@ -126,9 +126,11 @@ makes during a round rests on that report, or on there being no report to read.
 When break wires an agent, it reads the agent's code and lists every tool it finds, those your
 model provider runs included when the agent's request names them, on one question screen: each
 tool's `changes`, and its mock or its reason to run for real. When unsure whether a tool changes
-something, it says it does. It gives a tool a mock only where its wrapper can really replace that
-tool's function; a tool that runs inside a server the wrapper only calls, or that your model
-provider runs, needs a reason to run for real, or the round does not start. Nothing is written
+something, it says it does. A tool named for an action, such as `refund` or `send_email`, counts
+as changing even when its code does nothing, and so does a tool whose code it cannot read. It
+gives a tool a mock only where its wrapper can really replace that tool's function; a tool that
+runs inside a server the wrapper only calls, or that your model provider runs, needs a reason to
+run for real, or the round does not start. Nothing is written
 before you say yes. Before each round, the `Go` option names the tools the round mocks and the ones
 it runs for real, as the engine read them from `evals-plus-plus.json` (`evals++ agent`).
 

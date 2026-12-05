@@ -56,7 +56,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tool it can call, those the model provider runs included when the agent's request names them,
   on one question screen, `Tools`: each tool's name, what it does, whether it changes something,
   and its mock or its reason to run for real. When unsure whether a tool changes something, it
-  says it does. It gives a tool a mock only where the wrapper can really replace that tool's
+  says it does, and a tool named for an action, or whose code it cannot read, counts as
+  changing. It gives a tool a mock only where the wrapper can really replace that tool's
   function, and asks for a reason, such as a test account, or stops, where it cannot. Nothing is
   written before your yes. The wrapper it writes answers the mock check, swaps a mocked tool by
   its name, never by whether the mock is truthy, and reports each call with its arguments and
