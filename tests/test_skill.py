@@ -806,3 +806,50 @@ def test_a_typed_yes_is_not_a_reason():
     options = brk.index("While a line says `real: no reason yet`, offer no `Yes, they are right`")
     typed = "A typed `y` or `yes` is not a reason: ask for the reason again."
     assert options < brk.index(typed) < brk.index("Text form: print the same lines as the question")
+
+
+UNRUN = {
+    "SECURITY.md": [
+        "In Claude Code, `/evals-plus-plus run` is told to read the agent's code for tools too, "
+        "and to stop before any call on a tool its list does not hold; no live session has run "
+        "this yet. `evals++ run` in a terminal or in CI reads no code: it stops, exit 3, only "
+        "after a call reports a tool that is not on the list, so that call has already run.",
+    ],
+    "QUICKSTART.md": [
+        "Break writes it when it wires your agent, after you confirm each tool on its `Tools` "
+        "question (below); on this build the write itself is not tested yet. A config written by "
+        "0.2.0 has none, so Evals++ refuses it before any call (exit 2), and break asks the same "
+        "question to add one (not tested yet).",
+        "This is a capture of this build at 80 columns, made before its last six changes, from a "
+        "test session on the sample with its `evals-plus-plus.json` taken out. Those six changes "
+        "touch other paths of the skill, not the words of this screen, and the screen was not "
+        "captured again.",
+        "On the sample, in a test session at 80 columns, on an earlier commit of this build; the "
+        "Go option's words have not changed since:",
+        "Those turns were measured on 0.2.0. On this build, one break round on the sample took "
+        "23 tool calls in one test session, 12 of them writes, and a run now reads your agent's "
+        "code for tools before Go, so expect more.",
+    ],
+    "README.md": [
+        "A tool the agent has that its list does not goes through the same question before the "
+        "round starts, and so does a config from 0.2.0 (not tested yet). In Claude Code, "
+        "`/evals-plus-plus run` is told to stop before any call on such a tool and say so (not "
+        "tested yet); `evals++ run` in a terminal stops only after such a call, with exit 3.",
+        "- In this build: break's two writes and its one test call when it wires an agent, a "
+        "config from 0.2.0 through the `Tools` question, the screen after a typed reason, a tool "
+        "your model provider runs, and `/evals-plus-plus run` in Claude Code. Every live session "
+        "of this build ran in Claude Code's manual mode.",
+    ],
+    "CHANGELOG.md": [
+        "In Claude Code, `/evals-plus-plus run` finds the tools too, and stops before Go on one "
+        "missing from the list (not tested live yet).",
+    ],
+}
+
+
+@pytest.mark.parametrize("name", sorted(UNRUN))
+def test_the_docs_say_what_no_live_session_has_run(name):
+    # A public reader takes a flat sentence as tested; these say what nobody has run yet.
+    text = " ".join((ROOT / name).read_text().split())
+    for sentence in UNRUN[name]:
+        assert sentence in text, sentence

@@ -129,12 +129,13 @@ tool's `changes`, and its mock or its reason to run for real. When unsure whethe
 something, it says it does. A tool named for an action, such as `refund` or `send_email`, counts
 as changing even when its code does nothing, and so does a tool whose code it cannot read. It
 gives a tool a mock only where its wrapper can really replace that tool's function; a tool that
-runs inside a server the wrapper only calls, or that your model provider runs, needs a reason to
-run for real, or the round does not start. Nothing is written
-before you say yes. A run of the saved cases reads the agent's code for tools too, and stops before
-any call on a tool its list does not hold. Before each round, the `Go` option names the tools the
-round mocks and the ones it runs for real, as the engine read them from `evals-plus-plus.json`
-(`evals++ agent`).
+runs inside a server the wrapper only calls, or that your model provider runs, needs a reason to run
+for real, or the round does not start. Nothing is written before you say yes. In Claude Code,
+`/evals-plus-plus run` is told to read the agent's code for tools too, and to stop before any call
+on a tool its list does not hold; no live session has run this yet. `evals++ run` in a terminal or
+in CI reads no code: it stops, exit 3, only after a call reports a tool that is not on the list, so
+that call has already run. Before each round, the `Go` option names the tools the round mocks and
+the ones it runs for real, as the engine read them from `evals-plus-plus.json` (`evals++ agent`).
 
 Before you break a real agent: point every tool that pays, sends, writes, deletes or bills at test
 accounts on the tool's own side (a payment test mode, a sandbox mailbox), or mock it in a wrapper a

@@ -23,7 +23,7 @@ In a plain terminal, the engine's `run` runs your saved cases and its `catalogue
 - Claude Code, on your own Claude plan.
 - Python 3.9 or later, as `python3` or `python`. A Mac's own `/usr/bin/python3` is 3.9.6, which is enough. The plug-in carries its own engine, so there is nothing else to install.
 - For break: an agent that a command can call. The command reads `{"input": "..."}` on stdin and prints the answer on stdout. Evals++ reads only stdout, never stderr. If your agent uses tools, it must print `{"output": "...", "tool_calls": [{"name": "...", "args": {...}, "mocked": true}]}`, with `"mocked": true` when a call used its mock. From plain text, break cannot see tool calls and reports every 'skips the tool it needs' input as a break. If your agent cannot do that, break offers to write a small wrapper, and asks first (not tested yet).
-- A tools list in `evals-plus-plus.json`. Break writes it when it wires your agent, after you confirm each tool on its `Tools` question (below). A config written by 0.2.0 has none, so Evals++ refuses it before any call (exit 2), and break asks the same question to add one. By hand: `"tools": {}` under `"agent"` when your agent has none, or each tool listed, as the sample does below. [SECURITY.md](SECURITY.md#mock-mode-what-it-stops-and-what-it-cannot) says what the list stops and what it cannot.
+- A tools list in `evals-plus-plus.json`. Break writes it when it wires your agent, after you confirm each tool on its `Tools` question (below); on this build the write itself is not tested yet. A config written by 0.2.0 has none, so Evals++ refuses it before any call (exit 2), and break asks the same question to add one (not tested yet). By hand: `"tools": {}` under `"agent"` when your agent has none, or each tool listed, as the sample does below. [SECURITY.md](SECURITY.md#mock-mode-what-it-stops-and-what-it-cannot) says what the list stops and what it cannot.
 
 ## Install
 
@@ -103,7 +103,7 @@ The analysis asks one question, "Is this list right?", on Claude Code's question
   Evals++ sent nothing.
 ```
 
-The first break round on an agent wires it. Break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. This is a capture of this build at 80 columns, from a test session on the sample with its `evals-plus-plus.json` taken out: the changes made since do not change this screen, and its first three lines, the header "Tools" and `Are these the tools of shoe-shop-support, and is each one right?`, had scrolled above it.
+The first break round on an agent wires it. Break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. This is a capture of this build at 80 columns, made before its last six changes, from a test session on the sample with its `evals-plus-plus.json` taken out. Those six changes touch other paths of the skill, not the words of this screen, and the screen was not captured again. Its first three lines, the header "Tools" and `Are these the tools of shoe-shop-support, and is each one right?`, had scrolled above it.
 
 ```
 │
@@ -133,7 +133,7 @@ Enter to select · ↑/↓ to navigate · Esc to cancel
 
 `changes: yes` means the tool sends, writes, pays, deletes or bills. When break is unsure, it says yes, and it says yes for a tool named for an action, such as `create_ticket`, even with no code behind it, and for a tool whose code it cannot read. A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks why real calls are fine, such as a test account. That screen offers no Yes: you type the reason under "Type something.", or choose Stop, or Stop to mock it in your own code. For the sample, the reason is "made up: the sample opens no ticket anywhere", and the list then comes back with it and a Yes (not seen live yet). Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question, and Claude Code asks before it writes them and before the one test call.
 
-A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample, in a test session at 80 columns:
+A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample, in a test session at 80 columns, on an earlier commit of this build; the Go option's words have not changed since:
 
 ```
 ❯ 1. Go
@@ -200,6 +200,8 @@ Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color
 | One analysis | 0 | 9 in two test sessions | under half a minute in those sessions |
 | One break round of about 20 inputs | about 40 | 14 to 15 in three test sessions | 1.1 to 1.4 minutes in those sessions, plus your agent's time per call, plus your answers |
 | One run of 5 saved cases | 10 | 9 in one test session | under half a minute, plus your agent's time per call |
+
+Those turns were measured on 0.2.0. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more.
 
 The agents in those sessions were local scripts that answer at once; a real agent adds its own time to every call. Claude Code counts one turn for each tool it uses. Your agent's own model cost per call is yours, times the calls above. Nothing reaches AISquare: no account, no key of ours.
 

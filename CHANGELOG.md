@@ -65,7 +65,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tools list gets one through the same question. With a tools list, break still finds the
   agent's tools, and one missing from the list, or one listed as `"changes": false` that the
   changes rule says changes something, goes through the same question before a round.
-  `/evals-plus-plus run` finds the tools too, and stops before Go on one missing from the list.
+  In Claude Code, `/evals-plus-plus run` finds the tools too, and stops before Go on one missing
+  from the list (not tested live yet).
 - **The `Go` option names the tools.** `evals++ agent` prints a second line under the command:
   the tools the config mocks and the ones it runs for real, with each real one's reason, or `No
   tools listed.` The `Go` option of a break round and of a run carries it word for word, and says
