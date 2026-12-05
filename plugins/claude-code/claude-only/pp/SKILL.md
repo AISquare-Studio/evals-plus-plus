@@ -173,10 +173,11 @@ First line, before any tool call:
 
        With no tools found, the question is the line `I found no tools in <agent>. Is that right?`, a blank line, and `With no tools listed, Evals++ cannot see a tool or stop it.`
      - one choice; option 1 `Yes, they are right`, description `Shows the files next. Nothing is written yet`; option 2 `Stop`, description `Writes nothing and runs nothing`
+     - While a line says `real: no reason yet`, offer no `Yes, they are right`: the developer types the reason. The options are then option 1 `Stop`, description `Writes nothing and runs nothing`, and option 2 `Stop to mock it`, description `Writes nothing. Mock it in your own code, then run break again`.
 
-     Text form: print the same lines as the question, then `Are these the tools? y: yes   n: stop   or tell me what to change`.
+     Text form: print the same lines as the question, then `Are these the tools? y: yes   n: stop   or tell me what to change`. While a line says `real: no reason yet`, the text form ends `Type the reason, or n to stop.` in place of the y line.
 
-     A typed answer is a change, such as a reason, a mock, a `changes` or a missed tool: make it, show the list again and ask again. While a line says `real: no reason yet`, a yes is not an answer: ask again. After the yes, the file's `"tools"` holds each tool as `{"changes": false}`, `{"changes": true, "mock": <the mock>}` or `{"changes": true, "real": "<the reason>"}`, and is `{}` when there are none.
+     A typed answer is a change, such as a reason, a mock, a `changes` or a missed tool: make it, show the list again and ask again. After the yes, the file's `"tools"` holds each tool as `{"changes": false}`, `{"changes": true, "mock": <the mock>}` or `{"changes": true, "real": "<the reason>"}`, and is `{}` when there are none.
    - The wrapper, when one is needed, does these things and nothing else:
      - Started with `EVALS_PLUS_PLUS_PROBE=mocks` and no input, it prints `{"mocked": [<each tool it swaps>]}` and exits. This answers the engine's mock check, made before the first call of every round.
      - It reads `{"input": "...", "mocks": {...}}` on stdin. `"mocks"` maps each mocked tool's name to its mock.

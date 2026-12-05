@@ -452,7 +452,6 @@ def test_a_mock_is_claimed_only_where_the_wrapper_can_make_it():
         "`real` reason, such as a test account, or stop." in brk
     )
     assert "Never claim a mock the wrapper cannot make." in brk
-    assert "While a line says `real: no reason yet`, a yes is not an answer: ask again." in brk
     assert "`Type why real calls to <tool> are fine, such as a test account, or choose Stop.`" in (
         brk
     )
@@ -670,3 +669,18 @@ def test_the_swap_is_made_where_the_agent_looks_the_tool_up():
     )
     calls = brk.index("It calls the agent with the input, as the agent's own code")
     assert swap < brk.index(where) < calls
+
+
+def test_a_screen_with_a_reason_missing_offers_no_yes():
+    # A yes the skill then refused sent the developer round the same screen again.
+    brk = section(BODY, "Break")
+    for words in (
+        "While a line says `real: no reason yet`, offer no `Yes, they are right`: the developer "
+        "types the reason. The options are then option 1 `Stop`, description `Writes nothing and "
+        "runs nothing`, and option 2 `Stop to mock it`, description `Writes nothing. Mock it in "
+        "your own code, then run break again`.",
+        "While a line says `real: no reason yet`, the text form ends `Type the reason, or n to "
+        "stop.` in place of the y line.",
+    ):
+        assert words in brk, words
+    assert "a yes is not an answer" not in BODY
