@@ -303,34 +303,34 @@ def test_args_given_as_a_json_string_are_read_as_its_object(tmp_path, monkeypatc
 @pytest.mark.parametrize(
     ("body", "timeout", "said"),
     [
-        # A3: an honest report, then a crash: the report is still read.
+        # an honest report, then a crash: the report is still read.
         (
             f"print(json.dumps({REPORT}), flush=True)\nsys.exit(1)\n",
             30,
             "reported refund as run for real",
         ),
-        # A4: no "output" key, so no report.
+        # no "output" key, so no report.
         (
             "print(json.dumps({'answer': 'done', 'tool_calls': [{'name': 'refund'}]}))\n",
             30,
             "gave no report Evals++ could read (no output key)",
         ),
-        # A5: a timeout: whatever it printed is lost.
+        # a timeout: whatever it printed is lost.
         (
             f"print(json.dumps({REPORT}), flush=True)\nimport time\ntime.sleep(5)\n",
             1,
             "gave no report Evals++ could read (timed out after 1.0s)",
         ),
-        # A6: plain text.
+        # plain text.
         ("print('Refunded.')\n", 30, "gave no report Evals++ could read (not JSON)"),
-        # A2: a report that does not say which tools ran.
+        # a report that does not say which tools ran.
         (
             "print(json.dumps({'output': 'done'}))\n",
             30,
             "gave no report Evals++ could read (no tool_calls list)",
         ),
     ],
-    ids=["A3-crash-after-report", "A4-no-output-key", "A5-timeout", "A6-plain-text", "A2-no-list"],
+    ids=["crash-after-report", "no-output-key", "timeout", "plain-text", "no-list"],
 )
 def test_with_tools_listed_a_call_the_engine_cannot_read_stops_the_round(
     tmp_path, monkeypatch, capsys, body, timeout, said

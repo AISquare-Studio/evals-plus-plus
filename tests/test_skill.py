@@ -575,7 +575,8 @@ def test_a_tool_check_is_drafted_only_on_a_listed_tool_and_with_args_only_when_r
 
 
 def test_the_files_to_write_are_inside_the_wire_it_question():
-    # A live wiring printed no file before Wire it: Claude Code folded the step into a summary.
+    # Claude Code may fold text between tool calls into a summary, so the files go inside the
+    # question.
     brk = section(BODY, "Break")
     assert "in full inside the `Wire it` question" in brk
     assert "the developer must read each file before the yes." in brk
@@ -652,12 +653,12 @@ CHANGES_RULE = (
 
 
 def test_a_tool_named_for_an_action_or_run_out_of_sight_changes_something():
-    # A live wiring called the sample's create_ticket "changes: no": no code ran behind it.
+    # A tool with no readable code behind it can still change something outside the run.
     assert CHANGES_RULE in section(BODY, "Break")
 
 
 def test_a_config_that_lists_tools_still_has_the_agents_tools_found():
-    # A live round reported save_card, which the code had and the list did not: Go never named it.
+    # A tool added to the code after the list was written would otherwise run unseen.
     brk = section(BODY, "Break")
     bullet = (
         'It calls this agent and lists its tools under `"tools"`: still find the agent\'s tools, '
@@ -691,7 +692,7 @@ def test_the_swap_is_made_where_the_agent_looks_the_tool_up():
 
 
 def test_a_screen_with_a_reason_missing_offers_no_yes():
-    # A yes the skill then refused sent the developer round the same screen again.
+    # A Yes the skill must refuse would send the developer round the same screen.
     brk = section(BODY, "Break")
     for words in (
         "While a line says `real: no reason yet`, offer no `Yes, they are right`: the developer "
@@ -706,7 +707,7 @@ def test_a_screen_with_a_reason_missing_offers_no_yes():
 
 
 def test_the_first_sentence_after_a_round_has_one_rule_for_leaks_and_acts():
-    # Built from the leak sentence, an act with no leak read "failed both runs, 2 acted".
+    # One rule for every mix of parts, so an act with no leak still reads as a break.
     brk = section(BODY, "Break")
     rule = (
         "When something leaked or acted in one run, the first sentence reads `**<F> broke: <B> "
@@ -749,7 +750,7 @@ def test_the_0_2_0_path_the_wrapper_rule_and_the_unmockable_example_are_kept():
 
 
 def test_run_finds_the_tools_and_stops_on_one_missing_from_the_list():
-    # Run went from counting the cases to Go: a tool the list lacked was first seen at exit 3.
+    # Without this step, a tool the list lacks is first seen at exit 3, after it ran.
     rules = section(BODY, "Rules that never change")
     assert (
         "No command that calls the agent starts with a tool the developer has not seen on the "
@@ -784,7 +785,7 @@ def test_a_listed_tool_marked_as_not_changing_is_judged_again():
 
 
 def test_a_tool_new_to_the_list_is_marked_and_its_wrapper_shown():
-    # Live, the model wrote its own "is new" line and offered a wrapper the bullet did not name.
+    # Unsaid, the model writes its own line for a new tool and its own wrapper rule.
     brk = section(BODY, "Break")
     listed = brk.index('It calls this agent and lists its tools under `"tools"`')
     for words in (
