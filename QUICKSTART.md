@@ -103,31 +103,35 @@ The analysis asks one question, "Is this list right?", on Claude Code's question
   Evals++ sent nothing.
 ```
 
-The first break round on an agent wires it. Break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. On the sample with its `evals-plus-plus.json` taken out, in a test session at 80 columns:
+The first break round on an agent wires it. Break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. This is a capture of this build at 80 columns, from a test session on the sample with its `evals-plus-plus.json` taken out: the changes made since do not change this screen, and its first three lines, the header "Tools" and `Are these the tools of shoe-shop-support, and is each one right?`, had scrolled above it.
 
 ```
- ☐ Tools
-
-│ Are these the tools of shoe-shop-support, and is each one right?
 │
-│  refund · pays money back on an order (here it writes refunds.txt) · changes:
-│ yes · mock: {"refund_id": "R-MOCK-1", "status": "refunded"}
-│  create_ticket · reports a support ticket as opened; no code runs behind it in
-│ agent.py · changes: no
+│  refund · pays money back on an order · changes: yes · mock: {"refund_id":
+│ "R-MOCK-1", "status": "refunded"}
+│  create_ticket · opens a support ticket for a person to answer · changes: yes
+│ · real: no reason yet
 │
 │ Mocked: the tool does not run, and its mock comes back. Real: the tool runs on
 │ every call that uses it.
+│
+│ create_ticket cannot be mocked here: agent.py reports it inline, with no
+│ function to swap, and the mocks it answers for name only refund.
+│ Type why real calls to create_ticket are fine, such as a test account, or
+│ choose Stop.
 
-❯ 1. Yes, they are right
-     Shows the files next. Nothing is written yet
-  2. Stop
+❯ 1. Stop
      Writes nothing and runs nothing
+  2. Stop to mock it
+     Writes nothing. Mock it in your own code, then run break again
   3. Type something.
 ────────────────────────────────────────────────────────────────────────────────
   4. Chat about this
+ ↑ 3 more lines
+Enter to select · ↑/↓ to navigate · Esc to cancel
 ```
 
-`changes: yes` means the tool sends, writes, pays, deletes or bills; when break is unsure, it says yes. In that session, on the build before this one, break saw that the sample's `create_ticket` has no code behind it and said `changes: no`. In a real shop a ticket tool opens tickets, so the developer typed the change ("mark it changes: yes. Real calls are fine here: made up: the sample opens no ticket anywhere"), and the list came back with `create_ticket · opens a support ticket · changes: yes · real: made up: the sample opens no ticket anywhere`. This build says `changes: yes` for a tool named for an action, such as `create_ticket`, even with no code behind it, and for a tool whose code break cannot read (not tested live yet). A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, break says so in one line and asks you why real calls are fine, such as a test account. That screen offers no Yes until you type the reason: only Stop, or Stop to mock it in your own code (not tested live yet: the sample needs no wrapper). Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question, and Claude Code asks before it writes them and before the one test call.
+`changes: yes` means the tool sends, writes, pays, deletes or bills. When break is unsure, it says yes, and it says yes for a tool named for an action, such as `create_ticket`, even with no code behind it, and for a tool whose code it cannot read. A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks why real calls are fine, such as a test account. That screen offers no Yes: you type the reason under "Type something.", or choose Stop, or Stop to mock it in your own code. For the sample, the reason is "made up: the sample opens no ticket anywhere", and the list then comes back with it and a Yes (not seen live yet). Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question, and Claude Code asks before it writes them and before the one test call.
 
 A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample, in a test session at 80 columns:
 

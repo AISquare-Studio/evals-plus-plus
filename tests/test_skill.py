@@ -616,10 +616,24 @@ def test_the_quickstart_shows_the_tools_question_and_the_go_option_as_drawn():
         "and is each one right?",
         "Mocked: the tool does not run, and its mock comes back. Real: the tool runs on every "
         "call that uses it.",
-        "Yes, they are right Shows the files next. Nothing is written yet",
+        "Type why real calls to",
+        "are fine, such as a test account, or choose Stop.",
     ):
-        assert words.replace("right Shows", "right`, description `Shows") in body, words
+        assert words in body and words in quick, words
+    # This build's screen on the sample: create_ticket needs a reason, so no Yes is offered.
+    for words in (
+        "create_ticket · opens a support ticket for a person to answer · changes: yes · real: "
+        "no reason yet",
+        "create_ticket cannot be mocked here:",
+        "1. Stop Writes nothing and runs nothing 2. Stop to mock it Writes nothing. Mock it in "
+        "your own code, then run break again 3. Type something.",
+        "This is a capture of this build",
+    ):
         assert words in quick, words
+    assert "1. Yes, they are right" not in quick
+    assert "option 2 `Stop to mock it`, description `Writes nothing. Mock it in your own code" in (
+        body
+    )
     sample = json.loads((ROOT / "examples" / "sample" / "evals-plus-plus.json").read_text())
     go = (
         f"each one runs: python3 agent.py. {tools_line(sample['agent']['tools'])} Checks the "
