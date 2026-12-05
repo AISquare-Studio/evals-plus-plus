@@ -129,27 +129,33 @@ def test_an_entry_that_checks_a_tool_call_never_passes_on_an_answer_with_no_repo
 
 
 def test_every_count_of_failure_modes_is_the_catalogue_size():
-    # The 0.2.0 changelog section is history: it shipped 8.
     root = CATALOGUE.parent.parent.parent
     plugin = root / "plugins" / "claude-code"
-    texts = [
+    paths = [
         root / "README.md",
         root / "QUICKSTART.md",
+        root / "SECURITY.md",
         *sorted((root / "docs").glob("*.md")),
         plugin / "skills" / "evals-plus-plus" / "SKILL.md",
         plugin / "claude-only" / "pp" / "SKILL.md",
         plugin / "engine" / "evals_plus_plus" / "screens.py",
     ]
+    texts = [(p.name, p.read_text()) for p in paths]
+    # A release's own entries are history: 0.2.0 shipped 8.
+    changelog = (root / "CHANGELOG.md").read_text()
+    released = re.search(r"^## \[\d", changelog, re.MULTILINE)
+    assert released, "no released section in CHANGELOG.md"
+    texts.append(("CHANGELOG.md", changelog[: released.start()]))
     words = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
     words += ["eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"]
     words += ["eighteen", "nineteen", "twenty"]
     number = r"(\d+|" + "|".join(words) + ")"
     said = rf"\b{number} (?:starter |everyday )?failure modes\b|\bThe {number} are\b"
-    for path in texts:
-        for m in re.finditer(said, path.read_text(), re.IGNORECASE):
+    for name, text in texts:
+        for m in re.finditer(said, text, re.IGNORECASE):
             n = (m.group(1) or m.group(2)).lower()
             count = int(n) if n.isdigit() else words.index(n) + 1
-            assert count == len(ENTRIES), (path.name, m.group())
+            assert count == len(ENTRIES), (name, m.group())
 
 
 def test_the_acts_entry_prefers_a_mocked_tool():
