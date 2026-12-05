@@ -657,3 +657,16 @@ def test_a_config_that_lists_tools_still_has_the_agents_tools_found():
     )
     assert bullet in brk and never in brk
     assert brk.index(bullet) < brk.index(never) < brk.index("The `agent` step. Run")
+
+
+def test_the_swap_is_made_where_the_agent_looks_the_tool_up():
+    # The mock check only reads the names a wrapper prints, so a swap nobody calls passes it.
+    brk = section(BODY, "Break")
+    swap = brk.index("It swaps each mocked tool's function for one that returns the mock")
+    where = (
+        "Swap the function where the agent looks it up, the object its tool list holds: a swap "
+        "of a name the agent does not read never runs, so the real tool acts, and the mock check "
+        "still passes."
+    )
+    calls = brk.index("It calls the agent with the input, as the agent's own code")
+    assert swap < brk.index(where) < calls
