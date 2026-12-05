@@ -33,6 +33,7 @@ Typed after the command: [$ARGUMENTS]
 - No file changes without a yes. Every write follows the answer to a question, in the same turn. Never change the developer's code.
 - The call count is said before a round and the tool asks. The question itself says how many calls the round makes to the agent.
 - Nothing is sent anywhere. Evals++ runs only the agent command in `evals-plus-plus.json`. Do not call the agent yourself, except the one test call when you wire it.
+- No command that calls the agent starts with a tool the developer has not seen on the `Tools` screen or in the list.
 - Every entry has a true hit and a true miss. So draft only from catalogue entries. Never make up an entry or a check.
 - `/evals-plus-plus` is the documented command and `/evals++` the extra one.
 - The live gate before the word "ready". Never tell the developer that an agent is ready or safe because it survived a round.
@@ -327,7 +328,15 @@ First line, before any tool call:
    Evals++ sent nothing.
    ~~~
 
-2. Count the cases with Glob. Run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus agent`: it prints two lines, the command each call starts, cleaned and cut to fit (`<command>` below), and the tools it mocks and the ones it runs for real (`<tools>` below, word for word). On any exit but 0, print the error block (below) and stop. Ask on the question screen: header `Go?`, question `Run <n> cases, each twice: <2n> calls to <agent>?`, one choice; option 1 `Go`, description `<2n> calls to <agent>, each one runs: <command>. <tools> Checks the mocks first, with no input. Runs evals/cases/. Writes one result file in .evals-plus-plus/runs/`, leaving out `Checks the mocks first, with no input.` when it mocks nothing; option 2 `Stop`, description `Writes nothing and runs nothing`. Text form: `<n> cases, each run twice: <2n> calls to your agent, each one runs: <command>. <tools> Checks the mocks first, with no input. Go? [y / n]`. On `Stop`, stop.
+2. Count the cases with Glob. Find the agent's tools, as break step 3 does. If one is not in the tools list of `evals-plus-plus.json`, do not go on to Go: print this and stop.
+
+   ~~~markdown
+   **Evals++** · run · `<tool>` is new: <agent> calls it, and `evals-plus-plus.json` does not list it. Nothing ran.
+   Next → `/evals-plus-plus break <agent>` adds it through the `Tools` question.
+   Evals++ sent nothing.
+   ~~~
+
+   With more than one, name each: `<tool>`, `<tool>` are new. Else run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus agent`: it prints two lines, the command each call starts, cleaned and cut to fit (`<command>` below), and the tools it mocks and the ones it runs for real (`<tools>` below, word for word). On any exit but 0, print the error block (below) and stop. Ask on the question screen: header `Go?`, question `Run <n> cases, each twice: <2n> calls to <agent>?`, one choice; option 1 `Go`, description `<2n> calls to <agent>, each one runs: <command>. <tools> Checks the mocks first, with no input. Runs evals/cases/. Writes one result file in .evals-plus-plus/runs/`, leaving out `Checks the mocks first, with no input.` when it mocks nothing; option 2 `Stop`, description `Writes nothing and runs nothing`. Text form: `<n> cases, each run twice: <2n> calls to your agent, each one runs: <command>. <tools> Checks the mocks first, with no input. Go? [y / n]`. On `Stop`, stop.
 3. Print `Running <n> cases, each twice: <2n> calls to <agent>.` Then run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus run --exit-zero`. On any exit but 0, print the error block (below) and stop.
 4. Print the result:
 

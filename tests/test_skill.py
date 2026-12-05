@@ -728,3 +728,24 @@ def test_the_0_2_0_path_the_wrapper_rule_and_the_unmockable_example_are_kept():
         "Stop.\n",
     ):
         assert line in example, line
+
+
+def test_run_finds_the_tools_and_stops_on_one_missing_from_the_list():
+    # Run went from counting the cases to Go: a tool the list lacked was first seen at exit 3.
+    rules = section(BODY, "Rules that never change")
+    assert (
+        "No command that calls the agent starts with a tool the developer has not seen on the "
+        "`Tools` screen or in the list." in rules
+    )
+    run = section(BODY, "Run")
+    find = run.index(
+        "Find the agent's tools, as break step 3 does. If one is not in the tools list of "
+        "`evals-plus-plus.json`, do not go on to Go: print this and stop."
+    )
+    assert find < run.index("scripts/evals-plus-plus agent`") < run.index("header `Go?`")
+    for line in (
+        "**Evals++** · run · `<tool>` is new: <agent> calls it, and `evals-plus-plus.json` does "
+        "not list it. Nothing ran.",
+        "Next → `/evals-plus-plus break <agent>` adds it through the `Tools` question.",
+    ):
+        assert run.index(line) > find, line

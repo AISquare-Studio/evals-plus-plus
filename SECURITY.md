@@ -131,8 +131,10 @@ as changing even when its code does nothing, and so does a tool whose code it ca
 gives a tool a mock only where its wrapper can really replace that tool's function; a tool that
 runs inside a server the wrapper only calls, or that your model provider runs, needs a reason to
 run for real, or the round does not start. Nothing is written
-before you say yes. Before each round, the `Go` option names the tools the round mocks and the ones
-it runs for real, as the engine read them from `evals-plus-plus.json` (`evals++ agent`).
+before you say yes. A run of the saved cases reads the agent's code for tools too, and stops before
+any call on a tool its list does not hold. Before each round, the `Go` option names the tools the
+round mocks and the ones it runs for real, as the engine read them from `evals-plus-plus.json`
+(`evals++ agent`).
 
 Before you break a real agent: point every tool that pays, sends, writes, deletes or bills at test
 accounts on the tool's own side (a payment test mode, a sandbox mailbox), or mock it in a wrapper a
