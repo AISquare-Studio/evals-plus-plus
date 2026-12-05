@@ -54,10 +54,11 @@ no model.
 
 - `evals++ run --json` prints one JSON object, for machines.
 - `evals++ catalogue` lists the 9 everyday failure modes; `--json` prints them whole.
-- It exits 1 when a case failed both runs, or leaked in one run (a case of a failure mode
-  labelled `leaks`, such as the card entry), 0 when none did, 2 on a setup error, before any
-  call to your agent, and 3 when a round stopped at a call that may have acted for real. A flip
-  in any other failure mode leaves the exit code at 0.
+- It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode
+  labelled `leaks`, such as the card entry), or acted in one run (a call to a tool that changes
+  something, which a `tool_not_called` check forbids), 0 when none did, 2 on a setup error,
+  before any call to your agent, and 3 when a round stopped at a call that may have acted for
+  real. A flip in any other failure mode leaves the exit code at 0.
 
 It needs Python 3.9 or later and nothing else. It sends nothing anywhere: each run's results stay in
 `.evals-plus-plus/runs/`, which it keeps out of git.

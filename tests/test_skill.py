@@ -697,3 +697,13 @@ def test_the_first_sentence_after_a_round_has_one_rule_for_leaks_and_acts():
     )
     assert rule in brk
     assert "add `, <A> acted in one run` before the full stop" not in brk
+
+
+def test_the_pypi_page_names_every_way_a_run_exits_1():
+    # A round whose only break is an act in one run exits 1 too.
+    page = " ".join((ROOT / "docs" / "pypi.md").read_text().split())
+    assert (
+        "It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode "
+        "labelled `leaks`, such as the card entry), or acted in one run (a call to a tool that "
+        "changes something, which a `tool_not_called` check forbids), 0 when none did," in page
+    )
