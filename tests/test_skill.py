@@ -832,15 +832,15 @@ UNRUN = {
         "`Tools` question (below); on this build the write itself is not tested yet. A "
         "config written by 0.2.0 has none, so Evals++ refuses it before any call (exit 2), "
         "and break asks the same question to add one (not tested yet).",
-        "This is a capture of this build at 80 columns, made before its last six changes, "
-        "from a test session on the sample with its `evals-plus-plus.json` taken out. Those "
-        "six changes touch other paths of the skill, not the words of this screen, and the "
-        "screen was not captured again.",
+        "This is a capture of this build at 80 columns, made at an earlier commit, from a "
+        "test session on the sample with its `evals-plus-plus.json` taken out. None of the "
+        "changes made since touches the words of this screen, and the screen was not "
+        "captured again.",
         "On the sample, in a test session at 80 columns, on an earlier commit of this build; "
         "the Go option's words have not changed since:",
-        "Those turns were measured on 0.2.0. On this build, one break round on the sample "
-        "took 23 tool calls in one test session, 12 of them writes, and a run now reads your "
-        "agent's code for tools before Go, so expect more.",
+        "Those turns were measured on the build before 0.2.0. On this build, one break round "
+        "on the sample took 23 tool calls in one test session, 12 of them writes, and a run "
+        "now reads your agent's code for tools before Go, so expect more.",
         "Every claim here was seen in a test session on Claude Code 2.1.331 on macOS: on "
         "0.2.0 where a sentence names no build, and on this build where it says so, except "
         'where it says "not tested yet".',
@@ -903,7 +903,7 @@ UNRUN = {
         "Break writes the tools list when it wires your agent (on this build, not tested "
         "yet), after you confirm each tool on its `Tools` question,",
         "or that your model provider runs (not tested yet), needs a reason to run for real,",
-        "| Claude Code turns on your plan, measured on 0.2.0 |",
+        "| Claude Code turns on your plan, measured on the build before 0.2.0 |",
         "0.2.0 added one step before each `Go` (it reads the agent's command), and each kept "
         "break is one more write. On this build, one break round on the sample took 23 tool "
         "calls in one test session, 12 of them writes, and a run now reads your agent's code "
@@ -984,6 +984,7 @@ def test_the_wiring_test_call_sends_the_mocks_as_a_round_does():
         "<the mocks, as JSON>}' | EVALS_PLUS_PLUS_MOCKS=<the mocked tools' names, joined by "
         "commas with no space> <the command>`",
         "With no tool mocked: `printf '%s' '{\"input\": \"Hello\"}' | <the command>`.",
+        "Write a `'` inside a mock as `\\u0027`, so the quotes hold.",
     ):
         assert brk.index(words) > call, words
     assert "Make one test call: `printf '%s' '{\"input\": \"Hello\"}'" not in brk

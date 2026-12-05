@@ -121,7 +121,7 @@ After Go, each input runs twice. Evals++ then shows each input that failed both 
 
 With one break, the choices are `Keep it` and `Dismiss`. Nothing is saved before your answer.
 
-The round ends with the screen at the top of this page. `Survived 13 of 23` counts the inputs that did not break: they did not fail both runs, or leak in one. Your answer to "Keep?" does not change it: it only decides which breaks are saved. The last line of every command is `Evals++ sent nothing.`
+The round ends with the screen at the top of this page. `Survived 13 of 23` counts the inputs that did not break: they did not fail both runs, or, on this build, leak or act in one. Your answer to "Keep?" does not change it: it only decides which breaks are saved. The last line of every command is `Evals++ sent nothing.`
 
 **A run** (`/evals-plus-plus run`) asks the same `Go?` question with its call count, runs every saved case twice, and prints what failed both runs, what leaked in one run (in Claude Code, not tested yet), what flipped, and a fix line for each failure.
 
@@ -159,7 +159,7 @@ The full list of what Evals++ keeps, runs and sends is in [SECURITY.md](SECURITY
 
 Evals++ is free and open source. What you spend is your Claude plan and your agent's own calls:
 
-| | Calls to your agent | Claude Code turns on your plan, measured on 0.2.0 | Time, in the test sessions |
+| | Calls to your agent | Claude Code turns on your plan, measured on the build before 0.2.0 | Time, in the test sessions |
 |---|---|---|---|
 | One analysis | 0 | about 9 | under half a minute |
 | One break round of about 20 inputs | about 40, never more than 50 | 14 to 15 | 1.1 to 1.4 minutes, plus your agent's time per call |

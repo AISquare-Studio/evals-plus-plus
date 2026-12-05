@@ -103,7 +103,7 @@ The analysis asks one question, "Is this list right?", on Claude Code's question
   Evals++ sent nothing.
 ```
 
-The first break round on an agent wires it. On this build, break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. This is a capture of this build at 80 columns, made before its last six changes, from a test session on the sample with its `evals-plus-plus.json` taken out. Those six changes touch other paths of the skill, not the words of this screen, and the screen was not captured again. Its first three lines, the header "Tools" and `Are these the tools of shoe-shop-support, and is each one right?`, had scrolled above it.
+The first break round on an agent wires it. On this build, break reads your agent's code, finds every tool it can call, and asks one question, "Tools", with each tool on its own line. This is a capture of this build at 80 columns, made at an earlier commit, from a test session on the sample with its `evals-plus-plus.json` taken out. None of the changes made since touches the words of this screen, and the screen was not captured again. Its first three lines, the header "Tools" and `Are these the tools of shoe-shop-support, and is each one right?`, had scrolled above it.
 
 ```
 │
@@ -201,7 +201,7 @@ Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color
 | One break round of about 20 inputs | about 40 | 14 to 15 in three test sessions | 1.1 to 1.4 minutes in those sessions, plus your agent's time per call, plus your answers |
 | One run of 5 saved cases | 10 | 9 in one test session | under half a minute, plus your agent's time per call |
 
-Those turns were measured on 0.2.0. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more.
+Those turns were measured on the build before 0.2.0. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more.
 
 The agents in those sessions were local scripts that answer at once; a real agent adds its own time to every call. Claude Code counts one turn for each tool it uses. Your agent's own model cost per call is yours, times the calls above. Nothing reaches AISquare: no account, no key of ours.
 
