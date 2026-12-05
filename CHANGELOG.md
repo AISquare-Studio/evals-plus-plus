@@ -56,17 +56,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tool it can call, those the model provider runs included when the agent's request names them,
   on one question screen, `Tools`: each tool's name, what it does, whether it changes something,
   and its mock or its reason to run for real. When unsure whether a tool changes something, it
-  says it does, and a tool named for an action, or whose code it cannot read, counts as
-  changing. It gives a tool a mock only where the wrapper can really replace that tool's
-  function, and asks for a reason, such as a test account, or stops, where it cannot. Nothing is
-  written before your yes. The wrapper it writes answers the mock check, swaps a mocked tool by
-  its name, never by whether the mock is truthy, and reports each call with its arguments and
-  whether it was mocked. An agent with no tools gets `"tools": {}`, and a 0.2.0 config with no
-  tools list gets one through the same question. With a tools list, break still finds the
-  agent's tools, and one missing from the list, or one listed as `"changes": false` that the
-  changes rule says changes something, goes through the same question before a round.
-  In Claude Code, `/evals-plus-plus run` finds the tools too, and stops before Go on one missing
-  from the list (not tested live yet).
+  says it does, and a tool named for an action, or whose code it cannot read, counts as changing.
+  It gives a tool a mock only where the wrapper can really replace that tool's function, and asks
+  for a reason, such as a test account, or stops, where it cannot. Nothing is written before your
+  yes. The wrapper it is told to write answers the mock check, swaps a mocked tool by its name,
+  never by whether the mock is truthy, and reports each call with its arguments and whether it
+  was mocked (no wrapper it wrote has run yet). An agent with no tools gets `"tools": {}`, and a
+  0.2.0 config with no tools list gets one through the same question (not tested live yet). With
+  a tools list, break still finds the agent's tools, and one missing from the list, or one listed
+  as `"changes": false` that the changes rule says changes something (not tested live yet), goes
+  through the same question before a round. In Claude Code, `/evals-plus-plus run` finds the
+  tools too, and stops before Go on one missing from the list (not tested live yet).
+- The wiring's one test call sends the mocks, as a round does, so a mocked tool does not run for
+  real on it.
 - **The `Go` option names the tools.** `evals++ agent` prints a second line under the command:
   the tools the config mocks and the ones it runs for real, with each real one's reason, or `No
   tools listed.` The `Go` option of a break round and of a run carries it word for word, and says

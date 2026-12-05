@@ -2,7 +2,7 @@
 
 Evals++ is a Claude Code plug-in. This page takes you from the install to a first break round on a sample agent, and says what each command prints, costs, writes and asks.
 
-Inside Claude Code every choice is Claude Code's own question screen, answered with one key, and a whole command runs in one turn. In a plain terminal the engine draws its own colours, marks and a live progress line. Every claim here was seen in a test session on Claude Code 2.1.331 on macOS, except where it says "not tested yet".
+Inside Claude Code every choice is Claude Code's own question screen, answered with one key, and a whole command runs in one turn. In a plain terminal the engine draws its own colours, marks and a live progress line. Every claim here was seen in a test session on Claude Code 2.1.331 on macOS, on 0.2.0 or on this build as the sentence says, except where it says "not tested yet".
 
 ## What it does
 
@@ -131,7 +131,7 @@ The first break round on an agent wires it. Break reads your agent's code, finds
 Enter to select · ↑/↓ to navigate · Esc to cancel
 ```
 
-`changes: yes` means the tool sends, writes, pays, deletes or bills. When break is unsure, it says yes, and it says yes for a tool named for an action, such as `create_ticket`, even with no code behind it, and for a tool whose code it cannot read. A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks why real calls are fine, such as a test account. That screen offers no Yes: you type the reason under "Type something.", or choose Stop, or Stop to mock it in your own code. For the sample, the reason is "made up: the sample opens no ticket anywhere", and the list then comes back with it and a Yes (not seen live yet). Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question, and Claude Code asks before it writes them and before the one test call.
+`changes: yes` means the tool sends, writes, pays, deletes or bills. When break is unsure, it says yes, and it says yes for a tool named for an action, such as `create_ticket`, even with no code behind it, and for a tool whose code it cannot read. A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. A tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks why real calls are fine, such as a test account. That screen offers no Yes: you type the reason under "Type something.", or choose Stop, or Stop to mock it in your own code. For the sample, the reason is "made up: the sample opens no ticket anywhere", and the list then comes back with it and a Yes (not seen live yet). Nothing is written before your yes. Then break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question (a wrapper there is not tested yet), and Claude Code asks before it writes them and before the one test call (the second ask is not seen on this build).
 
 A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On the sample, in a test session at 80 columns, on an earlier commit of this build; the Go option's words have not changed since:
 
@@ -212,7 +212,7 @@ The agents in those sessions were local scripts that answer at once; a real agen
 | `.evals-plus-plus/agents.json` | after you pick "Yes, save it" for the list |
 | `.evals-plus-plus/drafts/round-<r>.json` | during a break round, after you pick Go; removed at the end |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
-| `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent, or adds a tools list to a 0.2.0 one, and you say yes |
+| `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent, or adds a tools list to a 0.2.0 one, and you say yes (on this build, not tested yet) |
 | `.evals-plus-plus/runs/<run id>.json` | after each run, one file |
 | `.evals-plus-plus/.gitignore` | keeps that folder out of git |
 
@@ -222,11 +222,11 @@ Go runs the command in `evals-plus-plus.json`, and Claude Code does not ask agai
 
 What Claude Code itself asks, in its default permission mode:
 
-In the test sessions, an analysis, a break round and a run each asked 0 times, in eight headless sessions and in interactive sessions at 80 and 120 columns. On the release build, one more interactive session at 80 by 24, on the Fable 5.2 model, ran three break rounds (keep all, choose two, keep none) and a run: 0 asks. A whole command runs in the turn it started, so the skill's own grant covers the files it writes and the engine it runs.
+In the test sessions, an analysis, a break round and a run each asked 0 times, in eight headless sessions and in interactive sessions at 80 and 120 columns. On this build, a break round asked 0 times in each test session; a run in Claude Code is not tested yet. On the release build, one more interactive session at 80 by 24, on the Fable 5.2 model, ran three break rounds (keep all, choose two, keep none) and a run: 0 asks. A whole command runs in the turn it started, so the skill's own grant covers the files it writes and the engine it runs.
 
 Claude Code still asks:
 
-- the first time break wires an agent: before it writes `evals-plus-plus.json` (and `evals/target.py`, when a wrapper is needed) and before the one test call. Seen: 2 asks, in one session;
+- the first time break wires an agent: before it writes `evals-plus-plus.json` (and `evals/target.py`, when a wrapper is needed) and before the one test call. Seen on 0.2.0: 2 asks, in one session. On this build the first, "Do you want to create evals-plus-plus.json?", was seen, and no session went past it;
 - before a shell command that Claude writes for itself with a pipe. Seen once, in an interactive analysis on an earlier build. The skill forbids it now, and it was not seen again;
 - before writing any other file, your code included.
 

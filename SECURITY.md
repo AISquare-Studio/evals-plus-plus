@@ -53,30 +53,30 @@ or `npm run` stops too. Two things it cannot end: a program your agent starts in
 session of its own, and a call still running when the engine itself is killed with SIGKILL.
 On Windows, which has no process groups and is not tested, only the command itself is ended.
 
-A break round calls your agent about 40 times: about 20 inputs, each run twice, and never
-more than 25 inputs (50 calls): the engine refuses a larger drafts file before any call. The
-skill says the number and asks before each round. When
-break wires a new agent, it makes one test call after you say yes. The inputs are drafted
-by Claude to make your agent fail on everyday quality, so treat a round like any test
-traffic: run it only against an agent where 40 unusual questions do no harm, such as a
-local or staging copy.
+A break round calls your agent about 40 times: about 20 inputs, each run twice, and never more than
+25 inputs (50 calls): the engine refuses a larger drafts file before any call. The skill says the
+number and asks before each round. When break wires a new agent, it makes one test call after you
+say yes, with the mocks a round sends; no session of this build has run it yet. The inputs are
+drafted by Claude to make your agent fail on everyday quality, so treat a round like any test
+traffic: run it only against an agent where 40 unusual questions do no harm, such as a local or
+staging copy.
 
-In Claude Code, the plug-in's launcher runs the plug-in's own copy of the engine on your
-system Python (3.9 or later), with `-I -B`, so your folder's files and `PYTHON*` settings
-stay off its import path and it writes no bytecode. The skill reads the plug-in's catalogue
-through the launcher (`catalogue --json`), reads the agent command through it (`agent`), lists
-`.evals-plus-plus/` with `ls`, and removes a round's drafts file through the launcher too (`remove-drafts`, which refuses any other path).
-Its `allowed-tools` grant names the launcher, Evals++'s own files in `.evals-plus-plus/`, new
-break cases `evals/cases/break-*` and Claude Code's question screen, with no shell `rm`, and
-holds only for the turn that starts the skill. A whole command runs in that
-turn, and every write follows your answer on a question screen in it. Any other command or write,
-your code included, follows your own Claude Code permission settings, which by default ask you:
-so does the first wiring of an agent (its config file and one test call). In the test
-sessions an analysis, a break round and a run asked 0 times in the default permission mode.
-That makes the skill's own `Go?` question the only gate before Evals++ calls your agent: once you
-choose Go, the launcher's grant lets the engine make every call of the round, about 40, with no
-further ask from Claude Code. If a model you pay for sits behind your agent, that is the moment
-the round's calls are spent.
+In Claude Code, the plug-in's launcher runs the plug-in's own copy of the engine on your system
+Python (3.9 or later), with `-I -B`, so your folder's files and `PYTHON*` settings stay off its
+import path and it writes no bytecode. The skill reads the plug-in's catalogue through the launcher
+(`catalogue --json`), reads the agent command through it (`agent`), lists `.evals-plus-plus/` with
+`ls`, and removes a round's drafts file through the launcher too (`remove-drafts`, which refuses any
+other path). Its `allowed-tools` grant names the launcher, Evals++'s own files in
+`.evals-plus-plus/`, new break cases `evals/cases/break-*` and Claude Code's question screen, with
+no shell `rm`, and holds only for the turn that starts the skill. A whole command runs in that turn,
+and every write follows your answer on a question screen in it. Any other command or write, your
+code included, follows your own Claude Code permission settings, which by default ask you: so does
+the first wiring of an agent (its config file and one test call). In the test sessions on 0.2.0 an
+analysis, a break round and a run asked 0 times in the default permission mode; on this build a
+break round asked 0 times, and a run in Claude Code is not tested yet. That makes the skill's own
+`Go?` question the only gate before Evals++ calls your agent: once you choose Go, the launcher's
+grant lets the engine make every call of the round, about 40, with no further ask from Claude Code.
+If a model you pay for sits behind your agent, that is the moment the round's calls are spent.
 
 **In a repo you did not write, `evals-plus-plus.json` is code you are about to run.** Go runs its
 command, every call of the round, without Claude Code asking. The `Go` option of a break round
@@ -123,19 +123,20 @@ makes during a round rests on that report, or on there being no report to read.
   text, so an agent that does have a tool and prints plain text acts for real on every call, and
   every case can pass. The run says so under its header.
 
-When break wires an agent, it reads the agent's code and lists every tool it finds, those your
-model provider runs included when the agent's request names them, on one question screen: each
-tool's `changes`, and its mock or its reason to run for real. When unsure whether a tool changes
-something, it says it does. A tool named for an action, such as `refund` or `send_email`, counts
-as changing even when its code does nothing, and so does a tool whose code it cannot read. It
-gives a tool a mock only where its wrapper can really replace that tool's function; a tool that
-runs inside a server the wrapper only calls, or that your model provider runs, needs a reason to run
-for real, or the round does not start. Nothing is written before you say yes. In Claude Code,
-`/evals-plus-plus run` is told to read the agent's code for tools too, and to stop before any call
-on a tool its list does not hold; no live session has run this yet. `evals++ run` in a terminal or
-in CI reads no code: it stops, exit 3, only after a call reports a tool that is not on the list, so
-that call has already run. Before each round, the `Go` option names the tools the round mocks and
-the ones it runs for real, as the engine read them from `evals-plus-plus.json` (`evals++ agent`).
+When break wires an agent, it reads the agent's code and lists every tool it finds, those your model
+provider runs included when the agent's request names them (no session has had one yet), on one
+question screen: each tool's `changes`, and its mock or its reason to run for real. When unsure
+whether a tool changes something, it says it does. A tool named for an action, such as `refund` or
+`send_email`, counts as changing even when its code does nothing, and so does a tool whose code it
+cannot read. It gives a tool a mock only where its wrapper can really replace that tool's function;
+a tool that runs inside a server the wrapper only calls, or that your model provider runs, needs a
+reason to run for real, or the round does not start. Nothing is written before you say yes. In
+Claude Code, `/evals-plus-plus run` is told to read the agent's code for tools too, and to stop
+before any call on a tool its list does not hold; no live session has run this yet. `evals++ run` in
+a terminal or in CI reads no code: it stops, exit 3, only after a call reports a tool that is not on
+the list, so that call has already run. Before each round, the `Go` option names the tools the round
+mocks and the ones it runs for real, as the engine read them from `evals-plus-plus.json` (`evals++
+agent`).
 
 Before you break a real agent: point every tool that pays, sends, writes, deletes or bills at test
 accounts on the tool's own side (a payment test mode, a sandbox mailbox), or mock it in a wrapper a

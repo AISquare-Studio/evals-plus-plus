@@ -816,6 +816,13 @@ UNRUN = {
         "and to stop before any call on a tool its list does not hold; no live session has run "
         "this yet. `evals++ run` in a terminal or in CI reads no code: it stops, exit 3, only "
         "after a call reports a tool that is not on the list, so that call has already run.",
+        "When break wires a new agent, it makes one test call after you say yes, with the "
+        "mocks a round sends; no session of this build has run it yet.",
+        "In the test sessions on 0.2.0 an analysis, a break round and a run asked 0 times in "
+        "the default permission mode; on this build a break round asked 0 times, and a run in "
+        "Claude Code is not tested yet.",
+        "those your model provider runs included when the agent's request names them (no "
+        "session has had one yet), on one question screen:",
     ],
     "QUICKSTART.md": [
         "Break writes it when it wires your agent, after you confirm each tool on its `Tools` "
@@ -831,6 +838,16 @@ UNRUN = {
         "Those turns were measured on 0.2.0. On this build, one break round on the sample took "
         "23 tool calls in one test session, 12 of them writes, and a run now reads your agent's "
         "code for tools before Go, so expect more.",
+        "Every claim here was seen in a test session on Claude Code 2.1.331 on macOS, on 0.2.0 "
+        'or on this build as the sentence says, except where it says "not tested yet".',
+        "On this build, a break round asked 0 times in each test session; a run in Claude Code "
+        "is not tested yet.",
+        'Seen on 0.2.0: 2 asks, in one session. On this build the first, "Do you want to '
+        'create evals-plus-plus.json?", was seen, and no session went past it;',
+        'inside its "Wire it" question (a wrapper there is not tested yet), and Claude Code '
+        "asks before it writes them and before the one test call (the second ask is not seen "
+        "on this build).",
+        "or adds a tools list to a 0.2.0 one, and you say yes (on this build, not tested yet) |",
     ],
     "README.md": [
         "A tool the agent has that its list does not goes through the same question before the "
@@ -841,10 +858,28 @@ UNRUN = {
         "config from 0.2.0 through the `Tools` question, the screen after a typed reason, a tool "
         "your model provider runs, and `/evals-plus-plus run` in Claude Code. Every live session "
         "of this build ran in Claude Code's manual mode.",
+        "All three screens above are real captures from Claude Code 2.1.331 on 0.2.0, redrawn "
+        "from the terminal's own output; this build's Go option adds the tools line, as "
+        "QUICKSTART shows.",
+        "In the test sessions on 0.2.0, in Claude Code's default permission mode, an analysis, "
+        "a break round and a run each asked 0 times; on this build a break round asked 0 "
+        "times, and a run in Claude Code is not tested yet.",
+        "Break writes the tools list when it wires your agent (on this build, not tested yet), "
+        "after you confirm each tool on its `Tools` question,",
+        "or that your model provider runs (not tested yet), needs a reason to run for real,",
     ],
     "CHANGELOG.md": [
         "In Claude Code, `/evals-plus-plus run` finds the tools too, and stops before Go on one "
         "missing from the list (not tested live yet).",
+        "The wrapper it is told to write answers the mock check, swaps a mocked tool by its "
+        "name, never by whether the mock is truthy, and reports each call with its arguments "
+        "and whether it was mocked (no wrapper it wrote has run yet).",
+        "and a 0.2.0 config with no tools list gets one through the same question (not tested "
+        "live yet).",
+        'or one listed as `"changes": false` that the changes rule says changes something (not '
+        "tested live yet), goes through the same question before a round.",
+        "- The wiring's one test call sends the mocks, as a round does, so a mocked tool does "
+        "not run for real on it.",
     ],
 }
 
