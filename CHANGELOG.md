@@ -63,7 +63,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its name, never by whether the mock is truthy, and reports each call with its arguments and
   whether it was mocked. An agent with no tools gets `"tools": {}`, and a 0.2.0 config with no
   tools list gets one through the same question. With a tools list, break still finds the
-  agent's tools, and one missing from the list goes through the same question before a round.
+  agent's tools, and one missing from the list, or one listed as `"changes": false` that the
+  changes rule says changes something, goes through the same question before a round.
   `/evals-plus-plus run` finds the tools too, and stops before Go on one missing from the list.
 - **The `Go` option names the tools.** `evals++ agent` prints a second line under the command:
   the tools the config mocks and the ones it runs for real, with each real one's reason, or `No

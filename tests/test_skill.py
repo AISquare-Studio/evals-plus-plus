@@ -647,9 +647,11 @@ def test_a_config_that_lists_tools_still_has_the_agents_tools_found():
     brk = section(BODY, "Break")
     bullet = (
         'It calls this agent and lists its tools under `"tools"`: still find the agent\'s tools, '
-        "as below. If one is not in the list, ask the `Tools` question with it added, then show "
-        "the file with it added, and nothing else in it changed, and ask `Wire it`, all before "
-        "the `agent` step. Else go on to the `agent` step, the last of this step."
+        "as below, and judge each listed tool marked `changes: false` again by the changes rule. "
+        "If one is not in the list, or the rule says a tool marked `changes: false` changes "
+        "something, ask the `Tools` question with it added or shown as `changes: yes`, then show "
+        "the file with those changes, and nothing else in it changed, and ask `Wire it`, all "
+        "before the `agent` step. Else go on to the `agent` step, the last of this step."
     )
     never = (
         "A round never starts with a tool the developer has not seen on the `Tools` screen or in "
@@ -749,3 +751,17 @@ def test_run_finds_the_tools_and_stops_on_one_missing_from_the_list():
         "Next → `/evals-plus-plus break <agent>` adds it through the `Tools` question.",
     ):
         assert run.index(line) > find, line
+
+
+def test_a_listed_tool_marked_as_not_changing_is_judged_again():
+    # A wrong "changes: false" from an older build would otherwise stay in the config for good.
+    brk = section(BODY, "Break")
+    again = (
+        "still find the agent's tools, as below, and judge each listed tool marked "
+        "`changes: false` again by the changes rule."
+    )
+    shown = (
+        "or the rule says a tool marked `changes: false` changes something, ask the `Tools` "
+        "question with it added or shown as `changes: yes`,"
+    )
+    assert brk.index(again) < brk.index(shown) < brk.index("The `agent` step. Run")
