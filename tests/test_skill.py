@@ -762,6 +762,7 @@ def test_run_finds_the_tools_and_stops_on_one_missing_from_the_list():
         "`evals-plus-plus.json`, do not go on to Go: print this and stop."
     )
     assert find < run.index("scripts/evals-plus-plus agent`") < run.index("header `Go?`")
+    assert "With more than one, name each: `<tool>`, `<tool>` are new." in run
     for line in (
         "**Evals++** · run · `<tool>` is new: <agent> calls it, and `evals-plus-plus.json` does "
         "not list it. Nothing ran.",
