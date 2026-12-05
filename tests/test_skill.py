@@ -378,7 +378,8 @@ def test_a_leak_in_one_run_is_offered_as_a_break_and_counted_as_one():
     assert "8. Show only the inputs under `FAILED BOTH RUNS` and `LEAKED IN ONE RUN`" in brk
     each = "`✗ run <i> · <check>: <seen>` line for each check that failed in the run that leaked"
     assert each in brk
-    assert "`**<F> broke: <B> failed both runs, <L> leaked in one run.**`" in brk
+    first = "`**<F> broke: <B> failed both runs, <L> leaked in one run, <A> acted in one run.**`"
+    assert first in brk
     assert "N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts" in brk
     run = section(BODY, "Run")
     assert "✗ **#<n>** `<case>` leaked in run <i>: <check> <what it saw, in words>." in run
@@ -535,7 +536,7 @@ def test_an_act_in_one_run_is_offered_as_a_break_as_a_leak_is():
         "8. Show only the inputs under `FAILED BOTH RUNS` and `LEAKED IN ONE RUN`, and those "
         "under `ACTED IN ONE RUN`, one block each",
         "An item under `ACTED IN ONE RUN` is shown the same way, for the run that made the call.",
-        "add `, <A> acted in one run` before the full stop, and F is B plus L plus A.",
+        "leaving out a part that is 0, where F is B plus L plus A.",
         "and minus its `ACTED IN ONE RUN (<n>)` count.",
         "When nothing is under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` or `ACTED IN ONE RUN`:",
     ):
@@ -684,3 +685,15 @@ def test_a_screen_with_a_reason_missing_offers_no_yes():
     ):
         assert words in brk, words
     assert "a yes is not an answer" not in BODY
+
+
+def test_the_first_sentence_after_a_round_has_one_rule_for_leaks_and_acts():
+    # Built from the leak sentence, an act with no leak read "failed both runs, 2 acted".
+    brk = section(BODY, "Break")
+    rule = (
+        "When something leaked or acted in one run, the first sentence reads `**<F> broke: <B> "
+        "failed both runs, <L> leaked in one run, <A> acted in one run.**`, leaving out a part "
+        "that is 0, where F is B plus L plus A."
+    )
+    assert rule in brk
+    assert "add `, <A> acted in one run` before the full stop" not in brk
