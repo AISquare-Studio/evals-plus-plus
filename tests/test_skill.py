@@ -640,3 +640,20 @@ CHANGES_RULE = (
 def test_a_tool_named_for_an_action_or_run_out_of_sight_changes_something():
     # A live wiring called the sample's create_ticket "changes: no": no code ran behind it.
     assert CHANGES_RULE in section(BODY, "Break")
+
+
+def test_a_config_that_lists_tools_still_has_the_agents_tools_found():
+    # A live round reported save_card, which the code had and the list did not: Go never named it.
+    brk = section(BODY, "Break")
+    bullet = (
+        'It calls this agent and lists its tools under `"tools"`: still find the agent\'s tools, '
+        "as below. If one is not in the list, ask the `Tools` question with it added, then show "
+        "the file with it added, and nothing else in it changed, and ask `Wire it`, all before "
+        "the `agent` step. Else go on to the `agent` step, the last of this step."
+    )
+    never = (
+        "A round never starts with a tool the developer has not seen on the `Tools` screen or in "
+        "the list."
+    )
+    assert bullet in brk and never in brk
+    assert brk.index(bullet) < brk.index(never) < brk.index("The `agent` step. Run")

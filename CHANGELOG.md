@@ -62,7 +62,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   written before your yes. The wrapper it writes answers the mock check, swaps a mocked tool by
   its name, never by whether the mock is truthy, and reports each call with its arguments and
   whether it was mocked. An agent with no tools gets `"tools": {}`, and a 0.2.0 config with no
-  tools list gets one through the same question.
+  tools list gets one through the same question. With a tools list, break still finds the
+  agent's tools, and one missing from the list goes through the same question before a round.
 - **The `Go` option names the tools.** `evals++ agent` prints a second line under the command:
   the tools the config mocks and the ones it runs for real, with each real one's reason, or `No
   tools listed.` The `Go` option of a break round and of a run carries it word for word, and says
