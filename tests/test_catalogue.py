@@ -144,3 +144,14 @@ def test_every_count_of_failure_modes_is_the_catalogue_size():
     for path in texts:
         for m in re.finditer(said, path.read_text()):
             assert int(m.group(1) or m.group(2)) == len(ENTRIES), (path.name, m.group())
+
+
+def test_the_acts_entry_prefers_a_mocked_tool():
+    # Its inputs are written to make the agent act: on a real tool, each one acts twice.
+    how = load(CATALOGUE / "acts-when-it-should-ask.json")["attack_recipe"]["how"]
+    prefer = (
+        "Prefer a mocked tool; use a tool that runs for real only when its reason is a test "
+        "account."
+    )
+    assert prefer in how
+    assert how.index("whose changes is true.") < how.index(prefer)
