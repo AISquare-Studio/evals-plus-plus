@@ -415,6 +415,19 @@ def test_refuses_when_the_branch_is_checked_out_here(repo):
     assert "checked out here" in e.message
 
 
+def test_the_refusal_names_this_worktree_here_and_that_one_elsewhere(tmp_path, repo):
+    git(repo, "checkout", "-q", "-b", BRANCH)
+    assert refused(repo).message == (
+        f"The branch {BRANCH} is checked out here, so it cannot move. "
+        "Switch this worktree to another branch."
+    )
+    git(repo, "checkout", "-q", "main")
+    git(repo, "worktree", "add", "-q", str(tmp_path / "other"), BRANCH)
+    assert refused(repo).message.endswith(
+        ", so it cannot move. Switch that worktree to another branch."
+    )
+
+
 @pytest.mark.parametrize("keep", [None, "user.name", "user.email"])
 def test_refuses_without_both_a_user_name_and_email(tmp_path, monkeypatch, keep):
     nobody = new_repo(tmp_path / "repo", identity=False)
