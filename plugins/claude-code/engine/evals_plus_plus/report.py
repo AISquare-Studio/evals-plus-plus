@@ -934,7 +934,7 @@ WIDTHS
 .steps thead,.runs thead{display:none}
 .steps tr,.runs tr{border:1px solid var(--line);border-radius:12px;padding:2px 18px;
 margin-top:12px}
-.steps td,.runs td{position:relative;padding:10px 0 10px 120px;min-height:42px}
+.steps td,.runs td{position:relative;padding:10px 0 10px 120px;min-height:52px}
 .steps td:last-child,.runs td:last-child{border-bottom:0}
 .steps td::before,.runs td::before{position:absolute;left:0;top:13px;width:106px;
 font-size:11.5px;line-height:1.3;text-transform:uppercase;letter-spacing:.07em;
