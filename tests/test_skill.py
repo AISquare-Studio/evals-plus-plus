@@ -951,6 +951,7 @@ UNRUN = {
         "is saved without your answer.",
         "A break round is told to write its entry's label into every draft (not tested live yet).",
         "and the analysis is told to read such a case as FAILING (not tested live yet).",
+        "in Claude Code the report says the same (not tested live yet).",
         "those the model provider runs included when the agent's request names them (no "
         "session has had one yet),",
         "and a tool named for an action counts as changing, and so does one whose code it "

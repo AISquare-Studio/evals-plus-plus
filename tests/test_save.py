@@ -349,3 +349,33 @@ def test_the_docs_say_what_commit_prints_with_no_remote(doc):
     root = Path(__file__).resolve().parent.parent
     assert NO_REMOTE_DOC in " ".join((root / doc).read_text().split())
     assert f"`{gitreport.NO_REMOTE}`" in NO_REMOTE_DOC
+
+
+NO_REMOTE_SAID = "This repo has no remote yet."
+CHANGELOG_ITEMS = (
+    f"a step no case reaches says `{report.UNREACHED}` under Latest and Change, as its box does, "
+    'and so does an agent found but not wired, in the steps table and in "This run against the '
+    'last".',
+    "A `report.html` that would pass 200 KB draws less and says how much less. It is not a hard "
+    "cap:",
+    "The four report files are written all or none:",
+    "`--commit` takes `evals/` as it is on disk,",
+    f"With no remote it says `{NO_REMOTE_SAID}` and writes `{gitreport.NO_REMOTE}` in the push "
+    "command,",
+    'A branch checked out in this worktree is refused with "Switch this worktree to another '
+    'branch."',
+    "`--json` with `--write` or `--commit` is refused in one line, exit 2.",
+    "A path only in a wrapper's comment names no agent, and comments are read by the wrapper's "
+    "language",
+    "A `cd` into a saved agent's folder names it when the command and the wrapper name no saved "
+    "path.",
+)
+
+
+def test_the_changelog_lists_the_reports_later_items():
+    root = Path(__file__).resolve().parent.parent
+    changelog = (root / "CHANGELOG.md").read_text()
+    unreleased = " ".join(changelog[: changelog.index("\n## [0.2.0]")].split())
+    for item in CHANGELOG_ITEMS:
+        assert item in unreleased, item
+    assert NO_REMOTE_SAID in Path(save.__file__).read_text()

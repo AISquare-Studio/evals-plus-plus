@@ -64,6 +64,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   push command; nothing is pushed. In Claude Code the analysis shows the canvas once an agent is
   wired, and after that analysis, a break round or a run one question offers to save the report
   and put it on the branch (not tested live yet). `evals++ --help` lists `report`.
+- On the report page, a step no case reaches says `no case reaches it` under Latest and Change, as
+  its box does, and so does an agent found but not wired, in the steps table and in "This run
+  against the last". A step that cases reach but no run has read yet still says `not run yet`.
+- A `report.html` that would pass 200 KB draws less and says how much less. It is not a hard cap:
+  with more than about 100 tools, or about 150 agents found but not wired, it can still pass
+  200 KB.
+- The four report files are written all or none: each is written beside its place before any is
+  swapped in, so a write that fails, as when `report.html` is a folder or the disk is full, leaves
+  the last report as it was.
+- `--commit` takes `evals/` as it is on disk, so case edits you have not committed and untracked
+  files under `evals/` go on the branch too; files git ignores stay out. With no remote it says
+  `This repo has no remote yet.` and writes `<remote>` in the push command, for your remote's
+  name; in Claude Code the report says the same (not tested live yet). A branch checked out in
+  this worktree is refused with "Switch this worktree to another branch." `--json` with `--write`
+  or `--commit` is refused in one line, exit 2.
+- The canvas reads which agent is wired more closely, so a wired agent is not counted twice in
+  these shapes. A path only in a wrapper's comment names no agent, and comments are read by the
+  wrapper's language (`//` and `/* */` in JavaScript and TypeScript, `#` in the rest), so a glob
+  such as `cases/*.json` or Python's `//` is code. A `cd` into a saved agent's folder names it
+  when the command and the wrapper name no saved path. An `sh -c` line is named after the script
+  it runs. A root `agent.py` is not named by a longer saved path ending in it, such as
+  `vendor/agent.py`.
 - **Break wires the tools.** When break wires an agent, it reads the agent's code and lists every
   tool it can call, those the model provider runs included when the agent's request names them
   (no session has had one yet), on one question screen, `Tools`: each tool's name, what it does,
