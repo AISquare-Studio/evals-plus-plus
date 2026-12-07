@@ -63,6 +63,8 @@ Z95 = 1.96
 _EPS = 1e-9
 SCRIPT_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".rb")
 SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
+# A comment in a wrapper may name an agent it does not run. Newlines stay, for `^` matches.
+_COMMENT = re.compile(r"/\*.*?\*/|(?:^|(?<=\s))(?:#|//)[^\n]*", re.S | re.M)
 # A wrapper is a short script; a bigger file named in the command is not read for agent names.
 WRAPPER_BYTES = 256 * 1024
 
@@ -180,14 +182,16 @@ def _same_file(folder: Path, word: str, path: object) -> bool:
 
 
 def _wrapper_texts(folder: Path, command: list[str]) -> list[str]:
-    """The text of each file in the folder that a word of the command names: the wrapper."""
+    """The text, comments taken out, of each file in the folder that a word of the command
+    names: the wrapper."""
     texts, inside = [], folder.resolve()
     for word in command:
         try:
             path = (folder / word).resolve()
             path.relative_to(inside)
             if path.is_file() and path.stat().st_size <= WRAPPER_BYTES:
-                texts.append(path.read_bytes().decode("utf-8", "replace"))
+                text = path.read_bytes().decode("utf-8", "replace")
+                texts.append(_COMMENT.sub(lambda m: "\n" * m.group().count("\n"), text))
         except (OSError, RuntimeError, ValueError):
             continue
     return texts

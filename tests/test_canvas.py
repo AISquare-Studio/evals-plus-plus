@@ -532,6 +532,32 @@ def test_a_shell_line_is_named_after_the_script_it_runs(tmp_path, command, name)
     assert build_canvas(folder, WHEN, None)["agents"][0]["name"] == name
 
 
+RUNS_ROOT = 'import subprocess, sys\nsubprocess.run([sys.executable, "agent.py"])\n'
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "# billing/bot.py is the old agent\n",
+        "x = 1  # was billing/bot.py\n",
+        "// billing/bot.py\n",
+        "/* billing/bot.py,\n   kept for reference */\n",
+    ],
+)
+def test_a_path_only_in_a_wrapper_comment_names_no_agent(tmp_path, comment):
+    agents = [("shop-bot", "agent.py"), ("billing-bot", "billing/bot.py")]
+    folder = wrapped(tmp_path, comment + RUNS_ROOT, agents)
+    assert wired_names(folder) == [("shop-bot", True), ("billing-bot", False)]
+
+
+def test_code_after_a_wrapper_comment_still_names_its_agent(tmp_path):
+    wrapper = '/* the app agent\n */\nfrom app.agent import respond\nURL = "https://x.test/a"\n'
+    assert wired_names(wrapped(tmp_path, wrapper, TWO_AGENTS)) == [
+        ("support", True),
+        ("billing-bot", False),
+    ]
+
+
 def test_a_folder_name_alone_in_a_wrapper_is_not_a_name(tmp_path):
     folder = wrapped(tmp_path, "app = load()\nprint(app)\n", [("a", "app"), ("b", "billing")])
     assert wired_names(folder) == [("target", True), ("a", False), ("b", False)]
