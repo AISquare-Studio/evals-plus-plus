@@ -295,7 +295,7 @@ If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it al
 
 The badge shows only on a branch that holds `evals/`: on your default branch once you merge the report branch into it, or commit `evals/` there yourself.
 
-**The branch.** `--commit` puts `evals/` on the branch `evals-plus-plus/report`, as one new commit on top of your HEAD. It builds that commit through a temporary index, so your files, your staged changes, HEAD and your current branch stay as they are. Each report starts the branch again from HEAD, so it always holds the latest report. Nothing is pushed. It prints the push command, for you to run if you want:
+**The branch.** `--commit` puts `evals/` on the branch `evals-plus-plus/report`, as one new commit on top of your HEAD. It builds that commit through a temporary index, so your files, your staged changes, HEAD and your current branch stay as they are. It takes `evals/` as it is on disk, so case edits you have not committed and untracked files under `evals/` go on the branch too; files git ignores stay out. Each report starts the branch again from HEAD, so it always holds the latest report. Nothing is pushed. It prints the push command, for you to run if you want:
 
 ```sh
 git push --force-with-lease origin evals-plus-plus/report

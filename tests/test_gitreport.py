@@ -123,6 +123,17 @@ def test_only_paths_under_evals_differ_from_head(busy):
     assert "notes.txt" not in git(busy, "ls-tree", "-r", "--name-only", BRANCH).split()
 
 
+def test_uncommitted_case_edits_and_untracked_files_under_evals_go_on_the_branch(repo):
+    (repo / "evals" / "cases" / "refund.json").write_text('{"input": "edited"}\n')
+    (repo / "evals" / "notes.txt").write_text("mine\n")
+
+    commit_report("evals++ report: 0% coverage", repo)
+
+    assert git(repo, "show", f"{BRANCH}:evals/cases/refund.json") == '{"input": "edited"}\n'
+    assert git(repo, "show", f"{BRANCH}:evals/notes.txt") == "mine\n"
+    assert git(repo, "show", "HEAD:evals/cases/refund.json") == '{"input": "x"}\n'
+
+
 def test_an_ignored_file_under_evals_stays_out(repo):
     commit_report("evals++ report: 0% coverage", repo)
 

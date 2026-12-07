@@ -277,3 +277,16 @@ def test_the_written_page_stays_under_200_kb_for_100_tools_and_30_unwired_agents
     for measured in (False, True):
         write_report(tmp_path, wide(100, 30, measured))
         assert (tmp_path / "evals" / "report.html").stat().st_size < 200_000
+
+
+ON_DISK = (
+    "It takes `evals/` as it is on disk, so case edits you have not committed and untracked "
+    "files under `evals/` go on the branch too; files git ignores stay out."
+)
+
+
+@pytest.mark.parametrize("doc", ["README.md", "QUICKSTART.md"])
+def test_the_docs_say_commit_takes_evals_as_it_is_on_disk(doc):
+    # Someone who keeps other files in evals/ should know they go on a branch they may push.
+    root = Path(__file__).resolve().parent.parent
+    assert ON_DISK in " ".join((root / doc).read_text().split())
