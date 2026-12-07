@@ -334,3 +334,18 @@ def test_the_docs_say_commit_takes_evals_as_it_is_on_disk(doc):
     # Someone who keeps other files in evals/ should know they go on a branch they may push.
     root = Path(__file__).resolve().parent.parent
     assert ON_DISK in " ".join((root / doc).read_text().split())
+
+
+NO_REMOTE_DOC = (
+    "It names `origin` when the repo has it, else the first remote `git remote` lists. With no "
+    "remote it says `This repo has no remote yet.` and writes `<remote>` in the command: once "
+    "you add a remote, put its name there."
+)
+
+
+@pytest.mark.parametrize("doc", ["README.md", "QUICKSTART.md"])
+def test_the_docs_say_what_commit_prints_with_no_remote(doc):
+    # Pasted as printed, <remote> is a shell redirect, not a name.
+    root = Path(__file__).resolve().parent.parent
+    assert NO_REMOTE_DOC in " ".join((root / doc).read_text().split())
+    assert f"`{gitreport.NO_REMOTE}`" in NO_REMOTE_DOC

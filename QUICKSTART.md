@@ -301,6 +301,8 @@ The badge shows only on a branch that holds `evals/`: on your default branch onc
 git push --force-with-lease origin evals-plus-plus/report
 ```
 
+It names `origin` when the repo has it, else the first remote `git remote` lists. With no remote it says `This repo has no remote yet.` and writes `<remote>` in the command: once you add a remote, put its name there.
+
 Each new report commit does not follow the one pushed before, so a plain push is refused; `--force-with-lease` replaces the branch on the remote only while it is still where your last push or fetch saw it.
 
 `--commit` refuses with one line and exit 2, and moves no branch, when the folder is not in a git repo, the repo has no commit yet, the branch is checked out, rebased or bisected in a worktree, git has no user name and email, git ignores `evals/`, or git itself fails. The report is still saved in `evals/` then. `--write` refuses the same way when `evals` is a file or a link.
