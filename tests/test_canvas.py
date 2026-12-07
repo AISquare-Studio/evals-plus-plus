@@ -532,6 +532,43 @@ def test_a_shell_line_is_named_after_the_script_it_runs(tmp_path, command, name)
     assert build_canvas(folder, WHEN, None)["agents"][0]["name"] == name
 
 
+@pytest.mark.parametrize(
+    ("agents", "command", "wrapper", "expected"),
+    [
+        (
+            [("web", "web/"), ("bot", "agent.py")],
+            ["sh", "run.sh"],
+            "#!/bin/sh\ncd web && make >/dev/null; cd ..\nexec python3 agent.py\n",
+            [("bot", True), ("web", False)],
+        ),
+        (
+            [("support", "app/"), ("billing-bot", "billing/bot.py")],
+            ["sh", "-c", "cd app && python3 ../billing/bot.py"],
+            None,
+            [("billing-bot", True), ("support", False)],
+        ),
+    ],
+    ids=["wrapper-builds-another-app-first", "inline-cd-then-another-path"],
+)
+def test_a_cd_gives_way_to_the_one_saved_path_the_line_names(
+    tmp_path, agents, command, wrapper, expected
+):
+    folder = make_folder(tmp_path, {}, {"a": {}}, agents=agents, command=command)
+    if wrapper is not None:
+        (folder / "run.sh").write_text(wrapper)
+    assert wired_names(folder) == expected
+
+
+@pytest.mark.parametrize("doc", ["README.md", "QUICKSTART.md"])
+def test_the_docs_put_a_cd_after_the_paths_a_line_names(doc):
+    text = " ".join((Path(__file__).resolve().parent.parent / doc).read_text().split())
+    assert (
+        "names (the path itself, a folder with a slash after it, or a Python module after "
+        "`import`, `from` or `-m`); else, when it names none, the one row whose folder it "
+        "changes into with `cd`; else" in text
+    )
+
+
 RUNS_ROOT = 'import subprocess, sys\nsubprocess.run([sys.executable, "agent.py"])\n'
 
 

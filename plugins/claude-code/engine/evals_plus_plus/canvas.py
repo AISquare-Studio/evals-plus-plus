@@ -219,10 +219,6 @@ def _names(text: str, path: object) -> bool:
     tail = "/" if "/" not in rel and "." not in rel else r"(?![\w-])"
     if re.search(rf"(?<![\w-]){re.escape(rel)}{tail}", text):
         return True
-    # A shell line runs from a folder it changes into, written with no slash after it.
-    cd = rf"(?:^|[\s;&|(])cd[ \t]+(?:\./)?{re.escape(rel)}/?(?=$|[\s;&|)])"
-    if re.search(cd, text, re.MULTILINE):
-        return True
     if not rel.endswith(".py") or rel.startswith("../"):
         return False
     module = re.escape(rel[: -len(".py")].replace("/", "."))
@@ -230,15 +226,23 @@ def _names(text: str, path: object) -> bool:
     return re.search(said, text, re.MULTILINE) is not None
 
 
-def _named(texts: list[str], row: dict, rows: list[dict]) -> bool:
-    """`row` is named in one of `texts` other than inside a longer saved path ending in its own,
-    as root `agent.py` is inside `vendor/agent.py`."""
+def _changes_into(text: str, path: object) -> bool:
+    """`text` has a shell line change into the folder at `path` with `cd`, written with no slash
+    after it."""
+    rel = _rel(path)
+    cd = rf"(?:^|[\s;&|(])cd[ \t]+(?:\./)?{re.escape(rel)}/?(?=$|[\s;&|)])"
+    return bool(rel) and re.search(cd, text, re.MULTILINE) is not None
+
+
+def _named(texts: list[str], row: dict, rows: list[dict], says=_names) -> bool:
+    """`row` is named, as `says` reads it, in one of `texts` other than inside a longer saved
+    path ending in its own, as root `agent.py` is inside `vendor/agent.py`."""
     own = _rel(row["path"])
     longer = [p for p in (_rel(r["path"]) for r in rows if r is not row) if p.endswith("/" + own)]
     for text in texts:
         for path in longer:
             text = text.replace(path, " ")
-        if _names(text, row["path"]):
+        if says(text, row["path"]):
             return True
     return False
 
@@ -271,16 +275,21 @@ def _script(command: list[str]) -> str:
 
 def _wired(folder: Path, command: list[str], rows: list[dict]) -> tuple[str, int | None]:
     """The wired agent's name and its row: the saved agent whose path is a word of the command;
-    else the one row the command or the wrapper it runs names; else the one row whose file has
-    the script's name, as a source file has its built file's; else the only row; else the
-    command's script with its suffix taken off, and then no row is the wired agent."""
+    else the one row the command or the wrapper it runs names; else, when it names none, the one
+    row whose folder it changes into with `cd`; else the one row whose file has the script's
+    name, as a source file has its built file's; else the only row; else the command's script
+    with its suffix taken off, and then no row is the wired agent."""
     for i, row in enumerate(rows):
         if any(_same_file(folder, word, row["path"]) for word in command):
             return row["name"], i
     texts = [" ".join(command), *_wrapper_texts(folder, command)]
-    named = [i for i, row in enumerate(rows) if _named(texts, row, rows)]
-    if len(named) == 1:
-        return rows[named[0]]["name"], named[0]
+    # A line may `cd` through another agent's folder on its way to the one it runs.
+    for says in (_names, _changes_into):
+        named = [i for i, row in enumerate(rows) if _named(texts, row, rows, says)]
+        if len(named) == 1:
+            return rows[named[0]]["name"], named[0]
+        if named:
+            break
     script = _bare_name(_script(command))
     same = [
         i
