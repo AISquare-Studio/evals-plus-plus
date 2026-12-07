@@ -30,8 +30,8 @@ STRICT_IDENT = ("-c", "user.useConfigOnly=true")
 
 _FREE = {
     "": "Switch that worktree to another branch.",
-    "rebase": "Finish or abort the rebase there first.",
-    "bisect": "End the bisect there with git bisect reset first.",
+    "rebase": "Finish or abort the rebase {there} first.",
+    "bisect": "End the bisect {there} with git bisect reset first.",
 }
 
 
@@ -185,7 +185,7 @@ def commit_report(message: str, cwd: str | os.PathLike[str] | None = None) -> Co
             f"The branch {BRANCH} is checked out {place}"
             + (f" for a {held}" if held else "")
             + ", so it cannot move. "
-            + _FREE[held],
+            + _FREE[held].format(there="here" if place == "here" else "there"),
         )
     for ident in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
         if _git([*STRICT_IDENT, "var", ident], here).returncode != 0:
