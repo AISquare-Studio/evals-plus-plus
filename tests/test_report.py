@@ -95,6 +95,19 @@ def test_every_section_is_there_in_order(canvas_dict):
     assert PROVISIONAL in page
 
 
+# The spec's section 7 footer, word for word: the page's own constant would follow a rewording.
+SPEC_FOOT = (
+    "Evals++ sent nothing. Raw answers stay in .evals-plus-plus/runs/ and are not in this file."
+)
+
+
+@ALL
+def test_the_footer_is_the_specs_sentence(canvas_dict):
+    page = html_report(canvas_dict)
+    foot = page[page.index('<footer id="foot">') :]
+    assert foot.startswith(f'<footer id="foot"><p class="sent">{SPEC_FOOT}</p>')
+
+
 @ALL
 def test_every_svg_opens_with_a_title(canvas_dict):
     page = html_report(canvas_dict)
