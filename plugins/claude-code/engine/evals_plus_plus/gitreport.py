@@ -28,6 +28,12 @@ GIT_FAILED = "git_failed"
 # a commit the person may push.
 STRICT_IDENT = ("-c", "user.useConfigOnly=true")
 
+_FREE = {
+    "": "Switch that worktree to another branch.",
+    "rebase": "Finish or abort the rebase there first.",
+    "bisect": "End the bisect there with git bisect reset first.",
+}
+
 
 class Committed(NamedTuple):
     branch: str
@@ -73,13 +79,67 @@ def _must(args: list[str], cwd: str, env: dict[str, str] | None = None) -> str:
     return done.stdout.strip()
 
 
-def _checked_out_in(cwd: str) -> str | None:
-    where = None
+def _read(path: str) -> str | None:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _names_branch(path: str) -> bool:
+    name = (_read(path) or "").strip()
+    return name in (BRANCH, REF)
+
+
+def _held_by(admin: str) -> str:
+    """What in the worktree whose git folder is `admin` holds the report branch, or ''."""
+
+    def at(*parts: str) -> str:
+        return os.path.join(admin, *parts)
+
+    # The states git's own `branch -f` refuses on, read from the files git keeps for them.
+    for backend in ("rebase-apply", "rebase-merge"):
+        if _names_branch(at(backend, "head-name")):
+            return "rebase"
+    if os.path.exists(at("BISECT_LOG")) and _names_branch(at("BISECT_START")):
+        return "bisect"
+    # `rebase --update-refs` keeps one ref, its old sha and its new sha per three lines.
+    refs = (_read(at("rebase-merge", "update-refs")) or "").splitlines()[0::3]
+    if REF in (ref.strip() for ref in refs):
+        return "rebase"
+    return ""
+
+
+def _checked_out_in(cwd: str) -> tuple[str, str] | None:
+    """The worktree git counts the report branch as checked out in, and what holds it there:
+    '' for its HEAD, else "rebase" or "bisect", which leave that worktree's HEAD detached."""
+    where = main = None
+    bare = False
     for line in _must(["worktree", "list", "--porcelain"], cwd).splitlines():
         if line.startswith("worktree "):
             where = line[len("worktree ") :]
+            main = main or where
+        elif line == "bare" and where == main:
+            bare = True
         elif line == "branch " + REF:
-            return where or "a worktree"
+            return where or "a worktree", ""
+    common = os.path.join(cwd, _must(["rev-parse", "--git-common-dir"], cwd))
+    admins = [] if bare else [(main or common, common)]
+    linked = os.path.join(common, "worktrees")
+    try:
+        names = sorted(os.listdir(linked))
+    except OSError:
+        names = []
+    for name in names:
+        admin = os.path.join(linked, name)
+        gitdir = (_read(os.path.join(admin, "gitdir")) or "").strip()
+        place = gitdir[: -len("/.git")] if gitdir.endswith("/.git") else gitdir
+        admins.append((place or admin, admin))
+    for place, admin in admins:
+        held = _held_by(admin)
+        if held:
+            return place, held
     return None
 
 
@@ -116,13 +176,16 @@ def commit_report(message: str, cwd: str | os.PathLike[str] | None = None) -> Co
             NO_EVALS, "There is no evals/ folder here to put on the branch. Save the report first."
         )
     top = _must(["rev-parse", "--show-toplevel"], here)
-    where = _checked_out_in(here)
-    if where is not None:
+    found = _checked_out_in(here)
+    if found is not None:
+        where, held = found
         place = "here" if os.path.realpath(where) == os.path.realpath(top) else f"in {where}"
         raise NotCommitted(
             CHECKED_OUT,
-            f"The branch {BRANCH} is checked out {place}, so it cannot move. "
-            "Switch that worktree to another branch.",
+            f"The branch {BRANCH} is checked out {place}"
+            + (f" for a {held}" if held else "")
+            + ", so it cannot move. "
+            + _FREE[held],
         )
     for ident in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
         if _git([*STRICT_IDENT, "var", ident], here).returncode != 0:
