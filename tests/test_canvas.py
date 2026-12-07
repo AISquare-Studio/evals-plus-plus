@@ -490,6 +490,15 @@ def test_with_one_saved_agent_and_no_name_in_the_command_that_agent_is_the_wired
     assert wired_names(folder) == [("support", True)]
 
 
+def test_with_one_saved_agent_that_nothing_else_picks_the_only_row_is_wired(tmp_path):
+    # Not named by the command, and no file of the script's name: only the one-row rule is left.
+    agents = [("billing-bot", "billing/bot.py")]
+    folder = make_folder(tmp_path, {}, {"a": {}}, agents=agents, command=["python3", "agent.py"])
+    c = build_canvas(folder, WHEN, None)
+    assert [(a["name"], a["wired"]) for a in c["agents"]] == [("billing-bot", True)]
+    assert c["coverage"] == {"covered": 1, "steps": 1, "percent": 100}
+
+
 @pytest.mark.parametrize(
     "wrapper",
     [
