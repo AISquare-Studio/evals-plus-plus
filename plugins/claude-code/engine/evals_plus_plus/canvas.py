@@ -192,12 +192,15 @@ def _wrapper_texts(folder: Path, command: list[str]) -> list[str]:
 
 
 def _names(text: str, path: object) -> bool:
-    """`text` names the file at `path`: the path as a whole word, or, for a Python file, its
-    module after `import`, `from` or `-m`. A bare word such as "agent" is too common to count."""
+    """`text` names the file or folder at `path`: the path as a whole word, or, for a Python file,
+    its module after `import`, `from` or `-m`. A bare word such as "agent" is too common to
+    count."""
     if not isinstance(path, str) or not path.strip():
         return False
     rel = posixpath.normpath(path.strip().replace("\\", "/"))
-    if re.search(rf"(?<![\w-]){re.escape(rel)}(?![\w-])", text):
+    # A folder with no slash or dot in its name counts only as a folder: "app/", not "app".
+    tail = "/" if "/" not in rel and "." not in rel else r"(?![\w-])"
+    if re.search(rf"(?<![\w-]){re.escape(rel)}{tail}", text):
         return True
     if not rel.endswith(".py") or rel.startswith("../"):
         return False

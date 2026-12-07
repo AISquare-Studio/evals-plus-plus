@@ -426,6 +426,19 @@ def test_a_command_that_runs_a_saved_agent_as_a_module_names_it(tmp_path):
     assert wired_names(folder) == [("support", True), ("billing-bot", False)]
 
 
+@pytest.mark.parametrize("path", ["app", "app/", "./app"])
+def test_a_saved_agent_whose_path_is_a_folder_the_command_runs_from_is_wired(tmp_path, path):
+    agents = [("billing-bot", "billing"), ("support", path)]
+    command = ["python3", "app/main.py"]
+    folder = make_folder(tmp_path, {}, {}, agents=agents, command=command)
+    assert wired_names(folder) == [("support", True), ("billing-bot", False)]
+
+
+def test_a_folder_name_alone_in_a_wrapper_is_not_a_name(tmp_path):
+    folder = wrapped(tmp_path, "app = load()\nprint(app)\n", [("a", "app"), ("b", "billing")])
+    assert wired_names(folder) == [("target", True), ("a", False), ("b", False)]
+
+
 def test_with_one_saved_agent_and_no_name_in_the_command_that_agent_is_the_wired_one(tmp_path):
     agents = [("support", "src/agent.ts")]
     folder = make_folder(tmp_path, {}, {}, agents=agents, command=["node", "dist/agent.js"])
