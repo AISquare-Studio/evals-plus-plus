@@ -1,9 +1,11 @@
 """The skill's v0.2 text: its grant, its questions and their fallbacks, its templates."""
 
+import inspect
 import re
 
 import pytest
 
+from evals_plus_plus import report, save
 from test_plugin import ROOT, SKILLS, section, split_skill
 
 GRANT = (
@@ -992,3 +994,97 @@ def test_the_wiring_test_call_sends_the_mocks_as_a_round_does():
     source = inspect.getsource(engine)
     assert 'EVALS_PLUS_PLUS_MOCKS=",".join(mocks)' in source
     assert '{"input": text, "mocks": mocks} if mocks else {"input": text}' in source
+
+
+# ----- the canvas and the report question ---------------------------------------------------
+
+REPORT = section(BODY, "The report question")
+
+
+def test_the_report_question_offers_y_save_and_n_on_its_screen_and_in_text():
+    assert REPORT.count("header `") == 1 and "header `Report`" in REPORT
+    assert (
+        "question `Save the report to evals/ and put it on the branch evals-plus-plus/report? "
+        "Nothing is pushed.`" in REPORT
+    )
+    for option in (
+        "option 1 `Save and put on the branch`",
+        "option 2 `Save only`, description `Writes the four files in evals/. No commit`",
+        "option 3 `Neither`, description `Writes nothing`",
+    ):
+        assert option in REPORT, option
+    assert (
+        "Text form: `Save the report? y: save to evals/ and put it on the branch "
+        "evals-plus-plus/report   save: save to evals/ only   n: neither`" in REPORT
+    )
+
+
+def test_each_report_answer_runs_its_one_command_and_n_runs_nothing():
+    engine = "`sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report"
+    order = [
+        REPORT.index(f"On `Save and put on the branch` or `y`, run {engine} --commit`."),
+        REPORT.index(f"On `Save only` or `save`, run {engine} --write`."),
+        REPORT.index("On `Neither` or `n`, run nothing, write nothing and print nothing more."),
+    ]
+    assert order == sorted(order)
+
+
+def test_the_report_question_is_asked_once_after_the_analysis_a_round_and_a_run():
+    assert "One question, asked once:" in REPORT and "Never after a path that stopped." in REPORT
+    for part in ("Analysis", "Break", "Run"):
+        assert section(BODY, part).count("the report question") == 1, part
+    analysis = section(BODY, "Analysis")
+    assert analysis.index("The last line is exactly `Evals++ sent nothing.`") < analysis.index(
+        "9. When the canvas was shown, ask the report question"
+    )
+    brk = section(BODY, "Break")
+    assert brk.index("**Survived <M> of <M>. 0 breaks saved.**") < brk.index(
+        "11. Ask the report question"
+    )
+    run = section(BODY, "Run")
+    assert run.index("Next → fix the <n> that failed") < run.index("5. Ask the report question")
+    assert "report question" not in section(BODY, "When the engine stops")
+
+
+def test_the_skill_never_pushes():
+    rules = section(BODY, "Rules that never change")
+    assert "- Nothing is pushed." in rules
+    assert "only the developer runs it. Never run `git` yourself." in rules
+    for skill in SKILLS:
+        text = skill.read_text()
+        assert "git push" not in text and "push --" not in text, skill
+        assert not re.search(r"`git [a-z]", text), skill
+        grant = split_skill(skill)[0]["allowed-tools"]
+        assert re.findall(r"Bash\(([^)]*)\)", grant) == [
+            "sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus *"
+        ], skill
+
+
+def test_the_analysis_shows_the_canvas_right_after_the_agents_table():
+    analysis = section(BODY, "Analysis")
+    assert (
+        "run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report` for the canvas" in analysis
+    )
+    assert "exactly as printed but without its last line, `Evals++ sent nothing.`" in analysis
+    assert "leave the canvas and its code block out" in analysis
+    # The analysis only shows the report; writing it waits for the question.
+    assert "scripts/evals-plus-plus report --" not in analysis
+    [stand] = [
+        b for b in re.findall(r"~~~markdown\n(.*?)~~~", analysis, re.S) if "evals stand" in b
+    ]
+    table = stand.index("| - | <name> *(skill)* | *no evals* | `<path>` |")
+    canvas = stand.index(
+        "```text\n   <the canvas, as the engine printed it, without its last line>\n   ```"
+    )
+    assert table < canvas < stand.index("**<n> findings**")
+
+
+def test_every_report_template_ends_with_sent_nothing_and_reads_the_engines_lines():
+    blocks = re.findall(r"~~~markdown\n(.*?)~~~", REPORT, re.S)
+    assert len(blocks) == 3
+    for block in blocks:
+        assert block.strip().splitlines()[-1].strip() == "Evals++ sent nothing."
+    assert save.RAW in REPORT.replace("`", "")
+    assert f"`{report.README_LINE}`" in REPORT
+    for said in ("Saved in evals/", "Not put on the branch"):
+        assert f"`{said}`" in REPORT and said in inspect.getsource(save), said

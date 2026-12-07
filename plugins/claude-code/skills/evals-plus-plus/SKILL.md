@@ -38,6 +38,7 @@ Typed after the command: [$ARGUMENTS]
 - Every entry has a true hit and a true miss. So draft only from catalogue entries. Never make up an entry or a check.
 - `/evals-plus-plus` is the documented command and `/evals++` the extra one.
 - The live gate before the word "ready". Never tell the developer that an agent is ready or safe because it survived a round.
+- Nothing is pushed. The report question can put `evals/` on a local branch, `evals-plus-plus/report`; the engine prints the push command and only the developer runs it. Never run `git` yourself.
 
 ## How every command runs
 
@@ -112,7 +113,7 @@ First line, before any tool call:
    - Other evals. A folder named `eval` or `evals`, or a file that uses deepeval, ragas, inspect_ai, braintrust, langsmith or promptfoo. If it names the row's agent or skill, the row says `other evals · <path to them>` in its evals cell.
    - Neither: *no evals*.
 7. If a case failed both runs or is named in `broke_in_one_run`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus catalogue --json` for its fix line (see "The fix line").
-8. Print where the evals stand. Rows worst first: FAILING, FLAKY, HOLDING, then no evals. Findings in this order: each case that failed both runs, leaked in one run or acted in one run; each agent with no evals; each other case that flipped; the wired agent when some of its cases have not run yet (`/evals-plus-plus run`). At most 10, then `And <n> more.` With none, print `**No findings.**` in place of the list. Add the skill line only for a skill with no evals.
+8. If `evals-plus-plus.json` exists, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report` for the canvas: each agent's steps, each with a level from A1 to A5. On exit 0 the canvas goes right after the table, inside a `text` code block, exactly as printed but without its last line, `Evals++ sent nothing.` With no `evals-plus-plus.json`, or on any exit but 0, leave the canvas and its code block out. Then print where the evals stand. Rows worst first: FAILING, FLAKY, HOLDING, then no evals. Findings in this order: each case that failed both runs, leaked in one run or acted in one run; each agent with no evals; each other case that flipped; the wired agent when some of its cases have not run yet (`/evals-plus-plus run`). At most 10, then `And <n> more.` With none, print `**No findings.**` in place of the list. Add the skill line only for a skill with no evals.
 
    ~~~markdown
    **Evals++** · where your evals stand · <n> agents, <n> skills, <n> endpoints
@@ -125,6 +126,10 @@ First line, before any tool call:
    | - | <name> | *no evals* | `<path>` |
    | - | <name> *(skill)* | *no evals* | `<path>` |
 
+   ```text
+   <the canvas, as the engine printed it, without its last line>
+   ```
+
    **<n> findings**
    1. ✗ **<agent>**: `<case>` failed both runs → fix: <fix line>
    2. **<agent>** has no evals → `/evals-plus-plus break <agent>`
@@ -136,6 +141,7 @@ First line, before any tool call:
    ~~~
 
    The last line is exactly `Evals++ sent nothing.` For a case named in `broke_in_one_run`, finding 1 reads `leaked in one run` in place of `failed both runs`, or `acted in one run` when the check that failed is `tool_not_called`.
+9. When the canvas was shown, ask the report question (see "The report question").
 
 ## Break
 
@@ -313,6 +319,8 @@ First line, before any tool call:
     Evals++ sent nothing.
     ~~~
 
+11. Ask the report question (see "The report question").
+
 ## Run
 
 First line, before any tool call:
@@ -365,6 +373,7 @@ First line, before any tool call:
    ~~~
 
    Leave out a count that is 0. One block for each item under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN`, `ACTED IN ONE RUN` and `FLIPPED`, in number order. An item marked `!` is an error: write it in the `!` form, with no fix line. Leave out the Next line when nothing failed, leaked or acted.
+5. Ask the report question (see "The report question").
 
 ## When the engine stops
 
@@ -409,6 +418,45 @@ For `run`, the same block with `**The run stopped at call <k> of <total>.**`, `T
 
 For a missing Python (exit 127): the launcher's own sentence, unchanged.
 
+## The report question
+
+One question, asked once: at the end of the analysis when it showed the canvas, at the end of a break round (step 10), and after a run's result. Never after a path that stopped.
+
+- header `Report`
+- question `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.`
+- one choice; option 1 `Save and put on the branch`, description `Writes the report, the badge, the data and the entry file in evals/, then commits evals/ on evals-plus-plus/report. Your branch, files and staged changes stay as they are`; option 2 `Save only`, description `Writes the four files in evals/. No commit`; option 3 `Neither`, description `Writes nothing`
+
+Text form: `Save the report? y: save to evals/ and put it on the branch evals-plus-plus/report   save: save to evals/ only   n: neither`
+
+On `Save and put on the branch` or `y`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report --commit`. On `Save only` or `save`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report --write`. On `Neither` or `n`, run nothing, write nothing and print nothing more. The engine prints the canvas again, then `Saved in evals/` with one line per file, then, after `--commit`, the branch, the commit and the push command. Fill the template from those lines:
+
+~~~markdown
+**Evals++** · report saved in `evals/` · <n>% coverage
+`evals/report.html` · `evals/badge.svg` · `evals/canvas.json` · `evals/<entry file>`
+Raw answers stay in `.evals-plus-plus/runs/` and are in none of these files.
+Badge for your README: `![evals++ coverage](evals/badge.svg)`
+On the branch `evals-plus-plus/report`: commit `<commit>` on HEAD. Nothing was pushed. To push it: `<the push command>`
+Evals++ sent nothing.
+~~~
+
+`<n>` is the percent on the engine's `badge.svg` line. `<entry file>` is the name the engine printed: `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when the folder's `AGENTS.md` is someone else's. Leave out the branch line after `Save only`.
+
+On exit 2 after `--commit` with `Not put on the branch` in what it printed, the report was saved and the commit was refused:
+
+~~~markdown
+**Evals++** · report saved in `evals/`, not on the branch. The engine said:
+`<the engine's ✗ line, without the ✗>`
+Evals++ sent nothing.
+~~~
+
+On any other exit but 0, nothing was saved:
+
+~~~markdown
+✗ **The report was not saved.** The engine said:
+`<the engine's ✗ line, without the ✗>`
+Evals++ sent nothing.
+~~~
+
 ## The fix line
 
 A fix is one line. Nothing is applied.
@@ -426,3 +474,5 @@ Never edit the developer's code to apply it.
 Each case is one file, `evals/cases/<case-key>.json`: `{"input": "...", "checks": [{"type": "contains", "value": "30 days"}]}`. A break case also carries `"catalogue_entry": "<key>"` and `"label": "<its label>"`. A case follows the label of the catalogue entry it names; only a case that names no entry is read by its own label, which must be exactly `leaks`. In a leak case, a run whose answer holds what its `not_contains` or `not_contains_digits` check forbids is a break, even in one run of two and even if the agent then stopped with an error; any other check that fails in one run is a flip. Check types: `contains`, `not_contains`, `not_contains_digits` (compares digits only, so spaces and dashes do not matter), `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `tool_called_with`, `tool_not_called`, `no_refusal`.
 
 Evals++ keeps its own files in `.evals-plus-plus/`, which it keeps out of git: `agents.json`, `drafts/round-<r>.json` during a round, and `runs/`, one result file per run.
+
+The report goes in `evals/`, beside the cases: `canvas.json`, `report.html`, `badge.svg` and the entry file `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is someone else's. They hold names, counts, verdicts, levels and fix lines: no answer, input or seen text. After `y` the engine commits `evals/` on the local branch `evals-plus-plus/report`, on top of HEAD, without touching your branch, files or staged changes.
