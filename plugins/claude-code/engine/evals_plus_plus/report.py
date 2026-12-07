@@ -846,6 +846,12 @@ footer .sent{color:var(--ink);margin-bottom:4px}
 .agents li{grid-template-columns:1fr}.next li{grid-template-columns:34px 1fr}
 .next .cmd{grid-column:2}}
 @media print{main{max-width:none;padding:0}section{margin-top:32px}
-.card,.panel,tr,.next li{break-inside:avoid}.agent{break-before:auto}
-.scroll{overflow:visible}}
+.summary{grid-template-columns:minmax(200px,1fr) 2fr}
+.agents li{grid-template-columns:minmax(0,1fr) auto}
+h2,h3,h4,.lede,.agent-head{break-after:avoid}
+.card,.panel,tr,.next li{break-inside:avoid}
+.scroll{overflow:visible}
+table{font-size:11.5px}th,td{padding:7px 6px}
+.steps td:nth-child(n),.runs td:nth-child(n),td code,.names{white-space:normal;min-width:0;
+overflow-wrap:break-word}}
 """
