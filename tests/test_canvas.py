@@ -558,6 +558,66 @@ def test_code_after_a_wrapper_comment_still_names_its_agent(tmp_path):
     ]
 
 
+SHOP_AND_BILLING = [("shop-bot", "agent.py"), ("billing-bot", "billing/bot.py")]
+
+
+def wrapper_file(root: Path, name: str, text: str) -> Path:
+    runner = {".sh": "sh", ".js": "node"}.get(Path(name).suffix, "python3")
+    command = [runner, name]
+    folder = make_folder(root, {}, {"a": {}}, agents=SHOP_AND_BILLING, command=command)
+    (folder / name).write_text(text)
+    return folder
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (
+            "run.sh",
+            "#!/bin/sh\nfor f in cases/*.json; do :; done\n"
+            'exec python3 billing/bot.py "$@"\nls logs/*/ >/dev/null\n',
+        ),
+        (
+            "run.py",
+            'import glob, subprocess\nseen = glob.glob("agents/*.json")\n'
+            'subprocess.run(["python3", "billing/bot.py"])\nold = glob.glob("logs/*/x")\n',
+        ),
+        (
+            "run.py",
+            'import subprocess\nhalf = 10 // 2; subprocess.run(["python3", "billing/bot.py"])\n',
+        ),
+        (
+            "run.js",
+            'const seen = glob.sync("cases/*.json");\nspawn("python3", ["billing/bot.py"]);\n'
+            'glob.sync("logs/*/x");\n',
+        ),
+    ],
+    ids=["sh-glob", "py-glob", "py-floor-division", "js-glob"],
+)
+def test_a_glob_or_a_floor_division_in_a_wrapper_is_code_not_a_comment(tmp_path, name, text):
+    assert wired_names(wrapper_file(tmp_path, name, text)) == [
+        ("billing-bot", True),
+        ("shop-bot", False),
+    ]
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "run();  // billing/bot.py was the old one\n",
+        "run(); /* billing/bot.py */\n",
+        "/* billing/bot.py,\n   kept for reference */\n",
+    ],
+    ids=["line-end", "inline-block", "block"],
+)
+def test_a_path_only_in_a_js_wrappers_comment_names_no_agent(tmp_path, comment):
+    text = "#!/usr/bin/env node\n" + comment + 'spawn("python3", ["agent.py"]);\n'
+    assert wired_names(wrapper_file(tmp_path, "run.js", text)) == [
+        ("shop-bot", True),
+        ("billing-bot", False),
+    ]
+
+
 def test_a_folder_name_alone_in_a_wrapper_is_not_a_name(tmp_path):
     folder = wrapped(tmp_path, "app = load()\nprint(app)\n", [("a", "app"), ("b", "billing")])
     assert wired_names(folder) == [("target", True), ("a", False), ("b", False)]

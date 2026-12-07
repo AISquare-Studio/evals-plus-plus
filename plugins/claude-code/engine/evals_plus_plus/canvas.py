@@ -63,8 +63,12 @@ Z95 = 1.96
 _EPS = 1e-9
 SCRIPT_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".rb")
 SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
-# A comment in a wrapper may name an agent it does not run. Newlines stay, for `^` matches.
-_COMMENT = re.compile(r"/\*.*?\*/|(?:^|(?<=\s))(?:#|//)[^\n]*", re.S | re.M)
+# A wrapper's comment may name an agent it does not run. A mark counts at a line's start or after
+# a space, as `cases/*.json` and `10 // 2` are code, and only in a language that has it; no Python
+# or shell line starts with // or /*. Newlines stay, for `^` matches.
+SLASH_SUFFIXES = (".js", ".mjs", ".cjs", ".ts")
+_SLASH_COMMENT = re.compile(r"(?:^|(?<=\s))(?://[^\n]*|/\*.*?\*/)|\A#![^\n]*", re.S | re.M)
+_HASH_COMMENT = re.compile(r"(?:^|(?<=\s))#[^\n]*|^[ \t]*(?://[^\n]*|/\*.*?\*/)", re.S | re.M)
 # A wrapper is a short script; a bigger file named in the command is not read for agent names.
 WRAPPER_BYTES = 256 * 1024
 
@@ -191,7 +195,8 @@ def _wrapper_texts(folder: Path, command: list[str]) -> list[str]:
             path.relative_to(inside)
             if path.is_file() and path.stat().st_size <= WRAPPER_BYTES:
                 text = path.read_bytes().decode("utf-8", "replace")
-                texts.append(_COMMENT.sub(lambda m: "\n" * m.group().count("\n"), text))
+                marks = _SLASH_COMMENT if path.suffix in SLASH_SUFFIXES else _HASH_COMMENT
+                texts.append(marks.sub(lambda m: "\n" * m.group().count("\n"), text))
         except (OSError, RuntimeError, ValueError):
             continue
     return texts
