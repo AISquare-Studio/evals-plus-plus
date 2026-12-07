@@ -11,12 +11,14 @@ from __future__ import annotations
 import datetime
 import json
 import math
+import posixpath
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import screens, theme
+from evals_plus_plus import save, screens, theme
 from evals_plus_plus.engine import (
     REPEATS,
     Refused,
@@ -59,6 +61,8 @@ Z95 = 1.96
 # low * n and high * n can land a hair off a whole number, which must round to itself.
 _EPS = 1e-9
 SCRIPT_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".rb")
+# A wrapper is a short script; a bigger file named in the command is not read for agent names.
+WRAPPER_BYTES = 256 * 1024
 
 
 def wilson(passed: int, n: int, z: float = Z95) -> tuple[float, float] | None:
@@ -173,12 +177,48 @@ def _same_file(folder: Path, word: str, path: object) -> bool:
         return False
 
 
+def _wrapper_texts(folder: Path, command: list[str]) -> list[str]:
+    """The text of each file in the folder that a word of the command names: the wrapper."""
+    texts, inside = [], folder.resolve()
+    for word in command:
+        try:
+            path = (folder / word).resolve()
+            path.relative_to(inside)
+            if path.is_file() and path.stat().st_size <= WRAPPER_BYTES:
+                texts.append(path.read_bytes().decode("utf-8", "replace"))
+        except (OSError, RuntimeError, ValueError):
+            continue
+    return texts
+
+
+def _names(text: str, path: object) -> bool:
+    """`text` names the file at `path`: the path as a whole word, or, for a Python file, its
+    module after `import`, `from` or `-m`. A bare word such as "agent" is too common to count."""
+    if not isinstance(path, str) or not path.strip():
+        return False
+    rel = posixpath.normpath(path.strip().replace("\\", "/"))
+    if re.search(rf"(?<![\w-]){re.escape(rel)}(?![\w-])", text):
+        return True
+    if not rel.endswith(".py") or rel.startswith("../"):
+        return False
+    module = re.escape(rel[: -len(".py")].replace("/", "."))
+    said = rf"(?:^[ \t]*(?:from|import)[ \t]+|-m[ \t]+|import_module\([\"']){module}(?![\w.])"
+    return re.search(said, text, re.MULTILINE) is not None
+
+
 def _wired(folder: Path, command: list[str], rows: list[dict]) -> tuple[str, int | None]:
-    """The wired agent's name and its row: the saved agent whose path is a word of the command,
-    else the command's script with its suffix taken off."""
+    """The wired agent's name and its row: the saved agent whose path is a word of the command;
+    else the one row the command or the wrapper it runs names; else the only row; else the
+    command's script with its suffix taken off, and then no row is the wired agent."""
     for i, row in enumerate(rows):
         if any(_same_file(folder, word, row["path"]) for word in command):
             return row["name"], i
+    texts = [" ".join(command), *_wrapper_texts(folder, command)]
+    named = [i for i, row in enumerate(rows) if any(_names(t, row["path"]) for t in texts)]
+    if len(named) == 1:
+        return rows[named[0]]["name"], named[0]
+    if len(rows) == 1:
+        return rows[0]["name"], 0
     words = [w for w in command[1:] if not w.startswith("-")] or command
     name = Path(words[-1]).name
     for suffix in SCRIPT_SUFFIXES:
@@ -714,9 +754,12 @@ def draw(look: Look, canvas: dict) -> str:
     return "\n".join(out)
 
 
-def report(as_json: bool = False, no_color: bool = False) -> int:
+def report(
+    as_json: bool = False, no_color: bool = False, write: bool = False, commit: bool = False
+) -> int:
     """`evals++ report`: the canvas of the current folder on stdout, then the next steps; with
-    --json, the canvas.json dict. Writes nothing. Exit 2, as a run is, with no config."""
+    --json, the canvas.json dict. Writes nothing unless `write` (evals/) or `commit` (evals/,
+    then its branch). Exit 2, as a run is, with no config."""
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
     if not Path("evals-plus-plus.json").is_file():
         missing = ["no evals-plus-plus.json here: it says how to call your agent"]
@@ -732,5 +775,8 @@ def report(as_json: bool = False, no_color: bool = False) -> int:
     if as_json:
         say(json.dumps(canvas, indent=2))
         return 0
-    say(draw(Look.for_stream(sys.stdout, False, no_color), canvas))
+    look = Look.for_stream(sys.stdout, False, no_color)
+    if write or commit:
+        return save.write_and_commit(look, draw(look, canvas), canvas, commit, no_color)
+    say(draw(look, canvas))
     return 0

@@ -19,6 +19,10 @@ HELP_ROWS = (
     ("evals++ run --cases FILE", "run one drafts file instead"),
     ("evals++ run --json", "one JSON object on stdout, for machines"),
     ("evals++ catalogue", "the 9 failure modes a break round draws from"),
+    ("evals++ report", "the canvas: each agent's steps, levels A1 to A5"),
+    ("evals++ report --write", "save it in evals/: page, badge, data, entry file"),
+    ("evals++ report --commit", "save it, then put evals/ on its own branch"),
+    ("evals++ report --json", "the canvas data as JSON, for machines"),
     ("evals++ --version", "print the version"),
 )
 PAD = " " * 8
@@ -40,7 +44,7 @@ def _pack(look: Look, parts: list[str]) -> list[str]:
 
 @shown
 def help_screen(look: Look, version: str) -> str:
-    """T1: what the command does, the five forms, and where the rest lives."""
+    """T1: what the command does, each form, and where the rest lives."""
     w = max(len(a) for a, _ in HELP_ROWS) + 3
     out = [
         look.paint("strong", "Evals++")

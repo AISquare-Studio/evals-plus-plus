@@ -389,6 +389,73 @@ def test_the_wired_agent_is_the_saved_row_whose_path_the_command_names(tmp_path)
     assert names == [("support", True), ("billing-bot", False)]
 
 
+TWO_AGENTS = [("billing-bot", "billing/agent.py"), ("support", "app/agent.py")]
+
+
+def wrapped(root: Path, wrapper: str, agents: list) -> Path:
+    command = ["python3", "evals/target.py"]
+    folder = make_folder(root, {}, {"a": {}}, agents=agents, command=command)
+    (folder / "evals" / "target.py").write_text(wrapper)
+    return folder
+
+
+def wired_names(folder: Path) -> list:
+    return [(a["name"], a["wired"]) for a in build_canvas(folder, WHEN, None)["agents"]]
+
+
+@pytest.mark.parametrize(
+    "wrapper",
+    [
+        "import sys\nfrom app.agent import respond\n",
+        "import app.agent as shop\n",
+        'import subprocess, sys\nsubprocess.run([sys.executable, "app/agent.py"])\n',
+        'AGENT = ROOT / "../app/agent.py"\n',
+        'agent = importlib.import_module("app.agent")\n',
+    ],
+)
+def test_a_wrapper_that_names_a_saved_agent_makes_that_agent_the_wired_one(tmp_path, wrapper):
+    folder = wrapped(tmp_path, wrapper, TWO_AGENTS)
+    assert wired_names(folder) == [("support", True), ("billing-bot", False)]
+    # The wired agent's reply and billing-bot's one step: the wired agent is not counted twice.
+    assert build_canvas(folder, WHEN, None)["coverage"] == {"covered": 1, "steps": 2, "percent": 50}
+
+
+def test_a_command_that_runs_a_saved_agent_as_a_module_names_it(tmp_path):
+    command = ["python3", "-m", "app.agent"]
+    folder = make_folder(tmp_path, {}, {}, agents=TWO_AGENTS, command=command)
+    assert wired_names(folder) == [("support", True), ("billing-bot", False)]
+
+
+def test_with_one_saved_agent_and_no_name_in_the_command_that_agent_is_the_wired_one(tmp_path):
+    agents = [("support", "src/agent.ts")]
+    folder = make_folder(tmp_path, {}, {}, agents=agents, command=["node", "dist/agent.js"])
+    assert wired_names(folder) == [("support", True)]
+
+
+@pytest.mark.parametrize(
+    "wrapper",
+    [
+        # Two saved agents named: which one is wired cannot be told.
+        "from app.agent import respond\nfrom billing.agent import bill\n",
+        # A bare word is not a name: "agent" is in every wrapper.
+        "# calls the agent\nagent = load()\nprint(agent)\n",
+    ],
+)
+def test_with_no_one_saved_agent_named_the_wired_agent_is_named_after_its_script(tmp_path, wrapper):
+    agents = [("billing-bot", "billing/agent.py"), ("support", "app/agent.py"), ("x", "agent.py")]
+    folder = wrapped(tmp_path, wrapper, agents)
+    expected = [("target", True), ("billing-bot", False), ("support", False), ("x", False)]
+    assert wired_names(folder) == expected
+
+
+def test_a_file_outside_the_folder_is_never_read_for_a_name(tmp_path):
+    (tmp_path / "outside.py").write_text("from app.agent import respond\n")
+    command = ["python3", "../outside.py"]
+    folder = make_folder(tmp_path, {}, {}, agents=TWO_AGENTS, command=command)
+    expected = [("outside", True), ("billing-bot", False), ("support", False)]
+    assert wired_names(folder) == expected
+
+
 @pytest.mark.parametrize(
     ("command", "name"),
     [

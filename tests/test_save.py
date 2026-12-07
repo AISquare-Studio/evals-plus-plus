@@ -1,0 +1,251 @@
+"""`evals++ report --write` and `--commit`: the four files in evals/, then the report branch."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+from pathlib import Path
+
+import pytest
+
+from evals_plus_plus import gitreport, report, screens
+from evals_plus_plus.save import ENTRY, OWN_ENTRY, RAW
+from test_engine import run_cli, seeded_sample
+from test_gitreport import EMAIL, NAME, git, no_machine_git, status  # noqa: F401
+
+FOUR = ["canvas.json", "report.html", "badge.svg", ENTRY]
+
+
+def sample_repo(tmp_path: Path, monkeypatch, capsys, runs: int = 1, commit: bool = True) -> Path:
+    """The seeded sample in a git repo with one commit, run `runs` times."""
+    work = seeded_sample(tmp_path, monkeypatch)
+    if commit:
+        git(work, "init", "-q")
+        git(work, "config", "user.name", NAME)
+        git(work, "config", "user.email", EMAIL)
+        git(work, "add", "-A")
+        git(work, "commit", "-qm", "first")
+    for _ in range(runs):
+        assert run_cli(monkeypatch, "run") == 1
+    capsys.readouterr()
+    return work
+
+
+def files_in(folder: Path) -> dict:
+    return {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()}
+
+
+def test_write_saves_the_four_files_from_one_canvas(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    out = capsys.readouterr()
+    assert out.err == ""
+    evals = work / "evals"
+    assert sorted(files_in(evals)) == sorted(FOUR)
+    canvas = json.loads((evals / "canvas.json").read_text())
+    assert (canvas["tool"], canvas["schema"]) == ("evals-plus-plus", 1)
+    assert (evals / "report.html").read_text() == report.html_report(canvas)
+    assert (evals / "badge.svg").read_text() == report.badge_svg(canvas)
+    assert (evals / ENTRY).read_text() == report.entry_file(canvas)
+    assert (evals / ENTRY).read_text().splitlines()[0] == report.MARKER
+
+
+def test_write_prints_the_canvas_what_it_saved_and_the_readme_line(tmp_path, monkeypatch, capsys):
+    sample_repo(tmp_path, monkeypatch, capsys)
+    assert run_cli(monkeypatch, "report") == 0
+    shown = capsys.readouterr().out
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    out = capsys.readouterr().out
+    canvas = shown.rstrip("\n")[: -len(screens.SENT_NOTHING)].rstrip("\n")
+    assert out.startswith(canvas + "\n\nSaved in evals/ · 4 files\n")
+    for name in FOUR:
+        assert f"\n  {name}   " in out or f"\n  {name}    " in out, name
+    assert RAW in out
+    assert "\nFor your README:  ![evals++ coverage](evals/badge.svg)\n" in out
+    assert out.endswith("\n\nEvals++ sent nothing.\n")
+    assert out.count(screens.SENT_NOTHING) == 1
+    assert "evals-plus-plus/report" not in out
+
+
+def strings(value: object) -> list[str]:
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in strings(v)]
+    return [value] if isinstance(value, str) else []
+
+
+def test_no_answer_input_or_seen_text_reaches_evals(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys, runs=2)
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    secret = set()
+    for path in (work / ".evals-plus-plus" / "runs").glob("*.json"):
+        for row in json.loads(path.read_text())["results"]:
+            secret.add(row["output"])
+            secret.update(c["seen"] for c in row["checks"] if c.get("seen"))
+            secret.update(strings([c.get("args") for c in row.get("tool_calls") or []]))
+    for path in (work / "evals" / "cases").glob("*.json"):
+        secret.add(json.loads(path.read_text())["input"])
+    # Short words ("ok", a number) are in any page; what matters is the agent's own sentences.
+    secret = {s for s in secret if isinstance(s, str) and len(s) >= 12}
+    assert len(secret) >= 10
+    for name in FOUR:
+        text = (work / "evals" / name).read_text()
+        for words in secret:
+            assert words not in text, (name, words)
+            assert json.dumps(words)[1:-1] not in text, (name, words)
+
+
+def test_a_second_write_replaces_each_file_and_leaves_no_temp_file(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    assert run_cli(monkeypatch, "run") == 1
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    capsys.readouterr()
+    evals = work / "evals"
+    assert sorted(p.name for p in evals.iterdir() if p.is_file()) == sorted(FOUR)
+    assert json.loads((evals / "canvas.json").read_text())["agents"][0]["previous_run"]
+
+
+def test_a_written_file_is_readable_by_others_as_any_repo_file(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    mask = os.umask(0o022)
+    try:
+        assert run_cli(monkeypatch, "report", "--write") == 0
+    finally:
+        os.umask(mask)
+    for name in FOUR:
+        assert stat.S_IMODE((work / "evals" / name).stat().st_mode) == 0o644, name
+
+
+def test_someone_elses_agents_md_is_left_alone(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    theirs = b"# Our agents\n\nHand written.\n"
+    (work / "evals" / ENTRY).write_bytes(theirs)
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    out = capsys.readouterr().out
+    assert (work / "evals" / ENTRY).read_bytes() == theirs
+    mine = (work / "evals" / OWN_ENTRY).read_text()
+    assert mine.splitlines()[0] == report.MARKER
+    assert f"\n  {OWN_ENTRY}   the entry file; the {ENTRY} here is someone else's\n" in out
+
+
+def test_an_agents_md_evals_plus_plus_wrote_is_rewritten(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    (work / "evals" / ENTRY).write_text(report.MARKER + "\nold\n")
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    assert "\nold\n" not in (work / "evals" / ENTRY).read_text()
+    assert not (work / "evals" / OWN_ENTRY).exists()
+
+
+def test_a_link_in_evals_is_replaced_never_written_through(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep me\n")
+    (work / "evals" / "report.html").symlink_to(outside)
+    (work / "evals" / ENTRY).symlink_to(outside)
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    assert outside.read_text() == "keep me\n"
+    assert not (work / "evals" / "report.html").is_symlink()
+    assert (work / "evals" / ENTRY).is_symlink()
+    assert (work / "evals" / OWN_ENTRY).read_text().startswith(report.MARKER)
+
+
+@pytest.mark.parametrize("kind", ["file", "link"])
+def test_an_evals_that_is_not_a_folder_is_refused_in_one_line(tmp_path, monkeypatch, capsys, kind):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    (work / "evals").rename(work / "kept")
+    if kind == "file":
+        (work / "evals").write_text("not a folder\n")
+    else:
+        (work / "evals").symlink_to(tmp_path)
+    before = sorted(p.name for p in tmp_path.iterdir())
+    for flag in ("--write", "--commit"):
+        assert run_cli(monkeypatch, "report", flag) == 2
+        out = capsys.readouterr()
+        assert out.out == ""
+        assert len(out.err.splitlines()) == 1 and out.err.startswith("✗ evals"), out.err
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+    assert not git(work, "branch", "--list", gitreport.BRANCH).strip()
+
+
+@pytest.mark.parametrize("flag", ["--write", "--commit"])
+def test_json_does_not_go_with_write_or_commit(tmp_path, monkeypatch, capsys, flag):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    assert run_cli(monkeypatch, "report", "--json", flag) == 2
+    assert "evals++ report --json does not go with --write or --commit." in capsys.readouterr().err
+    assert sorted(files_in(work / "evals")) == []
+
+
+def test_commit_saves_then_puts_evals_on_the_branch_and_touches_nothing_else(
+    tmp_path, monkeypatch, capsys
+):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    head = git(work, "rev-parse", "HEAD").strip()
+    branch = git(work, "symbolic-ref", "HEAD").strip()
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    capsys.readouterr()
+    index = (work / ".git" / "index").read_bytes()
+    before = status(work)
+    assert run_cli(monkeypatch, "report", "--commit") == 0
+    out = capsys.readouterr()
+    assert out.err == ""
+    sha = git(work, "rev-parse", gitreport.REF).strip()
+    assert git(work, "rev-parse", f"{sha}^").strip() == head
+    canvas = json.loads((work / "evals" / "canvas.json").read_text())
+    message = git(work, "log", "-1", "--format=%s", sha).strip()
+    assert message == gitreport.report_message(canvas)
+    assert message.startswith("evals++ report: ") and "% coverage, agent A" in message
+    listed = git(work, "ls-tree", "--name-only", f"{sha}:evals").split()
+    assert sorted(listed) == sorted(["cases", *FOUR])
+    for name in FOUR:
+        assert git(work, "show", f"{sha}:evals/{name}") == (work / "evals" / name).read_text()
+    assert f"\nOn the branch evals-plus-plus/report · commit {sha[:7]} on HEAD {head[:7]}\n" in (
+        out.out
+    )
+    push = "git push --force-with-lease origin evals-plus-plus/report"
+    assert f"\nNothing was pushed. To push it:\n  {push}\n\nEvals++ sent nothing.\n" in out.out
+    assert git(work, "rev-parse", "HEAD").strip() == head
+    assert git(work, "symbolic-ref", "HEAD").strip() == branch
+    assert (work / ".git" / "index").read_bytes() == index
+    assert status(work) == before
+
+
+def test_a_second_commit_moves_the_branch_to_a_new_commit_on_head(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    assert run_cli(monkeypatch, "report", "--commit") == 0
+    first = git(work, "rev-parse", gitreport.REF).strip()
+    assert run_cli(monkeypatch, "run") == 1
+    assert run_cli(monkeypatch, "report", "--commit") == 0
+    second = git(work, "rev-parse", gitreport.REF).strip()
+    assert second != first
+    assert git(work, "rev-parse", f"{second}^").strip() == git(work, "rev-parse", "HEAD").strip()
+
+
+@pytest.mark.parametrize(
+    ("setup", "reason"),
+    [
+        ("no_repo", "This folder is not in a git repo"),
+        ("no_identity", "git has no user name and email set."),
+        ("checked_out", "is checked out"),
+    ],
+)
+def test_a_refused_commit_says_so_in_one_line_after_saving(
+    tmp_path, monkeypatch, capsys, setup, reason
+):
+    work = sample_repo(tmp_path, monkeypatch, capsys, commit=setup != "no_repo")
+    if setup == "no_identity":
+        git(work, "config", "--unset", "user.name")
+        git(work, "config", "--unset", "user.email")
+    if setup == "checked_out":
+        git(work, "branch", gitreport.BRANCH)
+        git(work, "worktree", "add", "-q", str(tmp_path / "wt"), gitreport.BRANCH)
+    assert run_cli(monkeypatch, "report", "--commit") == 2
+    out = capsys.readouterr()
+    assert len(out.err.splitlines()) == 1 and out.err.startswith("✗ "), out.err
+    assert reason in out.err
+    assert sorted(files_in(work / "evals")) == sorted(FOUR)
+    assert "\nNot put on the branch evals-plus-plus/report: the next line says why.\n" in out.out
+    assert out.out.endswith("\n\nEvals++ sent nothing.\n")
+    assert "To push it" not in out.out
