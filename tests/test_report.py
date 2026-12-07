@@ -3,6 +3,7 @@
 import copy
 import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
@@ -555,3 +556,18 @@ def test_a_page_under_the_limit_is_drawn_in_full():
     rows = re.findall(r'<table class="steps">.*?</table>', page, re.S)
     listed = [len(re.findall(r'<li class="(?:up|down)">', r)) for r in rows]
     assert listed == [3 * 11] * 10
+
+
+NOT_A_CAP = (
+    "It is not a hard cap: each tool and each agent found but not wired keeps a row, so with "
+    "more than about 100 tools, or about 150 such agents, or fewer of both together, it can "
+    "still pass 200 KB."
+)
+
+
+def test_the_readme_says_the_limit_is_not_a_hard_cap_and_the_shapes_it_names_pass_it():
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text()
+    assert NOT_A_CAP in " ".join(readme.split())
+    # If one of these fits, the sentence above says more than is true.
+    for tools, unwired in ((150, 0), (0, 200), (90, 60)):
+        assert len(html_report(wide(tools, unwired)).encode("utf-8")) >= PAGE_LIMIT

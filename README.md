@@ -220,7 +220,7 @@ An agent's level is its lowest step's. **Coverage**, the badge's number, is the 
 
 If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. These files hold names, counts, verdicts, builds, levels and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
 
-**Its size.** A `report.html` that would pass 200 KB draws three agents found but not wired in full and the rest as one row each, then, if it is still over, lists one case name per step and two per agent, then none, each time saying how many more are in `canvas.json`. With more than about 100 tools it can still pass 200 KB.
+**Its size.** A `report.html` that would pass 200 KB draws three agents found but not wired in full and the rest as one row each, then, if it is still over, lists one case name per step and two per agent, then none, each time saying how many more are in `canvas.json`. It is not a hard cap: each tool and each agent found but not wired keeps a row, so with more than about 100 tools, or about 150 such agents, or fewer of both together, it can still pass 200 KB.
 
 **The badge.** `--write` prints the line for your README:
 
