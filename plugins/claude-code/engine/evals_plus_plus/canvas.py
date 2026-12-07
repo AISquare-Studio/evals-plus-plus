@@ -13,6 +13,7 @@ import json
 import math
 import posixpath
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -61,6 +62,7 @@ Z95 = 1.96
 # low * n and high * n can land a hair off a whole number, which must round to itself.
 _EPS = 1e-9
 SCRIPT_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".rb")
+SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
 # A wrapper is a short script; a bigger file named in the command is not read for agent names.
 WRAPPER_BYTES = 256 * 1024
 
@@ -208,6 +210,10 @@ def _names(text: str, path: object) -> bool:
     tail = "/" if "/" not in rel and "." not in rel else r"(?![\w-])"
     if re.search(rf"(?<![\w-]){re.escape(rel)}{tail}", text):
         return True
+    # A shell line runs from a folder it changes into, written with no slash after it.
+    cd = rf"(?:^|[\s;&|(])cd[ \t]+(?:\./)?{re.escape(rel)}/?(?=$|[\s;&|)])"
+    if re.search(cd, text, re.MULTILINE):
+        return True
     if not rel.endswith(".py") or rel.startswith("../"):
         return False
     module = re.escape(rel[: -len(".py")].replace("/", "."))
@@ -237,6 +243,23 @@ def _bare_name(path: str) -> str:
     return name
 
 
+def _script(command: list[str]) -> str:
+    """The script the command runs: its last word that is no flag, or, for `sh -c '<line>'`, the
+    line's last word with a script's suffix, else its last word that is no flag or operator."""
+    words = [w for w in command[1:] if not w.startswith("-")] or command
+    flags = [i for i, w in enumerate(command[1:-1], 1) if re.fullmatch(r"-[a-z]*c[a-z]*", w)]
+    if Path(command[0]).name not in SHELLS or not flags:
+        return words[-1]
+    line = command[flags[0] + 1]
+    try:
+        parts = shlex.split(line)
+    except ValueError:
+        parts = line.split()
+    parts = [w for w in parts if not w.startswith("-") and w.strip("&|;()")]
+    scripts = [w for w in parts if w.endswith(SCRIPT_SUFFIXES)]
+    return (scripts or parts or [line])[-1]
+
+
 def _wired(folder: Path, command: list[str], rows: list[dict]) -> tuple[str, int | None]:
     """The wired agent's name and its row: the saved agent whose path is a word of the command;
     else the one row the command or the wrapper it runs names; else the one row whose file has
@@ -249,8 +272,7 @@ def _wired(folder: Path, command: list[str], rows: list[dict]) -> tuple[str, int
     named = [i for i, row in enumerate(rows) if _named(texts, row, rows)]
     if len(named) == 1:
         return rows[named[0]]["name"], named[0]
-    words = [w for w in command[1:] if not w.startswith("-")] or command
-    script = _bare_name(words[-1])
+    script = _bare_name(_script(command))
     same = [
         i
         for i, row in enumerate(rows)

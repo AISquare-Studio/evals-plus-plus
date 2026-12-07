@@ -507,6 +507,31 @@ def test_a_longer_saved_path_hides_only_its_own_mentions(tmp_path, wrapper, expe
     assert wired_names(wrapped(tmp_path, wrapper, ROOT_AND_VENDOR)) == expected
 
 
+INLINE = ["sh", "-c", "cd app && python3 main.py"]
+
+
+@pytest.mark.parametrize("path", ["app", "app/", "./app"])
+def test_a_shell_command_that_cds_into_a_saved_agents_folder_names_it(tmp_path, path):
+    agents = [("billing-bot", "billing"), ("support", path)]
+    folder = make_folder(tmp_path, {}, {}, agents=agents, command=INLINE)
+    assert wired_names(folder) == [("support", True), ("billing-bot", False)]
+
+
+@pytest.mark.parametrize(
+    ("command", "name"),
+    [
+        (INLINE, "main"),
+        (["bash", "-lc", "cd app && python3 main.py"], "main"),
+        (["bash", "-c", "exec node dist/support-bot.js --fast | tee run.log"], "support-bot"),
+        # A path with a space in it is a path, not a shell line.
+        (["python3", "my agents/shop bot.py"], "shop bot"),
+    ],
+)
+def test_a_shell_line_is_named_after_the_script_it_runs(tmp_path, command, name):
+    folder = make_folder(tmp_path, {}, {}, command=command)
+    assert build_canvas(folder, WHEN, None)["agents"][0]["name"] == name
+
+
 def test_a_folder_name_alone_in_a_wrapper_is_not_a_name(tmp_path):
     folder = wrapped(tmp_path, "app = load()\nprint(app)\n", [("a", "app"), ("b", "billing")])
     assert wired_names(folder) == [("target", True), ("a", False), ("b", False)]
