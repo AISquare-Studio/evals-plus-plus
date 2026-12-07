@@ -15,6 +15,8 @@ from typing import NamedTuple
 BRANCH = "evals-plus-plus/report"
 REF = "refs/heads/" + BRANCH
 FOLDER = "evals"
+# Where the push command names a remote the repo does not have yet.
+NO_REMOTE = "<remote>"
 
 NOT_A_REPO = "not_a_repo"
 NO_COMMIT = "no_commit"
@@ -40,6 +42,7 @@ class Committed(NamedTuple):
     sha: str
     parent: str
     push: str
+    remote: str | None
 
 
 class NotCommitted(Exception):
@@ -143,11 +146,11 @@ def _checked_out_in(cwd: str) -> tuple[str, str] | None:
     return None
 
 
-def _remote(cwd: str) -> str:
+def _remote(cwd: str) -> str | None:
     remotes = _git(["remote"], cwd).stdout.split()
-    if "origin" in remotes or not remotes:
+    if "origin" in remotes:
         return "origin"
-    return remotes[0]
+    return remotes[0] if remotes else None
 
 
 def commit_report(message: str, cwd: str | os.PathLike[str] | None = None) -> Committed:
@@ -217,8 +220,9 @@ def commit_report(message: str, cwd: str | os.PathLike[str] | None = None) -> Co
     sha = _must([*STRICT_IDENT, "commit-tree", tree, "-p", parent, "-m", message], here)
     # The old value makes the move fail if the branch changed since it was read.
     _must(["update-ref", "-m", "evals++ report", REF, sha, old], here)
-    push = f"git push --force-with-lease {shlex.quote(_remote(here))} {BRANCH}"
-    return Committed(BRANCH, sha, parent, push)
+    remote = _remote(here)
+    to = shlex.quote(remote) if remote else NO_REMOTE
+    return Committed(BRANCH, sha, parent, f"git push --force-with-lease {to} {BRANCH}", remote)
 
 
 def report_message(canvas: dict) -> str:

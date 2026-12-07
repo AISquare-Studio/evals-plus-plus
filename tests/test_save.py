@@ -208,12 +208,27 @@ def test_commit_saves_then_puts_evals_on_the_branch_and_touches_nothing_else(
     assert f"\nOn the branch evals-plus-plus/report · commit {sha[:7]} on HEAD {head[:7]}\n" in (
         out.out
     )
-    push = "git push --force-with-lease origin evals-plus-plus/report"
-    assert f"\nNothing was pushed. To push it:\n  {push}\n\nEvals++ sent nothing.\n" in out.out
+    # This repo has no remote, so the command names none.
+    push = "git push --force-with-lease <remote> evals-plus-plus/report"
+    assert (
+        "\nNothing was pushed. This repo has no remote yet.\nOnce you add one, to push it:\n"
+        f"  {push}\n\nEvals++ sent nothing.\n"
+    ) in out.out
+    assert "origin" not in out.out
     assert git(work, "rev-parse", "HEAD").strip() == head
     assert git(work, "symbolic-ref", "HEAD").strip() == branch
     assert (work / ".git" / "index").read_bytes() == index
     assert status(work) == before
+
+
+def test_with_a_remote_the_push_command_names_it(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    git(work, "remote", "add", "origin", str(tmp_path / "remote.git"))
+    assert run_cli(monkeypatch, "report", "--commit") == 0
+    push = "git push --force-with-lease origin evals-plus-plus/report"
+    out = capsys.readouterr().out
+    assert f"\nNothing was pushed. To push it:\n  {push}\n\nEvals++ sent nothing.\n" in out
+    assert "no remote" not in out
 
 
 def test_a_second_commit_moves_the_branch_to_a_new_commit_on_head(tmp_path, monkeypatch, capsys):

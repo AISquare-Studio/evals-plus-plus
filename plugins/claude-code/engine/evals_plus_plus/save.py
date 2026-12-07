@@ -108,11 +108,15 @@ def saved_lines(look: Look, names: list[str], percent: object) -> list[str]:
 
 def committed_lines(look: Look, done: gitreport.Committed) -> list[str]:
     """The branch, the new commit on HEAD, and the push command the person may run."""
+    if done.remote is None:
+        push = ["Nothing was pushed. This repo has no remote yet.", "Once you add one, to push it:"]
+    else:
+        push = ["Nothing was pushed. To push it:"]
     return [
         look.paint("strong", "On the branch " + done.branch)
         + look.g("sep")
         + f"commit {done.sha[:7]} on HEAD {done.parent[:7]}",
-        "Nothing was pushed. To push it:",
+        *push,
         "  " + done.push,
     ]
 

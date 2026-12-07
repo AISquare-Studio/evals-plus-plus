@@ -229,6 +229,18 @@ def test_the_push_command_names_the_only_remote_when_there_is_no_origin(tmp_path
     assert done.push == f"git push --force-with-lease 'team&co' {BRANCH}"
 
 
+def test_with_no_remote_the_push_command_names_none(repo):
+    done = commit_report("evals++ report: 0% coverage", repo)
+    assert done.remote is None
+    assert done.push == f"git push --force-with-lease <remote> {BRANCH}"
+
+
+def test_the_remote_named_is_the_one_in_the_push_command(tmp_path, repo):
+    git(repo, "remote", "add", "origin", str(tmp_path / "remote.git"))
+    done = commit_report("evals++ report: 0% coverage", repo)
+    assert (done.remote, done.push) == ("origin", f"git push --force-with-lease origin {BRANCH}")
+
+
 def refused(where: Path) -> NotCommitted:
     with pytest.raises(NotCommitted) as caught:
         commit_report("evals++ report: 0% coverage", where)
