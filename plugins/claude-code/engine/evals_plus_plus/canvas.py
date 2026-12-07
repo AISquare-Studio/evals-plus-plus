@@ -209,9 +209,19 @@ def _names(text: str, path: object) -> bool:
     return re.search(said, text, re.MULTILINE) is not None
 
 
+def _bare_name(path: str) -> str:
+    """The file's name with a script suffix taken off: `support-bot` for `dist/support-bot.js`."""
+    name = Path(path).name
+    for suffix in SCRIPT_SUFFIXES:
+        if name.endswith(suffix) and len(name) > len(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
 def _wired(folder: Path, command: list[str], rows: list[dict]) -> tuple[str, int | None]:
     """The wired agent's name and its row: the saved agent whose path is a word of the command;
-    else the one row the command or the wrapper it runs names; else the only row; else the
+    else the one row the command or the wrapper it runs names; else the one row whose file has
+    the script's name, as a source file has its built file's; else the only row; else the
     command's script with its suffix taken off, and then no row is the wired agent."""
     for i, row in enumerate(rows):
         if any(_same_file(folder, word, row["path"]) for word in command):
@@ -220,15 +230,18 @@ def _wired(folder: Path, command: list[str], rows: list[dict]) -> tuple[str, int
     named = [i for i, row in enumerate(rows) if any(_names(t, row["path"]) for t in texts)]
     if len(named) == 1:
         return rows[named[0]]["name"], named[0]
+    words = [w for w in command[1:] if not w.startswith("-")] or command
+    script = _bare_name(words[-1])
+    same = [
+        i
+        for i, row in enumerate(rows)
+        if isinstance(row["path"], str) and _bare_name(row["path"].rstrip("/\\")) == script
+    ]
+    if len(same) == 1:
+        return rows[same[0]]["name"], same[0]
     if len(rows) == 1:
         return rows[0]["name"], 0
-    words = [w for w in command[1:] if not w.startswith("-")] or command
-    name = Path(words[-1]).name
-    for suffix in SCRIPT_SUFFIXES:
-        if name.endswith(suffix) and len(name) > len(suffix):
-            name = name[: -len(suffix)]
-            break
-    return name, None
+    return script, None
 
 
 def _tally(run: _Run | None, keys: list[str]) -> dict | None:

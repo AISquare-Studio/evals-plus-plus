@@ -426,6 +426,51 @@ def test_a_command_that_runs_a_saved_agent_as_a_module_names_it(tmp_path):
     assert wired_names(folder) == [("support", True), ("billing-bot", False)]
 
 
+WRAPPER = 'import subprocess, sys\nsubprocess.run([sys.executable, "agent.py"])\n'
+
+
+@pytest.mark.parametrize("rows", [1, 2])
+@pytest.mark.parametrize(
+    ("command", "path", "wrapper"),
+    [
+        (["python3", "evals/target.py"], "agent.py", WRAPPER),
+        (["python3", "-m", "shop.agent"], "shop/agent.py", None),
+        (["node", "dist/support-bot.js"], "src/support-bot.ts", None),
+        (["python3", "app/main.py"], "app", None),
+    ],
+)
+def test_the_wired_agent_is_counted_once_whatever_runs_it(tmp_path, command, path, wrapper, rows):
+    agents = [("shop-bot", path), ("billing-bot", "billing/bot.py")][:rows]
+    folder = make_folder(tmp_path, {}, {"a": {}}, agents=agents, command=command)
+    if wrapper:
+        (folder / "evals" / "target.py").write_text(wrapper)
+    c = build_canvas(folder, WHEN, None)
+    assert [(a["name"], a["wired"]) for a in c["agents"]] == [
+        ("shop-bot", True),
+        *[("billing-bot", False)][: rows - 1],
+    ]
+    assert c["coverage"]["steps"] == rows
+
+
+def test_a_tool_called_only_in_the_second_repeat_still_reaches_its_step(tmp_path):
+    tools = {"refund": SHOP_TOOLS["refund"]}
+    folder = make_folder(tmp_path, tools, {"a": {}}, [(RUN_1, "1", {"a": (P, P, ["refund"])})])
+    path = folder / ".evals-plus-plus" / "runs" / f"{RUN_1}.json"
+    data = json.loads(path.read_text())
+    for row in data["results"]:
+        if row["repeat"] == 0:
+            row["tool_calls"] = []
+    path.write_text(json.dumps(data))
+    refund = step(build_canvas(folder, WHEN, None), "tool:refund")
+    assert (refund["cases"], refund["level"]) == (1, "A2")
+
+
+def test_two_saved_agents_with_the_scripts_name_leave_it_unnamed(tmp_path):
+    agents = [("a", "app/agent.ts"), ("b", "billing/agent.ts")]
+    folder = make_folder(tmp_path, {}, {}, agents=agents, command=["node", "dist/agent.js"])
+    assert wired_names(folder) == [("agent", True), ("a", False), ("b", False)]
+
+
 @pytest.mark.parametrize("path", ["app", "app/", "./app"])
 def test_a_saved_agent_whose_path_is_a_folder_the_command_runs_from_is_wired(tmp_path, path):
     agents = [("billing-bot", "billing"), ("support", path)]
