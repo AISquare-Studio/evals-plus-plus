@@ -704,7 +704,10 @@ def _runs_row(agent: dict, names: int) -> str:
     if agent.get("wired") is False:
         name += _sub("not wired")
     cov = f"{covered} of {_plural(total, 'step')}"
-    if not latest:
+    if agent.get("wired") is False:
+        quiet = f'<span class="muted">{UNREACHED}</span>'
+        cells = (name, quiet, quiet, quiet, cov, quiet, quiet)
+    elif not latest:
         quiet = '<span class="muted">not run yet</span>'
         cells = (name, quiet, quiet, quiet, cov, quiet, '<span class="muted">first run</span>')
     else:

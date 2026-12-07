@@ -174,6 +174,16 @@ def test_an_unwired_agents_row_says_no_case_reaches_it():
     assert cells(row)[4:6] == [UNREACHED, UNREACHED]
 
 
+def test_an_unwired_agents_row_in_the_runs_table_says_no_case_reaches_it():
+    # It can never have run, so "not run yet" and "first run" would promise a run.
+    page = html_report(UNWIRED)
+    runs = page[page.index('<section id="change">') :]
+    runs = runs[: runs.index("</section>")]
+    [row] = [r for r in re.findall(r"<tr>.*?</tr>", runs, re.S) if "<small>not wired" in r]
+    got = cells(row)
+    assert got[1:4] + got[5:] == [UNREACHED] * 5 and got[4] == "0 of 1 step"
+
+
 def test_a_step_cases_reach_but_no_run_has_read_still_says_not_run_yet():
     c = copy.deepcopy(FIRST_RUN)
     _steps(c)[1]["latest"] = None
