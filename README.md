@@ -102,7 +102,7 @@ Start Claude Code in your repo and type one of these:
 
 Every question is Claude Code's own question screen: you answer with a key, not by typing. Esc on any question stops the command: nothing after it runs, and nothing is saved.
 
-After the analysis, a break round or a run, Evals++ asks once more: save the report in `evals/` and put it on a branch, save it only, or neither. See [The report](#the-report).
+After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks once more: save the report in `evals/` and put it on a branch, save it only, or neither. See [The report](#the-report).
 
 ## What you will see
 
@@ -132,7 +132,7 @@ All three screens above are real captures from Claude Code 2.1.331 on 0.2.0, red
 
 ## The report
 
-After the analysis, a break round or a run, Evals++ asks one more question in Claude Code: save the report in `evals/` and put it on the branch `evals-plus-plus/report` (`y` in the text form), save it only (`save`), or neither (`n`). The analysis also shows the canvas right after its table of agents. Neither has run in a live Claude Code session: not tested yet.
+After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question in Claude Code: save the report in `evals/` and put it on the branch `evals-plus-plus/report` (`y` in the text form), save it only (`save`), or neither (`n`). Once an agent is wired, the analysis also shows the canvas right after its table of agents. Neither has run in a live Claude Code session: not tested yet.
 
 In a plain terminal, the report is one command:
 
@@ -257,7 +257,7 @@ Each new report commit does not follow the one pushed before, so a plain push is
 
 A results file keeps each case's checks and verdicts, and the first 2,000 characters of each of your agent's answers. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
 
-**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse` and `git status`, to record which commit was tested. To put the report on its branch it runs `git worktree list`, `git var` and `git check-ignore` to check it may, then `git read-tree`, `git add`, `git write-tree`, `git commit-tree` and `git update-ref` with a temporary index. It never pushes. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
+**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse` and `git status`, to record which commit was tested. To put the report on its branch it runs `git rev-parse`, `git worktree list`, `git var` and `git check-ignore` to check it may, then `git read-tree`, `git add`, `git write-tree`, `git commit-tree` and `git update-ref` with a temporary index, and `git remote` to name the remote in the push command it prints. It never pushes. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
 
 **What it sends.** Nothing. Evals++ makes no network call and has no telemetry. Two things do leave your machine:
 

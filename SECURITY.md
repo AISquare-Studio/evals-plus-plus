@@ -54,10 +54,10 @@ the input); and `git rev-parse` and `git status` in that folder, to record which
 When a tool is mocked, the command also runs once before the first call, with no input and
 `EVALS_PLUS_PLUS_PROBE=mocks`, to check it names every mocked tool.
 
-To put the report on its branch, it runs `git worktree list`, `git var`, `git check-ignore` and
-`git remote`, then, with a temporary index, `git read-tree`, `git add`, `git write-tree`,
-`git commit-tree` and `git update-ref`. It also reads each worktree's rebase and bisect state
-under `.git`. It never pushes: it prints the push command for you.
+To put the report on its branch, it runs `git rev-parse`, `git worktree list`, `git var`,
+`git check-ignore` and `git remote`, then, with a temporary index, `git read-tree`, `git add`,
+`git write-tree`, `git commit-tree` and `git update-ref`. It also reads each worktree's rebase and
+bisect state under `.git`. It never pushes: it prints the push command for you.
 
 Each call runs in a session of its own and may take `timeout_s` seconds (30 when it is not
 set). When a call runs past that, when you press Ctrl-C, or when the engine gets SIGTERM or

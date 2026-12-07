@@ -16,7 +16,7 @@ Inside Claude Code every choice is Claude Code's own question screen, answered w
 
 Each finding and each kept break ends with a one-line fix suggestion. Nothing is applied to your code.
 
-After the analysis, a break round or a run, Evals++ asks one more question: save the report in `evals/` and put it on a branch, save it only, or neither (see [The report](#the-report)).
+After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question: save the report in `evals/` and put it on a branch, save it only, or neither (see [The report](#the-report)).
 
 In a plain terminal, the engine's `run` runs your saved cases, its `catalogue` lists the failure modes (see [The failure modes](#the-failure-modes)), and its `report` prints the canvas and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
 
@@ -199,7 +199,7 @@ Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color
 
 The report is the canvas of each agent's steps, a level from A1 to A5 for each step, the repo's coverage and what changed since the run before, saved as plain files in `evals/`.
 
-In Claude Code, the analysis shows the canvas right after its table of agents, and after the analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. Neither the canvas nor this question has run in a live Claude Code session: not tested yet.
+In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis shows the canvas right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. Neither the canvas nor this question has run in a live Claude Code session: not tested yet.
 
 In a plain terminal:
 
