@@ -144,9 +144,13 @@ def test_a_link_in_evals_is_replaced_never_written_through(tmp_path, monkeypatch
     outside = tmp_path / "outside.txt"
     outside.write_text("keep me\n")
     (work / "evals" / "report.html").symlink_to(outside)
-    (work / "evals" / ENTRY).symlink_to(outside)
+    # A linked AGENTS.md is someone's own setup, even when what it points at reads as ours.
+    linked = tmp_path / "shared-agents.md"
+    linked.write_text(report.MARKER + "\nshared\n")
+    (work / "evals" / ENTRY).symlink_to(linked)
     assert run_cli(monkeypatch, "report", "--write") == 0
     assert outside.read_text() == "keep me\n"
+    assert linked.read_text() == report.MARKER + "\nshared\n"
     assert not (work / "evals" / "report.html").is_symlink()
     assert (work / "evals" / ENTRY).is_symlink()
     assert (work / "evals" / OWN_ENTRY).read_text().startswith(report.MARKER)
