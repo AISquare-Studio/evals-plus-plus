@@ -286,6 +286,128 @@ def test_refuses_when_the_branch_is_checked_out_in_another_worktree(tmp_path, re
     assert status(repo) == before
 
 
+def detached(worktree: Path) -> bool:
+    return "# branch.head (detached)\n" in git(worktree, "status", "--porcelain=v2", "--branch")
+
+
+def names(e: NotCommitted, worktree: Path, held: str) -> bool:
+    return any(f"in {w} for a {held}," in e.message for w in (worktree, os.path.realpath(worktree)))
+
+
+def clash_on_app(repo: Path, other: Path) -> None:
+    """One commit on each side that changes the same line, so a rebase stops on it."""
+    (other / "app.py").write_text("print('there')\n")
+    git(other, "commit", "-qam", "there")
+    (repo / "app.py").write_text("print('here')\n")
+    git(repo, "commit", "-qam", "here")
+
+
+@pytest.mark.parametrize("backend", ["--merge", "--apply"])
+def test_refuses_while_the_branch_is_rebased_in_another_worktree(
+    tmp_path, repo, monkeypatch, backend
+):
+    monkeypatch.setenv("GIT_EDITOR", "true")
+    commit_report("evals++ report: 0% coverage", repo)
+    other = tmp_path / "other"
+    git(repo, "worktree", "add", "-q", str(other), BRANCH)
+    clash_on_app(repo, other)
+    git(other, "rebase", backend, "main", ok=False)
+    assert detached(other)
+    held, before = git(repo, "rev-parse", BRANCH), status(repo)
+
+    e = refused(repo)
+
+    assert e.reason == gitreport.CHECKED_OUT
+    assert names(e, other, "rebase")
+    assert git(repo, "rev-parse", BRANCH) == held
+    assert status(repo) == before
+    (other / "app.py").write_text("print('both')\n")
+    git(other, "add", "app.py")
+    git(other, "rebase", "--continue")
+    assert git(other, "symbolic-ref", "HEAD") == REF + "\n"
+    assert git(repo, "show", f"{BRANCH}:app.py") == "print('both')\n"
+
+
+def test_refuses_while_the_branch_is_bisected_in_another_worktree(tmp_path, repo):
+    good = git(repo, "rev-parse", "HEAD").strip()
+    commit_report("evals++ report: 0% coverage", repo)
+    other = tmp_path / "other"
+    git(repo, "worktree", "add", "-q", str(other), BRANCH)
+    for step in ("two", "three"):
+        (other / f"{step}.txt").write_text(f"{step}\n")
+        git(other, "add", f"{step}.txt")
+        git(other, "commit", "-qm", step)
+    git(other, "bisect", "start", BRANCH, good)
+    assert detached(other)
+    held, before = git(repo, "rev-parse", BRANCH), status(repo)
+
+    e = refused(repo)
+
+    assert e.reason == gitreport.CHECKED_OUT
+    assert names(e, other, "bisect")
+    assert git(repo, "rev-parse", BRANCH) == held
+    assert status(repo) == before
+    (repo / "agents" / "evals").mkdir(parents=True)
+    assert refused(repo / "agents").reason == gitreport.CHECKED_OUT
+    git(other, "bisect", "reset")
+    assert git(other, "symbolic-ref", "HEAD") == REF + "\n"
+    assert git(other, "rev-parse", "HEAD") == held
+
+
+def test_refuses_from_a_linked_worktree_while_the_main_one_bisects_the_branch(tmp_path, repo):
+    good = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "checkout", "-q", "-b", BRANCH)
+    for step in ("two", "three"):
+        (repo / f"{step}.txt").write_text(f"{step}\n")
+        git(repo, "add", f"{step}.txt")
+        git(repo, "commit", "-qm", step)
+    git(repo, "bisect", "start", BRANCH, good)
+    assert detached(repo)
+    side = tmp_path / "side"
+    git(repo, "worktree", "add", "-q", "-b", "side", str(side), good)
+    held = git(repo, "rev-parse", BRANCH)
+
+    e = refused(side)
+
+    assert e.reason == gitreport.CHECKED_OUT
+    assert names(e, repo, "bisect")
+    assert git(repo, "rev-parse", BRANCH) == held
+    git(repo, "bisect", "reset")
+    assert git(repo, "symbolic-ref", "HEAD") == REF + "\n"
+
+
+def git_version() -> tuple[int, ...]:
+    words = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout.split()
+    return tuple(int(n) for n in words[2].split(".")[:2] if n.isdigit())
+
+
+@pytest.mark.skipif(git_version() < (2, 38), reason="git rebase --update-refs needs git 2.38")
+def test_refuses_while_a_rebase_in_another_worktree_is_to_move_the_branch(
+    tmp_path, repo, monkeypatch
+):
+    monkeypatch.setenv("GIT_EDITOR", "true")
+    commit_report("evals++ report: 0% coverage", repo)
+    other = tmp_path / "other"
+    git(repo, "worktree", "add", "-q", "-b", "topic", str(other), BRANCH)
+    clash_on_app(repo, other)
+    git(other, "rebase", "--update-refs", "main", ok=False)
+    assert detached(other)
+    held, before = git(repo, "rev-parse", BRANCH), status(repo)
+
+    e = refused(repo)
+
+    assert e.reason == gitreport.CHECKED_OUT
+    assert names(e, other, "rebase")
+    assert git(repo, "rev-parse", BRANCH) == held
+    assert status(repo) == before
+    (other / "app.py").write_text("print('both')\n")
+    git(other, "add", "app.py")
+    git(other, "rebase", "--continue")
+    assert git(other, "symbolic-ref", "HEAD") == "refs/heads/topic\n"
+    # The person's rebase carried the report branch onto main, as they asked it to.
+    assert git(repo, "rev-parse", f"{BRANCH}~1") == git(repo, "rev-parse", "main")
+
+
 def test_refuses_when_the_branch_is_checked_out_here(repo):
     git(repo, "checkout", "-q", "-b", BRANCH)
     e = refused(repo)
