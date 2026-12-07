@@ -482,6 +482,36 @@ def test_a_git_failure_is_one_line_and_moves_nothing(repo):
     assert not has_branch(repo)
 
 
+def moved_by_someone_else_before_the_write(monkeypatch, repo: Path, to: str) -> None:
+    """Between reading the branch and moving it, another writer points it at `to`."""
+    real = gitreport._must
+
+    def must(args, cwd, env=None):
+        if args[0] == "update-ref":
+            git(repo, "update-ref", REF, to)
+        return real(args, cwd, env)
+
+    monkeypatch.setattr(gitreport, "_must", must)
+
+
+def test_a_branch_moved_since_it_was_read_is_left_where_it_was_moved(monkeypatch, repo):
+    commit_report("evals++ report: 0% coverage", repo)
+    theirs = git(repo, "rev-parse", "HEAD").strip()
+    save_report(repo, "two")
+    moved_by_someone_else_before_the_write(monkeypatch, repo, theirs)
+
+    assert refused(repo).reason == gitreport.GIT_FAILED
+    assert git(repo, "rev-parse", REF).strip() == theirs
+
+
+def test_a_branch_made_since_it_was_read_as_missing_is_left_as_made(monkeypatch, repo):
+    theirs = git(repo, "rev-parse", "HEAD").strip()
+    moved_by_someone_else_before_the_write(monkeypatch, repo, theirs)
+
+    assert refused(repo).reason == gitreport.GIT_FAILED
+    assert git(repo, "rev-parse", REF).strip() == theirs
+
+
 def test_every_refusal_has_its_own_reason():
     reasons = [
         gitreport.NOT_A_REPO,
