@@ -479,6 +479,34 @@ def test_a_saved_agent_whose_path_is_a_folder_the_command_runs_from_is_wired(tmp
     assert wired_names(folder) == [("support", True), ("billing-bot", False)]
 
 
+ROOT_AND_VENDOR = [("shop-bot", "agent.py"), ("vendor-bot", "vendor/agent.py")]
+
+
+def test_a_root_agent_is_not_named_by_a_longer_saved_path_that_ends_in_it(tmp_path):
+    wrapper = 'import subprocess, sys\nsubprocess.run([sys.executable, "vendor/agent.py"])\n'
+    folder = wrapped(tmp_path, wrapper, ROOT_AND_VENDOR)
+    assert wired_names(folder) == [("vendor-bot", True), ("shop-bot", False)]
+
+
+@pytest.mark.parametrize(
+    ("wrapper", "expected"),
+    [
+        # Each named on its own: which one is wired cannot be told.
+        (
+            'run("agent.py")\nrun("vendor/agent.py")\n',
+            [("target", True), ("shop-bot", False), ("vendor-bot", False)],
+        ),
+        # A path after a folder that is no saved row still names the root agent.
+        (
+            'subprocess.run([sys.executable, f"{ROOT}/agent.py"])\n',
+            [("shop-bot", True), ("vendor-bot", False)],
+        ),
+    ],
+)
+def test_a_longer_saved_path_hides_only_its_own_mentions(tmp_path, wrapper, expected):
+    assert wired_names(wrapped(tmp_path, wrapper, ROOT_AND_VENDOR)) == expected
+
+
 def test_a_folder_name_alone_in_a_wrapper_is_not_a_name(tmp_path):
     folder = wrapped(tmp_path, "app = load()\nprint(app)\n", [("a", "app"), ("b", "billing")])
     assert wired_names(folder) == [("target", True), ("a", False), ("b", False)]

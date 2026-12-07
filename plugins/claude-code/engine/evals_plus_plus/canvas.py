@@ -191,13 +191,19 @@ def _wrapper_texts(folder: Path, command: list[str]) -> list[str]:
     return texts
 
 
+def _rel(path: object) -> str:
+    if not isinstance(path, str) or not path.strip():
+        return ""
+    return posixpath.normpath(path.strip().replace("\\", "/"))
+
+
 def _names(text: str, path: object) -> bool:
     """`text` names the file or folder at `path`: the path as a whole word, or, for a Python file,
     its module after `import`, `from` or `-m`. A bare word such as "agent" is too common to
     count."""
-    if not isinstance(path, str) or not path.strip():
+    rel = _rel(path)
+    if not rel:
         return False
-    rel = posixpath.normpath(path.strip().replace("\\", "/"))
     # A folder with no slash or dot in its name counts only as a folder: "app/", not "app".
     tail = "/" if "/" not in rel and "." not in rel else r"(?![\w-])"
     if re.search(rf"(?<![\w-]){re.escape(rel)}{tail}", text):
@@ -207,6 +213,19 @@ def _names(text: str, path: object) -> bool:
     module = re.escape(rel[: -len(".py")].replace("/", "."))
     said = rf"(?:^[ \t]*(?:from|import)[ \t]+|-m[ \t]+|import_module\([\"']){module}(?![\w.])"
     return re.search(said, text, re.MULTILINE) is not None
+
+
+def _named(texts: list[str], row: dict, rows: list[dict]) -> bool:
+    """`row` is named in one of `texts` other than inside a longer saved path ending in its own,
+    as root `agent.py` is inside `vendor/agent.py`."""
+    own = _rel(row["path"])
+    longer = [p for p in (_rel(r["path"]) for r in rows if r is not row) if p.endswith("/" + own)]
+    for text in texts:
+        for path in longer:
+            text = text.replace(path, " ")
+        if _names(text, row["path"]):
+            return True
+    return False
 
 
 def _bare_name(path: str) -> str:
@@ -227,7 +246,7 @@ def _wired(folder: Path, command: list[str], rows: list[dict]) -> tuple[str, int
         if any(_same_file(folder, word, row["path"]) for word in command):
             return row["name"], i
     texts = [" ".join(command), *_wrapper_texts(folder, command)]
-    named = [i for i, row in enumerate(rows) if any(_names(t, row["path"]) for t in texts)]
+    named = [i for i, row in enumerate(rows) if _named(texts, row, rows)]
     if len(named) == 1:
         return rows[named[0]]["name"], named[0]
     words = [w for w in command[1:] if not w.startswith("-")] or command
