@@ -637,8 +637,10 @@ def _unknown(found: dict, known: tuple, where: str, hint: str) -> None:
         )
 
 
-def load_agent(cfg_path: Path) -> dict:
-    """The agent to call, checked before the first call: a bad one is exit 2, never a crash."""
+def load_agent(cfg_path: Path, program: bool = True) -> dict:
+    """The agent to call, checked before the first call: a bad one is exit 2, never a crash.
+    `program` False skips the check that its program is on this machine: the report calls no
+    agent."""
     name, fix = (
         cfg_path.as_posix(),
         "Fix the file, or open Claude Code here and type /evals-plus-plus.",
@@ -676,7 +678,7 @@ def load_agent(cfg_path: Path) -> dict:
             f"{name}: timeout_s must be a number of seconds above 0. Nothing ran.",
             'For example "timeout_s": 30. Exit 2.',
         )
-    if not _can_start(cmd[0]):
+    if program and not _can_start(cmd[0]):
         raise Stop(
             f"The agent's program cannot be found: {cmd[0]}. Nothing ran.",
             f"Install it, or fix the command in {name}. Exit 2.",
