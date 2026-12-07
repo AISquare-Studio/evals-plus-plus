@@ -5,6 +5,7 @@ an agent's answer, an input's text or a check's seen text."""
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import sys
@@ -53,9 +54,8 @@ def entry_name(evals: Path) -> str:
     return ENTRY if ours else OWN_ENTRY
 
 
-def _put(path: Path, data: bytes) -> None:
-    """Write beside the file, then swap it in: a link is replaced, never written through, and a
-    stop mid-write leaves the old file whole."""
+def _beside(path: Path, data: bytes) -> str:
+    """Write `data` to a new file beside `path` and return its name."""
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -64,16 +64,35 @@ def _put(path: Path, data: bytes) -> None:
         mask = os.umask(0)
         os.umask(mask)
         os.chmod(tmp, 0o666 & ~mask)
-        os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+    return tmp
+
+
+def _put_all(folder: Path, files: dict[str, bytes]) -> None:
+    """Write every file beside its place, then swap them all in: a link is replaced, never
+    written through, and a write that fails or stops before the swap leaves the last set whole."""
+    for name in files:
+        if (folder / name).is_dir() and not (folder / name).is_symlink():
+            raise IsADirectoryError(errno.EISDIR, f"{name} is a folder")
+    written: dict[str, str] = {}
+    try:
+        for name, data in files.items():
+            written[name] = _beside(folder / name, data)
+        for name in files:
+            os.replace(written.pop(name), folder / name)
+    finally:
+        for tmp in written.values():
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
 
 
 def write_report(folder: Path, canvas: dict) -> list[str]:
-    """Write canvas.json, report.html, badge.svg and the entry file into `<folder>/evals/`, each
-    rendered before any is written. Returns their names. Raises Unsaved."""
+    """Write canvas.json, report.html, badge.svg and the entry file into `<folder>/evals/`, all
+    or none: each is rendered and written beside its place before any is swapped in. Returns
+    their names. Raises Unsaved."""
     evals = folder / FOLDER
     if evals.is_symlink():
         raise Unsaved("evals/ here is a link, so the report is not written through it.")
@@ -87,8 +106,7 @@ def write_report(folder: Path, canvas: dict) -> list[str]:
     try:
         evals.mkdir(exist_ok=True)
         files[entry_name(evals)] = report.entry_file(canvas)
-        for name, text in files.items():
-            _put(evals / name, text.encode("utf-8"))
+        _put_all(evals, {name: text.encode("utf-8") for name, text in files.items()})
     except OSError as e:
         raise Unsaved(f"The report could not be written in evals/: {e.strerror or e}.") from None
     return list(files)

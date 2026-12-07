@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
+import tempfile
 from pathlib import Path
 
 import pytest
 
-from evals_plus_plus import gitreport, report, screens
+from evals_plus_plus import gitreport, report, save, screens
 from evals_plus_plus.save import ENTRY, OWN_ENTRY, RAW
 from test_engine import run_cli, seeded_sample
 from test_gitreport import EMAIL, NAME, git, no_machine_git, status  # noqa: F401
@@ -154,6 +156,37 @@ def test_a_link_in_evals_is_replaced_never_written_through(tmp_path, monkeypatch
     assert not (work / "evals" / "report.html").is_symlink()
     assert (work / "evals" / ENTRY).is_symlink()
     assert (work / "evals" / OWN_ENTRY).read_text().startswith(report.MARKER)
+
+
+@pytest.mark.parametrize("failure", ["folder", "disk"])
+def test_a_write_that_fails_part_way_leaves_the_last_report_whole(
+    tmp_path, monkeypatch, capsys, failure
+):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    evals = work / "evals"
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    assert run_cli(monkeypatch, "run") == 1
+    capsys.readouterr()
+    if failure == "folder":
+        (evals / "report.html").unlink()
+        (evals / "report.html").mkdir()
+    else:
+        real = tempfile.mkstemp
+
+        def mkstemp(*args, **kwargs):
+            if kwargs.get("prefix", "").startswith(".report.html."):
+                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(save.tempfile, "mkstemp", mkstemp)
+    before, names = files_in(evals), sorted(p.name for p in evals.iterdir())
+
+    assert run_cli(monkeypatch, "report", "--write") == 2
+
+    err = capsys.readouterr().err
+    assert len(err.splitlines()) == 1 and "could not be written in evals/" in err, err
+    assert files_in(evals) == before
+    assert sorted(p.name for p in evals.iterdir()) == names
 
 
 @pytest.mark.parametrize("kind", ["file", "link"])
