@@ -20,7 +20,7 @@ ENTRY = "AGENTS.md"
 OWN_ENTRY = "EVALS_PLUS_PLUS.md"
 WHAT = {
     "canvas.json": "the data, schema 1",
-    "report.html": "the report, one page: open it in any browser",
+    "report.html": "the report, one page: open it in a browser",
     "badge.svg": "the coverage badge",
     ENTRY: "the entry file an agent with no memory starts from",
     OWN_ENTRY: f"the entry file; the {ENTRY} here is someone else's",

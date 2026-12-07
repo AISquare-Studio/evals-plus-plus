@@ -39,12 +39,25 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
   agent that has none.
 
+`evals++ report --write`, and in Claude Code your choice to save the report, writes
+`evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or
+`evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names,
+counts, verdicts, builds, tool names, levels and next steps: no answer, no input and no text a
+check saw. Each is written beside the old one and then swapped in, so a link in its place is
+replaced, never written through. `--commit` also adds one commit to the local branch
+`evals-plus-plus/report`.
+
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
 a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with
 the input); and `git rev-parse` and `git status` in that folder, to record which commit was tested.
 When a tool is mocked, the command also runs once before the first call, with no input and
 `EVALS_PLUS_PLUS_PROBE=mocks`, to check it names every mocked tool.
+
+To put the report on its branch, it runs `git worktree list`, `git var`, `git check-ignore` and
+`git remote`, then, with a temporary index, `git read-tree`, `git add`, `git write-tree`,
+`git commit-tree` and `git update-ref`. It also reads each worktree's rebase and bisect state
+under `.git`. It never pushes: it prints the push command for you.
 
 Each call runs in a session of its own and may take `timeout_s` seconds (30 when it is not
 set). When a call runs past that, when you press Ctrl-C, or when the engine gets SIGTERM or
@@ -64,7 +77,8 @@ staging copy.
 In Claude Code, the plug-in's launcher runs the plug-in's own copy of the engine on your system
 Python (3.9 or later), with `-I -B`, so your folder's files and `PYTHON*` settings stay off its
 import path and it writes no bytecode. The skill reads the plug-in's catalogue through the launcher
-(`catalogue --json`), reads the agent command through it (`agent`), lists `.evals-plus-plus/` with
+(`catalogue --json`), reads the agent command through it (`agent`), runs the report through it
+(`report`, then `report --write` or `--commit` after your answer), lists `.evals-plus-plus/` with
 `ls`, and removes a round's drafts file through the launcher too (`remove-drafts`, which refuses any
 other path). Its `allowed-tools` grant names the launcher, Evals++'s own files in
 `.evals-plus-plus/`, new break cases `evals/cases/break-*` and Claude Code's question screen, with

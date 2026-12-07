@@ -53,6 +53,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The report: a canvas, levels A1 to A5, a coverage badge and a branch.** `evals++ report` prints
+  the canvas of each agent's steps (its reply, then each tool in its tools list), each step at a
+  level from A1 Untested to A5 Proven (provisional: names and rules may change), the repo's coverage
+  (the steps at A2 or above), each step's range and what changed since the run before. `--write`
+  saves `evals/canvas.json`, `evals/report.html` (one page that loads nothing), `evals/badge.svg`
+  and the entry file `evals/AGENTS.md`, or `evals/EVALS_PLUS_PLUS.md` beside an `AGENTS.md` that
+  Evals++ did not write. None of them holds an answer, an input or what a check saw. `--commit` then
+  puts `evals/` on the local branch `evals-plus-plus/report`, as one commit on HEAD, and prints the
+  push command; nothing is pushed. In Claude Code the analysis shows the canvas, and after the
+  analysis, a break round or a run one question offers to save the report and put it on the branch
+  (not tested live yet). `evals++ --help` lists `report`.
 - **Break wires the tools.** When break wires an agent, it reads the agent's code and lists every
   tool it can call, those the model provider runs included when the agent's request names them
   (no session has had one yet), on one question screen, `Tools`: each tool's name, what it does,
