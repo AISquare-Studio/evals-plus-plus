@@ -9,12 +9,14 @@ from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
 from evals_plus_plus import screens
+from evals_plus_plus.canvas import report
 from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run, say
 from evals_plus_plus.look import Look
 
 FLAGS = {
     "run": {"--cases", "--json", "--no-color", "--exit-zero"},
     "catalogue": {"--json", "--no-color"},
+    "report": {"--json", "--no-color"},
 }
 
 
@@ -86,4 +88,6 @@ def _main() -> int:
             case_dir = Path(rest.pop(0))
     if command == "catalogue":
         return catalogue(as_json, no_color)
+    if command == "report":
+        return report(as_json, no_color)
     return run(case_dir, as_json, no_color, exit_zero)
