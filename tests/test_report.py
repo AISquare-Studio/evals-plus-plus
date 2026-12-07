@@ -12,16 +12,23 @@ from canvas_fixtures import (
     FIXTURES,
     FULL,
     IMPROVED,
+    LONG_AGENT,
+    LONG_NAMES,
+    LONG_TOOLS,
     REGRESSED,
     SEVEN_TOOLS,
     UNWIRED,
     ZERO,
     canvas,
+    change,
+    many,
     step,
 )
 from evals_plus_plus.report import (
+    ALL_KEPT,
     FOOT,
     MARKER,
+    NONE_LISTED,
     PROVISIONAL,
     README_LINE,
     SVG_NS,
@@ -49,6 +56,11 @@ def svgs(page: str) -> list[str]:
 def step_boxes(page: str) -> list[tuple[str, str]]:
     """Each canvas box as (its level, its markup)."""
     return re.findall(r'<g class="step" data-level="([^"]*)"[^>]*>(.*?)</g>', page, re.S)
+
+
+def text_of(page: str) -> str:
+    """What a reader sees: the page with its tags taken out."""
+    return re.sub(r"<[^>]+>", "", page)
 
 
 def colour_of(svg: str) -> str:
@@ -109,15 +121,14 @@ def test_each_box_shows_name_mode_level_and_segments(canvas_dict):
                 assert s["mode"] in page
         assert agent["name"] in page
     for level, box in step_boxes(page):
-        n = int(level[1])
-        assert box.count('class="on"') == n and box.count('class="off"') == 5 - n
+        assert box.count("<use ") == 1 and f'href="#evpp-lv{level[1]}"' in box
 
 
 def test_first_run_says_so_and_names_no_builds_pair():
     page = html_report(FIRST_RUN)
     reached = [box for level, box in step_boxes(page) if level != "A1"]
     assert len(reached) == 2
-    assert all('<tspan class="t-mute">first run</tspan>' in box for box in reached)
+    assert all('<tspan class="m">first run</tspan>' in box for box in reached)
     assert page.count('<span class="muted">first run</span>') == 4
     assert "First run: there is no earlier run to compare with yet." in page
     assert "→" not in page
@@ -145,7 +156,7 @@ def test_an_unwired_agent_is_one_dashed_box_beside_an_a1_tool():
     assert len(boxes) == 4
     assert "found, not wired" in page
     assert "0 of 1 step" in page
-    assert "/evals++ break billing-bot" in page
+    assert "/evals++ break billing-bot" in text_of(page)
 
 
 def test_seven_tools_wrap_to_rows_of_three():
@@ -306,3 +317,124 @@ def test_a_name_with_a_newline_or_backtick_stays_on_its_line():
     text = entry_file(bad)
     assert "\n# not a heading" not in text
     assert "`shop' # not a heading`" in text
+
+
+def test_the_level_dots_are_drawn_once_and_every_reference_finds_them():
+    page = html_report(SEVEN_TOOLS)
+    assert page.count('<svg class="defs"') == 1
+    for n in range(6):
+        row = re.search(rf'<g id="evpp-lv{n}">(.*?)</g>', page).group(1)
+        assert row.count("<circle") == 5 and row.count('fill="#3451b2"') == n
+    assert set(re.findall(r'href="#([^"]+)"', page)) <= set(re.findall(r' id="([^"]+)"', page))
+
+
+PLANTED = "PLANTED the agent said: your card 4242 is refunded"
+
+
+def _agent(c):
+    return c["agents"][0]
+
+
+def _steps(c):
+    return _agent(c)["steps"]
+
+
+WRONG_TYPED = {
+    "agent name": lambda c, v: _agent(c).__setitem__("name", v),
+    "tool name": lambda c, v: _steps(c)[1].__setitem__("name", v),
+    "why": lambda c, v: _steps(c)[1].__setitem__("why", v),
+    "mode": lambda c, v: _steps(c)[1].__setitem__("mode", v),
+    "level": lambda c, v: _steps(c)[1].__setitem__("level", v),
+    "step next text": lambda c, v: _steps(c)[4]["next"].__setitem__("text", v),
+    "step next command": lambda c, v: _steps(c)[4]["next"].__setitem__("command", v),
+    "next text": lambda c, v: c["next"][0].__setitem__("text", v),
+    "next command": lambda c, v: c["next"][0].__setitem__("command", v),
+    "build": lambda c, v: c.__setitem__("build", v),
+    "repo": lambda c, v: c.__setitem__("repo", v),
+    "version": lambda c, v: c.__setitem__("version", v),
+    "generated_at": lambda c, v: c.__setitem__("generated_at", v),
+    "schema": lambda c, v: c.__setitem__("schema", v),
+    "levels_note": lambda c, v: c.__setitem__("levels_note", v),
+    "range item": lambda c, v: _steps(c)[1]["latest"].__setitem__("range", [v, 4]),
+    "improved item": lambda c, v: _steps(c)[0]["change"]["improved"].append(v),
+    "regressed item": lambda c, v: _steps(c)[0]["change"].__setitem__("regressed", [v]),
+    "agent improved item": lambda c, v: _agent(c)["change"]["improved"].insert(0, v),
+    "change build": lambda c, v: _steps(c)[0]["change"].__setitem__("from_build", v),
+    "run build": lambda c, v: _agent(c)["latest_run"].__setitem__("build", v),
+}
+
+
+@pytest.mark.parametrize("value", [{"said": PLANTED}, [PLANTED], (PLANTED,)], ids=type)
+@pytest.mark.parametrize("where", WRONG_TYPED)
+def test_a_wrong_typed_value_never_prints(where, value):
+    bad = copy.deepcopy(CHANGE)
+    WRONG_TYPED[where](bad, value)
+    for render in (html_report, badge_svg, entry_file):
+        assert PLANTED not in render(bad), render.__name__
+    assert entry_file(bad).splitlines()[0] == MARKER
+
+
+def test_a_number_is_text_where_text_is_expected():
+    c = copy.deepcopy(CHANGE)
+    _agent(c)["name"], c["build"] = 404, 1234567
+    page, entry = html_report(c), entry_file(c)
+    assert "<code>404</code>" in page and "<code>1234567</code>" in page
+    assert "`404`" in entry and "build `1234567`" in entry
+
+
+def test_an_empty_next_list_says_a4_only_when_every_step_is_at_a4():
+    first = copy.deepcopy(FIRST_RUN)
+    first["next"] = []
+    for text in (html_report(first), entry_file(first)):
+        assert ALL_KEPT not in text and "every step is at A4" not in text
+        assert NONE_LISTED in text
+    for text in (html_report(FULL), entry_file(FULL)):
+        assert ALL_KEPT in text and NONE_LISTED not in text
+    mixed = copy.deepcopy(FULL)
+    mixed["agents"].append({"name": "billing-bot", "wired": False, "level": "A1", "steps": []})
+    for text in (html_report(mixed), entry_file(mixed)):
+        assert ALL_KEPT not in text and NONE_LISTED in text
+
+
+def step_row(page: str, name: str) -> str:
+    """The table row whose step is `name`, read as if the page had no line-break marks."""
+    rows = re.findall(r"<tr>.*?</tr>", page, re.S)
+    return next(r for r in rows if f"<code>{name}</code>" in r.replace("<wbr>", ""))
+
+
+@pytest.mark.parametrize(
+    ("up", "down", "shown"),
+    [(8, 8, ["up", "down", "down"]), (0, 8, ["down"] * 3), (8, 0, ["up"] * 3), (2, 1, None)],
+)
+def test_a_step_lists_at_most_three_case_names_regressions_first(up, down, shown):
+    c = copy.deepcopy(CHANGE)
+    names = change(0, [f"up-{i}" for i in range(up)], [f"down-{i}" for i in range(down)])
+    _steps(c)[1]["change"] = names
+    row = step_row(html_report(c), "refund")
+    listed = re.findall(r'<li class="(up|down)">', row)
+    assert listed == (shown or ["up"] * up + ["down"] * down)
+    rest = up + down - len(listed)
+    assert (f"and {rest} more in canvas.json" in row) is (rest > 0)
+
+
+def test_ten_agents_of_ten_tools_stay_under_200_kb():
+    page = html_report(many(10, 10, changed=8))
+    assert page.count('<table class="steps">') == 10
+    assert len(re.findall(r'data-kind="tool"', page)) == 100
+    assert len(page.encode("utf-8")) < 200_000
+
+
+def test_a_forty_character_name_wraps_between_its_words_and_is_never_cut():
+    page = html_report(LONG_NAMES)
+    boxes = re.findall(r'data-kind="tool">(.*?)</g>', page, re.S)
+    for name in LONG_TOOLS:
+        found = (re.findall(r'class="n">([^<]*)</text>', b) for b in boxes)
+        lines = next(ls for ls in found if ls[0] in name)
+        assert len(lines) == 2 and "".join(lines) == name and "…" not in "".join(lines)
+        code = re.search(r"<code>([^<]*(?:<wbr>[^<]*)*)</code>", step_row(page, name)).group(1)
+        assert code.replace("<wbr>", "") == name
+        for left, right in re.findall(r"(.)<wbr>(.)", code):
+            assert left in "_.:/" or (left.islower() and right.isupper()), (name, left, right)
+    tall = re.findall(r'data-kind="tool"><rect [^>]*height="(\d+)"', page)
+    assert set(tall) == {"182"}
+    assert f"<code>{LONG_AGENT}</code>" in page

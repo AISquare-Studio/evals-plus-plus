@@ -2,13 +2,14 @@
 entry file an agent with no memory starts from. Each renderer takes the canvas dict (schema 1)
 and returns a string; writing the files is the caller's.
 
-The renderers read the canvas's known keys and nothing else, so only names, counts, verdicts,
-tool names, levels and fix lines reach these files.
+The renderers read the canvas's known keys and nothing else, and take text only from a str or
+an int, so only names, counts, verdicts, tool names, levels and fix lines reach these files.
 """
 
 from __future__ import annotations
 
 import html
+import re
 from datetime import datetime
 
 from evals_plus_plus.look import clean
@@ -22,6 +23,8 @@ PROVISIONAL = "A1 to A5 are provisional."
 NOT_YET = (
     "No step reaches A5 in this version: it needs someone other than the maker to rerun the result."
 )
+ALL_KEPT = "Nothing to raise: every step is at A4."
+NONE_LISTED = "No next step was listed with this report."
 
 LEVELS = {
     "A1": ("Untested", "No saved case reaches the step."),
@@ -49,17 +52,29 @@ RERUN = (
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _ENTRY_AGENTS = 12
-_STEPS_COLUMNS = ("Step", "Level", "Why", "Cases", "Latest", "Change", "Next")
-_RUNS_COLUMNS = (
-    "Agent", "Passed both", "Flipped", "Failed both", "Coverage", "Builds", "Cases that changed",
+# Each table's columns with their share of its width, in percent.
+_STEPS_COLUMNS = (
+    ("Step", 16), ("Level", 9), ("Why", 16), ("Cases", 8), ("Latest", 13), ("Change", 20),
+    ("Next", 18),
 )  # fmt: skip
-_NAMES_SHOWN = 6
+_RUNS_COLUMNS = (
+    ("Agent", 17), ("Passed both", 13), ("Flipped", 10), ("Failed both", 10), ("Coverage", 12),
+    ("Builds", 15), ("Cases that changed", 23),
+)  # fmt: skip
+# Case names listed per change: a step's cell and an agent's row. The rest are in canvas.json.
+_STEP_NAMES, _AGENT_NAMES = 3, 6
 
 # Canvas geometry. The middle of three tool boxes sits under the reply's centre, so the trunk
 # drops straight into it; rows after the first hang off a rail in the left margin.
 _W, _MARGIN, _RAIL = 936, 40, 20
-_BW, _BH, _GAP, _ROW_GAP = 272, 164, 20, 56
+_BW, _BH, _GAP, _ROW_GAP, _LINE, _NAME_CHARS = 272, 164, 20, 56, 18, 26
 _RW, _RH, _TOP = 564, 130, 64
+
+# Where a long id may wrap: after these marks, and inside camelCase. Browsers already break
+# after a hyphen, so the page marks only the others.
+_BREAK = re.compile(r"(?<=[^\W_])([_\-/.:]+)(?=[^\W_])|(?<=[a-z])(?=[A-Z])")
+_MARK = re.compile(r"(?<=[^\W_])([_/.:]+)(?=[^\W_])|(?<=[a-z])(?=[A-Z])")
+_LONG_WORD = re.compile(r"\S{17,}")
 
 # Verdana's advance widths at 11px for what a badge can hold; textLength holds any other face to
 # the same width, so the two halves always fit their words.
@@ -69,14 +84,57 @@ _VERDANA = {
 }  # fmt: skip
 
 
-def _e(value: object) -> str:
-    """Data is text, never markup: control characters print as spaces, then it is escaped."""
-    return html.escape(clean(str(value)), quote=True)
+def _text(value: object, default: str = "") -> str:
+    """A str or an int as text, control characters as spaces; anything else is the default.
+
+    A dict or a list is never printed, so an answer inside a wrong-typed value stays out.
+    """
+    if isinstance(value, str) and value:
+        return clean(value)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return default
 
 
-def _fit(value: object, n: int) -> str:
-    text = clean(str(value))
+def _e(value: object, default: str = "") -> str:
+    """Data is text, never markup."""
+    return html.escape(_text(value, default), quote=True)
+
+
+def _id(value: object, default: str = "") -> str:
+    """HTML text that may hold a name or a command, escaped, free to wrap between its words.
+
+    Only a word too long for a narrow column gets break marks; a shorter one moves whole.
+    """
+    marked = _LONG_WORD.sub(
+        lambda w: _MARK.sub(lambda m: (m.group(1) or "") + "\0", w.group()),
+        _text(value, default),
+    )
+    return html.escape(marked, quote=True).replace("\0", "<wbr>")
+
+
+def _cmd(value: object) -> str:
+    """A command chip whose long words stay whole on a line when they fit on one."""
+    words = [_id(w) for w in _text(value).split(" ") if w]
+    body = " ".join(f'<span class="w">{w}</span>' if len(w) > 5 else w for w in words)
+    return f'<code class="cmd">{body}</code>' if body else ""
+
+
+def _fit(text: str, n: int) -> str:
     return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+def _wrap(text: str, n: int, most: int = 2) -> list[str]:
+    """At most `most` lines of at most n characters, cut between words where one ends."""
+    out: list[str] = []
+    while len(text) > n and len(out) < most - 1:
+        cuts = [m.end() for m in _BREAK.finditer(text) if len(text[: m.end()].rstrip()) <= n]
+        cuts += [i for i, c in enumerate(text) if c == " " and i <= n]
+        cut = max(cuts, default=0)
+        cut = cut if cut >= n // 2 else n
+        out.append(text[:cut].rstrip())
+        text = text[cut:].lstrip()
+    return [*out, _fit(text, n)]
 
 
 def _num(value: object) -> int | None:
@@ -88,7 +146,7 @@ def _dict(value: object) -> dict:
 
 
 def _names(value: object) -> list[str]:
-    return [clean(str(v)) for v in value] if isinstance(value, list) else []
+    return [t for t in map(_text, value) if t] if isinstance(value, list) else []
 
 
 def _agents(canvas: dict) -> list[dict]:
@@ -162,7 +220,8 @@ def _passed(latest: dict) -> str:
 
 def _spread(latest: dict) -> str:
     r = latest.get("range")
-    out = f"range {r[0]} to {r[1]}" if isinstance(r, list) and len(r) == 2 else "no range yet"
+    pair = [_num(x) for x in r] if isinstance(r, list) and len(r) == 2 else []
+    out = f"range {pair[0]} to {pair[1]}" if pair and None not in pair else "no range yet"
     flipped = _num(latest.get("flipped")) or 0
     return f"{out} · {flipped} flipped" if flipped else out
 
@@ -179,7 +238,16 @@ def _lowest(agent: dict) -> dict | None:
 
 
 def _step_label(step: dict) -> str:
-    return "its reply" if step.get("kind") == "reply" else clean(str(step.get("name") or "tool"))
+    return "its reply" if step.get("kind") == "reply" else _text(step.get("name"), "tool")
+
+
+def _all_kept(canvas: dict) -> bool:
+    """True only when every step is at A4 or above; an agent with no step drawn counts as A1."""
+    ranks = []
+    for a in _agents(canvas):
+        steps = _steps(a) if a.get("wired") is not False else []
+        ranks += [_rank(s.get("level")) for s in steps] or [1]
+    return bool(ranks) and min(ranks) >= 4
 
 
 def _badge_width(text: str) -> float:
@@ -243,36 +311,51 @@ def _wire(x1: float, y1: float, x2: float, y2: float) -> str:
     return f'<path class="wire" d="M{x1:g} {y1:g}L{x2:g} {y2:g}"/>'
 
 
-def _arrow(x: float, y: float) -> str:
-    return f'<path class="tip" d="M{x - 5:g} {y - 8:g}L{x + 5:g} {y - 8:g}L{x:g} {y:g}Z"/>'
+def _drop(x: float, y1: float, y2: float) -> str:
+    return f'<path class="wire" d="M{x:g} {y1:g}V{y2:g}m-5-7l5 7 5-7"/>'
 
 
-def _frame(x: float, y: float, w: int, h: int, level: object, kind: str, title: str) -> str:
+def _frame(x: float, y: float, w: int, h: int, level: object, kind: str) -> str:
     a1 = _rank(level) <= 1
     dash = ' stroke-dasharray="6 5"' if a1 else ""
     return (
         f'<g class="step" data-level="{_e(level)}" data-kind="{kind}">'
-        f"<title>{_e(title)}</title>"
         f'<rect x="{x:g}" y="{y:g}" width="{w}" height="{h}" rx="10" '
         f'class="box{" a1" if a1 else ""}"{dash}/>'
     )
 
 
-def _level_row(x: float, y: float, level: object) -> str:
-    n = _rank(level)
-    dots = "".join(
-        f'<circle cx="{x + 5 + 14 * i:g}" cy="{y - 4:g}" r="5" class="{"on" if i < n else "off"}"/>'
-        for i in range(5)
+def _dots_use(level: object, x: float = 0, y: float = 0) -> str:
+    at = f' x="{x:g}" y="{y:g}"' if x or y else ""
+    return f'<use href="#evpp-lv{_rank(level)}"{at}/>'
+
+
+def _dot_defs() -> str:
+    """The six rows of level dots, drawn once; every canvas and table reuses them by id."""
+    on = '<circle cx="{}" cy="5.5" r="5.5" fill="#3451b2"/>'
+    off = '<circle cx="{}" cy="5.5" r="4.9" fill="#fff" stroke="#9aa4af" stroke-width="1.2"/>'
+    rows = "".join(
+        f'<g id="evpp-lv{n}">'
+        + "".join((on if i < n else off).format(5.5 + 14 * i) for i in range(5))
+        + "</g>"
+        for n in range(6)
     )
-    code = level if n else "?"
-    return dots + _t(
-        x + 80, y, f'<tspan class="t-code">{_e(code)}</tspan> {_e(_level_name(level))}', "t-lvl"
+    return (
+        '<svg class="defs" width="0" height="0" aria-hidden="true">'
+        f"<title>Level dots</title><defs>{rows}</defs></svg>"
+    )
+
+
+def _level_row(x: float, y: float, level: object) -> str:
+    code = level if _rank(level) else "?"
+    return _dots_use(level, x - 0.5, y - 9.5) + _t(
+        x + 80, y, f'<tspan class="c">{_e(code)}</tspan> {_e(_level_name(level))}', "l"
     )
 
 
 def _change_svg(change: object) -> str:
     if not isinstance(change, dict):
-        return '<tspan class="t-mute">first run</tspan>'
+        return '<tspan class="m">first run</tspan>'
     up, down = len(_names(change.get("improved"))), len(_names(change.get("regressed")))
     parts = [f'<tspan class="up">▲</tspan> {up} improved'] if up else []
     if down:
@@ -280,45 +363,46 @@ def _change_svg(change: object) -> str:
     return " · ".join(parts) or "= same"
 
 
-def _tool_box(x: float, y: float, step: dict) -> str:
+def _tool_box(x: float, y: float, step: dict, h: int) -> str:
     level, name = step.get("level"), _step_label(step)
     px = x + 18
+    lines = _wrap(name, _NAME_CHARS)
     out = [
-        _frame(x, y, _BW, _BH, level, "tool", f"{name}: {_level_text(level)}. {_why(step)}"),
-        _t(px, y + 30, _e(_fit(name, 26)), "t-name"),
-        _t(px, y + 50, _e(_fit(_mode(step), 36)), "t-mute"),
-        _level_row(px, y + 78, level),
+        _frame(x, y, _BW, h, level, "tool"),
+        *(_t(px, y + 30 + _LINE * i, _e(line), "n") for i, line in enumerate(lines)),
     ]
+    y += _LINE * (len(lines) - 1)
+    out += [_t(px, y + 50, _e(_fit(_mode(step), 36)), "m"), _level_row(px, y + 78, level)]
     cases, latest = _num(step.get("cases")) or 0, _dict(step.get("latest"))
     if _rank(level) <= 1 or not cases:
-        out.append(_t(px, y + 106, "no case reaches it", "t-mute"))
+        out.append(_t(px, y + 106, "no case reaches it", "m"))
     else:
         out.append(_t(px, y + 106, _e(f"{_plural(cases, 'case')} · {_passed(latest)}")))
-        out.append(_t(px, y + 126, _e(_spread(latest) if latest else "no range yet"), "t-mute"))
+        out.append(_t(px, y + 126, _e(_spread(latest) if latest else "no range yet"), "m"))
         out.append(_t(px, y + 146, _change_svg(step.get("change"))))
     return "".join(out) + "</g>"
 
 
 def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
-    name = _fit(agent.get("name") or "agent", 44)
+    name = _fit(_text(agent.get("name"), "agent"), 44)
     px = x + 22
     if agent.get("wired") is False:
         level = (reply or {}).get("level") or agent.get("level") or "A1"
         why = _why(reply or {}) or "found in the code; no case can run until it is wired"
         return "".join(
             (
-                _frame(x, y, _RW, _RH, level, "agent", f"{name}: found, not wired. {why}"),
-                _t(px, y + 34, _e(name), "t-name"),
-                _t(px, y + 56, "found, not wired", "t-mute"),
+                _frame(x, y, _RW, _RH, level, "agent"),
+                _t(px, y + 34, _e(name), "n"),
+                _t(px, y + 56, "found, not wired", "m"),
                 _level_row(px, y + 86, level),
-                _t(px, y + 112, _e(_fit(why, 70)), "t-mute"),
+                _t(px, y + 112, _e(_fit(why, 70)), "m"),
                 "</g>",
             )
         )
     step = reply or {"level": agent.get("level"), "latest": agent.get("latest_run")}
     level, latest = step.get("level"), _dict(step.get("latest"))
     cases = _num(step.get("cases"))
-    first = f'<tspan class="t-name">{_e(name)}</tspan> · its reply'
+    first = f'<tspan class="n">{_e(name)}</tspan> · its reply'
     if latest:
         n = cases if cases is not None else _counts(latest)[3]
         facts = f"{_plural(n, 'case')} · {_passed(latest)} · {_spread(latest)}"
@@ -326,7 +410,7 @@ def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
         facts = "no case reaches it" if not cases else f"{_plural(cases, 'case')} · not run yet"
     return "".join(
         (
-            _frame(x, y, _RW, _RH, level, "reply", f"{name}, its reply: {_level_text(level)}."),
+            _frame(x, y, _RW, _RH, level, "reply"),
             _t(px, y + 34, first),
             _level_row(px, y + 64, level),
             _t(px, y + 92, _e(facts)),
@@ -337,30 +421,30 @@ def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
 
 
 def _why(step: dict) -> str:
-    return clean(str(step["why"])) if isinstance(step.get("why"), str) else ""
+    return _text(step["why"]) if isinstance(step.get("why"), str) else ""
 
 
 def _canvas_svg(agent: dict, k: int) -> str:
-    name = clean(str(agent.get("name") or "agent"))
+    name = _text(agent.get("name"), "agent")
     steps = _steps(agent)
     wired = agent.get("wired") is not False
     reply = next((s for s in steps if s.get("kind") == "reply"), None)
     tools = [s for s in steps if s.get("kind") == "tool"] if wired else []
     cx = _W // 2
     out = [
-        _t(cx, 22, "input", "t-mute", "middle"),
-        _wire(cx, 30, cx, _TOP - 8),
-        _arrow(cx, _TOP),
+        _t(cx, 22, "input", "m", "middle"),
+        _drop(cx, 30, _TOP),
         _reply_box((_W - _RW) / 2, _TOP, agent, reply),
     ]
     bottom = _TOP + _RH
-    height = bottom + 24
     rows = [tools[i : i + 3] for i in range(0, len(tools), 3)]
     if rows:
         out.append(_wire(cx, bottom, cx, bottom + _ROW_GAP / 2))
+    y, buses = bottom + _ROW_GAP, []
     for r, row in enumerate(rows):
-        y = bottom + _ROW_GAP + r * (_BH + _ROW_GAP)
+        h = _BH + _LINE * (max(len(_wrap(_step_label(s), _NAME_CHARS)) for s in row) - 1)
         bus = y - _ROW_GAP / 2
+        buses.append(bus)
         span = len(row) * _BW + (len(row) - 1) * _GAP
         x0 = (_W - span) / 2 if len(rows) == 1 else _MARGIN
         mids = [x0 + i * (_BW + _GAP) + _BW / 2 for i in range(len(row))]
@@ -368,22 +452,19 @@ def _canvas_svg(agent: dict, k: int) -> str:
         hi = max([*mids, cx]) if r == 0 else max(mids)
         out.append(_wire(lo, bus, hi, bus))
         for i, step in enumerate(row):
-            m = mids[i]
-            out += [_wire(m, bus, m, y - 8), _arrow(m, y), _tool_box(m - _BW / 2, y, step)]
-        height = y + _BH + 24
+            out += [_drop(mids[i], bus, y), _tool_box(mids[i] - _BW / 2, y, step, h)]
+        y += h + _ROW_GAP
+    height = y - _ROW_GAP + 24 if rows else bottom + 24
     if len(rows) > 1:
-        last_bus = bottom + _ROW_GAP / 2 + (len(rows) - 1) * (_BH + _ROW_GAP)
-        out.append(_wire(_RAIL, bottom + _ROW_GAP / 2, _RAIL, last_bus))
+        out.append(_wire(_RAIL, buses[0], _RAIL, buses[-1]))
     if wired:
         title = f"Canvas of {name}: its reply and {_plural(len(tools), 'tool')}"
     else:
         title = f"Canvas of {name}: found, not wired"
     title += f"; agent level {_level_text(agent.get('level'))}, from its lowest step"
-    desc = "; ".join(
-        f"{_step_label(s)}: {_level_text(s.get('level'))}, "
-        f"{_plural(_num(s.get('cases')) or 0, 'case')}"
-        for s in steps
-    )
+    ranks = [_rank(s.get("level")) for s in steps]
+    by_level = ", ".join(f"{ranks.count(r)} at A{r}" for r in range(5, 0, -1) if r in ranks)
+    desc = f"Steps by level: {by_level or 'none yet'}. The table below has one row per step."
     return (
         f'<svg class="cv" viewBox="0 0 {_W} {height:g}" width="{_W}" height="{height:g}" '
         f'role="img" aria-labelledby="cv{k}-t cv{k}-d">'
@@ -393,14 +474,9 @@ def _canvas_svg(agent: dict, k: int) -> str:
 
 
 def _segments(level: object) -> str:
-    n = _rank(level)
-    dots = "".join(
-        f'<circle cx="{6 + 13 * i}" cy="6" r="4.5" class="{"on" if i < n else "off"}"/>'
-        for i in range(5)
-    )
     return (
-        f'<svg class="seg" width="64" height="12" viewBox="0 0 64 12" role="img">'
-        f"<title>{_e(_level_text(level))}: {n} of 5</title>{dots}</svg>"
+        '<svg class="seg" viewBox="0 0 67 11" role="img">'
+        f"<title>{_e(_level_text(level))}: {_rank(level)} of 5</title>{_dots_use(level)}</svg>"
     )
 
 
@@ -410,15 +486,14 @@ def _level_html(level: object) -> str:
 
 
 def _level_cell(level: object) -> str:
+    """A level in a table row, as text: the canvas box above draws its dots."""
     code = level if _rank(level) else "?"
-    return (
-        f'<span class="lvl">{_segments(level)} <b>{_e(code)}</b></span>'
-        f"{_sub(_e(_level_name(level)))}"
-    )
+    return f'<b class="lv">{_e(code)}</b>{_sub(_e(_level_name(level)))}'
 
 
 def _code(value: object) -> str:
-    return f"<code>{_e(value)}</code>" if value else '<span class="muted">none</span>'
+    text = _id(value)
+    return f"<code>{text}</code>" if text else '<span class="muted">none</span>'
 
 
 def _builds(a: object, b: object) -> str:
@@ -426,21 +501,23 @@ def _builds(a: object, b: object) -> str:
 
 
 def _sub(body: str) -> str:
-    return f'<div class="sub">{body}</div>' if body else ""
+    return f"<small>{body}</small>" if body else ""
 
 
-def _name_list(change: dict) -> str:
-    items = []
-    for key, mark, cls in (("improved", "▲", "up"), ("regressed", "▼", "down")):
-        names = _names(change.get(key))
-        for n in names[:_NAMES_SHOWN]:
-            items.append(f'<li><span class="{cls}">{mark}</span> <code>{_e(n)}</code></li>')
-        if len(names) > _NAMES_SHOWN:
-            items.append(f'<li class="muted">and {len(names) - _NAMES_SHOWN} more {key}</li>')
+def _name_list(change: dict, most: int) -> str:
+    """Up to `most` case names, regressed ones first in line for a place, then "and N more"."""
+    up, down = _names(change.get("improved")), _names(change.get("regressed"))
+    n_down = min(len(down), max(most - len(up), (most + 1) // 2))
+    shown = [("up", "▲", n) for n in up[: most - n_down]]
+    shown += [("down", "▼", n) for n in down[:n_down]]
+    items = [f'<li class="{c}">{m} <code>{_id(n)}</code></li>' for c, m, n in shown]
+    rest = len(up) + len(down) - len(shown)
+    if rest:
+        items.append(f'<li class="muted">and {rest} more in canvas.json</li>')
     return f'<ul class="names">{"".join(items)}</ul>' if items else ""
 
 
-def _change_cell(change: object, builds: tuple = ()) -> str:
+def _change_cell(change: object, most: int, builds: tuple = ()) -> str:
     if not isinstance(change, dict):
         return '<span class="muted">first run</span>'
     up, down = len(_names(change.get("improved"))), len(_names(change.get("regressed")))
@@ -449,28 +526,26 @@ def _change_cell(change: object, builds: tuple = ()) -> str:
         head.append(f'<span class="down">▼</span> {down} regressed')
     d = _num(change.get("passed_both"))
     sub = [f"passed both {_signed(d)}"] if d is not None else []
-    pair = (change.get("from_build"), change.get("to_build"))
+    pair = (_text(change.get("from_build")), _text(change.get("to_build")))
     if pair != builds:
         sub.append(_builds(*pair))
     lines = "".join(f"<div>{h}</div>" for h in head) or "<div>= same</div>"
-    return lines + _sub(" · ".join(sub)) + _name_list(change)
+    return lines + _sub(" · ".join(sub)) + _name_list(change, most)
 
 
 def _next_cell(nxt: object) -> str:
     if not isinstance(nxt, dict):
         return '<span class="muted">none at this level</span>'
-    out = _e(nxt.get("text") or "")
-    cmd = nxt.get("command")
-    return out + (f'<div><code class="cmd">{_e(cmd)}</code></div>' if cmd else "")
+    cmd = _cmd(nxt.get("command"))
+    return _id(nxt.get("text")) + (f"<div>{cmd}</div>" if cmd else "")
 
 
 def _step_row(step: dict, builds: tuple) -> str:
     if step.get("kind") == "reply":
         label = "its reply"
     else:
-        label = f"<code>{_e(_step_label(step))}</code>{_sub(_e(_mode(step)))}"
+        label = f"<code>{_id(_step_label(step))}</code>{_sub(_e(_mode(step)))}"
     cases = _num(step.get("cases")) or 0
-    missing = _num(step.get("owners_missing")) or 0
     latest = _dict(step.get("latest"))
     if latest:
         p, _, _, n = _counts(latest)
@@ -480,13 +555,21 @@ def _step_row(step: dict, builds: tuple) -> str:
     cells = (
         label,
         _level_cell(step.get("level")),
-        _e(_why(step)),
-        f"{cases}{_sub(f'{missing} without an owner') if missing else ''}",
+        _id(_why(step)),
+        str(cases),
         last,
-        _change_cell(step.get("change"), builds),
+        _change_cell(step.get("change"), _STEP_NAMES, builds),
         _next_cell(step.get("next")),
     )
     return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+
+
+def _table(cls: str, columns: tuple, rows: str) -> str:
+    head = "".join(f'<th scope="col">{h}</th>' for h, _ in columns)
+    return (
+        f'<div class="scroll"><table class="{cls}"><thead><tr>{head}</tr></thead>'
+        f"<tbody>{rows}</tbody></table></div>"
+    )
 
 
 def _steps_table(agent: dict) -> str:
@@ -494,7 +577,7 @@ def _steps_table(agent: dict) -> str:
     if agent.get("wired") is False and not steps:
         wire = {
             "text": "A break round wires it first",
-            "command": f"/evals++ break {clean(str(agent.get('name') or 'agent'))}",
+            "command": f"/evals++ break {_text(agent.get('name'), 'agent')}",
         }
         rows = (
             "<tr><td>the agent</td><td>" + _level_cell(agent.get("level") or "A1") + "</td>"
@@ -505,13 +588,9 @@ def _steps_table(agent: dict) -> str:
         )
     else:
         change = _dict(agent.get("change"))
-        builds = (change.get("from_build"), change.get("to_build")) if change else ()
+        builds = (_text(change.get("from_build")), _text(change.get("to_build"))) if change else ()
         rows = "".join(_step_row(s, builds) for s in steps)
-    head = "".join(f'<th scope="col">{h}</th>' for h in _STEPS_COLUMNS)
-    return (
-        f'<div class="scroll"><table class="steps"><thead><tr>{head}</tr></thead>'
-        f"<tbody>{rows}</tbody></table></div>"
-    )
+    return _table("steps", _STEPS_COLUMNS, rows)
 
 
 def _agent_note(agent: dict) -> str:
@@ -527,9 +606,9 @@ def _agent_note(agent: dict) -> str:
 def _agent_section(agent: dict, k: int) -> str:
     return (
         f'<article class="agent" id="agent-{k}"><div class="agent-head">'
-        f"<h3><code>{_e(agent.get('name') or 'agent')}</code></h3>"
+        f"<h3><code>{_id(agent.get('name'), 'agent')}</code></h3>"
         f"{_level_html(agent.get('level'))}"
-        f'<span class="muted">{_e(_agent_note(agent))}</span></div>'
+        f'<span class="muted">{_id(_agent_note(agent))}</span></div>'
         f'<figure class="panel">{_canvas_svg(agent, k)}</figure>'
         f"<h4>Steps</h4>{_steps_table(agent)}</article>"
     )
@@ -544,11 +623,11 @@ def _head(canvas: dict) -> str:
         _e(_when(canvas.get("generated_at"))),
         f"build {_code(canvas.get('build'))}",
         _plural(runs, "run") + " read" if runs else "no runs read yet",
-        f"Evals++ {_e(canvas.get('version') or '')}",
+        f"Evals++ {_e(canvas.get('version'))}",
     ]
     items = (
         "".join(
-            f"<li><div><code>{_e(a.get('name') or 'agent')}</code>{_sub(_e(_agent_note(a)))}</div>"
+            f"<li><div><code>{_id(a.get('name'), 'agent')}</code>{_sub(_id(_agent_note(a)))}</div>"
             f"{_level_html(a.get('level'))}</li>"
             for a in _agents(canvas)
         )
@@ -556,7 +635,7 @@ def _head(canvas: dict) -> str:
     )
     return (
         '<header id="head"><div class="eyebrow">Evals++ report</div>'
-        f"<h1>{_e(canvas.get('repo') or 'this repo')}</h1>"
+        f"<h1>{_id(canvas.get('repo'), 'this repo')}</h1>"
         f'<p class="meta">{" · ".join(meta)}</p><div class="summary">'
         '<div class="card cov"><div class="label">Coverage</div>'
         f'<div class="big">{percent}%</div>'
@@ -570,7 +649,7 @@ def _head(canvas: dict) -> str:
 def _runs_row(agent: dict) -> str:
     latest, prev = _dict(agent.get("latest_run")), _dict(agent.get("previous_run"))
     covered, total = _coverage(agent)
-    name = f"<code>{_e(agent.get('name') or 'agent')}</code>"
+    name = f"<code>{_id(agent.get('name'), 'agent')}</code>"
     if agent.get("wired") is False:
         name += _sub("not wired")
     cov = f"{covered} of {_plural(total, 'step')}"
@@ -588,7 +667,8 @@ def _runs_row(agent: dict) -> str:
             builds = f"first run · build {_code(latest.get('build'))}"
         change = agent.get("change")
         if isinstance(change, dict):
-            changed = _change_cell(change, (change.get("from_build"), change.get("to_build")))
+            pair = (_text(change.get("from_build")), _text(change.get("to_build")))
+            changed = _change_cell(change, _AGENT_NAMES, pair)
         else:
             changed = '<span class="muted">first run</span>'
         cells = (
@@ -609,12 +689,10 @@ def _runs_section(canvas: dict) -> str:
         lede = "Each agent's latest run against the run before it, case by case."
     else:
         lede = "First run: there is no earlier run to compare with yet."
-    head = "".join(f'<th scope="col">{h}</th>' for h in _RUNS_COLUMNS)
     rows = "".join(_runs_row(a) for a in agents)
     return (
         '<section id="change"><h2>This run against the last</h2>'
-        f'<p class="lede">{lede}</p><div class="scroll"><table class="runs">'
-        f"<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div></section>"
+        f'<p class="lede">{lede}</p>{_table("runs", _RUNS_COLUMNS, rows)}</section>'
     )
 
 
@@ -622,18 +700,16 @@ def _next_section(canvas: dict) -> str:
     items = []
     for i, item in enumerate((x for x in canvas.get("next") or [] if isinstance(x, dict)), 1):
         n = _num(item.get("n")) or i
-        cmd = item.get("command")
-        chip = f'<code class="cmd">{_e(cmd)}</code>' if cmd else ""
         items.append(
-            f'<li><span class="n">{n}</span><span class="what">{_e(item.get("text") or "")}</span>'
-            f"{chip}</li>"
+            f'<li><span class="n">{n}</span><span class="what">{_id(item.get("text"))}</span>'
+            f"{_cmd(item.get('command'))}</li>"
         )
-    body = (
-        f'<ol class="next">{"".join(items)}</ol>'
-        if items
-        else '<p class="lede">Nothing to raise: every step is at A4, the top level this version '
-        "reaches.</p>"
-    )
+    if items:
+        body = f'<ol class="next">{"".join(items)}</ol>'
+    elif _all_kept(canvas):
+        body = f'<p class="lede">{ALL_KEPT} It is the top level this version reaches.</p>'
+    else:
+        body = f'<p class="lede">{NONE_LISTED} Each step\'s level is in its table above.</p>'
     return f'<section id="next"><h2>Next steps</h2>{body}</section>'
 
 
@@ -660,8 +736,7 @@ def _levels_section(canvas: dict) -> str:
 
 def _foot(canvas: dict) -> str:
     when = _e(_when(canvas.get("generated_at")))
-    version = _e(canvas.get("version") or "")
-    schema = _e(canvas.get("schema") if canvas.get("schema") is not None else "")
+    version, schema = _e(canvas.get("version")), _e(canvas.get("schema"))
     return (
         f'<footer id="foot"><p class="sent">{FOOT}</p>'
         f'<p class="muted">Evals++ {version} · canvas schema {schema} · {when}</p></footer>'
@@ -678,8 +753,8 @@ def html_report(canvas: dict) -> str:
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<meta name="color-scheme" content="light">'
-        f"<title>Evals++ report: {_e(canvas.get('repo') or 'this repo')}</title>"
-        f"<style>{_CSS}</style></head><body><main>"
+        f"<title>Evals++ report: {_e(canvas.get('repo'), 'this repo')}</title>"
+        f"<style>{_CSS}</style></head><body>{_dot_defs()}<main>"
         f"{_head(canvas)}"
         '<section id="canvas"><h2>The canvas</h2><p class="lede">Each agent\'s steps: its reply, '
         "then each tool it can call. A dashed box is a step no saved case reaches yet.</p>"
@@ -692,12 +767,12 @@ def html_report(canvas: dict) -> str:
 def entry_file(canvas: dict) -> str:
     """`evals/AGENTS.md`: where an agent with no memory starts. Its first line is MARKER."""
 
-    def tick(value: object) -> str:
-        return "`" + clean(str(value)).replace("`", "'") + "`"
+    def tick(text: str) -> str:
+        return "`" + text.replace("`", "'") + "`"
 
     cov = _dict(canvas.get("coverage"))
     covered, steps = _num(cov.get("covered")) or 0, _num(cov.get("steps")) or 0
-    build, version = canvas.get("build"), clean(str(canvas.get("version") or ""))
+    build, version = _text(canvas.get("build")), _text(canvas.get("version"))
     lines = [
         MARKER,
         "# Evals++ in this folder",
@@ -707,7 +782,8 @@ def entry_file(canvas: dict) -> str:
         "",
         "## Latest report",
         "",
-        f"- {_when(canvas.get('generated_at'))}, repo {tick(canvas.get('repo') or 'unknown')}, "
+        f"- {_when(canvas.get('generated_at'))}, "
+        f"repo {tick(_text(canvas.get('repo'), 'unknown'))}, "
         f"build {tick(build) if build else 'unknown'}, Evals++ {version}.",
         f"- Coverage: {_percent(canvas)}%, {covered} of {_plural(steps, 'step')} reached by a "
         "saved case.",
@@ -717,7 +793,7 @@ def entry_file(canvas: dict) -> str:
     for a in agents[:_ENTRY_AGENTS]:
         level = a.get("level")
         lines.append(
-            f"  - {tick(a.get('name') or 'agent')}: {_dots(level)} {_level_text(level)}, "
+            f"  - {tick(_text(a.get('name'), 'agent'))}: {_dots(level)} {_level_text(level)}, "
             f"{_agent_note(a)}"
         )
     if len(agents) > _ENTRY_AGENTS:
@@ -727,11 +803,10 @@ def entry_file(canvas: dict) -> str:
     lines += ["", "## Next", ""]
     items = [x for x in canvas.get("next") or [] if isinstance(x, dict)][:3]
     for i, item in enumerate(items, 1):
-        cmd = item.get("command")
-        text = clean(str(item.get("text") or ""))
+        cmd, text = _text(item.get("command")), _text(item.get("text"))
         lines.append(f"{i}. {text}: {tick(cmd)}" if cmd else f"{i}. {text}")
     if not items:
-        lines.append("Nothing to raise: every step is at A4.")
+        lines.append(ALL_KEPT if _all_kept(canvas) else f"{NONE_LISTED} See `report.html`.")
     lines += [
         "",
         "## Rerun",
@@ -753,6 +828,18 @@ def entry_file(canvas: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _columns_css(cls: str, columns: tuple) -> tuple[str, str]:
+    """Each column's width on a wide screen, and its label on a narrow one's card."""
+    widths = "".join(
+        f".{cls} th:nth-child({i}){{width:{w}%}}" for i, (_, w) in enumerate(columns, 1)
+    )
+    labels = "".join(
+        f'.{cls} td:nth-child({i})::before{{content:"{h}"}}'
+        for i, (h, _) in enumerate(columns[1:], 2)
+    )
+    return widths, labels
+
+
 _CSS = """
 :root{--ink:#1f2328;--muted:#59636e;--line:#d8dee4;--soft:#eaeef2;--panel:#f6f8fa;
 --accent:#3451b2;--accent-soft:#eef1fb;--up:#1a7f37;--down:#b42318}
@@ -760,8 +847,9 @@ _CSS = """
 html{background:#fff}
 body{margin:0;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",
 Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:1180px;margin:0 auto;padding:56px 36px 48px}
-code,.cmd,.cv .t-name{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",
+main{max-width:1180px;margin:0 auto;padding:56px 36px 48px;overflow-wrap:break-word}
+.defs{position:absolute;overflow:hidden}
+code,.cmd,.cv .n{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",
 monospace}
 code{font-size:.9em;overflow-wrap:anywhere}
 h1,h2,h3,h4{margin:0;font-weight:650;letter-spacing:-.01em}
@@ -776,8 +864,8 @@ p{margin:0}
 .eyebrow{color:var(--accent)}
 .label{color:var(--muted);margin-bottom:10px}
 .meta{color:var(--muted)}
-.muted,.sub{color:var(--muted)}
-.sub{font-size:13px;margin-top:3px}
+.muted,small{color:var(--muted)}
+small{display:block;font-size:13px;margin-top:3px}
 .lede{color:var(--muted);margin-bottom:18px;max-width:72ch}
 .summary{display:grid;grid-template-columns:minmax(250px,1fr) 2.1fr;gap:20px;margin-top:30px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 24px}
@@ -789,9 +877,8 @@ padding:12px 0;border-top:1px solid var(--soft)}
 .agents li:first-child{border-top:0;padding-top:0}
 .agents code{font-size:15px;font-weight:600}
 .lvl{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.lvl b{color:var(--accent)}
-.seg .on,.cv .on{fill:var(--accent);stroke:var(--accent);stroke-width:1}
-.seg .off,.cv .off{fill:#fff;stroke:#9aa4af;stroke-width:1.2}
+.lvl b,.lv{color:var(--accent)}
+.seg{display:block;flex:none;width:64px;height:10.5px}
 section{margin-top:56px}
 .agent{margin-top:28px}
 .agent+.agent{margin-top:48px;padding-top:40px;border-top:1px solid var(--soft)}
@@ -801,57 +888,72 @@ padding:22px 18px}
 .cv{display:block;width:100%;height:auto;max-width:936px;margin:0 auto}
 .cv text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,
 sans-serif;font-size:13px;fill:var(--ink)}
-.cv .t-name{font-size:14.5px;font-weight:650}
-.cv .t-mute{fill:var(--muted);font-size:12.5px}
-.cv .t-lvl{font-size:13px}
-.cv .t-code{fill:var(--accent);font-weight:700}
+.cv .n{font-size:14.5px;font-weight:650}
+.cv .m{fill:var(--muted);font-size:12.5px}
+.cv .l{font-size:13px}
+.cv .c{fill:var(--accent);font-weight:700}
 .cv .up{fill:var(--up)}
 .cv .down{fill:var(--down)}
 .cv .box{fill:#fff;stroke:#c9d1d9;stroke-width:1.2}
 .cv .box.a1{fill:#fbfcfd;stroke:#8c959f;stroke-width:1.4}
 .cv .wire{stroke:#aab4be;stroke-width:1.5;fill:none}
-.cv .tip{fill:#aab4be}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
+.steps,.runs{table-layout:fixed}
 th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;
 color:var(--muted);font-weight:650;padding:8px 10px;border-bottom:1px solid var(--line);
-white-space:nowrap}
+vertical-align:bottom}
 td{padding:12px 10px;border-bottom:1px solid var(--soft);vertical-align:top}
+.steps td,.runs td{overflow-wrap:anywhere}
 td:first-child,th:first-child{padding-left:2px}
-td code{overflow-wrap:normal}
-td code,.steps td:nth-child(2),.names,.runs td:first-child{white-space:nowrap}
-.steps td:first-child{min-width:130px}
-.steps td:nth-child(3){min-width:150px}
-.steps td:nth-child(5){min-width:110px}
-.steps td:nth-child(7){min-width:180px}
+td small,td .names{font-size:.93em}
 .up{color:var(--up)}
 .down{color:var(--down)}
 .names{list-style:none;margin:6px 0 0;padding:0;font-size:13px}
-.names li{margin-top:2px}
-.cmd{display:inline-block;margin-top:5px;background:var(--accent-soft);color:var(--accent);
-border-radius:6px;padding:2px 8px;font-size:12.5px;overflow-wrap:anywhere}
+.names li{display:flex;gap:.4em;margin-top:2px}
+.names code{color:var(--ink)}
+.cmd{display:inline-block;max-width:100%;margin-top:5px;background:var(--accent-soft);
+color:var(--accent);border-radius:6px;padding:2px 8px;font-size:12.5px;overflow-wrap:anywhere}
+td .cmd{font-size:.9em}
+.cmd .w{display:inline-block;max-width:100%}
 .next{list-style:none;margin:0;padding:0;border-top:1px solid var(--soft)}
-.next li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:14px;align-items:center;
-padding:14px 0;border-bottom:1px solid var(--soft)}
+.next li{display:grid;grid-template-columns:34px minmax(0,1fr) fit-content(45%);gap:14px;
+align-items:center;padding:14px 0;border-bottom:1px solid var(--soft)}
 .next .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;
 background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:13px}
 .next .cmd{margin-top:0}
 .levels td:first-child{white-space:nowrap}
-.levels .seg{vertical-align:-1px;margin-right:6px}
+.levels .seg{display:inline-block;vertical-align:-1px;margin-right:6px}
 .note{color:var(--muted);margin-top:14px;max-width:80ch}
 .note b{color:var(--ink)}
 footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);font-size:13.5px}
 footer .sent{color:var(--ink);margin-bottom:4px}
+WIDTHS
+@media screen and (max-width:980px){
+.steps,.runs,.steps tbody,.runs tbody,.steps tr,.runs tr,.steps td,.runs td{display:block}
+.steps thead,.runs thead{display:none}
+.steps tr,.runs tr{border:1px solid var(--line);border-radius:12px;padding:2px 18px;
+margin-top:12px}
+.steps td,.runs td{position:relative;padding:10px 0 10px 120px;min-height:42px}
+.steps td:last-child,.runs td:last-child{border-bottom:0}
+.steps td::before,.runs td::before{position:absolute;left:0;top:13px;width:106px;
+font-size:11.5px;line-height:1.3;text-transform:uppercase;letter-spacing:.07em;
+color:var(--muted);font-weight:650}
+.steps td:first-child,.runs td:first-child{padding:14px 0 12px;min-height:0;font-size:15px}
+.steps .lv+small{display:inline;margin-left:6px}
+LABELS}
 @media (max-width:760px){main{padding:32px 18px}.summary{grid-template-columns:1fr}
-.agents li{grid-template-columns:1fr}.next li{grid-template-columns:34px 1fr}
-.next .cmd{grid-column:2}}
+.agents li{grid-template-columns:1fr}.next li{grid-template-columns:34px minmax(0,1fr)}
+.next .cmd{grid-column:2}.panel{padding:14px 8px}}
 @media print{main{max-width:none;padding:0}section{margin-top:32px}
 .summary{grid-template-columns:minmax(200px,1fr) 2fr}
 .agents li{grid-template-columns:minmax(0,1fr) auto}
 h2,h3,h4,.lede,.agent-head{break-after:avoid}
 .card,.panel,tr,.next li{break-inside:avoid}
 .scroll{overflow:visible}
-table{font-size:11.5px}th,td{padding:7px 6px}
-.steps td:nth-child(n),.runs td:nth-child(n),td code,.names{white-space:normal;min-width:0;
-overflow-wrap:break-word}}
+table{font-size:11.5px}th,td{padding:7px 6px}th{font-size:10px;letter-spacing:.04em}}
 """
+_STEPS_CSS, _RUNS_CSS = _columns_css("steps", _STEPS_COLUMNS), _columns_css("runs", _RUNS_COLUMNS)
+_CSS = _CSS.replace("WIDTHS", _STEPS_CSS[0] + _RUNS_CSS[0]).replace(
+    "LABELS", _STEPS_CSS[1] + _RUNS_CSS[1]
+)

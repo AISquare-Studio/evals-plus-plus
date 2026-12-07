@@ -444,3 +444,113 @@ FIXTURES = {
     "zero": ZERO,
     "full": FULL,
 }
+
+# Forty characters each: snake, MCP, camel, kebab and dotted names must all wrap between words.
+LONG_TOOLS = (
+    "search_flights_by_origin_and_destination",
+    "mcp__calendar__create_event_with_invitee",
+    "createSupportTicketsWithPriorityAndOwner",
+    "refund-order-and-notify-customer-by-mail",
+    "billing.refunds.create_partial_refund_v2",
+    "get_currency_exchange_rates_for_the_date",
+    "send_itinerary_email_with_pdf_attachment",
+)
+LONG_AGENT = "enterprise-travel-desk-booking-assistant"
+LONG_UNWIRED = "billing-and-refunds-escalation-assistant"
+LONG_CASES = [
+    "refund-requested-twice-for-the-same-order",
+    "card-number-never-echoed-back-to-customer",
+    "store-hours-answered-without-a-handoff",
+    "fare-quoted-in-two-currencies-at-once",
+    "red-eye-flight-offered-only-on-request",
+]
+
+
+def _long_names():
+    import copy
+
+    c = copy.deepcopy(SEVEN_TOOLS)
+    c["repo"] = "enterprise-travel-desk-monorepo"
+    agent = c["agents"][0]
+    agent["name"] = LONG_AGENT
+    tools = [s for s in agent["steps"] if s["kind"] == "tool"]
+    for i, s in enumerate(tools):
+        name = LONG_TOOLS[i]
+        s["name"], s["id"] = name, f"tool:{name}"
+        if s["level"] == "A1":
+            s["why"] = f"no case reaches {name}"
+            s["next"] = nxt(f"{name}: no case reaches it", f"/evals++ break {LONG_AGENT}")
+    tools[0]["change"] = change(-2, LONG_CASES[:3], LONG_CASES[3:], "0a4f6e3", "5d1c9b2")
+    agent["change"] = change(1, LONG_CASES[:4], LONG_CASES[4:], "0a4f6e3", "5d1c9b2")
+    c["agents"].append(
+        {
+            "name": LONG_UNWIRED,
+            "wired": False,
+            "level": "A1",
+            "steps": [],
+            "latest_run": None,
+            "previous_run": None,
+            "change": None,
+        }
+    )
+    c["next"] = [
+        {"n": 1, "text": f"{LONG_TOOLS[5]}: no case reaches it",
+         "command": f"/evals++ break {LONG_AGENT}"},
+        {"n": 2, "text": f"{LONG_UNWIRED}: found, not wired",
+         "command": f"/evals++ break {LONG_UNWIRED}"},
+        {"n": 3, "text": f"{LONG_TOOLS[3]}: 4 cases, one run so far", "command": "/evals++ run"},
+    ]  # fmt: skip
+    c["coverage"] = {"covered": 7, "steps": 9, "percent": 77}
+    assert all(len(n) == 40 for n in (*LONG_TOOLS, LONG_AGENT, LONG_UNWIRED))
+    return c
+
+
+LONG_NAMES = _long_names()
+
+
+def many(n_agents, n_tools, changed=2):
+    """A busy repo: n_agents agents of n_tools tools, each step with `changed` cases up and down."""
+    agents = []
+    for a in range(n_agents):
+        name = f"support-agent-{a:02d}-for-region-{a % 4}"
+        steps = [
+            measured(
+                "reply",
+                "40 cases in 2 runs; 40 without an owner",
+                40,
+                run(RUN_2, "5d1c9b2", 31, 5, 4, [25, 35]),
+                run(RUN_1, "0a4f6e3", 30, 6, 4, [24, 34]),
+                change(1, [f"reply-case-{k}-asks-for-a-refund" for k in range(changed * 3)],
+                       [f"reply-case-{k}-order-status" for k in range(changed * 3)],
+                       "0a4f6e3", "5d1c9b2"),
+            )
+        ]  # fmt: skip
+        for t in range(n_tools):
+            steps.append(
+                measured(
+                    f"tool_{t:02d}_lookup_customer_orders",
+                    "6 cases in 2 runs; 6 without an owner",
+                    6,
+                    run(RUN_2, "5d1c9b2", 4, 1, 1, [2, 6]),
+                    run(RUN_1, "0a4f6e3", 4, 2, 0, [2, 6]),
+                    change(0, [f"case-{t}-{k}-refund-same-order" for k in range(changed)],
+                           [f"case-{t}-{k}-order-status-json" for k in range(changed)],
+                           "0a4f6e3", "5d1c9b2"),
+                    mode="real",
+                )
+            )  # fmt: skip
+        agents.append(
+            {
+                "name": name,
+                "wired": True,
+                "level": "A3",
+                "steps": steps,
+                "latest_run": agent_run(RUN_2, "5d1c9b2", 31, 5, 4),
+                "previous_run": agent_run(RUN_1, "0a4f6e3", 30, 6, 4),
+                "change": steps[0]["change"],
+            }
+        )
+    total = n_agents * (n_tools + 1)
+    nexts = [nxt(f"{s['name']}: add an owner to each case on this step", None)
+             for s in agents[0]["steps"][:5]]  # fmt: skip
+    return canvas("support-desk", "5d1c9b2", total, total, agents, nexts, 2)
