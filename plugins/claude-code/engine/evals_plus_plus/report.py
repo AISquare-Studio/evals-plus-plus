@@ -25,6 +25,7 @@ NOT_YET = (
 )
 ALL_KEPT = "Nothing to raise: every step is at A4."
 NONE_LISTED = "No next step was listed with this report."
+UNREACHED = "no case reaches it"
 
 LEVELS = {
     "A1": ("Untested", "No saved case reaches the step."),
@@ -374,8 +375,8 @@ def _tool_box(x: float, y: float, step: dict, h: int) -> str:
     y += _LINE * (len(lines) - 1)
     out += [_t(px, y + 50, _e(_fit(_mode(step), 36)), "m"), _level_row(px, y + 78, level)]
     cases, latest = _num(step.get("cases")) or 0, _dict(step.get("latest"))
-    if _rank(level) <= 1 or not cases:
-        out.append(_t(px, y + 106, "no case reaches it", "m"))
+    if _unreached(step):
+        out.append(_t(px, y + 106, UNREACHED, "m"))
     else:
         out.append(_t(px, y + 106, _e(f"{_plural(cases, 'case')} · {_passed(latest)}")))
         out.append(_t(px, y + 126, _e(_spread(latest) if latest else "no range yet"), "m"))
@@ -407,7 +408,7 @@ def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
         n = cases if cases is not None else _counts(latest)[3]
         facts = f"{_plural(n, 'case')} · {_passed(latest)} · {_spread(latest)}"
     else:
-        facts = "no case reaches it" if not cases else f"{_plural(cases, 'case')} · not run yet"
+        facts = UNREACHED if not cases else f"{_plural(cases, 'case')} · not run yet"
     return "".join(
         (
             _frame(x, y, _RW, _RH, level, "reply"),
@@ -418,6 +419,11 @@ def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
             "</g>",
         )
     )
+
+
+def _unreached(step: dict) -> bool:
+    """A step no saved case reaches: its box and its row say so, whatever runs were read."""
+    return _rank(step.get("level")) <= 1 or not _num(step.get("cases"))
 
 
 def _why(step: dict) -> str:
@@ -547,18 +553,22 @@ def _step_row(step: dict, builds: tuple) -> str:
         label = f"<code>{_id(_step_label(step))}</code>{_sub(_e(_mode(step)))}"
     cases = _num(step.get("cases")) or 0
     latest = _dict(step.get("latest"))
-    if latest:
-        p, _, _, n = _counts(latest)
-        last = f"{p} of {n} passed both{_sub(_e(_spread(latest)))}"
+    if _unreached(step):
+        last = changed = f'<span class="muted">{UNREACHED}</span>'
     else:
-        last = '<span class="muted">not run yet</span>'
+        if latest:
+            p, _, _, n = _counts(latest)
+            last = f"{p} of {n} passed both{_sub(_e(_spread(latest)))}"
+        else:
+            last = '<span class="muted">not run yet</span>'
+        changed = _change_cell(step.get("change"), _STEP_NAMES, builds)
     cells = (
         label,
         _level_cell(step.get("level")),
         _id(_why(step)),
         str(cases),
         last,
-        _change_cell(step.get("change"), _STEP_NAMES, builds),
+        changed,
         _next_cell(step.get("next")),
     )
     return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
@@ -579,12 +589,13 @@ def _steps_table(agent: dict) -> str:
             "text": "A break round wires it first",
             "command": f"/evals++ break {_text(agent.get('name'), 'agent')}",
         }
+        unreached = f'<td><span class="muted">{UNREACHED}</span></td>'
         rows = (
             "<tr><td>the agent</td><td>" + _level_cell(agent.get("level") or "A1") + "</td>"
             "<td>found in the code, not wired</td><td>0</td>"
-            '<td><span class="muted">not run yet</span></td>'
-            '<td><span class="muted">first run</span></td>'
-            f"<td>{_next_cell(wire)}</td></tr>"
+            + unreached
+            + unreached
+            + f"<td>{_next_cell(wire)}</td></tr>"
         )
     else:
         change = _dict(agent.get("change"))

@@ -129,10 +129,43 @@ def test_first_run_says_so_and_names_no_builds_pair():
     reached = [box for level, box in step_boxes(page) if level != "A1"]
     assert len(reached) == 2
     assert all('<tspan class="m">first run</tspan>' in box for box in reached)
-    assert page.count('<span class="muted">first run</span>') == 4
+    # The reply and refund rows, and the run table's row; create_ticket is reached by no case.
+    assert page.count('<span class="muted">first run</span>') == 3
     assert "First run: there is no earlier run to compare with yet." in page
     assert "→" not in page
     assert "▲" not in page and "▼" not in page
+
+
+def cells(row: str) -> list[str]:
+    return re.findall(r"<td>(.*?)</td>", row, re.S)
+
+
+UNREACHED = '<span class="muted">no case reaches it</span>'
+
+
+@pytest.mark.parametrize(
+    ("fixture", "name"), [(FIRST_RUN, "create_ticket"), (CHANGE, "send_voucher")]
+)
+def test_a_step_no_case_reaches_says_so_under_latest_and_change(fixture, name):
+    # After any number of runs, "not run yet" and "first run" would read as if a run were due.
+    row = step_row(html_report(fixture), name)
+    assert cells(row)[4:6] == [UNREACHED, UNREACHED]
+    assert "not run yet" not in row and "first run" not in row
+
+
+def test_an_unwired_agents_row_says_no_case_reaches_it():
+    page = html_report(UNWIRED)
+    row = next(r for r in re.findall(r"<tr>.*?</tr>", page, re.S) if "<td>the agent</td>" in r)
+    assert cells(row)[4:6] == [UNREACHED, UNREACHED]
+
+
+def test_a_step_cases_reach_but_no_run_has_read_still_says_not_run_yet():
+    c = copy.deepcopy(FIRST_RUN)
+    _steps(c)[1]["latest"] = None
+    assert cells(step_row(html_report(c), "refund"))[4:6] == [
+        '<span class="muted">not run yet</span>',
+        '<span class="muted">first run</span>',
+    ]
 
 
 def test_a_change_shows_improved_and_regressed_by_name_and_both_builds():
