@@ -2,7 +2,7 @@
 
 import pytest
 
-from canvas_fixtures import FIXTURES, LONG_NAMES
+from canvas_fixtures import FIXTURES, LONG_NAMES, wide
 from evals_plus_plus.report import html_report
 from page_layout import as_printed, chrome, measure
 
@@ -12,7 +12,8 @@ pytestmark = pytest.mark.skipif(
     reason="no local Chrome or Chromium to measure the page in; EVALSPP_CHROME can name one",
 )
 
-PAGES = {**FIXTURES, "long_names": LONG_NAMES}
+# `wide` is past 200 KB in full, so it draws unwired agents as rows and one case name per step.
+PAGES = {**FIXTURES, "long_names": LONG_NAMES, "wide": wide(100, 30)}
 WIDTHS = (1440, 1280, 1024, 800)
 PAPER = 720
 SCREEN = [f"{k}@{w}" for k in PAGES for w in WIDTHS]

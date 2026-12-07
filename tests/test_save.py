@@ -268,3 +268,12 @@ def test_a_refused_commit_says_so_in_one_line_after_saving(
     assert "\nNot put on the branch evals-plus-plus/report: the next line says why.\n" in out.out
     assert out.out.endswith("\n\nEvals++ sent nothing.\n")
     assert "To push it" not in out.out
+
+
+def test_the_written_page_stays_under_200_kb_for_100_tools_and_30_unwired_agents(tmp_path):
+    from canvas_fixtures import wide
+    from evals_plus_plus.save import write_report
+
+    for measured in (False, True):
+        write_report(tmp_path, wide(100, 30, measured))
+        assert (tmp_path / "evals" / "report.html").stat().st_size < 200_000

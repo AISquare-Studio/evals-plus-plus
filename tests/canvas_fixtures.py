@@ -554,3 +554,62 @@ def many(n_agents, n_tools, changed=2):
     nexts = [nxt(f"{s['name']}: add an owner to each case on this step", None)
              for s in agents[0]["steps"][:5]]  # fmt: skip
     return canvas("support-desk", "5d1c9b2", total, total, agents, nexts, 2)
+
+
+def _forty(prefix, i):
+    return (f"{prefix}-{i:03d}-" + "lookup-customer-orders-by-region-and-date")[:40]
+
+
+def wide(n_tools, n_unwired, measured_steps=True, changed=8):
+    """One wired agent of n_tools tools beside n_unwired unwired agents, every name 40 characters:
+    measured steps each with `changed` cases up and down, or every tool at A1."""
+    agent = _forty("travel-desk-agent", 0)
+
+    def names(prefix):
+        return [_forty(prefix, k) for k in range(changed)]
+
+    steps = [
+        measured(
+            "reply", "40 cases in 2 runs", 40, run(RUN_2, "5d1c9b2", 31, 5, 4, [25, 35]),
+            run(RUN_1, "0a4f6e3", 30, 6, 4, [24, 34]), change(1, names("up"), names("dn")),
+        )
+    ]  # fmt: skip
+    for t in range(n_tools):
+        name = _forty("tool", t).replace("-", "_")
+        if not measured_steps:
+            steps.append(untested(name, agent))
+            continue
+        s = measured(
+            name, "6 cases in 2 runs", 6, run(RUN_2, "5d1c9b2", 4, 1, 1, [2, 6]),
+            run(RUN_1, "0a4f6e3", 4, 2, 0, [2, 6]), change(0, names(f"u{t}"), names(f"d{t}")),
+            mode="real",
+        )  # fmt: skip
+        s["next"] = nxt(f"{name}: add an owner to each case on this step", None)
+        steps.append(s)
+    agents = [
+        {
+            "name": agent,
+            "wired": True,
+            "level": "A3" if measured_steps else "A1",
+            "steps": steps,
+            "latest_run": agent_run(RUN_2, "5d1c9b2", 31, 5, 4),
+            "previous_run": agent_run(RUN_1, "0a4f6e3", 30, 6, 4),
+            "change": steps[0]["change"],
+        }
+    ]
+    for u in range(n_unwired):
+        agents.append(
+            {
+                "name": _forty("billing-refunds-escalation", u),
+                "wired": False,
+                "level": "A1",
+                "steps": [],
+                "latest_run": None,
+                "previous_run": None,
+                "change": None,
+            }
+        )
+    nexts = [nxt(f"{s['name']}: no case reaches it", f"/evals++ break {agent}") for s in steps[1:4]]
+    total = n_tools + 1 + n_unwired
+    covered = n_tools + 1 if measured_steps else 1
+    return canvas(_forty("travel-desk-monorepo", 0), "5d1c9b2", covered, total, agents, nexts, 2)

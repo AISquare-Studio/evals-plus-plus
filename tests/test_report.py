@@ -23,12 +23,14 @@ from canvas_fixtures import (
     change,
     many,
     step,
+    wide,
 )
 from evals_plus_plus.report import (
     ALL_KEPT,
     FOOT,
     MARKER,
     NONE_LISTED,
+    PAGE_LIMIT,
     PROVISIONAL,
     README_LINE,
     SVG_NS,
@@ -471,3 +473,62 @@ def test_a_forty_character_name_wraps_between_its_words_and_is_never_cut():
     tall = re.findall(r'data-kind="tool"><rect [^>]*height="(\d+)"', page)
     assert set(tall) == {"182"}
     assert f"<code>{LONG_AGENT}</code>" in page
+
+
+def folded_rows(page: str) -> list[str]:
+    """The rows of the table that holds unwired agents past the first three, if the page has it."""
+    head = page.find("more agents found, not wired</h3>")
+    if head < 0:
+        return []
+    table = page[head : page.index("</table>", head)]
+    return re.findall(r"<tr>.*?</tr>", table, re.S)[1:]
+
+
+def plain(html_text: str) -> str:
+    return text_of(html_text.replace("<wbr>", ""))
+
+
+@pytest.mark.parametrize("measured", [False, True], ids=["all_a1", "measured"])
+def test_a_page_of_100_tools_and_30_unwired_agents_stays_under_200_kb(measured):
+    big = wide(100, 30, measured)
+    page = html_report(big)
+    assert PAGE_LIMIT == 200_000 and len(page.encode("utf-8")) < PAGE_LIMIT
+    # Every tool is still drawn, and three unwired agents in full; the other 27 are one row each.
+    assert len(re.findall(r'data-kind="tool"', page)) == 100
+    assert len(re.findall(r'data-kind="agent"', page)) == 3
+    assert "And 27 more agents found, not wired</h3>" in page
+    rows = folded_rows(page)
+    unwired = [a["name"] for a in big["agents"] if a["wired"] is False]
+    assert len(rows) == 27
+    for i, row in enumerate(rows):
+        name = unwired[3 + i]
+        assert f"<td><code>{name}</code></td>" in row.replace("<wbr>", "")
+        assert '<b class="lv">A1</b>' in row
+        assert f"/evals++ break {name}" in plain(row)
+    for name in unwired[:3]:
+        assert f"Canvas of {name}: found, not wired" in page
+
+
+def test_past_the_rows_a_measured_page_lists_one_case_name_per_step_and_says_how_many_more():
+    page = html_report(wide(100, 30))
+    assert len(page.encode("utf-8")) < PAGE_LIMIT
+    for name in (f"tool_{t:03d}_lookup_customer_orders_by_" for t in (0, 50, 99)):
+        row = next(r for r in re.findall(r"<tr>.*?</tr>", page, re.S) if name in plain(r))
+        assert len(re.findall(r'<li class="(?:up|down)">', row)) == 1
+        assert "and 15 more in canvas.json" in row
+
+
+def test_last_a_measured_page_lists_no_case_name_and_says_how_many_are_in_canvas_json():
+    page = html_report(wide(104, 30))
+    assert len(page.encode("utf-8")) < PAGE_LIMIT
+    assert '<li class="up">' not in page and '<li class="down">' not in page
+    assert "16 names in canvas.json" in page
+    assert "And 27 more agents found, not wired</h3>" in page
+
+
+def test_a_page_under_the_limit_is_drawn_in_full():
+    page = html_report(many(10, 10, changed=8))
+    assert "found, not wired</h3>" not in page and " names in canvas.json" not in page
+    rows = re.findall(r'<table class="steps">.*?</table>', page, re.S)
+    listed = [len(re.findall(r'<li class="(?:up|down)">', r)) for r in rows]
+    assert listed == [3 * 11] * 10

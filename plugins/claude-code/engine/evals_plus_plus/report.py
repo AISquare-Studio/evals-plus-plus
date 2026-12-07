@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import re
 from datetime import datetime
+from typing import NamedTuple
 
 from evals_plus_plus.look import clean
 
@@ -64,6 +65,28 @@ _RUNS_COLUMNS = (
 )  # fmt: skip
 # Case names listed per change: a step's cell and an agent's row. The rest are in canvas.json.
 _STEP_NAMES, _AGENT_NAMES = 3, 6
+# The spec's ceiling for the page. A page that would pass it draws less, and says how much less.
+PAGE_LIMIT = 200_000
+# On a page over the limit, unwired agents past these are one row each in a shared table.
+_UNWIRED_DRAWN = 3
+
+
+class _Fit(NamedTuple):
+    """How much one rendering of the page holds; `unwired_drawn` None draws every agent."""
+
+    step_names: int = _STEP_NAMES
+    agent_names: int = _AGENT_NAMES
+    unwired_drawn: int | None = None
+
+
+# Tried in turn until the page is under PAGE_LIMIT: first unwired agents as rows, since a row
+# keeps all an unwired agent's canvas says, then fewer case names.
+_FITS = (
+    _Fit(),
+    _Fit(unwired_drawn=_UNWIRED_DRAWN),
+    _Fit(1, 2, _UNWIRED_DRAWN),
+    _Fit(0, 0, _UNWIRED_DRAWN),
+)
 
 # Canvas geometry. The middle of three tool boxes sits under the reply's centre, so the trunk
 # drops straight into it; rows after the first hang off a rail in the left margin.
@@ -518,8 +541,10 @@ def _name_list(change: dict, most: int) -> str:
     shown += [("down", "▼", n) for n in down[:n_down]]
     items = [f'<li class="{c}">{m} <code>{_id(n)}</code></li>' for c, m, n in shown]
     rest = len(up) + len(down) - len(shown)
-    if rest:
+    if rest and shown:
         items.append(f'<li class="muted">and {rest} more in canvas.json</li>')
+    elif rest:
+        items.append(f'<li class="muted">{_plural(rest, "name")} in canvas.json</li>')
     return f'<ul class="names">{"".join(items)}</ul>' if items else ""
 
 
@@ -546,7 +571,7 @@ def _next_cell(nxt: object) -> str:
     return _id(nxt.get("text")) + (f"<div>{cmd}</div>" if cmd else "")
 
 
-def _step_row(step: dict, builds: tuple) -> str:
+def _step_row(step: dict, builds: tuple, names: int) -> str:
     if step.get("kind") == "reply":
         label = "its reply"
     else:
@@ -561,7 +586,7 @@ def _step_row(step: dict, builds: tuple) -> str:
             last = f"{p} of {n} passed both{_sub(_e(_spread(latest)))}"
         else:
             last = '<span class="muted">not run yet</span>'
-        changed = _change_cell(step.get("change"), _STEP_NAMES, builds)
+        changed = _change_cell(step.get("change"), names, builds)
     cells = (
         label,
         _level_cell(step.get("level")),
@@ -582,26 +607,41 @@ def _table(cls: str, columns: tuple, rows: str) -> str:
     )
 
 
-def _steps_table(agent: dict) -> str:
+def _unwired_row(agent: dict, label: str) -> str:
+    wire = {
+        "text": "A break round wires it first",
+        "command": f"/evals++ break {_text(agent.get('name'), 'agent')}",
+    }
+    unreached = f'<td><span class="muted">{UNREACHED}</span></td>'
+    return (
+        f"<tr><td>{label}</td><td>" + _level_cell(agent.get("level") or "A1") + "</td>"
+        "<td>found in the code, not wired</td><td>0</td>"
+        + unreached
+        + unreached
+        + f"<td>{_next_cell(wire)}</td></tr>"
+    )
+
+
+def _steps_table(agent: dict, fit: _Fit) -> str:
     steps = _steps(agent)
     if agent.get("wired") is False and not steps:
-        wire = {
-            "text": "A break round wires it first",
-            "command": f"/evals++ break {_text(agent.get('name'), 'agent')}",
-        }
-        unreached = f'<td><span class="muted">{UNREACHED}</span></td>'
-        rows = (
-            "<tr><td>the agent</td><td>" + _level_cell(agent.get("level") or "A1") + "</td>"
-            "<td>found in the code, not wired</td><td>0</td>"
-            + unreached
-            + unreached
-            + f"<td>{_next_cell(wire)}</td></tr>"
-        )
+        rows = _unwired_row(agent, "the agent")
     else:
         change = _dict(agent.get("change"))
         builds = (_text(change.get("from_build")), _text(change.get("to_build"))) if change else ()
-        rows = "".join(_step_row(s, builds) for s in steps)
+        rows = "".join(_step_row(s, builds, fit.step_names) for s in steps)
     return _table("steps", _STEPS_COLUMNS, rows)
+
+
+def _unwired_rows(agents: list[dict]) -> str:
+    """Unwired agents past the first few, one row each, on a page that would pass PAGE_LIMIT."""
+    rows = "".join(_unwired_row(a, f"<code>{_id(a.get('name'), 'agent')}</code>") for a in agents)
+    return (
+        f'<article class="agent"><div class="agent-head"><h3>And {len(agents)} more '
+        f"{'agent' if len(agents) == 1 else 'agents'} found, not wired</h3></div>"
+        '<p class="lede">One row each, so this page stays under 200 KB. Each counts as one step '
+        f"at A1 until a break round wires it.</p>{_table('steps', _STEPS_COLUMNS, rows)}</article>"
+    )
 
 
 def _agent_note(agent: dict) -> str:
@@ -614,14 +654,14 @@ def _agent_note(agent: dict) -> str:
     return f"lowest step: {_step_label(low)} · {_plural(n, 'step')}"
 
 
-def _agent_section(agent: dict, k: int) -> str:
+def _agent_section(agent: dict, k: int, fit: _Fit) -> str:
     return (
         f'<article class="agent" id="agent-{k}"><div class="agent-head">'
         f"<h3><code>{_id(agent.get('name'), 'agent')}</code></h3>"
         f"{_level_html(agent.get('level'))}"
         f'<span class="muted">{_id(_agent_note(agent))}</span></div>'
         f'<figure class="panel">{_canvas_svg(agent, k)}</figure>'
-        f"<h4>Steps</h4>{_steps_table(agent)}</article>"
+        f"<h4>Steps</h4>{_steps_table(agent, fit)}</article>"
     )
 
 
@@ -657,7 +697,7 @@ def _head(canvas: dict) -> str:
     )
 
 
-def _runs_row(agent: dict) -> str:
+def _runs_row(agent: dict, names: int) -> str:
     latest, prev = _dict(agent.get("latest_run")), _dict(agent.get("previous_run"))
     covered, total = _coverage(agent)
     name = f"<code>{_id(agent.get('name'), 'agent')}</code>"
@@ -679,7 +719,7 @@ def _runs_row(agent: dict) -> str:
         change = agent.get("change")
         if isinstance(change, dict):
             pair = (_text(change.get("from_build")), _text(change.get("to_build")))
-            changed = _change_cell(change, _AGENT_NAMES, pair)
+            changed = _change_cell(change, names, pair)
         else:
             changed = '<span class="muted">first run</span>'
         cells = (
@@ -694,13 +734,13 @@ def _runs_row(agent: dict) -> str:
     return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
 
 
-def _runs_section(canvas: dict) -> str:
+def _runs_section(canvas: dict, fit: _Fit) -> str:
     agents = _agents(canvas)
     if any(_dict(a.get("previous_run")) for a in agents):
         lede = "Each agent's latest run against the run before it, case by case."
     else:
         lede = "First run: there is no earlier run to compare with yet."
-    rows = "".join(_runs_row(a) for a in agents)
+    rows = "".join(_runs_row(a, fit.agent_names) for a in agents)
     return (
         '<section id="change"><h2>This run against the last</h2>'
         f'<p class="lede">{lede}</p>{_table("runs", _RUNS_COLUMNS, rows)}</section>'
@@ -755,11 +795,31 @@ def _foot(canvas: dict) -> str:
 
 
 def html_report(canvas: dict) -> str:
-    """`evals/report.html`: one self-contained page that loads nothing from anywhere."""
+    """`evals/report.html`: one self-contained page that loads nothing from anywhere.
+
+    A page that would pass PAGE_LIMIT is drawn again with less in it (see _FITS), each cut
+    saying how much it left out; a page under the limit is drawn in full.
+    """
+    for fit in _FITS:
+        page = _page(canvas, fit)
+        if len(page.encode("utf-8")) < PAGE_LIMIT:
+            break
+    return page
+
+
+def _page(canvas: dict, fit: _Fit) -> str:
     agents = _agents(canvas)
-    body = "".join(_agent_section(a, k) for k, a in enumerate(agents, 1)) or (
+    rest = []
+    if fit.unwired_drawn is not None:
+        unwired = [a for a in agents if a.get("wired") is False and not _steps(a)]
+        rest = unwired[fit.unwired_drawn :]
+        folded = {id(a) for a in rest}
+        agents = [a for a in agents if id(a) not in folded]
+    body = "".join(_agent_section(a, k, fit) for k, a in enumerate(agents, 1)) or (
         '<p class="lede">No agent found yet.</p>'
     )
+    if rest:
+        body += _unwired_rows(rest)
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -770,7 +830,7 @@ def html_report(canvas: dict) -> str:
         '<section id="canvas"><h2>The canvas</h2><p class="lede">Each agent\'s steps: its reply, '
         "then each tool it can call. A dashed box is a step no saved case reaches yet.</p>"
         f"{body}</section>"
-        f"{_runs_section(canvas)}{_next_section(canvas)}{_levels_section(canvas)}"
+        f"{_runs_section(canvas, fit)}{_next_section(canvas)}{_levels_section(canvas)}"
         f"{_foot(canvas)}</main></body></html>\n"
     )
 
