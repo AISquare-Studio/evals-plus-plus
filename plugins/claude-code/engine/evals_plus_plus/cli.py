@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import screens
+from evals_plus_plus import save, screens
 from evals_plus_plus.canvas import report
 from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run, say
 from evals_plus_plus.look import Look
@@ -95,6 +95,8 @@ def _main() -> int:
         return catalogue(as_json, no_color)
     if command == "report":
         if as_json and (write or commit):
-            return _refuse("evals++ report --json does not go with --write or --commit.", no_color)
+            # One line, as every other refusal of a report that is not written.
+            said = "evals++ report --json does not go with --write or --commit. Nothing ran."
+            return save.refuse(said, no_color)
         return report(as_json, no_color, write, commit)
     return run(case_dir, as_json, no_color, exit_zero)

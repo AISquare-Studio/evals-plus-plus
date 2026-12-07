@@ -215,6 +215,17 @@ def test_json_does_not_go_with_write_or_commit(tmp_path, monkeypatch, capsys, fl
     assert sorted(files_in(work / "evals")) == []
 
 
+@pytest.mark.parametrize("flags", [("--json", "--write"), ("--commit", "--json")])
+def test_json_with_write_or_commit_is_refused_in_one_line(tmp_path, monkeypatch, capsys, flags):
+    sample_repo(tmp_path, monkeypatch, capsys)
+    assert run_cli(monkeypatch, "report", *flags) == 2
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert out.err == (
+        "✗ evals++ report --json does not go with --write or --commit. Nothing ran.\n"
+    )
+
+
 def test_commit_saves_then_puts_evals_on_the_branch_and_touches_nothing_else(
     tmp_path, monkeypatch, capsys
 ):
