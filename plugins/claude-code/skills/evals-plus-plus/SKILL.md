@@ -439,7 +439,7 @@ On the branch `evals-plus-plus/report`: commit `<commit>` on HEAD. Nothing was p
 Evals++ sent nothing.
 ~~~
 
-`<n>` is the percent on the engine's `badge.svg` line. `<entry file>` is the name the engine printed: `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when the folder's `AGENTS.md` is someone else's. Leave out the branch line after `Save only`.
+`<n>` is the percent on the engine's `badge.svg` line. `<entry file>` is the name the engine printed: `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when the folder's `AGENTS.md` is someone else's. Leave out the branch line after `Save only`. When the engine printed `This repo has no remote yet.`, write `Nothing was pushed. This repo has no remote yet. Once you add one, to push it:` in place of `Nothing was pushed. To push it:`, and copy the push command as printed, with `<remote>` in it.
 
 On exit 2 after `--commit` with `Not put on the branch` in what it printed, the report was saved and the commit was refused:
 

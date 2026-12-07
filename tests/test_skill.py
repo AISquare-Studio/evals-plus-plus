@@ -5,8 +5,9 @@ import re
 
 import pytest
 
-from evals_plus_plus import report, save
+from evals_plus_plus import gitreport, report, save
 from test_plugin import ROOT, SKILLS, section, split_skill
+from test_screens import look
 
 GRANT = (
     "Bash(sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus *) "
@@ -1088,3 +1089,19 @@ def test_every_report_template_ends_with_sent_nothing_and_reads_the_engines_line
     assert f"`{report.README_LINE}`" in REPORT
     for said in ("Saved in evals/", "Not put on the branch"):
         assert f"`{said}`" in REPORT and said in inspect.getsource(save), said
+
+
+def test_with_no_remote_the_branch_line_says_what_the_engine_says():
+    def push_lines(remote):
+        done = gitreport.Committed(gitreport.BRANCH, "a" * 40, "b" * 40, "the command", remote)
+        return " ".join(save.committed_lines(look(80), done)[1:-1])
+
+    with_remote, without = push_lines("origin"), push_lines(None)
+    assert "This repo has no remote yet." in without
+    [saved] = [b for b in re.findall(r"~~~markdown\n(.*?)~~~", REPORT, re.S) if "on HEAD" in b]
+    assert f"on HEAD. {with_remote} `<the push command>`" in saved
+    assert (
+        f"When the engine printed `This repo has no remote yet.`, write `{without}` in place of "
+        f"`{with_remote}`, and copy the push command as printed, with `{gitreport.NO_REMOTE}` "
+        "in it." in " ".join(REPORT.split())
+    )
