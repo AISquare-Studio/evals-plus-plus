@@ -147,14 +147,14 @@ On this build, on a fresh copy of the sample in a fresh git repo, after one run,
 
 ```text
 $ evals++ report --write
-Evals++ 0.2.0 · canvas · evals-plus-plus-sample · build 0d21082
+Evals++ 0.2.0 · canvas · evals-plus-plus-sample · build 864befd
 coverage 66%: 2 of 3 steps at A2 or above
 
 shoe-shop-support · level A1, from its lowest step · 2 tools
-  latest   5 of 5 passed both, range 2 to 5, 0 flipped, 0 failed both
-  change   +3 passed both, 3 improved, 0 regressed
-           improved: angry-customer-ticket, card-not-echoed, store-hours-no-punt
-  builds   0d21082 against b7392b1
+  latest   4 of 5 passed both, range 1 to 5, 1 flipped, 0 failed both
+  change   +2 passed both, 2 improved, 0 regressed
+           improved: angry-customer-ticket, card-not-echoed
+  builds   864befd against f6914f2
 
                        input
                          │
@@ -204,7 +204,7 @@ Evals++ sent nothing.
 | A4 | Kept | A3, every case on the step names an owner (`"owner"` in the case file), and every case on it ran in its latest run. |
 | A5 | Proven | Not reachable yet: it needs someone other than the maker to rerun the result. |
 
-An agent's level is its lowest step's. **Coverage**, the badge's number, is the steps at A2 or above out of all steps, as a whole percent rounded down. An agent the analysis found but that is not wired counts as one step at A1. **Range** is the 95% interval (Wilson's) on the cases that passed both runs in the latest run, rounded outward to whole cases. **Change** compares the latest run with the one before: the cases that improved (failed or flipped before, passed both now), the ones that regressed (passed both before, not now), and the two builds. A flaky case that happens to pass both runs counts as improved: in the capture above only `card-not-echoed` was fixed, and the sample's two flaky habits passed by chance.
+An agent's level is its lowest step's. **Coverage**, the badge's number, is the steps at A2 or above out of all steps, as a whole percent rounded down. An agent the analysis found but that is not wired counts as one step at A1. **Range** is the 95% interval (Wilson's) on the cases that passed both runs in the latest run, rounded outward to whole cases. **Change** compares the latest run with the one before: the cases that improved (failed or flipped before, passed both now), the ones that regressed (passed both before, not now), and the two builds. A flaky case that happens to pass both runs counts as improved: in the capture above only `card-not-echoed` was fixed, and `angry-customer-ticket` passed both runs by chance, since the sample opens its ticket only some of the time.
 
 **Which agent is wired.** `evals-plus-plus.json` names a command, not an agent, so the canvas takes the name from the list the analysis saved in `.evals-plus-plus/agents.json`: the row whose path is a word of the command; else the one row whose path the command, or the wrapper it runs, names (the path itself, a folder with a slash after it, or a Python module after `import`, `from` or `-m`); else the one row whose file has the script's name with another suffix, as `src/support-bot.ts` has for `dist/support-bot.js`; else the only row, when the list has one; else the script's own name, such as `agent` for `agent.py`. Every other row is an agent found but not wired.
 
