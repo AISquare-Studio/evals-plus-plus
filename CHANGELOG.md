@@ -180,41 +180,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A wrapper that break drafts is told to still print its JSON after any error (an error reply,
   a refused request, a read that times out or a stream that stops early), with an `"error"`
   key, and then exit 1, so the engine sees that call fail instead of scoring an empty answer
-  (not tested live yet).
-- Break's keep question is told to offer only the breaks: `Keep all <N>` takes N from the
+  (seen in Claude Code with a local test agent, not yet with a real one).
+- Break's keep question is told to offer only the breaks: `Keep all <F>` takes F from the
   engine's `broke` count, and an input the engine marks `!` (the agent stopped with an error in
-  both runs) is named apart, after the breaks, and is never kept, ticked or dismissed (not
-  tested live yet).
-- A break round's last reply is told to start its scorecard with the engine's counts line,
-  copied as printed inside a `text` fence, and to print the scorecard as reply text before the
-  `Report` question, never only in its thinking. Since text printed between tool calls does not
-  always reach the developer, that question now carries in its own text the round's heading,
-  the counts line as printed, the saved and dismissed counts, the survived line and the result
-  file. The result of `/evals-plus-plus run` and its `Report` question are unchanged (not
-  tested live yet).
+  both runs) is named apart, after the breaks, and is never kept, ticked or dismissed (seen
+  once in Claude Code, with one error, on a local test agent; several errors, or errors alone,
+  not tested live yet).
+- A break round's scorecard is told to show the engine's counts line under its heading, copied
+  as printed inside a `text` fence, and to print as reply text before the `Report` question,
+  never only in its thinking. That reply text did not reach the developer in any break round
+  tried live, so the `Report` question now carries in its own text the round's heading, the
+  counts line as printed, the saved and dismissed counts, the survived line and the result file
+  (seen in Claude Code in 2 of 2 break rounds, on the sample and a local test agent). The
+  result of `/evals-plus-plus run` and its `Report` question are unchanged.
 - The analysis is told to print its table, canvas and findings in the reply as soon as the
   `report` call returns, the canvas in a `text` fence, and to ask the `Report` question only
   after them. That question now carries a short canvas in its own text: at most 6 lines,
   copied from the canvas as printed (its coverage line, the agent's level line, `Next` and its
   items), cut between items with `And <n> more.` as the last, sized to fit the 9 lines this
-  question has on a screen of 80 by 24 (not tested live yet).
+  question has on a screen of 80 by 24 (seen in Claude Code in 3 of 3 analyses of the sample;
+  the canvas in the reply text in none).
 - When break drafts `evals-plus-plus.json`, it is told to propose `timeout_s` from what the
   agent is, 120 for an agent run here as a command and at least 600 for one reached over the
   web, and to say why in one line; a break round or a run is told to ask the Bash tool for the
   time it may need: its calls, 2 for each input or case and 1 more to check the mocks when it
-  mocks a tool, times `timeout_s`, and 60 seconds more (not tested live yet).
+  mocks a tool, times `timeout_s`, and 60 seconds more (the 600, its line and the Bash time
+  seen in Claude Code with a local test agent and the sample; the 120 not tried live).
 - The wiring's one test call is told to ask the Bash tool for `timeout_s` and 60 seconds more,
   as a round does, so a slow test call does not move to the background at Claude Code's
-  default of 2 minutes (not tested live yet).
+  default of 2 minutes (seen in Claude Code with a local test agent, not yet with a real one).
 - A break round or a run is told to say on its `Go?` question that the round may move to the
   background, and to type nothing until it ends, only when the agent is likely slow (its
   `timeout_s` is 600 or more) and the round may need more than the most one Bash call may ask
-  (10 minutes unless raised); by that rule the sample, at 30 seconds, gets no such line (not
-  tested live yet).
+  (10 minutes unless raised); by that rule the sample, at 30 seconds, gets no such line (seen
+  in Claude Code: the line with a local test agent at 600 seconds, none on the sample).
 - A wrapper that break drafts is told to give up waiting on the agent 5 seconds before
   `timeout_s`, over the whole call, not per read, and exit 1 with its JSON, so a call too slow
   to finish is counted as an error and the round goes on, where a cut at `timeout_s` stops a
-  round whose agent has tools (not tested live yet).
+  round whose agent has tools (drafted in Claude Code for a local test agent, and checked on
+  copies of those wrappers; not yet seen inside a round).
 
 ## [0.2.0] - 2026-11-29
 
