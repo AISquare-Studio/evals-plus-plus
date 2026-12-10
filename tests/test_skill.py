@@ -2,6 +2,7 @@
 
 import inspect
 import re
+import textwrap
 
 import pytest
 
@@ -202,6 +203,71 @@ def test_a_break_round_shows_the_engines_counts_line_and_the_scorecard_in_its_re
     # Markdown would fold the engine's runs of spaces; a text fence keeps the line as printed.
     printed = screens.counts_line(Look(colour=False, ascii=False, fit=False, width=100), BREAK)
     assert "\n" not in printed and "  ! 1 error  " in printed
+
+
+# As measured at 80 by 24: under a question's own lines, wrapped at 78, Claude Code keeps a
+# blank row, each option with its description wrapped at 75, "Type something.", a rule, "Chat
+# about this", the "more lines" row, the key hint and a last row.
+def question_rows_at_80_by_24(part):
+    options = re.findall(r"description `([^`]*)`", part)
+    return 24 - (1 + sum(1 + len(textwrap.wrap(d, 75)) for d in options) + 1 + 5)
+
+
+def rows_at_80_by_24(text):
+    return sum(len(textwrap.wrap(line, 78)) or 1 for line in text.splitlines())
+
+
+def test_after_a_break_round_the_report_question_carries_the_counts_line_and_a_short_scorecard():
+    from evals_plus_plus import screens
+    from evals_plus_plus.look import Look
+    from screen_fixtures import BREAK
+
+    brk, asks = section(BODY, "Break"), section(BODY, "The report question")
+    step11 = brk.index("11. Ask the report question")
+    rule = (
+        "Its question carries the end of the round as well, short, since the developer may not "
+        "see your reply. After the question's line, put a blank line, then these lines, one "
+        "under the other: `Evals++ · break · <agent> · round <r> done`; the counts line the "
+        "engine printed in step 7, exactly as printed, never your own count of it; `Saved <K> "
+        "in evals/cases/. Dismissed <D>.`, leaving out a part that is 0, and the whole line when "
+        "both are; the survived line, `Survived <N> of <M>. <K> breaks saved.`, as in the "
+        "template; last, `Results: <result file>`."
+    )
+    assert step11 < brk.index(rule)
+    [example] = re.findall(r"```\n(.*?)\n *```", brk[step11:], re.S)
+    example = textwrap.dedent(example)
+    [asked] = re.findall(r"question `(Save the report[^`]*)`", asks)
+    piped = Look(colour=False, ascii=False, fit=False, width=100)
+    n = BREAK["counts"]
+    assert example.splitlines() == [
+        asked,
+        "",
+        "Evals++ · break · support-bot · round 1 done",
+        screens.counts_line(piped, BREAK),
+        "Saved 7 in evals/cases/. Dismissed 2.",
+        f"Survived {n['pass'] + n['flip']} of {BREAK['total']}. 7 breaks saved.",
+        f"Results: {BREAK['result_file']}",
+    ]
+    assert 7 + 2 == n["broke"]
+    assert rows_at_80_by_24(example) <= question_rows_at_80_by_24(asks) == 9
+    # The widest counts line a round of at most 25 inputs prints still takes one row.
+    counts = [
+        {"broke": b, "error": e, "flip": f, "pass": 25 - b - e - f}
+        for b in range(26)
+        for e in range(26 - b)
+        for f in range(26 - b - e)
+    ]
+    widest = max(len(screens.counts_line(piped, {"total": 25, "counts": c})) for c in counts)
+    assert widest <= 78
+    assert (
+        "then, after a break round, inside the question, a blank line and the short lines that "
+        "step names, with the line breaks kept (break, step 11)" in asks
+    )
+    assert (
+        "Text you print between tool calls may still not reach the developer, so after a break "
+        "round the `Report` question carries the counts line and a short scorecard in its own "
+        "text as well (break, step 11)." in section(BODY, "How every command runs")
+    )
 
 
 def test_every_template_ends_with_sent_nothing():
