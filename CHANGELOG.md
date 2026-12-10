@@ -187,15 +187,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tested live yet).
 - A break round's last reply is told to start its scorecard with the engine's counts line,
   copied as printed inside a `text` fence, and to print the scorecard as reply text before the
-  `Report` question, never only in its thinking; the result of `/evals-plus-plus run` is
-  unchanged (not tested live yet).
+  `Report` question, never only in its thinking. Since text printed between tool calls does not
+  always reach the developer, that question now carries in its own text the round's heading,
+  the counts line as printed, the saved and dismissed counts, the survived line and the result
+  file. The result of `/evals-plus-plus run` and its `Report` question are unchanged (not
+  tested live yet).
 - The analysis is told to print its table, canvas and findings in the reply as soon as the
   `report` call returns, the canvas in a `text` fence, and to ask the `Report` question only
-  after them (not tested live yet).
+  after them. That question now carries a short canvas in its own text: at most 6 lines,
+  copied from the canvas as printed (its coverage line, the agent's level line, `Next` and its
+  items), cut between items with `And <n> more.` as the last, sized to fit the 9 lines this
+  question has on a screen of 80 by 24 (not tested live yet).
 - When break drafts `evals-plus-plus.json`, it is told to propose `timeout_s` from what the
   agent is, 120 for an agent run here as a command and at least 600 for one reached over the
   web, and to say why in one line; a break round or a run is told to ask the Bash tool for the
-  time it may need (not tested live yet).
+  time it may need: its calls, 2 for each input or case and 1 more to check the mocks when it
+  mocks a tool, times `timeout_s`, and 60 seconds more (not tested live yet).
 - The wiring's one test call is told to ask the Bash tool for `timeout_s` and 60 seconds more,
   as a round does, so a slow test call does not move to the background at Claude Code's
   default of 2 minutes (not tested live yet).
