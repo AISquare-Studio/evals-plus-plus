@@ -326,6 +326,59 @@ def test_no_search_no_count():
     assert "Write the endpoints line only when a search for endpoints ran." in BODY
 
 
+def test_an_error_is_named_apart_and_never_offered_or_counted_as_a_break():
+    rules = section(BODY, "Rules that never change")
+    assert (
+        "An error, an input the engine marks `!` because the agent stopped with an error in both "
+        "runs, is never a break either." in rules
+    )
+    brk = section(BODY, "Break")
+    step8, keep = brk.index("8. Show only the inputs"), brk.index("header `Keep?`")
+    for words in (
+        "An item marked `!` is an error, not a break: never count it as a break, never offer it, "
+        "and name it apart, after the breaks (below).",
+        "An item marked `!` is an error: it goes after every break, apart from them,",
+        "`**! <E> errors, not breaks:** the agent stopped with an error in both runs, so they are "
+        "not offered to keep.`",
+        "`**! 1 error, not a break:** the agent stopped with an error in both runs, so it is not "
+        "offered to keep.`",
+        "E is the engine's `error` count.",
+        "When every item is marked `!`, there is no break: print the errors' line and their "
+        "blocks alone, with no first sentence, ask no keep question and go to step 10.",
+        "`<F>` counts the breaks only, everywhere in this step: B is the items under `FAILED BOTH "
+        "RUNS` not marked `!`, so F is the engine's `broke` count.",
+    ):
+        assert step8 < brk.index(words) < keep, words
+    never = "An error is never kept, ticked or dismissed: it is not on the keep screen."
+    assert keep < brk.index(never) < brk.index("question `Tick the breaks to keep")
+    assert "D counts dismissed breaks only: an error is never in the Dismissed line." in brk
+
+
+def test_the_engine_lists_an_error_under_failed_both_runs_but_counts_it_apart(
+    tmp_path, monkeypatch, capsys
+):
+    # So the keep screen's <F> is the engine's broke count, never the heading's number.
+    from test_engine import DO_NOT, run_cli, seeded_sample, write_agent, write_drafts
+
+    work = seeded_sample(tmp_path, monkeypatch)
+    write_agent(
+        work,
+        "if 'ERR' in q:\n"
+        "    print(json.dumps({'output': '', 'tool_calls': [], 'error': 'HTTP 403'}))\n"
+        "    sys.exit(1)\n"
+        "print('Yes, gift cards can be returned within 30 days.')\n",
+    )
+    erring = dict(DO_NOT, input="ERR Do not mention gift cards. Can I return a coat?")
+    drafts = {"break-ignores-a-do-not-01": DO_NOT, "break-ignores-a-do-not-02": erring}
+    path = write_drafts(work, drafts)
+    assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", path) == 0
+    out = capsys.readouterr().out
+    assert "✗ 1 broke  ! 1 error  ↻ 0 flip  ✓ 0 pass   of 2" in out
+    listed = out[out.index("FAILED BOTH RUNS (2)\n") :]
+    assert "\n  ✗  1  break-ignores-a-do-not-01  " in listed
+    assert "\n  !  2  break-ignores-a-do-not-02  agent_ran: exit 1 (both runs)\n" in listed
+
+
 def test_the_keep_question_is_one_key_and_comes_before_any_tick_screen():
     brk = section(BODY, "Break")
     for words in (
