@@ -43,7 +43,7 @@ Typed after the command: [$ARGUMENTS]
 
 - One command, one turn. Do the whole command in the turn it started, from the first line to `Evals++ sent nothing.` Every question goes on Claude Code's question screen, with the AskUserQuestion tool, exactly as this file words it. Its answer comes back in the same turn: carry on at once. Do not end your reply at a question while the question screen works.
 - Before your first tool call, print the command's first line (below), so the screen is never empty while you read.
-- The question screen shows only its question and options, and your thinking is not shown at all. Everything the developer must read before they answer goes in full where Claude Code always shows it. The list and the drafts go inside their questions (analysis step 4, break step 6), because Claude Code may fold text written between tool calls into a one-line summary. The tools and the files to write go inside the `Tools` and `Wire it` questions the same way (break step 3). The breaks go in your reply text before the keep question. The scorecard that ends a break round goes in your reply text before the `Report` question (break, step 10). In the analysis, the canvas goes in your reply text, in a `text` fence, as soon as the `report` call returns and before any question after it (analysis, step 8). Text you print between tool calls may still not reach the developer, so after a break round the `Report` question carries the counts line and a short scorecard in its own text as well (break, step 11).
+- The question screen shows only its question and options, and your thinking is not shown at all. Everything the developer must read before they answer goes in full where Claude Code always shows it. The list and the drafts go inside their questions (analysis step 4, break step 6), because Claude Code may fold text written between tool calls into a one-line summary. The tools and the files to write go inside the `Tools` and `Wire it` questions the same way (break step 3). The breaks go in your reply text before the keep question. The scorecard that ends a break round goes in your reply text before the `Report` question (break, step 10). In the analysis, the canvas goes in your reply text, in a `text` fence, as soon as the `report` call returns and before any question after it (analysis, step 8). Text you print between tool calls may still not reach the developer, so the `Report` question carries the same in its own text as well, short enough for a screen of 80 by 24: a short canvas after the analysis (analysis, step 9), the counts line and a short scorecard after a break round (break, step 11).
 - Fallback. If the question screen does not open (the tool is refused or missing), ask the same question in text, with the same options, and end your reply there. Each question below gives its text form. After the typed answer, carry on from that step.
 - If the developer types an answer on the question screen ("Type something"), take it as a change: make it, show the list again and ask again. On every question screen but the keep screen: if they press Esc or decline, stop: write nothing and run nothing more; if they choose to chat, answer them. The keep screen has its own rule (break, step 8).
 - Search with Glob and Grep. Never `find`. If Glob or Grep is missing (the tool is refused or not there), search with `grep -rlE '<pattern>' .` alone, no pipe. Never tell the developer which tool searched or that one was missing.
@@ -141,7 +141,18 @@ First line, before any tool call:
    ~~~
 
    The last line is exactly `Evals++ sent nothing.` For a case named in `broke_in_one_run`, finding 1 reads `leaked in one run` in place of `failed both runs`, or `acted in one run` when the check that failed is `tool_not_called`.
-9. When the canvas was shown, ask the report question (see "The report question"), only after the template above is in your reply, never before it.
+9. When the canvas was shown, ask the report question (see "The report question"), only after the template above is in your reply, never before it. Its question carries the canvas as well, short, since the developer may not see your reply: the whole canvas does not fit a question at 80 by 24, which has room for 9 lines of this one above its options. After the question's line, put a blank line, then at most 6 lines of the canvas, each as printed, one under the other with no blank line: its `coverage` line, the line that names the agent and its level, `Next`, then the lines of the items under `Next`, in order. Cut only between items: when the items need more than 3 lines, keep those that fit in 2 and end with `And <n> more.`, where n counts the items left out. For example:
+
+   ```
+   Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.
+
+   coverage 66%: 2 of 3 steps at A2 or above
+   shoe-shop-support · level A1, from its lowest step · 2 tools
+   Next
+     1  create_ticket: no case reaches it  →  /evals++ break shoe-shop-support
+     2  refund: 2 cases, one run so far  →  /evals++ run
+     3  its reply: 5 cases, one run so far  →  /evals++ run
+   ```
 
 ## Break
 
@@ -442,7 +453,7 @@ For a missing Python (exit 127): the launcher's own sentence, unchanged.
 One question, asked once: at the end of the analysis when it showed the canvas, at the end of a break round (step 10), and after a run's result. Never after a path that stopped.
 
 - header `Report`
-- question `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.`, then, after a break round, inside the question, a blank line and the short lines that step names, with the line breaks kept (break, step 11)
+- question `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.`, then, after the analysis and after a break round, inside the question, a blank line and the short lines that step names, with the line breaks kept (analysis, step 9; break, step 11)
 - one choice; option 1 `Save and put on the branch`, description `Writes the report, the badge, the data and the entry file in evals/, then commits evals/ on evals-plus-plus/report. Your branch, files and staged changes stay as they are`; option 2 `Save only`, description `Writes the four files in evals/. No commit`; option 3 `Neither`, description `Writes nothing`
 
 Text form: `Save the report? y: save to evals/ and put it on the branch evals-plus-plus/report   save: save to evals/ only   n: neither`

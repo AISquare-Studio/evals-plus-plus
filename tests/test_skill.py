@@ -259,15 +259,25 @@ def test_after_a_break_round_the_report_question_carries_the_counts_line_and_a_s
     ]
     widest = max(len(screens.counts_line(piped, {"total": 25, "counts": c})) for c in counts)
     assert widest <= 78
-    assert (
-        "then, after a break round, inside the question, a blank line and the short lines that "
-        "step names, with the line breaks kept (break, step 11)" in asks
+
+
+def test_the_report_question_names_the_two_paths_whose_short_lines_it_carries():
+    asks = section(BODY, "The report question")
+    [question] = [line for line in asks.splitlines() if line.startswith("- question `")]
+    assert question.endswith(
+        "`, then, after the analysis and after a break round, inside the question, a blank line "
+        "and the short lines that step names, with the line breaks kept (analysis, step 9; "
+        "break, step 11)"
     )
     assert (
-        "Text you print between tool calls may still not reach the developer, so after a break "
-        "round the `Report` question carries the counts line and a short scorecard in its own "
-        "text as well (break, step 11)." in section(BODY, "How every command runs")
+        "Text you print between tool calls may still not reach the developer, so the `Report` "
+        "question carries the same in its own text as well, short enough for a screen of 80 by "
+        "24: a short canvas after the analysis (analysis, step 9), the counts line and a short "
+        "scorecard after a break round (break, step 11)." in section(BODY, "How every command runs")
     )
+    for part, step in (("Analysis", "9. When the canvas was shown"), ("Break", "11. Ask the")):
+        text = section(BODY, part)
+        assert text.index(step) < text.index("Its question carries the "), part
 
 
 def test_every_template_ends_with_sent_nothing():
@@ -1436,6 +1446,75 @@ def test_the_analysis_prints_the_canvas_in_its_reply_before_any_question_after_t
         "In the analysis, the canvas goes in your reply text, in a `text` fence, as soon as the "
         "`report` call returns and before any question after it (analysis, step 8)." in how
     )
+
+
+def short_canvas(printed):
+    """The lines analysis step 9 puts in the Report question, read from the canvas as printed."""
+    lines = printed.splitlines()
+    head = [
+        next(line for line in lines if line.startswith("coverage ")),
+        next(line for line in lines if ", from its lowest step" in line),
+        "Next",
+    ]
+    start = lines.index("Next") + 1
+    items = []
+    for line in lines[start : lines.index("", start)]:
+        if not items or re.match(r" {2,}\d+ {2}", line):
+            items.append([line])
+        else:
+            items[-1].append(line)
+    if sum(map(len, items)) <= 3:
+        return head + [line for item in items for line in item]
+    kept = []
+    for item in items:
+        if sum(map(len, kept)) + len(item) > 2:
+            break
+        kept.append(item)
+    more = f"And {len(items) - len(kept)} more."
+    return head + [line for item in kept for line in item] + [more]
+
+
+def test_after_the_analysis_the_report_question_carries_a_short_canvas_that_fits_80_by_24(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+
+    from canvas_fixtures import FIRST_RUN, FIXTURES, LONG_NAMES
+    from evals_plus_plus.canvas import draw, read_canvas
+    from evals_plus_plus.look import Look
+    from test_engine import seeded_sample
+
+    analysis, asks = section(BODY, "Analysis"), section(BODY, "The report question")
+    step9 = analysis.index("9. When the canvas was shown")
+    rule = (
+        "Its question carries the canvas as well, short, since the developer may not see your "
+        "reply: the whole canvas does not fit a question at 80 by 24, which has room for 9 lines "
+        "of this one above its options. After the question's line, put a blank line, then at "
+        "most 6 lines of the canvas, each as printed, one under the other with no blank line: "
+        "its `coverage` line, the line that names the agent and its level, `Next`, then the "
+        "lines of the items under `Next`, in order. Cut only between items: when the items need "
+        "more than 3 lines, keep those that fit in 2 and end with `And <n> more.`, where n "
+        "counts the items left out."
+    )
+    assert step9 < analysis.index(rule)
+    room = question_rows_at_80_by_24(asks)
+    assert room == int(re.search(r"room for (\d+) lines", rule).group(1))
+    [example] = re.findall(r"```\n(.*?)\n *```", analysis[step9:], re.S)
+    [asked] = re.findall(r"question `(Save the report[^`]*)`", asks)
+    piped = Look(colour=False, ascii=False, fit=False, width=100)
+    short = short_canvas(draw(piped, FIRST_RUN))
+    assert textwrap.dedent(example).splitlines() == [asked, "", *short]
+    seeded_sample(tmp_path, monkeypatch)
+    canvases = {**FIXTURES, "long names": LONG_NAMES, "the sample": read_canvas(Path("."))}
+    for name, canvas in canvases.items():
+        printed = draw(piped, canvas).splitlines()
+        short = short_canvas("\n".join(printed))
+        assert len(short) <= 6, name
+        at = [printed.index(line) for line in short if not line.startswith("And ")]
+        assert at == sorted(at), name
+        assert rows_at_80_by_24("\n".join([asked, "", *short])) <= room, name
+    assert short_canvas(draw(piped, FIXTURES["change"]))[-1] == "And 2 more."
+    assert short_canvas(draw(piped, LONG_NAMES))[-1] == "And 2 more."
 
 
 def test_every_report_template_ends_with_sent_nothing_and_reads_the_engines_lines():
