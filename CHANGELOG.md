@@ -195,9 +195,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When break drafts `evals-plus-plus.json`, it is told to propose `timeout_s` from what the
   agent is, 120 for an agent run here as a command and at least 600 for one reached over the
   web, and to say why in one line; a break round or a run is told to ask the Bash tool for the
-  time it may need and, when that is more than the most one Bash call may ask (10 minutes
-  unless raised), to say on its `Go?` question that the round may move to the background and to
-  type nothing until it ends (not tested live yet).
+  time it may need (not tested live yet).
+- The wiring's one test call is told to ask the Bash tool for `timeout_s` and 60 seconds more,
+  as a round does, so a slow test call does not move to the background at Claude Code's
+  default of 2 minutes (not tested live yet).
+- A break round or a run is told to say on its `Go?` question that the round may move to the
+  background, and to type nothing until it ends, only when the agent is likely slow (its
+  `timeout_s` is 600 or more) and the round may need more than the most one Bash call may ask
+  (10 minutes unless raised); by that rule the sample, at 30 seconds, gets no such line (not
+  tested live yet).
+- A wrapper that break drafts is told to give up waiting on the agent 5 seconds before
+  `timeout_s`, over the whole call, not per read, and exit 1 with its JSON, so a call too slow
+  to finish is counted as an error and the round goes on, where a cut at `timeout_s` stops a
+  round whose agent has tools (not tested live yet).
 
 ## [0.2.0] - 2026-11-29
 
