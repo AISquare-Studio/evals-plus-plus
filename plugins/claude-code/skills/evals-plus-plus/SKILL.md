@@ -451,7 +451,7 @@ For a missing Python (exit 127): the launcher's own sentence, unchanged.
 
 ## The report question
 
-One question, asked once: at the end of the analysis when it showed the canvas, at the end of a break round (step 10), and after a run's result. Never after a path that stopped.
+One question, asked once: at the end of the analysis when it showed the canvas, at the end of a break round (step 11), and after a run's result. Never after a path that stopped.
 
 - header `Report`
 - question `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.`, then, after the analysis and after a break round, inside the question, a blank line and the short lines that step names, with the line breaks kept (analysis, step 9; break, step 11)
