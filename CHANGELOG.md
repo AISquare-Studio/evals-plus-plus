@@ -175,6 +175,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `not_contains` check: change its type to `not_contains_digits` to catch the number however
   it is spaced.
 
+### Fixed
+
+- A wrapper that break drafts is told to still print its JSON after any error (an error reply,
+  a refused request, a read that times out or a stream that stops early), with an `"error"`
+  key, and then exit 1, so the engine sees that call fail instead of scoring an empty answer
+  (not tested live yet).
+- Break's keep question is told to offer only the breaks: `Keep all <N>` takes N from the
+  engine's `broke` count, and an input the engine marks `!` (the agent stopped with an error in
+  both runs) is named apart, after the breaks, and is never kept, ticked or dismissed (not
+  tested live yet).
+- A break round's last reply is told to start its scorecard with the engine's counts line,
+  copied as printed inside a `text` fence, and to print the scorecard as reply text before the
+  `Report` question, never only in its thinking; the result of `/evals-plus-plus run` is
+  unchanged (not tested live yet).
+- The analysis is told to print its table, canvas and findings in the reply as soon as the
+  `report` call returns, the canvas in a `text` fence, and to ask the `Report` question only
+  after them (not tested live yet).
+- When break drafts `evals-plus-plus.json`, it is told to propose `timeout_s` from what the
+  agent is, 120 for an agent run here as a command and at least 600 for one reached over the
+  web, and to say why in one line; a break round or a run is told to ask the Bash tool for the
+  time it may need and, when that is more than the most one Bash call may ask (10 minutes
+  unless raised), to say on its `Go?` question that the round may move to the background and to
+  type nothing until it ends (not tested live yet).
+
 ## [0.2.0] - 2026-11-29
 
 The first release. An earlier build, 0.1, was tried from a folder and never published. The
