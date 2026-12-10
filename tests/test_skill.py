@@ -747,16 +747,25 @@ def test_the_drafted_timeout_fits_the_agent_and_says_why_in_one_line():
     assert slow["check"]["value"] <= 120 * 1000
 
 
+def round_ms(inputs, timeout_s, mocked):
+    """The Bash `timeout` the skill asks for a round of `inputs` inputs or cases."""
+    return ((2 * inputs + (1 if mocked else 0)) * timeout_s + 60) * 1000
+
+
 def test_a_round_that_may_pass_the_bash_limit_asks_for_its_time_and_says_so_before_go():
+    import json
+
     from evals_plus_plus import engine
 
     how = section(BODY, "How every command runs")
     for words in (
-        "A long round. A break round or a run of N calls to the agent may take up to N + 1 times "
-        "the `timeout_s` of `evals-plus-plus.json` (30 when it has none): one more for the mock "
-        "check.",
-        "Ask the Bash tool for that time and 60 seconds more, in milliseconds, as the `timeout` "
-        "of the Bash call that runs the round.",
+        "A long round. A break round or a run calls the agent twice for each input or case, the "
+        "calls its `Go?` question counts, never once for each input, and once more, with no "
+        "input, to check the mocks when it mocks a tool. Each call may take up to the "
+        "`timeout_s` of `evals-plus-plus.json` (30 when it has none).",
+        "Ask the Bash tool for the calls times `timeout_s`, and 60 seconds more, in "
+        "milliseconds, as the `timeout` of the Bash call that runs the round: for 20 inputs, a "
+        "mocked tool and `timeout_s` 30, (40 + 1) × 30 + 60 = 1290 seconds, so 1290000.",
         "and the round may need more than that most (600000 ms, 10 minutes, unless the developer "
         "raised it), end its `Go?` question, on the screen and in the text form, with a blank "
         "line and this one line: `This round may pass <L> minutes. Then Claude Code moves it to "
@@ -769,12 +778,48 @@ def test_a_round_that_may_pass_the_bash_limit_asks_for_its_time_and_says_so_befo
         (section(BODY, "Run"), "question `Run <n> cases, each twice:"),
     ):
         assert part.index(asked) < part.index(said) < part.index("option 1 `Go`"), asked
-    # The sums above hold only while the engine defaults to 30 and checks the mocks in time.
+    assert round_ms(20, 30, mocked=True) == 1290000
+    # The sample mocks refund at 30 seconds: its run of 5 cases, then a break round of 20 inputs.
+    sample = ROOT / "examples" / "sample"
+    agent = json.loads((sample / "evals-plus-plus.json").read_text())["agent"]
+    mocked = any("mock" in tool for tool in agent["tools"].values())
+    cases = len(list((sample / "evals" / "cases").glob("*.json")))
+    assert round_ms(cases, agent["timeout_s"], mocked) == 390000
+    assert round_ms(20, agent["timeout_s"], mocked) == 1290000
+    # The sum holds only while the engine defaults to 30 and checks the mocks in time.
     source = inspect.getsource(engine)
     assert 'agent.get("timeout_s", 30)' in source
     assert 'call_agent(cmd, timeout, "", env, stdin=b"")' in inspect.getsource(
         engine.confirm_mocks
     )
+
+
+@pytest.mark.parametrize("mocked", [True, False])
+def test_a_round_calls_the_agent_twice_for_each_case_and_once_more_only_to_check_mocks(
+    tmp_path, monkeypatch, capsys, mocked
+):
+    import json
+    import sys
+
+    from test_engine import run_cli, seeded_sample
+
+    work = seeded_sample(tmp_path, monkeypatch)
+    (work / "count.py").write_text(
+        "import runpy\n"
+        "with open('starts.txt', 'a') as f:\n"
+        "    f.write('x')\n"
+        "runpy.run_path('agent.py', run_name='__main__')\n"
+    )
+    cfg = json.loads((work / "evals-plus-plus.json").read_text())
+    cfg["agent"]["command"] = [sys.executable, "count.py"]
+    if not mocked:
+        cfg["agent"]["tools"]["refund"] = {"changes": True, "real": "it writes a local file"}
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    cases = len(list((work / "evals" / "cases").glob("*.json")))
+    assert run_cli(monkeypatch, "run", "--exit-zero") == 0
+    starts = len((work / "starts.txt").read_text())
+    assert starts == 2 * cases + (1 if mocked else 0)
+    assert round_ms(cases, 30, mocked) == (starts * 30 + 60) * 1000
 
 
 def test_the_long_round_line_shows_for_an_agent_reached_over_the_web_never_for_the_sample():
@@ -792,16 +837,16 @@ def test_the_long_round_line_shows_for_an_agent_reached_over_the_web_never_for_t
     [command] = re.findall(r"(\d+) for an agent that runs on this machine as a command", BODY)
     assert int(slow) == int(web) > int(command)
 
-    def line_shows(timeout_s, calls, most_ms=600000):
-        return timeout_s >= int(slow) and (calls + 1) * timeout_s * 1000 > most_ms
+    def line_shows(timeout_s, inputs, most_ms=600000):
+        return timeout_s >= int(slow) and round_ms(inputs, timeout_s, mocked=True) > most_ms
 
     sample = ROOT / "examples" / "sample"
     timeout_s = json.loads((sample / "evals-plus-plus.json").read_text())["agent"]["timeout_s"]
     cases = len(list((sample / "evals" / "cases").glob("*.json")))
-    assert cases and not line_shows(timeout_s, 2 * cases)
-    assert not line_shows(timeout_s, 2 * 25)  # a break round of the most inputs it drafts
-    assert line_shows(600, 2 * 20)
-    assert not line_shows(600, 2 * 20, most_ms=8 * 60 * 60 * 1000)  # a limit raised to 8 hours
+    assert cases and not line_shows(timeout_s, cases)
+    assert not line_shows(timeout_s, 25)  # a break round of the most inputs it drafts
+    assert line_shows(600, 20)
+    assert not line_shows(600, 20, most_ms=8 * 60 * 60 * 1000)  # a limit raised to 8 hours
 
 
 def test_an_agent_with_no_tools_and_a_0_2_0_config_go_through_the_same_question():
@@ -1336,7 +1381,7 @@ def test_the_wiring_test_call_asks_the_bash_tool_for_its_time_as_a_round_does():
         "moves to the background."
     )
     assert call < brk.index(ask) < brk.index("Show what came back.", call)
-    round_ask = "Ask the Bash tool for that time and 60 seconds more, in milliseconds, as the "
+    round_ask = "Ask the Bash tool for the calls times `timeout_s`, and 60 seconds more, in "
     assert round_ask in section(BODY, "How every command runs")
 
 
