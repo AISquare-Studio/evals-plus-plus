@@ -248,7 +248,7 @@ def test_after_a_break_round_the_report_question_carries_the_counts_line_and_a_s
         f"Survived {n['pass'] + n['flip']} of {BREAK['total']}. 7 breaks saved.",
         f"Results: {BREAK['result_file']}",
     ]
-    assert 7 + 2 == n["broke"]
+    assert n["broke"] == 7 + 2
     assert rows_at_80_by_24(example) <= question_rows_at_80_by_24(asks) == 9
     # The widest counts line a round of at most 25 inputs prints still takes one row.
     counts = [
@@ -765,7 +765,8 @@ def test_a_round_that_may_pass_the_bash_limit_asks_for_its_time_and_says_so_befo
         "`timeout_s` of `evals-plus-plus.json` (30 when it has none).",
         "Ask the Bash tool for the calls times `timeout_s`, and 60 seconds more, in "
         "milliseconds, as the `timeout` of the Bash call that runs the round: for 20 inputs, a "
-        "mocked tool and `timeout_s` 30, (40 + 1) × 30 + 60 = 1290 seconds, so 1290000.",
+        "mocked tool and `timeout_s` 30, "
+        "(40 + 1) × 30 + 60 = 1290 seconds, so 1290000.",  # noqa: RUF001
         "and the round may need more than that most (600000 ms, 10 minutes, unless the developer "
         "raised it), end its `Go?` question, on the screen and in the text form, with a blank "
         "line and this one line: `This round may pass <L> minutes. Then Claude Code moves it to "
@@ -789,9 +790,7 @@ def test_a_round_that_may_pass_the_bash_limit_asks_for_its_time_and_says_so_befo
     # The sum holds only while the engine defaults to 30 and checks the mocks in time.
     source = inspect.getsource(engine)
     assert 'agent.get("timeout_s", 30)' in source
-    assert 'call_agent(cmd, timeout, "", env, stdin=b"")' in inspect.getsource(
-        engine.confirm_mocks
-    )
+    assert 'call_agent(cmd, timeout, "", env, stdin=b"")' in inspect.getsource(engine.confirm_mocks)
 
 
 @pytest.mark.parametrize("mocked", [True, False])
