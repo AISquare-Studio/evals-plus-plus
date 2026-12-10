@@ -597,6 +597,63 @@ def test_only_a_wrapper_that_exits_1_after_an_error_is_counted_as_an_error(
     assert counts in capsys.readouterr().out
 
 
+def test_the_drafted_timeout_fits_the_agent_and_says_why_in_one_line():
+    import json
+
+    from evals_plus_plus.engine import CATALOGUE
+
+    brk = section(BODY, "Break")
+    rule = (
+        "The timeout, when you draft `evals-plus-plus.json`. Propose `timeout_s` from what the "
+        "agent is, never from an example in this file: 120 for an agent that runs on this "
+        "machine as a command, since one answer with a few model and tool calls can take a "
+        "minute or more; at least 600 for an agent reached over the web, whose wrapper only "
+        "calls its address, since one answer there can take many minutes. Say why in one line: "
+        "`timeout_s <the timeout>: <why, in a few words>.`"
+    )
+    template = '"timeout_s": <the timeout>, "tools": {<the tools>}'
+    assert brk.index(rule) < brk.index(template) < brk.index("header `Wire it`")
+    assert (
+        "When you drafted `evals-plus-plus.json`, the timeout's line comes after the files, after "
+        "a blank line, on the question screen and in the text form." in brk
+    )
+    assert '"timeout_s": 30' not in BODY
+    # A too-slow input must be measured, not cut, at the smallest timeout break proposes.
+    slow = json.loads((CATALOGUE / "too-slow-to-answer.json").read_text())
+    assert slow["check"]["value"] <= 120 * 1000
+
+
+def test_a_round_that_may_pass_the_bash_limit_asks_for_its_time_and_says_so_before_go():
+    from evals_plus_plus import engine
+
+    how = section(BODY, "How every command runs")
+    for words in (
+        "A long round. A break round or a run of N calls to the agent may take up to N + 1 times "
+        "the `timeout_s` of `evals-plus-plus.json` (30 when it has none): one more for the mock "
+        "check.",
+        "Ask the Bash tool for that time and 60 seconds more, in milliseconds, as the `timeout` "
+        "of the Bash call that runs the round.",
+        "Your Bash tool's description names the most one call may ask. When the round may need "
+        "more than that most (600000 ms, 10 minutes, unless the developer raised it), end its "
+        "`Go?` question, on the screen and in the text form, with a blank line and this one line: "
+        "`This round may pass <L> minutes. Then Claude Code moves it to the background, where it "
+        "goes on: type nothing until it ends.`",
+    ):
+        assert words in how, words
+    said = 'and for a long round a blank line and its line (see "A long round" above)'
+    for part, asked in (
+        (section(BODY, "Break"), "question: the line `Run <M> inputs, each twice:"),
+        (section(BODY, "Run"), "question `Run <n> cases, each twice:"),
+    ):
+        assert part.index(asked) < part.index(said) < part.index("option 1 `Go`"), asked
+    # The sums above hold only while the engine defaults to 30 and checks the mocks in time.
+    source = inspect.getsource(engine)
+    assert 'agent.get("timeout_s", 30)' in source
+    assert 'call_agent(cmd, timeout, "", env, stdin=b"")' in inspect.getsource(
+        engine.confirm_mocks
+    )
+
+
 def test_an_agent_with_no_tools_and_a_0_2_0_config_go_through_the_same_question():
     brk = section(BODY, "Break")
     assert "Ask it on the question screen, even when the agent has no tools." in brk
