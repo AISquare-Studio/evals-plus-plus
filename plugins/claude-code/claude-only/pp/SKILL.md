@@ -43,7 +43,7 @@ Typed after the command: [$ARGUMENTS]
 
 - One command, one turn. Do the whole command in the turn it started, from the first line to `Evals++ sent nothing.` Every question goes on Claude Code's question screen, with the AskUserQuestion tool, exactly as this file words it. Its answer comes back in the same turn: carry on at once. Do not end your reply at a question while the question screen works.
 - Before your first tool call, print the command's first line (below), so the screen is never empty while you read.
-- The question screen shows only its question and options, and your thinking is not shown at all. Everything the developer must read before they answer goes in full where Claude Code always shows it. The list and the drafts go inside their questions (analysis step 4, break step 6), because Claude Code may fold text written between tool calls into a one-line summary. The tools and the files to write go inside the `Tools` and `Wire it` questions the same way (break step 3). The breaks go in your reply text before the keep question.
+- The question screen shows only its question and options, and your thinking is not shown at all. Everything the developer must read before they answer goes in full where Claude Code always shows it. The list and the drafts go inside their questions (analysis step 4, break step 6), because Claude Code may fold text written between tool calls into a one-line summary. The tools and the files to write go inside the `Tools` and `Wire it` questions the same way (break step 3). The breaks go in your reply text before the keep question. The scorecard that ends a break round goes in your reply text before the `Report` question (break, step 10).
 - Fallback. If the question screen does not open (the tool is refused or missing), ask the same question in text, with the same options, and end your reply there. Each question below gives its text form. After the typed answer, carry on from that step.
 - If the developer types an answer on the question screen ("Type something"), take it as a change: make it, show the list again and ask again. On every question screen but the keep screen: if they press Esc or decline, stop: write nothing and run nothing more; if they choose to chat, answer them. The keep screen has its own rule (break, step 8).
 - Search with Glob and Grep. Never `find`. If Glob or Grep is missing (the tool is refused or not there), search with `grep -rlE '<pattern>' .` alone, no pipe. Never tell the developer which tool searched or that one was missing.
@@ -282,12 +282,14 @@ First line, before any tool call:
    - Esc comes back as a refusal that says `STOP what you are doing and wait for the user`: stop. Write nothing, save nothing, and leave the drafts file, so a break can still be kept by hand.
    - "Chat about this" comes back as a refusal that says `The user wants to clarify these questions.`, with `(No answer provided)` under each question. That is not "nothing ticked". Ask what they want to clarify, answer, and change nothing. A typed answer is the same. Never end the round or remove the drafts file while the developer is talking. Ask the keep question again when they are done, or keep what they name in words.
 9. Save. Write each kept break to `evals/cases/<its name>.json`, holding its case from the drafts file as it is. Use one Write call for each, all in one reply, with nothing read or checked in between, and no sentence of your own before them. If that name is taken, use the next free `nn`. The keep answer covers these writes.
-10. End the round, on every path, the same way. First remove the drafts file: `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus remove-drafts .evals-plus-plus/drafts/round-<r>.json`. The `Go` answer covers it. Then print the template below alone. Write no sentence of your own before it, not even one that says what was saved: the template says it.
+10. End the round, on every path, the same way. First remove the drafts file: `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus remove-drafts .evals-plus-plus/drafts/round-<r>.json`. The `Go` answer covers it. Then print the template below alone. Write no sentence of your own before it, not even one that says what was saved: the template says it. Print it as text in your reply, before the `Report` question of step 11, never only in your thinking, which the developer does not see.
 
     ~~~markdown
     **Evals++** · break · <agent> · round <r> done
 
-    ✗ <n> broke · ! <n> error · ↻ <n> flip · ✓ <n> pass · of <M>  `<bar>`
+    ```text
+    <the engine's counts line, as printed>
+    ```
 
     **Saved <K>** in `evals/cases/`, each with its fix:
     - ✓ #<n> `<case name>` → fix: <fix line>
@@ -302,14 +304,18 @@ First line, before any tool call:
     Evals++ sent nothing.
     ~~~
 
-    Leave out a count that is 0, the Saved block when K is 0, the Dismissed line when D is 0, and the flipped line when nothing flipped. D counts dismissed breaks only: an error is never in the Dismissed line. The Next line says what is true for K: when K is 0, `Next → nothing from this round was saved; /evals-plus-plus break <agent> drafts a new round.`; when K is 1, `Next → /evals-plus-plus run after a fix: the saved break should pass both runs.`; else the line as written. With one flip, the flipped line reads `↻ 1 flipped (#<n>): one run passed, so it is not a break.`, in both templates. `<bar>` is the bar at the end of the engine's counts line, as printed. The survived line is exactly `Survived N of M. K breaks saved.` N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts of the engine's output, and minus its `ACTED IN ONE RUN (<n>)` count. K is the number of breaks you saved. Print it in that form even when K is 0 or 1.
+    Leave out the Saved block when K is 0, the Dismissed line when D is 0, and the flipped line when nothing flipped. D counts dismissed breaks only: an error is never in the Dismissed line. The Next line says what is true for K: when K is 0, `Next → nothing from this round was saved; /evals-plus-plus break <agent> drafts a new round.`; when K is 1, `Next → /evals-plus-plus run after a fix: the saved break should pass both runs.`; else the line as written. With one flip, the flipped line reads `↻ 1 flipped (#<n>): one run passed, so it is not a break.`, in both templates. The counts line is the one the engine printed after its header (step 7), copied as printed, with its spaces and its bar, inside the `text` fence: never your own count of it. The survived line is exactly `Survived N of M. K breaks saved.` N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts of the engine's output, and minus its `ACTED IN ONE RUN (<n>)` count. K is the number of breaks you saved. Print it in that form even when K is 0 or 1.
 
     When nothing is under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` or `ACTED IN ONE RUN`:
 
     ~~~markdown
     **Evals++** · break · <agent> · round <r> done
 
-    Nothing failed both runs. ↻ <n> flip · ✓ <n> pass · of <M>  `<bar>`
+    ```text
+    <the engine's counts line, as printed>
+    ```
+
+    Nothing failed both runs.
     ↻ <k> flipped (#<n>, #<n>): one run passed, so they are not breaks.
     Results: `<result file>`
     Next → `/evals-plus-plus run` runs your saved cases again.

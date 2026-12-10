@@ -169,6 +169,41 @@ def test_a_break_round_ends_with_the_survived_line_in_bold_and_unbroken():
     assert "Print it in that form even when K is 0 or 1." in brk
 
 
+def test_a_break_round_shows_the_engines_counts_line_and_the_scorecard_in_its_reply():
+    from evals_plus_plus import screens
+    from evals_plus_plus.look import Look
+    from screen_fixtures import BREAK
+
+    brk = section(BODY, "Break")
+    assert "It prints a header, a counts line, then `FAILED BOTH RUNS (<n>)`" in brk
+    step10 = brk.index("10. End the round, on every path, the same way.")
+    ends = re.findall(r"~~~markdown\n(.*?)~~~", brk[step10:], re.S)[:2]
+    fenced = (
+        "**Evals++** · break · <agent> · round <r> done\n\n"
+        "    ```text\n    <the engine's counts line, as printed>\n    ```\n"
+    )
+    assert len(ends) == 2 and all(block.strip().startswith(fenced.strip()) for block in ends)
+    assert (
+        "The counts line is the one the engine printed after its header (step 7), copied as "
+        "printed, with its spaces and its bar, inside the `text` fence: never your own count of "
+        "it." in brk
+    )
+    assert "`<bar>`" not in brk and "✗ <n> broke · ! <n> error" not in brk
+    reply = (
+        "Print it as text in your reply, before the `Report` question of step 11, never only in "
+        "your thinking, which the developer does not see."
+    )
+    assert step10 < brk.index(reply) < brk.index("11. Ask the report question")
+    how = section(BODY, "How every command runs")
+    assert (
+        "The scorecard that ends a break round goes in your reply text before the `Report` "
+        "question (break, step 10)." in how
+    )
+    # Markdown would fold the engine's runs of spaces; a text fence keeps the line as printed.
+    printed = screens.counts_line(Look(colour=False, ascii=False, fit=False, width=100), BREAK)
+    assert "\n" not in printed and "  ! 1 error  " in printed
+
+
 def test_every_template_ends_with_sent_nothing():
     for part in ("Analysis", "Break", "Run", "When the engine stops"):
         blocks = re.findall(r"~~~markdown\n(.*?)~~~", section(BODY, part), re.S)
