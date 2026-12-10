@@ -1203,6 +1203,31 @@ def test_the_analysis_shows_the_canvas_right_after_the_agents_table():
     assert table < canvas < stand.index("**<n> findings**")
 
 
+def test_the_analysis_prints_the_canvas_in_its_reply_before_any_question_after_the_report():
+    analysis = section(BODY, "Analysis")
+    called = analysis.index("scripts/evals-plus-plus report` for the canvas")
+    first = (
+        "Print the template below in your reply as soon as the `report` call returns, before any "
+        "question after it: the canvas must be in your reply text, because Claude Code folds a "
+        "tool's output to a few lines or hides it."
+    )
+    [stand] = [
+        b for b in re.findall(r"~~~markdown\n(.*?)~~~", analysis, re.S) if "evals stand" in b
+    ]
+    assert called < analysis.index(first) < analysis.index(stand)
+    assert "```text\n   <the canvas, as the engine printed it" in stand
+    asked = (
+        '9. When the canvas was shown, ask the report question (see "The report question"), only '
+        "after the template above is in your reply, never before it."
+    )
+    assert analysis.index(stand) < analysis.index(asked)
+    how = section(BODY, "How every command runs")
+    assert (
+        "In the analysis, the canvas goes in your reply text, in a `text` fence, as soon as the "
+        "`report` call returns and before any question after it (analysis, step 8)." in how
+    )
+
+
 def test_every_report_template_ends_with_sent_nothing_and_reads_the_engines_lines():
     blocks = re.findall(r"~~~markdown\n(.*?)~~~", REPORT, re.S)
     assert len(blocks) == 3
