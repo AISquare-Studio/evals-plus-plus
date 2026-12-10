@@ -1177,6 +1177,19 @@ def test_the_wiring_test_call_sends_the_mocks_as_a_round_does():
     assert '{"input": text, "mocks": mocks} if mocks else {"input": text}' in source
 
 
+def test_the_wiring_test_call_asks_the_bash_tool_for_its_time_as_a_round_does():
+    brk = section(BODY, "Break")
+    call = brk.index("Make one test call, with the mocks sent as a round sends them")
+    ask = (
+        "Ask the Bash tool for `timeout_s` and 60 seconds more, in milliseconds, as this call's "
+        "`timeout`, as a round does: at Claude Code's default of 2 minutes, a slow test call "
+        "moves to the background."
+    )
+    assert call < brk.index(ask) < brk.index("Show what came back.", call)
+    round_ask = "Ask the Bash tool for that time and 60 seconds more, in milliseconds, as the "
+    assert round_ask in section(BODY, "How every command runs")
+
+
 # ----- the canvas and the report question ---------------------------------------------------
 
 REPORT = section(BODY, "The report question")
