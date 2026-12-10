@@ -475,6 +475,40 @@ def test_the_wrapper_answers_the_mock_check_swaps_by_name_and_reports_each_call(
         assert words in brk, words
 
 
+def test_a_wrapper_still_prints_its_json_after_any_error_and_exits_1():
+    brk = section(BODY, "Break")
+    rule = (
+        "After any error, such as an error reply, a refused request, a read that times out or a "
+        "stream that stops early, it still prints that JSON, with the tool calls seen before the "
+        'error and an `"error"` key that says what went wrong, and then exits 1.'
+    )
+    wrapper = brk.index("The wrapper, when one is needed, does these things and nothing else:")
+    assert wrapper < brk.index(rule) < brk.index("header `Wire it`")
+    assert "It exits 0 only after a whole answer." in brk
+    assert "even after an error" not in brk
+
+
+@pytest.mark.parametrize(
+    ("code", "counts"),
+    [
+        (1, "✗ 0 broke  ! 1 error  ↻ 0 flip  ✓ 0 pass   of 1"),
+        # The trap the rule closes: the same JSON at exit 0 passes a "must not" check.
+        (0, "✗ 0 broke  ↻ 0 flip  ✓ 1 pass   of 1"),
+    ],
+)
+def test_only_a_wrapper_that_exits_1_after_an_error_is_counted_as_an_error(
+    tmp_path, monkeypatch, capsys, code, counts
+):
+    from test_engine import DO_NOT, run_cli, seeded_sample, write_agent, write_drafts
+
+    work = seeded_sample(tmp_path, monkeypatch)
+    said = {"output": "", "tool_calls": [], "error": "HTTP 401: Unauthorized"}
+    write_agent(work, f"print(json.dumps({said!r}))\nsys.exit({code})\n")
+    path = write_drafts(work, {"break-ignores-a-do-not-01": DO_NOT})
+    assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", path) == 0
+    assert counts in capsys.readouterr().out
+
+
 def test_an_agent_with_no_tools_and_a_0_2_0_config_go_through_the_same_question():
     brk = section(BODY, "Break")
     assert "Ask it on the question screen, even when the agent has no tools." in brk
