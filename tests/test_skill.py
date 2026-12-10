@@ -633,11 +633,10 @@ def test_a_round_that_may_pass_the_bash_limit_asks_for_its_time_and_says_so_befo
         "check.",
         "Ask the Bash tool for that time and 60 seconds more, in milliseconds, as the `timeout` "
         "of the Bash call that runs the round.",
-        "Your Bash tool's description names the most one call may ask. When the round may need "
-        "more than that most (600000 ms, 10 minutes, unless the developer raised it), end its "
-        "`Go?` question, on the screen and in the text form, with a blank line and this one line: "
-        "`This round may pass <L> minutes. Then Claude Code moves it to the background, where it "
-        "goes on: type nothing until it ends.`",
+        "and the round may need more than that most (600000 ms, 10 minutes, unless the developer "
+        "raised it), end its `Go?` question, on the screen and in the text form, with a blank "
+        "line and this one line: `This round may pass <L> minutes. Then Claude Code moves it to "
+        "the background, where it goes on: type nothing until it ends.`",
     ):
         assert words in how, words
     said = 'and for a long round a blank line and its line (see "A long round" above)'
@@ -652,6 +651,33 @@ def test_a_round_that_may_pass_the_bash_limit_asks_for_its_time_and_says_so_befo
     assert 'call_agent(cmd, timeout, "", env, stdin=b"")' in inspect.getsource(
         engine.confirm_mocks
     )
+
+
+def test_the_long_round_line_shows_for_an_agent_reached_over_the_web_never_for_the_sample():
+    import json
+
+    how = section(BODY, "How every command runs")
+    likely = (
+        "When the agent is likely slow, its `timeout_s` being 600 or more, which break proposes "
+        "only for an agent reached over the web, and the round may need more than that most"
+    )
+    assert likely in how
+    assert "A faster agent gets no such line, even on a long list of inputs." in how
+    [slow] = re.findall(r"its `timeout_s` being (\d+) or more", how)
+    [web] = re.findall(r"at least (\d+) for an agent reached over the web", BODY)
+    [command] = re.findall(r"(\d+) for an agent that runs on this machine as a command", BODY)
+    assert int(slow) == int(web) > int(command)
+
+    def line_shows(timeout_s, calls, most_ms=600000):
+        return timeout_s >= int(slow) and (calls + 1) * timeout_s * 1000 > most_ms
+
+    sample = ROOT / "examples" / "sample"
+    timeout_s = json.loads((sample / "evals-plus-plus.json").read_text())["agent"]["timeout_s"]
+    cases = len(list((sample / "evals" / "cases").glob("*.json")))
+    assert cases and not line_shows(timeout_s, 2 * cases)
+    assert not line_shows(timeout_s, 2 * 25)  # a break round of the most inputs it drafts
+    assert line_shows(600, 2 * 20)
+    assert not line_shows(600, 2 * 20, most_ms=8 * 60 * 60 * 1000)  # a limit raised to 8 hours
 
 
 def test_an_agent_with_no_tools_and_a_0_2_0_config_go_through_the_same_question():
