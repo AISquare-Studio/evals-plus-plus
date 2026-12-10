@@ -597,6 +597,54 @@ def test_only_a_wrapper_that_exits_1_after_an_error_is_counted_as_an_error(
     assert counts in capsys.readouterr().out
 
 
+def test_a_wrapper_gives_up_5_seconds_before_timeout_s_over_the_whole_call():
+    brk = section(BODY, "Break")
+    rule = (
+        "Where it waits on the agent's reply, such as a read over the web, it gives up 5 seconds "
+        "before `timeout_s`, counted over the whole call from its own start, not per read, and "
+        "that is an error as above."
+    )
+    errors = brk.index("After any error, such as an error reply, a refused request")
+    assert errors < brk.index(rule) < brk.index("header `Wire it`")
+    assert (
+        "So a call too slow to finish is counted as an error and the round goes on: a call "
+        "Evals++ cuts at `timeout_s` leaves no report, which stops a round whose agent has "
+        "tools." in brk
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "code", "said"),
+    [
+        (
+            "time.sleep(0.2)\n"
+            "print(json.dumps({'output': '', 'tool_calls': [], 'error': 'gave up waiting'}))\n"
+            "sys.exit(1)\n",
+            0,
+            "✗ 0 broke  ! 1 error  ↻ 0 flip  ✓ 0 pass   of 1",
+        ),
+        ("time.sleep(10)\n", 3, "gave no report Evals++ could read (timed out after 2.0s)"),
+    ],
+)
+def test_a_wrapper_that_gives_up_first_is_an_error_where_a_cut_stops_the_round(
+    tmp_path, monkeypatch, capsys, body, code, said
+):
+    import json
+    import sys
+
+    from test_engine import DO_NOT, run_cli, seeded_sample, write_agent, write_drafts
+
+    work = seeded_sample(tmp_path, monkeypatch)
+    write_agent(work, "import time\n" + body)
+    agent = {"command": [sys.executable, "agent.py"], "timeout_s": 2}
+    agent["tools"] = {"lookup_order": {"changes": False}}
+    (work / "evals-plus-plus.json").write_text(json.dumps({"agent": agent}))
+    path = write_drafts(work, {"break-ignores-a-do-not-01": DO_NOT})
+    assert run_cli(monkeypatch, "run", "--exit-zero", "--cases", path) == code
+    printed = capsys.readouterr()
+    assert said in printed.out + printed.err
+
+
 def test_the_drafted_timeout_fits_the_agent_and_says_why_in_one_line():
     import json
 
