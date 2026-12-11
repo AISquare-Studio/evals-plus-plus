@@ -20,7 +20,9 @@ from test_scorecard import shop
 CHROME = chrome()
 pytestmark = pytest.mark.skipif(
     CHROME is None,
-    reason="no local Chrome or Chromium to measure the page in; EVALSPP_CHROME can name one",
+    reason=(
+        "no local Chrome or Chromium to measure the page in; EVALS_PLUS_PLUS_CHROME can name one"
+    ),
 )
 WIDTHS = (390, 1440)
 

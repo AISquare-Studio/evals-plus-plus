@@ -9,7 +9,9 @@ from page_layout import as_printed, chrome, measure
 CHROME = chrome()
 pytestmark = pytest.mark.skipif(
     CHROME is None,
-    reason="no local Chrome or Chromium to measure the page in; EVALSPP_CHROME can name one",
+    reason=(
+        "no local Chrome or Chromium to measure the page in; EVALS_PLUS_PLUS_CHROME can name one"
+    ),
 )
 
 # `wide` is past 200 KB in full, so it draws unwired agents as rows and one case name per step.

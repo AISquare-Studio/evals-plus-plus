@@ -21,8 +21,8 @@ _NAMES = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser
 
 
 def chrome() -> str | None:
-    """The local Chrome or Chromium, or None. EVALSPP_CHROME names another one."""
-    named = os.environ.get("EVALSPP_CHROME")
+    """The local Chrome or Chromium, or None. EVALS_PLUS_PLUS_CHROME names another one."""
+    named = os.environ.get("EVALS_PLUS_PLUS_CHROME")
     if named:
         return named if os.access(named, os.X_OK) else None
     for path in _PLACES:
