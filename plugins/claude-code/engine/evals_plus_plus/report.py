@@ -1,9 +1,9 @@
-"""What a report leaves in a repo's `evals/` folder: one HTML page, the coverage badge, and the
-entry file an agent with no memory starts from. Each renderer takes the canvas dict (schema 1)
-and returns a string; writing the files is the caller's.
+"""What a report leaves in a repo's `evals/` folder: one HTML page, the pass-rate badge, and
+the entry file an agent with no memory starts from. Each renderer takes the canvas dict (schema
+2) and returns a string; writing the files is the caller's.
 
 The renderers read the canvas's known keys and nothing else, and take text only from a str or
-an int, so only names, counts, verdicts, tool names, levels and fix lines reach these files.
+an int, so only names, counts, verdicts, tool names and fix lines reach these files.
 """
 
 from __future__ import annotations
@@ -18,34 +18,11 @@ from evals_plus_plus.look import clean
 # A standalone .svg renders as an image only inside this namespace: a name, not an address.
 SVG_NS = "http://www.w3.org/2000/svg"
 MARKER = "<!-- evals-plus-plus: written by Evals++ on each report; edits here are replaced -->"
-README_LINE = "![evals++ coverage](evals/badge.svg)"
+README_LINE = "![evals++ passed both runs](evals/badge.svg)"
 FOOT = "Evals++ sent nothing. Raw answers stay in .evals-plus-plus/runs/ and are not in this file."
-PROVISIONAL = "A1 to A5 are provisional."
-NOT_YET = (
-    "No step reaches A5 in this version: it needs someone other than the maker to rerun the result."
-)
-ALL_KEPT = "Nothing to raise: every step is at A4."
+ALL_KEPT = "Nothing to raise: every step has cases with owners, and two runs to compare."
 NONE_LISTED = "No next step was listed with this report."
 UNREACHED = "no case reaches it"
-
-LEVELS = {
-    "A1": ("Untested", "No saved case reaches the step."),
-    "A2": ("Found", "At least one saved case reaches it."),
-    "A3": (
-        "Measured",
-        "A2, and the step's cases have results in at least two runs, so the report can say "
-        "improved, regressed or same.",
-    ),
-    "A4": (
-        "Kept",
-        'A3, every case on the step names an owner ("owner" in the case file), and every case '
-        "on it ran in its latest run.",
-    ),
-    "A5": (
-        "Proven",
-        "Not reachable in this version: it needs someone other than the maker to rerun the result.",
-    ),
-}
 
 RERUN = (
     "- In Claude Code: `/evals++ run` runs the saved cases, then `/evals++` shows the canvas.",
@@ -56,12 +33,11 @@ _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 _ENTRY_AGENTS = 12
 # Each table's columns with their share of its width, in percent.
 _STEPS_COLUMNS = (
-    ("Step", 16), ("Level", 9), ("Why", 16), ("Cases", 8), ("Latest", 13), ("Change", 20),
-    ("Next", 18),
+    ("Step", 18), ("Why", 20), ("Cases", 8), ("Latest", 15), ("Change", 21), ("Next", 18),
 )  # fmt: skip
 _RUNS_COLUMNS = (
-    ("Agent", 17), ("Passed both", 13), ("Flipped", 10), ("Failed both", 10), ("Coverage", 12),
-    ("Builds", 15), ("Cases that changed", 23),
+    ("Agent", 17), ("Passed both", 13), ("Flipped", 10), ("Failed both", 10),
+    ("Steps reached", 12), ("Builds", 15), ("Cases that changed", 23),
 )  # fmt: skip
 # Case names listed per change: a step's cell and an agent's row. The rest are in canvas.json.
 _STEP_NAMES, _AGENT_NAMES = 3, 6
@@ -103,8 +79,10 @@ _LONG_WORD = re.compile(r"\S{17,}")
 # Verdana's advance widths at 11px for what a badge can hold; textLength holds any other face to
 # the same width, so the two halves always fit their words.
 _VERDANA = {
-    " ": 3.87, "%": 11.84, "+": 9.22, "a": 6.61, "c": 5.73, "e": 6.56, "g": 6.85, "l": 3.01,
-    "o": 6.68, "r": 4.70, "s": 5.73, "v": 6.51,
+    " ": 3.87, "%": 11.84, "+": 9.22, "a": 6.61, "b": 6.85, "c": 5.73, "d": 6.85, "e": 6.56,
+    "f": 3.87, "g": 6.85, "h": 6.96, "i": 3.01, "l": 3.01, "n": 6.96, "o": 6.68, "p": 6.85,
+    "r": 4.70, "s": 5.73, "t": 4.33, "u": 6.96, "v": 6.51, "y": 6.51,
+    **{str(d): 7.0 for d in range(10)},
 }  # fmt: skip
 
 
@@ -181,25 +159,6 @@ def _steps(agent: dict) -> list[dict]:
     return [s for s in agent.get("steps") or [] if isinstance(s, dict)]
 
 
-def _rank(level: object) -> int:
-    return int(level[1]) if isinstance(level, str) and level in LEVELS else 0
-
-
-def _level_name(level: object) -> str:
-    return LEVELS[level][0] if isinstance(level, str) and level in LEVELS else "level unknown"
-
-
-def _level_text(level: object) -> str:
-    if isinstance(level, str) and level in LEVELS:
-        return f"{level} {LEVELS[level][0]}"
-    return "level unknown"
-
-
-def _dots(level: object) -> str:
-    n = _rank(level)
-    return "●" * n + "○" * (5 - n)
-
-
 def _when(stamp: object) -> str:
     if not isinstance(stamp, str) or not stamp:
         return "date unknown"
@@ -243,22 +202,17 @@ def _passed(latest: dict) -> str:
 
 
 def _spread(latest: dict) -> str:
-    r = latest.get("range")
-    pair = [_num(x) for x in r] if isinstance(r, list) and len(r) == 2 else []
-    out = f"range {pair[0]} to {pair[1]}" if pair and None not in pair else "no range yet"
-    flipped = _num(latest.get("flipped")) or 0
-    return f"{out} · {flipped} flipped" if flipped else out
+    """At least once beside passed both: a flip passed one run of its two."""
+    p, _, fl, n = _counts(latest)
+    out = f"at least once {p + fl} of {n}"
+    return f"{out} · {fl} flipped" if fl else out
 
 
-def _coverage(agent: dict) -> tuple[int, int]:
+def _reached(agent: dict) -> tuple[int, int]:
     steps = _steps(agent)
     if not steps:
         return 0, 1
-    return sum(_rank(s.get("level")) >= 2 for s in steps), len(steps)
-
-
-def _lowest(agent: dict) -> dict | None:
-    return min(_steps(agent), key=lambda s: _rank(s.get("level")), default=None)
+    return sum(not _unreached(s) for s in steps), len(steps)
 
 
 def _step_label(step: dict) -> str:
@@ -266,12 +220,12 @@ def _step_label(step: dict) -> str:
 
 
 def _all_kept(canvas: dict) -> bool:
-    """True only when every step is at A4 or above; an agent with no step drawn counts as A1."""
-    ranks = []
-    for a in _agents(canvas):
-        steps = _steps(a) if a.get("wired") is not False else []
-        ranks += [_rank(s.get("level")) for s in steps] or [1]
-    return bool(ranks) and min(ranks) >= 4
+    """True only when no step of a wired agent lists a next step; an unwired agent never is."""
+    agents = _agents(canvas)
+    return bool(agents) and all(
+        a.get("wired") is not False and _steps(a) and all(s.get("next") is None for s in _steps(a))
+        for a in agents
+    )
 
 
 def _badge_width(text: str) -> float:
@@ -287,17 +241,30 @@ def badge_colour(percent: int) -> tuple[str, str]:
     return "green", "#2e7d32"
 
 
-def _percent(canvas: dict) -> int:
-    p = _num(_dict(canvas.get("coverage")).get("percent"))
-    return max(0, min(100, p if p is not None else 0))
+def _rate(canvas: dict) -> tuple[int, int, int] | None:
+    """The latest run's passed both, passed at least once and cases; None before a run."""
+    rate = _dict(canvas.get("pass_rate"))
+    n, p = _num(rate.get("cases")), _num(rate.get("passed_both"))
+    q = _num(rate.get("passed_at_least_once"))
+    if not n or p is None or q is None or not 0 <= p <= q <= n:
+        return None
+    return p, q, n
 
 
-def _badge(percent: int, standalone: bool) -> str:
-    left, right = "evals++", f"{percent}% coverage"
+def _percent(canvas: dict) -> int | None:
+    rate = _rate(canvas)
+    return None if rate is None else rate[0] * 100 // rate[2]
+
+
+def _badge(canvas: dict, standalone: bool) -> str:
+    rate = _rate(canvas)
+    left = "evals++"
+    right = "not run yet" if rate is None else f"{rate[0]}/{rate[2]} passed both runs"
     lw, rw = _badge_width(left), _badge_width(right)
     a, b = round(lw + 12), round(rw + 12)
     w = a + b
-    label = f"evals++: {percent}% coverage"
+    label = f"evals++: {right}"
+    colour = "#6e7781" if rate is None else badge_colour(rate[0] * 100 // rate[2])[1]
     ns = f' xmlns="{SVG_NS}"' if standalone else ""
     text = "".join(
         f'<text x="{x}" y="{y}"{fill} textLength="{tw:.1f}">{t}</text>'
@@ -310,7 +277,7 @@ def _badge(percent: int, standalone: bool) -> str:
         f'<clipPath id="evpp-badge-round"><rect width="{w}" height="20" rx="3" fill="#fff"/>'
         f'</clipPath><g clip-path="url(#evpp-badge-round)">'
         f'<rect width="{a}" height="20" fill="#555"/>'
-        f'<rect x="{a}" width="{b}" height="20" fill="{badge_colour(percent)[1]}"/></g>'
+        f'<rect x="{a}" width="{b}" height="20" fill="{colour}"/></g>'
         '<g fill="#fff" text-anchor="middle" '
         'font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">'
         f"{text}</g></svg>"
@@ -318,8 +285,9 @@ def _badge(percent: int, standalone: bool) -> str:
 
 
 def badge_svg(canvas: dict) -> str:
-    """`evals/badge.svg`: a flat badge, left "evals++", right "<n>% coverage"."""
-    return _badge(_percent(canvas), standalone=True) + "\n"
+    """`evals/badge.svg`: a flat badge, left "evals++", right "<p>/<n> passed both runs", the
+    latest run's cases that passed in each of their two runs."""
+    return _badge(canvas, standalone=True) + "\n"
 
 
 # The canvas, drawn as inline SVG: the page's style sheet gives it its fonts and colours.
@@ -339,41 +307,12 @@ def _drop(x: float, y1: float, y2: float) -> str:
     return f'<path class="wire" d="M{x:g} {y1:g}V{y2:g}m-5-7l5 7 5-7"/>'
 
 
-def _frame(x: float, y: float, w: int, h: int, level: object, kind: str) -> str:
-    a1 = _rank(level) <= 1
-    dash = ' stroke-dasharray="6 5"' if a1 else ""
+def _frame(x: float, y: float, w: int, h: int, dashed: bool, kind: str) -> str:
+    dash = ' stroke-dasharray="6 5"' if dashed else ""
     return (
-        f'<g class="step" data-level="{_e(level)}" data-kind="{kind}">'
+        f'<g class="step" data-kind="{kind}"{" data-unreached" if dashed else ""}>'
         f'<rect x="{x:g}" y="{y:g}" width="{w}" height="{h}" rx="10" '
-        f'class="box{" a1" if a1 else ""}"{dash}/>'
-    )
-
-
-def _dots_use(level: object, x: float = 0, y: float = 0) -> str:
-    at = f' x="{x:g}" y="{y:g}"' if x or y else ""
-    return f'<use href="#evpp-lv{_rank(level)}"{at}/>'
-
-
-def _dot_defs() -> str:
-    """The six rows of level dots, drawn once; every canvas and table reuses them by id."""
-    on = '<circle cx="{}" cy="5.5" r="5.5" fill="#3451b2"/>'
-    off = '<circle cx="{}" cy="5.5" r="4.9" fill="#fff" stroke="#9aa4af" stroke-width="1.2"/>'
-    rows = "".join(
-        f'<g id="evpp-lv{n}">'
-        + "".join((on if i < n else off).format(5.5 + 14 * i) for i in range(5))
-        + "</g>"
-        for n in range(6)
-    )
-    return (
-        '<svg class="defs" width="0" height="0" aria-hidden="true">'
-        f"<title>Level dots</title><defs>{rows}</defs></svg>"
-    )
-
-
-def _level_row(x: float, y: float, level: object) -> str:
-    code = level if _rank(level) else "?"
-    return _dots_use(level, x - 0.5, y - 9.5) + _t(
-        x + 80, y, f'<tspan class="c">{_e(code)}</tspan> {_e(_level_name(level))}', "l"
+        f'class="box{" dashed" if dashed else ""}"{dash}/>'
     )
 
 
@@ -388,21 +327,22 @@ def _change_svg(change: object) -> str:
 
 
 def _tool_box(x: float, y: float, step: dict, h: int) -> str:
-    level, name = step.get("level"), _step_label(step)
+    name = _step_label(step)
     px = x + 18
     lines = _wrap(name, _NAME_CHARS)
     out = [
-        _frame(x, y, _BW, h, level, "tool"),
+        _frame(x, y, _BW, h, _unreached(step), "tool"),
         *(_t(px, y + 30 + _LINE * i, _e(line), "n") for i, line in enumerate(lines)),
     ]
     y += _LINE * (len(lines) - 1)
-    out += [_t(px, y + 50, _e(_fit(_mode(step), 36)), "m"), _level_row(px, y + 78, level)]
+    out.append(_t(px, y + 50, _e(_fit(_mode(step), 36)), "m"))
     cases, latest = _num(step.get("cases")) or 0, _dict(step.get("latest"))
     if _unreached(step):
-        out.append(_t(px, y + 106, UNREACHED, "m"))
+        out.append(_t(px, y + 78, UNREACHED, "m"))
     else:
-        out.append(_t(px, y + 106, _e(f"{_plural(cases, 'case')} · {_passed(latest)}")))
-        out.append(_t(px, y + 126, _e(_spread(latest) if latest else "no range yet"), "m"))
+        out.append(_t(px, y + 78, _e(_plural(cases, "case")), "l"))
+        out.append(_t(px, y + 106, _e(_passed(latest))))
+        out.append(_t(px, y + 126, _e(_spread(latest) if latest else "not run yet"), "m"))
         out.append(_t(px, y + 146, _change_svg(step.get("change"))))
     return "".join(out) + "</g>"
 
@@ -411,20 +351,19 @@ def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
     name = _fit(_text(agent.get("name"), "agent"), 44)
     px = x + 22
     if agent.get("wired") is False:
-        level = (reply or {}).get("level") or agent.get("level") or "A1"
         why = _why(reply or {}) or "found in the code; no case can run until it is wired"
         return "".join(
             (
-                _frame(x, y, _RW, _RH, level, "agent"),
+                _frame(x, y, _RW, _RH, True, "agent"),
                 _t(px, y + 34, _e(name), "n"),
                 _t(px, y + 56, "found, not wired", "m"),
-                _level_row(px, y + 86, level),
+                _t(px, y + 86, UNREACHED, "m"),
                 _t(px, y + 112, _e(_fit(why, 70)), "m"),
                 "</g>",
             )
         )
-    step = reply or {"level": agent.get("level"), "latest": agent.get("latest_run")}
-    level, latest = step.get("level"), _dict(step.get("latest"))
+    step = reply or {"latest": agent.get("latest_run")}
+    latest = _dict(step.get("latest"))
     cases = _num(step.get("cases"))
     first = f'<tspan class="n">{_e(name)}</tspan> · its reply'
     if latest:
@@ -434,9 +373,9 @@ def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
         facts = UNREACHED if not cases else f"{_plural(cases, 'case')} · not run yet"
     return "".join(
         (
-            _frame(x, y, _RW, _RH, level, "reply"),
+            _frame(x, y, _RW, _RH, not cases, "reply"),
             _t(px, y + 34, first),
-            _level_row(px, y + 64, level),
+            _t(px, y + 64, _e(_plural(cases or 0, "case")) if cases else UNREACHED, "l"),
             _t(px, y + 92, _e(facts)),
             _t(px, y + 114, _change_svg(step.get("change")) if latest else ""),
             "</g>",
@@ -446,7 +385,7 @@ def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
 
 def _unreached(step: dict) -> bool:
     """A step no saved case reaches: its box and its row say so, whatever runs were read."""
-    return _rank(step.get("level")) <= 1 or not _num(step.get("cases"))
+    return not _num(step.get("cases"))
 
 
 def _why(step: dict) -> str:
@@ -490,10 +429,11 @@ def _canvas_svg(agent: dict, k: int) -> str:
         title = f"Canvas of {name}: its reply and {_plural(len(tools), 'tool')}"
     else:
         title = f"Canvas of {name}: found, not wired"
-    title += f"; agent level {_level_text(agent.get('level'))}, from its lowest step"
-    ranks = [_rank(s.get("level")) for s in steps]
-    by_level = ", ".join(f"{ranks.count(r)} at A{r}" for r in range(5, 0, -1) if r in ranks)
-    desc = f"Steps by level: {by_level or 'none yet'}. The table below has one row per step."
+    reached, total = _reached(agent)
+    desc = (
+        f"{reached} of {_plural(total, 'step')} reached by a saved case; a dashed box is one no "
+        "case reaches. The table below has one row per step."
+    )
     return (
         f'<svg class="cv" viewBox="0 0 {_W} {height:g}" width="{_W}" height="{height:g}" '
         f'role="img" aria-labelledby="cv{k}-t cv{k}-d">'
@@ -502,22 +442,15 @@ def _canvas_svg(agent: dict, k: int) -> str:
     )
 
 
-def _segments(level: object) -> str:
-    return (
-        '<svg class="seg" viewBox="0 0 67 11" role="img">'
-        f"<title>{_e(_level_text(level))}: {_rank(level)} of 5</title>{_dots_use(level)}</svg>"
-    )
-
-
-def _level_html(level: object) -> str:
-    code = level if _rank(level) else "?"
-    return f'<span class="lvl">{_segments(level)} <b>{_e(code)}</b> {_e(_level_name(level))}</span>'
-
-
-def _level_cell(level: object) -> str:
-    """A level in a table row, as text: the canvas box above draws its dots."""
-    code = level if _rank(level) else "?"
-    return f'<b class="lv">{_e(code)}</b>{_sub(_e(_level_name(level)))}'
+def _rate_html(agent: dict) -> str:
+    """An agent's latest run as passed both runs, for its heading and the summary card."""
+    latest = _dict(agent.get("latest_run"))
+    if agent.get("wired") is False:
+        return '<span class="rate muted">not wired</span>'
+    if not latest:
+        return '<span class="rate muted">not run yet</span>'
+    p, _, _, n = _counts(latest)
+    return f'<span class="rate"><b>{p} of {n}</b> passed both runs</span>'
 
 
 def _code(value: object) -> str:
@@ -566,7 +499,7 @@ def _change_cell(change: object, most: int, builds: tuple = ()) -> str:
 
 def _next_cell(nxt: object) -> str:
     if not isinstance(nxt, dict):
-        return '<span class="muted">none at this level</span>'
+        return '<span class="muted">nothing missing</span>'
     cmd = _cmd(nxt.get("command"))
     return _id(nxt.get("text")) + (f"<div>{cmd}</div>" if cmd else "")
 
@@ -589,7 +522,6 @@ def _step_row(step: dict, builds: tuple, names: int) -> str:
         changed = _change_cell(step.get("change"), names, builds)
     cells = (
         label,
-        _level_cell(step.get("level")),
         _id(_why(step)),
         str(cases),
         last,
@@ -614,7 +546,7 @@ def _unwired_row(agent: dict, label: str) -> str:
     }
     unreached = f'<td><span class="muted">{UNREACHED}</span></td>'
     return (
-        f"<tr><td>{label}</td><td>" + _level_cell(agent.get("level") or "A1") + "</td>"
+        f"<tr><td>{label}</td>"
         "<td>found in the code, not wired</td><td>0</td>"
         + unreached
         + unreached
@@ -639,26 +571,25 @@ def _unwired_rows(agents: list[dict]) -> str:
     return (
         f'<article class="agent"><div class="agent-head"><h3>And {len(agents)} more '
         f"{'agent' if len(agents) == 1 else 'agents'} found, not wired</h3></div>"
-        '<p class="lede">One row each, so this page stays under 200 KB. Each counts as one step '
-        f"at A1 until a break round wires it.</p>{_table('steps', _STEPS_COLUMNS, rows)}</article>"
+        '<p class="lede">One row each, so this page stays under 200 KB. No case can reach one '
+        f"until a break round wires it.</p>{_table('steps', _STEPS_COLUMNS, rows)}</article>"
     )
 
 
 def _agent_note(agent: dict) -> str:
     if agent.get("wired") is False:
         return "found, not wired"
-    low = _lowest(agent)
-    n = len(_steps(agent))
-    if not low:
+    reached, n = _reached(agent)
+    if not _steps(agent):
         return "no steps"
-    return f"lowest step: {_step_label(low)} · {_plural(n, 'step')}"
+    return f"{reached} of {_plural(n, 'step')} reached by a saved case"
 
 
 def _agent_section(agent: dict, k: int, fit: _Fit) -> str:
     return (
         f'<article class="agent" id="agent-{k}"><div class="agent-head">'
         f"<h3><code>{_id(agent.get('name'), 'agent')}</code></h3>"
-        f"{_level_html(agent.get('level'))}"
+        f"{_rate_html(agent)}"
         f'<span class="muted">{_id(_agent_note(agent))}</span></div>'
         f'<figure class="panel">{_canvas_svg(agent, k)}</figure>'
         f"<h4>Steps</h4>{_steps_table(agent, fit)}</article>"
@@ -666,9 +597,7 @@ def _agent_section(agent: dict, k: int, fit: _Fit) -> str:
 
 
 def _head(canvas: dict) -> str:
-    cov = _dict(canvas.get("coverage"))
-    covered, steps = _num(cov.get("covered")) or 0, _num(cov.get("steps")) or 0
-    percent = _percent(canvas)
+    rate, percent = _rate(canvas), _percent(canvas)
     runs = _num(canvas.get("runs_read")) or 0
     meta = [
         _e(_when(canvas.get("generated_at"))),
@@ -679,7 +608,7 @@ def _head(canvas: dict) -> str:
     items = (
         "".join(
             f"<li><div><code>{_id(a.get('name'), 'agent')}</code>{_sub(_id(_agent_note(a)))}</div>"
-            f"{_level_html(a.get('level'))}</li>"
+            f"{_rate_html(a)}</li>"
             for a in _agents(canvas)
         )
         or '<li class="muted">No agent found yet.</li>'
@@ -688,18 +617,25 @@ def _head(canvas: dict) -> str:
         '<header id="head"><div class="eyebrow">Evals++ report</div>'
         f"<h1>{_id(canvas.get('repo'), 'this repo')}</h1>"
         f'<p class="meta">{" · ".join(meta)}</p><div class="summary">'
-        '<div class="card cov"><div class="label">Coverage</div>'
-        f'<div class="big">{percent}%</div>'
-        f'<p class="muted">{covered} of {_plural(steps, "step")} reached by a saved case</p>'
-        f"{_badge(percent, standalone=False)}</div>"
-        '<div class="card"><div class="label">Agents, each at its lowest step</div>'
+        '<div class="card cov"><div class="label">Passed both runs</div>'
+        f'<div class="big">{"not run yet" if rate is None else f"{rate[0]} of {rate[2]}"}</div>'
+        f'<p class="muted">{_rate_note(rate, percent)}</p>'
+        f"{_badge(canvas, standalone=False)}</div>"
+        '<div class="card"><div class="label">Agents, each with its latest run</div>'
         f'<ul class="agents">{items}</ul></div></div></header>'
     )
 
 
+def _rate_note(rate: tuple[int, int, int] | None, percent: int | None) -> str:
+    if rate is None:
+        return "No saved case has run yet."
+    _, q, n = rate
+    return f"{percent}% of the latest run's cases; at least once {q} of {n}"
+
+
 def _runs_row(agent: dict, names: int) -> str:
     latest, prev = _dict(agent.get("latest_run")), _dict(agent.get("previous_run"))
-    covered, total = _coverage(agent)
+    covered, total = _reached(agent)
     name = f"<code>{_id(agent.get('name'), 'agent')}</code>"
     if agent.get("wired") is False:
         name += _sub("not wired")
@@ -761,30 +697,20 @@ def _next_section(canvas: dict) -> str:
     if items:
         body = f'<ol class="next">{"".join(items)}</ol>'
     elif _all_kept(canvas):
-        body = f'<p class="lede">{ALL_KEPT} It is the top level this version reaches.</p>'
+        body = f'<p class="lede">{ALL_KEPT}</p>'
     else:
-        body = f'<p class="lede">{NONE_LISTED} Each step\'s level is in its table above.</p>'
+        body = f'<p class="lede">{NONE_LISTED} Each step\'s facts are in its table above.</p>'
     return f'<section id="next"><h2>Next steps</h2>{body}</section>'
 
 
-def _levels_section(canvas: dict) -> str:
-    rows = "".join(
-        f"<tr><td>{_segments(code)} <b>{code}</b></td><td>{name}</td><td>{html.escape(rule)}</td>"
-        "</tr>"
-        for code, (name, rule) in LEVELS.items()
-    )
-    note = canvas.get("levels_note")
-    extra = f" {_e(note)}" if isinstance(note, str) and note and note != PROVISIONAL else ""
+def _read_section() -> str:
     return (
-        '<section id="levels"><h2>How levels work</h2>'
-        '<p class="lede">A level says how much is known about a step, not how good the step is. '
-        "An agent's level is its lowest step's.</p>"
-        '<div class="scroll"><table class="levels"><thead><tr><th scope="col">Level</th>'
-        '<th scope="col">Name</th><th scope="col">Rule for one step</th></tr></thead>'
-        f"<tbody>{rows}</tbody></table></div>"
-        f'<p class="note"><b>{PROVISIONAL}</b>{extra} {NOT_YET}</p>'
-        '<p class="note">Coverage, the badge\'s number: steps at A2 or above, out of all steps, '
-        "across wired agents. An agent found but not wired counts as one step at A1.</p></section>"
+        '<section id="read"><h2>How to read it</h2>'
+        '<p class="lede">Every case runs twice. <b>Passed both runs</b> counts the cases that '
+        "passed in each run; <b>at least once</b> adds those that passed in one run of the two. "
+        "A case that passed once and failed once flipped: it is not a pass or a fail.</p>"
+        '<p class="note">A dashed box is a step no saved case reaches yet. The badge shows the '
+        "latest run's cases that passed both runs.</p></section>"
     )
 
 
@@ -793,7 +719,7 @@ def _foot(canvas: dict) -> str:
     version, schema = _e(canvas.get("version")), _e(canvas.get("schema"))
     return (
         f'<footer id="foot"><p class="sent">{FOOT}</p>'
-        f'<p class="muted">Evals++ {version} · canvas schema {schema} · {when}</p></footer>'
+        f'<p class="muted">Evals++ {version} · data schema {schema} · {when}</p></footer>'
     )
 
 
@@ -828,12 +754,12 @@ def _page(canvas: dict, fit: _Fit) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<meta name="color-scheme" content="light">'
         f"<title>Evals++ report: {_e(canvas.get('repo'), 'this repo')}</title>"
-        f"<style>{_CSS}</style></head><body>{_dot_defs()}<main>"
+        f"<style>{_CSS}</style></head><body><main>"
         f"{_head(canvas)}"
-        '<section id="canvas"><h2>The canvas</h2><p class="lede">Each agent\'s steps: its reply, '
-        "then each tool it can call. A dashed box is a step no saved case reaches yet.</p>"
+        '<section id="canvas"><h2>The step map</h2><p class="lede">Each agent\'s steps: its '
+        "reply, then each tool it can call. A dashed box is a step no saved case reaches yet.</p>"
         f"{body}</section>"
-        f"{_runs_section(canvas, fit)}{_next_section(canvas)}{_levels_section(canvas)}"
+        f"{_runs_section(canvas, fit)}{_next_section(canvas)}{_read_section()}"
         f"{_foot(canvas)}</main></body></html>\n"
     )
 
@@ -844,8 +770,7 @@ def entry_file(canvas: dict) -> str:
     def tick(text: str) -> str:
         return "`" + text.replace("`", "'") + "`"
 
-    cov = _dict(canvas.get("coverage"))
-    covered, steps = _num(cov.get("covered")) or 0, _num(cov.get("steps")) or 0
+    rate = _rate(canvas)
     build, version = _text(canvas.get("build")), _text(canvas.get("version"))
     lines = [
         MARKER,
@@ -859,17 +784,24 @@ def entry_file(canvas: dict) -> str:
         f"- {_when(canvas.get('generated_at'))}, "
         f"repo {tick(_text(canvas.get('repo'), 'unknown'))}, "
         f"build {tick(build) if build else 'unknown'}, Evals++ {version}.",
-        f"- Coverage: {_percent(canvas)}%, {covered} of {_plural(steps, 'step')} reached by a "
-        "saved case.",
-        f"- Each agent's level, from its lowest step ({PROVISIONAL[:-1]}):",
+        "- Passed both runs: "
+        + (
+            "not run yet."
+            if rate is None
+            else f"{rate[0]} of {rate[2]} in the latest run, at least once {rate[1]} of {rate[2]}."
+        ),
+        "- Each agent, with its latest run:",
     ]
     agents = _agents(canvas)
     for a in agents[:_ENTRY_AGENTS]:
-        level = a.get("level")
-        lines.append(
-            f"  - {tick(_text(a.get('name'), 'agent'))}: {_dots(level)} {_level_text(level)}, "
-            f"{_agent_note(a)}"
-        )
+        latest = _dict(a.get("latest_run"))
+        if a.get("wired") is False:
+            said = "not wired"
+        elif latest:
+            said = _passed(latest).replace("passed both", "passed both runs")
+        else:
+            said = "not run yet"
+        lines.append(f"  - {tick(_text(a.get('name'), 'agent'))}: {said}, {_agent_note(a)}")
     if len(agents) > _ENTRY_AGENTS:
         lines.append(f"  - and {len(agents) - _ENTRY_AGENTS} more: see `report.html`.")
     if not agents:
@@ -892,9 +824,9 @@ def entry_file(canvas: dict) -> str:
         "Paths are from the repo root.",
         "",
         "- `evals/cases/*.json`: the saved cases, one per file, all in one shape.",
-        "- `evals/canvas.json`: the data behind the report, schema 1.",
+        "- `evals/canvas.json`: the data behind the report, schema 2.",
         "- `evals/report.html`: the report; open it in any browser.",
-        f"- `evals/badge.svg`: the coverage badge. README line: `{README_LINE}`",
+        f"- `evals/badge.svg`: the pass-rate badge. README line: `{README_LINE}`",
         "- This file: the entry point, rewritten on each report.",
         "- Raw answers are not in this folder. They stay in `.evals-plus-plus/runs/`, which git "
         "ignores.",
@@ -922,7 +854,6 @@ html{background:#fff}
 body{margin:0;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",
 Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:1180px;margin:0 auto;padding:56px 36px 48px;overflow-wrap:break-word}
-.defs{position:absolute;overflow:hidden}
 code,.cmd,.cv .n{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",
 monospace}
 code{font-size:.9em;overflow-wrap:anywhere}
@@ -950,9 +881,8 @@ small{display:block;font-size:13px;margin-top:3px}
 padding:12px 0;border-top:1px solid var(--soft)}
 .agents li:first-child{border-top:0;padding-top:0}
 .agents code{font-size:15px;font-weight:600}
-.lvl{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.lvl b,.lv{color:var(--accent)}
-.seg{display:block;flex:none;width:64px;height:10.5px}
+.rate{white-space:nowrap}
+.rate b{color:var(--accent)}
 section{margin-top:56px}
 .agent{margin-top:28px}
 .agent+.agent{margin-top:48px;padding-top:40px;border-top:1px solid var(--soft)}
@@ -965,11 +895,10 @@ sans-serif;font-size:13px;fill:var(--ink)}
 .cv .n{font-size:14.5px;font-weight:650}
 .cv .m{fill:var(--muted);font-size:12.5px}
 .cv .l{font-size:13px}
-.cv .c{fill:var(--accent);font-weight:700}
 .cv .up{fill:var(--up)}
 .cv .down{fill:var(--down)}
 .cv .box{fill:#fff;stroke:#c9d1d9;stroke-width:1.2}
-.cv .box.a1{fill:#fbfcfd;stroke:#8c959f;stroke-width:1.4}
+.cv .box.dashed{fill:#fbfcfd;stroke:#8c959f;stroke-width:1.4}
 .cv .wire{stroke:#aab4be;stroke-width:1.5;fill:none}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -996,8 +925,6 @@ align-items:center;padding:14px 0;border-bottom:1px solid var(--soft)}
 .next .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;
 background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:13px}
 .next .cmd{margin-top:0}
-.levels td:first-child{white-space:nowrap}
-.levels .seg{display:inline-block;vertical-align:-1px;margin-right:6px}
 .note{color:var(--muted);margin-top:14px;max-width:80ch}
 .note b{color:var(--ink)}
 footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);font-size:13.5px}
@@ -1014,7 +941,6 @@ margin-top:12px}
 font-size:11.5px;line-height:1.3;text-transform:uppercase;letter-spacing:.07em;
 color:var(--muted);font-weight:650}
 .steps td:first-child,.runs td:first-child{padding:14px 0 12px;min-height:0;font-size:15px}
-.steps .lv+small{display:inline;margin-left:6px}
 LABELS}
 @media (max-width:760px){main{padding:32px 18px}.summary{grid-template-columns:1fr}
 .agents li{grid-template-columns:1fr}.next li{grid-template-columns:34px minmax(0,1fr)}

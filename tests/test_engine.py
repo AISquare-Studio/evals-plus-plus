@@ -395,7 +395,7 @@ def test_bare_command_prints_help_on_stderr_and_exits_2(monkeypatch, capsys):
 def test_help_prints_on_stdout_and_exits_0(monkeypatch, capsys):
     assert run_cli(monkeypatch, "--help") == 0
     out = capsys.readouterr().out
-    assert "  evals++ run --cases FILE   run one drafts file instead\n" in out
+    assert "  evals++ run --cases FILE    run one drafts file instead\n" in out
     assert run_cli(monkeypatch, "--version") == 0
     assert capsys.readouterr().out == f"Evals++ {__version__}\n"
 

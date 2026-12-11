@@ -26,11 +26,10 @@ GLYPHS = {
     "sep": " · ",
     "times": "×",  # noqa: RUF001
     "fill": "█",
+    "half": "▒",
     "track": "░",
     "cut": "…",
-    # The canvas: a level's five segments, then boxes and the lines that join them.
-    "seg_on": "●",
-    "seg_off": "○",
+    # The step map: boxes and the lines that join them.
     "box_h": "─",
     "box_v": "│",
     "box_dh": "╌",
@@ -58,10 +57,9 @@ ASCII = {
     "sep": " | ",
     "times": "x",
     "fill": "#",
+    "half": "=",
     "track": ".",
     "cut": "...",
-    "seg_on": "#",
-    "seg_off": ".",
     "box_h": "-",
     "box_v": "|",
     "box_dh": ".",

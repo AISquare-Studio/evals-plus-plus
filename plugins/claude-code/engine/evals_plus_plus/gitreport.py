@@ -226,10 +226,14 @@ def commit_report(message: str, cwd: str | os.PathLike[str] | None = None) -> Co
 
 
 def report_message(canvas: dict) -> str:
-    """The commit message from a schema 1 canvas, on one line: `evals++ report: <n>% coverage,
-    <agent> <level>[, ...]`."""
-    coverage = canvas.get("coverage") or {}
-    parts = [f"evals++ report: {coverage.get('percent', '?')}% coverage"]
+    """The commit message from a schema 2 canvas, on one line: `evals++ report: <p> of <n>
+    passed both runs, <agent>[, ...]`, or `not run yet` before the first run."""
+    rate = canvas.get("pass_rate") or {}
+    if rate:
+        said = f"{rate.get('passed_both', '?')} of {rate.get('cases', '?')} passed both runs"
+    else:
+        said = "not run yet"
+    parts = [f"evals++ report: {said}"]
     for agent in canvas.get("agents") or []:
-        parts.append(f"{agent.get('name', '?')} {agent.get('level', '?')}")
+        parts.append(f"{agent.get('name', '?')}")
     return " ".join(", ".join(str(p) for p in parts).split())

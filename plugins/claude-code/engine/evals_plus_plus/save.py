@@ -20,9 +20,9 @@ FOLDER = "evals"
 ENTRY = "AGENTS.md"
 OWN_ENTRY = "EVALS_PLUS_PLUS.md"
 WHAT = {
-    "canvas.json": "the data, schema 1",
+    "canvas.json": "the data, schema 2",
     "report.html": "the report, one page: open it in a browser",
-    "badge.svg": "the coverage badge",
+    "badge.svg": "the pass-rate badge",
     ENTRY: "the entry file an agent with no memory starts from",
     OWN_ENTRY: f"the entry file; the {ENTRY} here is someone else's",
 }
@@ -112,12 +112,13 @@ def write_report(folder: Path, canvas: dict) -> list[str]:
     return list(files)
 
 
-def saved_lines(look: Look, names: list[str], percent: object) -> list[str]:
-    """What --write wrote, the line that keeps raw answers out, and the README line."""
+def saved_lines(look: Look, names: list[str], rate: object) -> list[str]:
+    """What --write wrote, the line that keeps raw answers out, and the README line. `rate` is
+    the badge's own words: passed both runs, or not run yet."""
     out = [look.paint("strong", "Saved in evals/") + look.g("sep") + f"{len(names)} files"]
     w = max(len(n) for n in names) + 3
     for name in names:
-        what = WHAT[name] + (f", {percent}%" if name == "badge.svg" else "")
+        what = WHAT[name] + (f", {rate}" if name == "badge.svg" else "")
         out += look.prose("  " + name.ljust(w), what, 2 + w)
     out += [look.paint("dim", line) for line in look.prose("", RAW, 0)]
     out += ["", "For your README:  " + report.README_LINE]
@@ -157,8 +158,13 @@ def write_and_commit(look: Look, drawn: str, canvas: dict, commit: bool, no_colo
     body = drawn.rstrip("\n")
     if body.endswith(screens.SENT_NOTHING):
         body = body[: -len(screens.SENT_NOTHING)].rstrip("\n")
-    percent = (canvas.get("coverage") or {}).get("percent")
-    lines = [body, "", *saved_lines(look, names, percent)]
+    rate = canvas.get("pass_rate") or {}
+    said = (
+        f"{rate.get('passed_both')} of {rate.get('cases')} passed both runs"
+        if rate
+        else "not run yet"
+    )
+    lines = [body, "", *saved_lines(look, names, said)]
     refused = None
     if commit:
         try:

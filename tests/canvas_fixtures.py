@@ -1,4 +1,6 @@
-"""Made-up canvas dicts (schema 1) for the report tests: each shape a report must draw."""
+"""Made-up canvas dicts (schema 2) for the report tests: each shape a report must draw. The
+builders still take a step's place on the old ladder as a label for the shape; `canvas` keeps no
+level in what it returns."""
 
 RUN_1 = "20261205T101500-3c9a1e"
 RUN_2 = "20261207T091200-b7e042"
@@ -45,10 +47,12 @@ def step(name, level, why, cases=0, owners_missing=0, latest=None, previous=None
         "name": name,
         "mode": None if reply else mode,
         "changes": None if reply else changes,
-        "level": level,
         "why": why,
         "cases": cases,
+        "runs": (latest is not None) + (previous is not None),
+        "calls": None,
         "owners_missing": owners_missing,
+        "not_in_latest": 0,
         "latest": latest,
         "previous": previous,
         "change": delta,
@@ -75,16 +79,27 @@ def untested(name, agent, mode="real", changes=True):
     )
 
 
+def pass_rate(agents):
+    latest = next((a["latest_run"] for a in agents if a.get("wired") and a.get("latest_run")), None)
+    if not latest or not latest["cases"]:
+        return None
+    return {
+        "run_id": latest["run_id"],
+        "cases": latest["cases"],
+        "passed_both": latest["passed_both"],
+        "passed_at_least_once": latest["passed_both"] + latest["flipped"],
+    }
+
+
 def canvas(repo, build, covered, steps, agents, next_steps, runs_read):
     return {
         "tool": "evals-plus-plus",
-        "schema": 1,
+        "schema": 2,
         "version": "0.2.0",
         "generated_at": "2026-12-07T09:14:03+05:00",
         "repo": repo,
         "build": build,
-        "coverage": {"covered": covered, "steps": steps, "percent": covered * 100 // steps},
-        "levels_note": "A1 to A5 are provisional.",
+        "pass_rate": pass_rate(agents),
         "agents": agents,
         "next": [{"n": i, **item} for i, item in enumerate(next_steps, 1)],
         "runs_read": runs_read,
@@ -102,7 +117,6 @@ FIRST_RUN = canvas(
         {
             "name": SHOP,
             "wired": True,
-            "level": "A1",
             "steps": [
                 step(
                     "reply",
@@ -149,7 +163,6 @@ CHANGE = canvas(
         {
             "name": SHOP,
             "wired": True,
-            "level": "A1",
             "steps": [
                 step(
                     "reply",
@@ -225,7 +238,6 @@ UNWIRED = canvas(
         {
             "name": DESK,
             "wired": True,
-            "level": "A1",
             "steps": [
                 step(
                     "reply",
@@ -256,7 +268,6 @@ UNWIRED = canvas(
         {
             "name": BILLING,
             "wired": False,
-            "level": "A1",
             "steps": [],
             "latest_run": None,
             "previous_run": None,
@@ -300,7 +311,6 @@ SEVEN_TOOLS = canvas(
         {
             "name": TRIP,
             "wired": True,
-            "level": "A1",
             "steps": [
                 measured(
                     "reply",
@@ -373,7 +383,6 @@ ZERO = canvas(
         {
             "name": FRESH,
             "wired": True,
-            "level": "A1",
             "steps": [
                 step(
                     "reply",
@@ -421,7 +430,6 @@ FULL = canvas(
         {
             "name": SHOP,
             "wired": True,
-            "level": "A4",
             "steps": [
                 kept("reply", 12, 12, [9, 12], 11, [7, 12], change(1, ["order-status-json"], [])),
                 kept("refund", 4, 4, [2, 4], 4, [2, 4], change(0, [], [])),
@@ -477,7 +485,7 @@ def _long_names():
     for i, s in enumerate(tools):
         name = LONG_TOOLS[i]
         s["name"], s["id"] = name, f"tool:{name}"
-        if s["level"] == "A1":
+        if not s["cases"]:
             s["why"] = f"no case reaches {name}"
             s["next"] = nxt(f"{name}: no case reaches it", f"/evals++ break {LONG_AGENT}")
     tools[0]["change"] = change(-2, LONG_CASES[:3], LONG_CASES[3:], "0a4f6e3", "5d1c9b2")
@@ -486,7 +494,6 @@ def _long_names():
         {
             "name": LONG_UNWIRED,
             "wired": False,
-            "level": "A1",
             "steps": [],
             "latest_run": None,
             "previous_run": None,
@@ -543,7 +550,6 @@ def many(n_agents, n_tools, changed=2):
             {
                 "name": name,
                 "wired": True,
-                "level": "A3",
                 "steps": steps,
                 "latest_run": agent_run(RUN_2, "5d1c9b2", 31, 5, 4),
                 "previous_run": agent_run(RUN_1, "0a4f6e3", 30, 6, 4),
@@ -590,7 +596,6 @@ def wide(n_tools, n_unwired, measured_steps=True, changed=8):
         {
             "name": agent,
             "wired": True,
-            "level": "A3" if measured_steps else "A1",
             "steps": steps,
             "latest_run": agent_run(RUN_2, "5d1c9b2", 31, 5, 4),
             "previous_run": agent_run(RUN_1, "0a4f6e3", 30, 6, 4),
@@ -602,7 +607,6 @@ def wide(n_tools, n_unwired, measured_steps=True, changed=8):
             {
                 "name": _forty("billing-refunds-escalation", u),
                 "wired": False,
-                "level": "A1",
                 "steps": [],
                 "latest_run": None,
                 "previous_run": None,

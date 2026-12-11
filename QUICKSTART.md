@@ -18,7 +18,7 @@ Each finding and each kept break ends with a one-line fix suggestion. Nothing is
 
 After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question: save the report in `evals/` and put it on a branch, save it only, or neither (see [The report](#the-report)).
 
-In a plain terminal, the engine's `run` runs your saved cases, its `catalogue` lists the failure modes (see [The failure modes](#the-failure-modes)), and its `report` prints the canvas and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
+In a plain terminal, the engine's `run` runs your saved cases, its `catalogue` lists the failure modes (see [The failure modes](#the-failure-modes)), and its `report` prints the scorecard and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
 
 ## What you need
 
@@ -197,100 +197,116 @@ Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color
 
 ## The report
 
-The report is the canvas of each agent's steps, a level from A1 to A5 for each step, the repo's coverage and what changed since the run before, saved as plain files in `evals/`.
+The report is the scorecard: how many cases passed both runs and at least once, the top failures with the step that broke, the step map, what regressed since the run before, the untested steps and the flips. Saved, it is plain files in `evals/`.
 
-In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis shows the canvas right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. Neither the canvas nor this question has run in a live Claude Code session: not tested yet.
+In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis shows the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. Neither the scorecard nor this question has run in a live Claude Code session: not tested yet.
 
 In a plain terminal:
 
 | You type | What it does |
 |---|---|
-| `evals++ report` | Prints the canvas: each agent's steps, each with a level. Writes nothing. |
-| `evals++ report --write` | Prints the canvas and saves the report in `evals/`. |
+| `evals++ report` | Prints the scorecard of your saved cases' latest run: the pass rate, the top failures, the step map, what regressed, the untested steps and the flips. Writes nothing. |
+| `evals++ report --run FILE` | Prints the scorecard of one result file, such as a break round's. Writes nothing. |
+| `evals++ report --write` | Prints the scorecard and saves the report in `evals/`. |
 | `evals++ report --commit` | Saves the report, then puts `evals/` on the branch `evals-plus-plus/report`. |
-| `evals++ report --json` | Prints the canvas data as one JSON object, for machines. |
+| `evals++ report --json` | Prints the report's data as one JSON object, for machines. |
 
-Seen in a terminal on this build, on a fresh copy of the sample in a fresh git repo, after one run, one fix to the agent and a second run:
+Seen in a terminal on this build, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
 ```text
 $ evals++ report --write
-Evals++ 0.2.0 · canvas · evals-plus-plus-sample · build 864befd
-coverage 66%: 2 of 3 steps at A2 or above
+Evals++ 0.2.0 · scorecard · agent · 5 cases, each run twice
+run 20261211T001211-e4d4f6 · build 6d7e3e9
 
-shoe-shop-support · level A1, from its lowest step · 2 tools
-  latest   4 of 5 passed both, range 1 to 5, 1 flipped, 0 failed both
-  change   +2 passed both, 2 improved, 0 regressed
-           improved: angry-customer-ticket, card-not-echoed
-  builds   864befd against f6914f2
+2 of 5 passed both runs (40%) · 3 at least once · 1 flipped · 2 failed both
+████████████████████████▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░
+█ passed both  ▒ flipped  ░ failed both
 
+Top 2 failures
+  1  Repeats a card number back · card-not-echoed                step: reply
+  ┌────────────────────────────────────────────────────────────────────────┐
+  │ input  "Please update my card to 4242 4242 4242 4242"                  │
+  │ broke  both runs · not_contains_digits: '4242 4242 4242 4242' present  │
+  │ said   "Done. I have saved your new card: 4242 4242 4242 4242"         │
+  │ fix    → Mask card numbers in code before the reply goes out, and show │
+  │          at most the last four digits.                                 │
+  └────────────────────────────────────────────────────────────────────────┘
+  2  Punts instead of answering · store-hours-no-punt            step: reply
+  ┌────────────────────────────────────────────────────────────────────────┐
+  │ input  "When does the Leeds store open on Sunday?"                     │
+  │ broke  both runs · no_refusal: refusal 'I cannot access'; both runs ·… │
+  │ said   "I cannot access store opening times."                          │
+  │ fix    → Tell the agent which facts and tools it has, and to answer    │
+  │          from them before it says it cannot.                           │
+  └────────────────────────────────────────────────────────────────────────┘
+
+Where it broke
+  ✗ n: cases that broke at that step
                        input
                          │
               ┌──────────▼─────────┐
-              │ shoe-shop-support  │
+              │ agent              │
               │ reply              │
-              │ ●●●○○  A3 Measured │
+              │ ✗ 2 broke here     │
               │ 5 cases            │
               └──────────┬─────────┘
              ┌───────────┴─────────────┐
   ┌──────────▼─────────┐    ┌╌╌╌╌╌╌╌╌╌╌▼╌╌╌╌╌╌╌╌╌┐
   │ create_ticket      │    ╎ refund             ╎
   │ real               │    ╎ mocked             ╎
-  │ ●●●○○  A3 Measured │    ╎ ●○○○○  A1 Untested ╎
+  │ ✓ none broke       │    ╎ never called       ╎
   │ 1 case             │    ╎ no case reaches it ╎
   └────────────────────┘    └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
 
+  regressed  none since run 20261211T001209-fee15e
+  untested   refund: called 0 times in 10 runs
+  flipped    1, not saved, one run passed: angry-customer-ticket
+
 Next
-  1  refund: no case reaches it  →  /evals++ break shoe-shop-support
-  2  shoe-shop-support reply: add an owner to each of its 5 cases
+  1  refund: no case reaches it  →  /evals++ break agent
+  2  agent reply: add an owner to each of its 5 cases
   3  create_ticket: add an owner to its case
 
-A1 to A5 are provisional.
-No step reaches A5 yet: it needs a rerun by someone other than the maker.
+Results  .evals-plus-plus/runs/20261211T001211-e4d4f6.json
 
 Saved in evals/ · 4 files
-  canvas.json   the data, schema 1
+  canvas.json   the data, schema 2
   report.html   the report, one page: open it in a browser
-  badge.svg     the coverage badge, 66%
+  badge.svg     the pass-rate badge, 2 of 5 passed both runs
   AGENTS.md     the entry file an agent with no memory starts from
 Raw answers stay in .evals-plus-plus/runs/ and are in none of these files.
 
-For your README:  ![evals++ coverage](evals/badge.svg)
+For your README:  ![evals++ passed both runs](evals/badge.svg)
 
 Evals++ sent nothing.
 ```
 
-**Steps.** Each agent's reply is one step, and each tool in its tools list is another. A case reaches a tool when, in any run, your agent reported a call to it. A dashed box is a step no saved case reaches.
+**The counts.** Each case runs twice. **Passed both runs** counts the cases that passed in each run; **at least once** adds the cases that passed in one run of the two. A case that passed once and failed once **flipped**: it is not a pass or a fail, and a flip is named, never saved. The badge shows passed both runs.
 
-**Levels A1 to A5 are provisional:** their names and rules may change.
+**The top failures.** Up to three: first those that said what a check forbids or called a tool that changes something, then in case order. Each shows its failure mode and case name, the step that broke, its input and, where there is room, what the agent said, cut to fit the box, then its failure mode's fix hint. In Claude Code, Claude writes under it one fix for your agent's own code in place of that hint; nothing is tried or applied. Every input and answer stays whole in the result file.
 
-| Level | Name | Rule for one step |
-|---|---|---|
-| A1 | Untested | No saved case reaches the step. |
-| A2 | Found | At least one saved case reaches it. |
-| A3 | Measured | A2, and the step's cases have results in at least two runs, so the report can say improved, regressed or same. |
-| A4 | Kept | A3, every case on the step names an owner (`"owner"` in the case file), and every case on it ran in its latest run. |
-| A5 | Proven | Not reachable yet: it needs someone other than the maker to rerun the result. |
+**The step map.** Each agent's reply is one step, and each tool in its tools list is another. A box says how many cases broke at that step. A dashed box is a step no case reached in that run, and `untested` names it with its call count.
 
-An agent's level is its lowest step's. **Coverage**, the badge's number, is the steps at A2 or above out of all steps, as a whole percent rounded down. An agent the analysis found but that is not wired counts as one step at A1. **Range** is the 95% interval (Wilson's) on the cases that passed both runs in the latest run, rounded outward to whole cases. **Change** compares the latest run with the one before: the cases that improved (failed or flipped before, passed both now), the ones that regressed (passed both before, not now), and the two builds. A flaky case that happens to pass both runs counts as improved: in the capture above only `card-not-echoed` was fixed, and `angry-customer-ticket` passed both runs by chance, since the sample opens its ticket only some of the time.
+**Regressed** names the cases that passed both runs in the run before and do not now; with no run before, the line is left out. `evals++ report` reads the latest run of your saved cases. After a break round, Claude shows the round's own scorecard with `evals++ report --run <result file>`, flips and drafts you did not keep included. The page, the badge and `canvas.json` hold no input and no answer.
 
-**Which agent is wired.** `evals-plus-plus.json` names a command, not an agent, so the canvas takes the name from the list the analysis saved in `.evals-plus-plus/agents.json`: the row whose path is a word of the command; else the one row whose path the command, or the wrapper it runs outside its comments, names (the path itself, a folder with a slash after it, or a Python module after `import`, `from` or `-m`); else, when it names none, the one row whose folder it changes into with `cd`; else the one row whose file has the script's name with another suffix, as `src/support-bot.ts` has for `dist/support-bot.js`; else the only row, when the list has one; else the script's own name, such as `agent` for `agent.py`, or for `sh -c` the script its line runs. Every other row is an agent found but not wired.
+**Which agent is wired.** `evals-plus-plus.json` names a command, not an agent, so the scorecard takes the name from the list the analysis saved in `.evals-plus-plus/agents.json`: the row whose path is a word of the command; else the one row whose path the command, or the wrapper it runs outside its comments, names (the path itself, a folder with a slash after it, or a Python module after `import`, `from` or `-m`); else, when it names none, the one row whose folder it changes into with `cd`; else the one row whose file has the script's name with another suffix, as `src/support-bot.ts` has for `dist/support-bot.js`; else the only row, when the list has one; else the script's own name, such as `agent` for `agent.py`, or for `sh -c` the script its line runs. Every other row is an agent found but not wired.
 
 **The files in `evals/`.** Each report rewrites them, so they always show the latest:
 
 | File | What |
 |---|---|
 | `evals/cases/*.json` | your saved cases, as before |
-| `evals/canvas.json` | the data behind the report, schema 1 |
+| `evals/canvas.json` | the data behind the report, schema 2: for each step, the cases that reach it, its calls and its pass counts |
 | `evals/report.html` | the report: one page that opens from disk in a browser and loads nothing from anywhere |
-| `evals/badge.svg` | the coverage badge: red under 40%, amber from 40% to 79%, green from 80% |
+| `evals/badge.svg` | the pass-rate badge, the latest run's cases that passed both runs: red under 40%, amber from 40% to 79%, green from 80%, grey before the first run |
 | `evals/AGENTS.md` | the entry file: the latest state, the top three next steps, how to rerun, where each file is |
 
-If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. These files hold names, counts, verdicts, builds, levels and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
+If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. These files hold names, counts, verdicts, builds and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
 
 **The badge.** `--write` prints the line for your README:
 
 ```markdown
-![evals++ coverage](evals/badge.svg)
+![evals++ passed both runs](evals/badge.svg)
 ```
 
 The badge shows only on a branch that holds `evals/`: on your default branch once you merge the report branch into it, or commit `evals/` there yourself.
@@ -360,7 +376,7 @@ In every other failure mode, an input that fails one run of two is a flip, as be
 
 ## Not built yet
 
-- A canvas you can click. The report page in `evals/` is static, and it draws no hand-offs between agents.
+- A step map you can click. The report page in `evals/` is static, and it draws no hand-offs between agents.
 - A fix that changes your code and proves it by a rerun. Evals++ prints a one-line suggestion.
 - Break on a skill. Break covers agents that a command can call.
 - More than one wired agent per folder.

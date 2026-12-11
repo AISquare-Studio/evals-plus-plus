@@ -1,21 +1,20 @@
 {
   "tool": "evals-plus-plus",
-  "schema": 1,
+  "schema": 2,
   "version": "0.2.0",
   "generated_at": "2026-12-07T09:00:00+00:00",
   "repo": "shoe-shop",
   "build": "2222222",
-  "coverage": {
-    "covered": 3,
-    "steps": 5,
-    "percent": 60
+  "pass_rate": {
+    "run_id": "20261206T100000-bbbbbb",
+    "cases": 5,
+    "passed_both": 4,
+    "passed_at_least_once": 5
   },
-  "levels_note": "A1 to A5 are provisional.",
   "agents": [
     {
       "name": "shoe-shop-support",
       "wired": true,
-      "level": "A1",
       "steps": [
         {
           "id": "reply",
@@ -23,10 +22,12 @@
           "name": "reply",
           "mode": null,
           "changes": null,
-          "level": "A3",
           "why": "5 cases, 1 with no owner",
           "cases": 5,
+          "runs": 2,
+          "calls": null,
           "owners_missing": 1,
+          "not_in_latest": 0,
           "latest": {
             "run_id": "20261206T100000-bbbbbb",
             "build": "2222222",
@@ -72,10 +73,12 @@
           "name": "refund",
           "mode": "mocked",
           "changes": true,
-          "level": "A3",
           "why": "2 cases, 1 with no owner",
           "cases": 2,
+          "runs": 2,
+          "calls": 4,
           "owners_missing": 1,
+          "not_in_latest": 0,
           "latest": {
             "run_id": "20261206T100000-bbbbbb",
             "build": "2222222",
@@ -120,10 +123,12 @@
           "name": "create_ticket",
           "mode": "real",
           "changes": true,
-          "level": "A4",
           "why": "1 case, each with an owner, all in the latest run",
           "cases": 1,
+          "runs": 2,
+          "calls": 2,
           "owners_missing": 0,
+          "not_in_latest": 0,
           "latest": {
             "run_id": "20261206T100000-bbbbbb",
             "build": "2222222",
@@ -161,10 +166,12 @@
           "name": "lookup_order",
           "mode": "real",
           "changes": false,
-          "level": "A1",
           "why": "no case reaches lookup_order",
           "cases": 0,
+          "runs": 0,
+          "calls": null,
           "owners_missing": 0,
+          "not_in_latest": 0,
           "latest": null,
           "previous": null,
           "change": null,
@@ -206,7 +213,6 @@
     {
       "name": "billing-bot",
       "wired": false,
-      "level": "A1",
       "steps": [
         {
           "id": "reply",
@@ -214,10 +220,12 @@
           "name": "reply",
           "mode": null,
           "changes": null,
-          "level": "A1",
           "why": "not wired, so no case can reach it",
           "cases": 0,
+          "runs": 0,
+          "calls": null,
           "owners_missing": 0,
+          "not_in_latest": 0,
           "latest": null,
           "previous": null,
           "change": null,

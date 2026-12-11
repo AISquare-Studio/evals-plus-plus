@@ -46,14 +46,16 @@ def test_write_saves_the_four_files_from_one_canvas(tmp_path, monkeypatch, capsy
     evals = work / "evals"
     assert sorted(files_in(evals)) == sorted(FOUR)
     canvas = json.loads((evals / "canvas.json").read_text())
-    assert (canvas["tool"], canvas["schema"]) == ("evals-plus-plus", 1)
+    assert (canvas["tool"], canvas["schema"]) == ("evals-plus-plus", 2)
     assert (evals / "report.html").read_text() == report.html_report(canvas)
     assert (evals / "badge.svg").read_text() == report.badge_svg(canvas)
     assert (evals / ENTRY).read_text() == report.entry_file(canvas)
     assert (evals / ENTRY).read_text().splitlines()[0] == report.MARKER
 
 
-def test_write_prints_the_canvas_what_it_saved_and_the_readme_line(tmp_path, monkeypatch, capsys):
+def test_write_prints_the_scorecard_what_it_saved_and_the_readme_line(
+    tmp_path, monkeypatch, capsys
+):
     sample_repo(tmp_path, monkeypatch, capsys)
     assert run_cli(monkeypatch, "report") == 0
     shown = capsys.readouterr().out
@@ -64,7 +66,7 @@ def test_write_prints_the_canvas_what_it_saved_and_the_readme_line(tmp_path, mon
     for name in FOUR:
         assert f"\n  {name}   " in out or f"\n  {name}    " in out, name
     assert RAW in out
-    assert "\nFor your README:  ![evals++ coverage](evals/badge.svg)\n" in out
+    assert "\nFor your README:  ![evals++ passed both runs](evals/badge.svg)\n" in out
     assert out.endswith("\n\nEvals++ sent nothing.\n")
     assert out.count(screens.SENT_NOTHING) == 1
     assert "evals-plus-plus/report" not in out
@@ -244,7 +246,7 @@ def test_commit_saves_then_puts_evals_on_the_branch_and_touches_nothing_else(
     canvas = json.loads((work / "evals" / "canvas.json").read_text())
     message = git(work, "log", "-1", "--format=%s", sha).strip()
     assert message == gitreport.report_message(canvas)
-    assert message.startswith("evals++ report: ") and "% coverage, agent A" in message
+    assert message.startswith("evals++ report: ") and " passed both runs, agent" in message
     listed = git(work, "ls-tree", "--name-only", f"{sha}:evals").split()
     assert sorted(listed) == sorted(["cases", *FOUR])
     for name in FOUR:
@@ -365,8 +367,9 @@ CHANGELOG_ITEMS = (
     'A branch checked out in this worktree is refused with "Switch this worktree to another '
     'branch."',
     "`--json` with `--write` or `--commit` is refused in one line, exit 2.",
-    "A path only in a wrapper's comment names no agent, and comments are read by the wrapper's "
-    "language",
+    "A path only in a wrapper's comment names no agent. A wrapper whose name ends in",
+    "In any other wrapper a comment starts with `#` at a line's start or after a space, or with "
+    "`//` or `/*` at a line's start, after any indent.",
     "A `cd` into a saved agent's folder names it when the command and the wrapper name no saved "
     "path.",
 )

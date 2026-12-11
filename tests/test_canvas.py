@@ -1,4 +1,4 @@
-"""The canvas: steps, levels A1 to A5, coverage, range and change, and `evals++ report`."""
+"""The canvas: steps and the facts on each, the pass rate, range, change and `evals++ report`."""
 
 from __future__ import annotations
 
@@ -8,15 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from evals_plus_plus import canvas, theme
-from evals_plus_plus.canvas import build_canvas, case_range, draw, wilson
-from evals_plus_plus.look import cells
+from evals_plus_plus import canvas
+from evals_plus_plus.canvas import build_canvas, case_range, wilson
 from test_engine import run_cli, seeded_sample
-from test_screens import SGR, look, tags
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
 GOLDEN_JSON = GOLDEN / "canvas_fixture.json"
-GOLDEN_SCREENS = GOLDEN / "canvas_screens.txt"
 WHEN, BUILD = "2026-12-07T09:00:00+00:00", "2222222"
 # Planted where a run file and a case file hold an agent's words: none may reach the canvas.
 PLANTED = ("PLANTED-ANSWER-4242", "PLANTED-SEEN-1729", "PLANTED-ARG-0042", "PLANTED-INPUT-0099")
@@ -35,24 +32,25 @@ SPEC = {
         "generated_at",
         "repo",
         "build",
-        "coverage",
-        "levels_note",
+        "pass_rate",
         "agents",
         "next",
         "runs_read",
     ],
-    "coverage": ["covered", "steps", "percent"],
-    "agent": ["name", "wired", "level", "steps", "latest_run", "previous_run", "change"],
+    "pass_rate": ["run_id", "cases", "passed_both", "passed_at_least_once"],
+    "agent": ["name", "wired", "steps", "latest_run", "previous_run", "change"],
     "step": [
         "id",
         "kind",
         "name",
         "mode",
         "changes",
-        "level",
         "why",
         "cases",
+        "runs",
+        "calls",
         "owners_missing",
+        "not_in_latest",
         "latest",
         "previous",
         "change",
@@ -149,8 +147,9 @@ RUN_1, RUN_2 = "20261205T100000-aaaaaa", "20261206T100000-bbbbbb"
 
 
 def shop(root: Path) -> Path:
-    """The golden fixture: a reply at A3, refund at A3, create_ticket at A4, lookup_order at
-    A1, an agent found but not wired, and a break round whose drafts were not kept."""
+    """The golden fixture: a reply and refund each with an owner missing, create_ticket with
+    nothing missing, lookup_order no case reaches, an agent found but not wired, and a break
+    round whose drafts were not kept."""
     cases = {
         "angry-customer": {"owner": "support-team"},
         "order-status": {"owner": "web-team"},
@@ -194,6 +193,11 @@ def seven_canvas(tmp_path: Path) -> dict:
     return build_canvas(seven(tmp_path), WHEN, BUILD)
 
 
+def steps_of(c: dict) -> int:
+    """Steps across every agent: the wired agent's reply and tools, one per agent not wired."""
+    return sum(len(a["steps"]) for a in c["agents"])
+
+
 def step(c: dict, sid: str, agent: int = 0) -> dict:
     return next(s for s in c["agents"][agent]["steps"] if s["id"] == sid)
 
@@ -208,7 +212,7 @@ def test_the_canvas_is_the_golden_fixture_byte_for_byte(tmp_path):
 def test_every_object_has_the_specs_keys_in_the_specs_order(tmp_path):
     c = shop_canvas(tmp_path)
     assert list(c) == SPEC["top"]
-    assert list(c["coverage"]) == SPEC["coverage"]
+    assert list(c["pass_rate"]) == SPEC["pass_rate"]
     seen = set()
     for agent in c["agents"]:
         assert list(agent) == SPEC["agent"]
@@ -234,11 +238,13 @@ def test_every_object_has_the_specs_keys_in_the_specs_order(tmp_path):
         assert list(item) == SPEC["next"]
     # Each nested shape was met at least once, so none of the checks above passed empty.
     assert seen == {"agent_run", "step_run", "change", "step_next"}
-    assert (c["tool"], c["schema"], c["levels_note"]) == (
-        "evals-plus-plus",
-        1,
-        "A1 to A5 are provisional.",
-    )
+    assert (c["tool"], c["schema"]) == ("evals-plus-plus", 2)
+
+
+def test_no_level_is_kept_anywhere_in_the_data(tmp_path):
+    said = json.dumps(shop_canvas(tmp_path))
+    assert '"level' not in said and "coverage" not in said
+    assert not re.search(r"\bA[1-5]\b", said)
 
 
 def test_building_the_canvas_writes_nothing(tmp_path):
@@ -269,14 +275,15 @@ def test_steps_are_the_reply_then_each_tool_in_the_lists_order(tmp_path):
     assert step(c, "tool:lookup_order")["changes"] is False
 
 
-# ----- levels ------------------------------------------------------------------------------
+# ----- the facts on each step ----------------------------------------------------------------
 
 
-def test_a1_no_saved_case_reaches_the_step(tmp_path):
+def test_a_step_no_saved_case_reaches(tmp_path):
     lookup = step(shop_canvas(tmp_path), "tool:lookup_order")
-    assert (lookup["level"], lookup["cases"], lookup["why"]) == (
-        "A1",
+    assert (lookup["cases"], lookup["runs"], lookup["calls"], lookup["why"]) == (
         0,
+        0,
+        None,
         "no case reaches lookup_order",
     )
     assert lookup["next"] == {
@@ -286,7 +293,7 @@ def test_a1_no_saved_case_reaches_the_step(tmp_path):
     assert lookup["latest"] is None
 
 
-def test_a2_one_saved_case_reaches_it_after_one_run(tmp_path):
+def test_a_step_after_one_run_asks_for_a_second(tmp_path):
     folder = make_folder(
         tmp_path,
         SHOP_TOOLS,
@@ -294,92 +301,83 @@ def test_a2_one_saved_case_reaches_it_after_one_run(tmp_path):
         [(RUN_1, "1", {"refund-small": (P, P, ["refund"])})],
     )
     refund = step(build_canvas(folder, WHEN, None), "tool:refund")
-    assert (refund["level"], refund["why"]) == ("A2", "1 case, one run so far, 1 with no owner")
+    assert (refund["runs"], refund["calls"]) == (1, 2)
+    assert refund["why"] == "1 case, one run so far, 1 with no owner"
     assert refund["next"] == {
         "text": "Run the saved cases again to compare",
         "command": "/evals++ run",
     }
 
 
-def test_a2_cases_not_run_yet_reach_only_the_reply(tmp_path):
+def test_cases_not_run_yet_reach_only_the_reply(tmp_path):
     c = build_canvas(make_folder(tmp_path, SHOP_TOOLS, {"a": {}, "b": {}}), WHEN, None)
     reply = step(c, "reply")
-    assert (reply["level"], reply["why"]) == ("A2", "2 cases, not run yet, 2 with no owner")
+    assert (reply["runs"], reply["why"]) == (0, "2 cases, not run yet, 2 with no owner")
     assert reply["next"] == {"text": "Run the saved cases", "command": "/evals++ run"}
-    assert [s["level"] for s in c["agents"][0]["steps"][1:]] == ["A1", "A1", "A1"]
+    assert [s["cases"] for s in c["agents"][0]["steps"][1:]] == [0, 0, 0]
+    assert c["pass_rate"] is None
 
 
-def test_a3_results_in_two_runs_with_an_owner_missing(tmp_path):
+def test_results_in_two_runs_with_an_owner_missing(tmp_path):
     refund = step(shop_canvas(tmp_path), "tool:refund")
-    assert (refund["level"], refund["cases"], refund["owners_missing"]) == ("A3", 2, 1)
+    assert (refund["cases"], refund["runs"], refund["owners_missing"]) == (2, 2, 1)
     assert refund["why"] == "2 cases, 1 with no owner"
     assert refund["next"] == {"text": "Add an owner to each case on this step", "command": None}
 
 
-def test_a3_when_a_case_on_the_step_did_not_run_in_its_latest_run(tmp_path):
+def test_a_case_on_the_step_that_did_not_run_in_its_latest_run(tmp_path):
     runs = [
         (RUN_1, "1", {"a": (P, P, ["refund"]), "b": (P, P, ["refund"])}),
         (RUN_2, "2", {"a": (P, P, ["refund"])}),
     ]
     folder = make_folder(tmp_path, SHOP_TOOLS, {"a": {"owner": "x"}, "b": {"owner": "y"}}, runs)
     refund = step(build_canvas(folder, WHEN, None), "tool:refund")
-    assert (refund["level"], refund["why"]) == ("A3", "2 cases, 1 not in the latest run")
+    assert (refund["not_in_latest"], refund["why"]) == (1, "2 cases, 1 not in the latest run")
     assert refund["next"] == {
         "text": "Run the saved cases again so each one runs",
         "command": "/evals++ run",
     }
 
 
-def test_a4_owners_on_every_case_and_every_case_in_the_latest_run(tmp_path):
+def test_owners_on_every_case_and_every_case_in_the_latest_run_need_nothing(tmp_path):
     ticket = step(shop_canvas(tmp_path), "tool:create_ticket")
-    assert (ticket["level"], ticket["why"], ticket["next"]) == (
-        "A4",
+    assert (ticket["why"], ticket["next"]) == (
         "1 case, each with an owner, all in the latest run",
         None,
     )
+    assert (ticket["owners_missing"], ticket["not_in_latest"], ticket["calls"]) == (0, 0, 2)
 
 
-def test_a5_is_never_reached_even_with_every_step_kept(tmp_path):
+def test_with_every_step_kept_nothing_is_next(tmp_path):
     runs = [(r, "1", {"a": (P, P, ["refund"])}) for r in (RUN_1, RUN_2)]
     folder = make_folder(tmp_path, {"refund": SHOP_TOOLS["refund"]}, {"a": {"owner": "x"}}, runs)
     c = build_canvas(folder, WHEN, None)
-    assert [s["level"] for s in c["agents"][0]["steps"]] == ["A4", "A4"]
-    assert c["agents"][0]["level"] == "A4"
-    levels = [a["level"] for a in c["agents"]] + [
-        s["level"] for a in c["agents"] for s in a["steps"]
-    ]
-    assert "A5" not in levels
-    assert canvas.A5_NOTE in draw(look(80), c)
+    assert [s["next"] for s in c["agents"][0]["steps"]] == [None, None]
+    assert c["next"] == []
 
 
-def test_an_agents_level_is_its_lowest_steps_level(tmp_path):
-    c = shop_canvas(tmp_path)
-    assert [s["level"] for s in c["agents"][0]["steps"]] == ["A3", "A3", "A4", "A1"]
-    assert c["agents"][0]["level"] == "A1"
-    runs = [(r, "1", {"a": (P, P, ["refund"])}) for r in (RUN_1, RUN_2)]
-    tools = {"refund": SHOP_TOOLS["refund"], "create_ticket": SHOP_TOOLS["create_ticket"]}
-    folder = make_folder(tmp_path / "two", tools, {"a": {"owner": "x"}}, runs)
-    agent = build_canvas(folder, WHEN, None)["agents"][0]
-    assert [s["level"] for s in agent["steps"]] == ["A4", "A4", "A1"]
-    assert agent["level"] == "A1"
-
-
-def test_an_agent_found_but_not_wired_is_one_step_at_a1(tmp_path):
+def test_an_agent_found_but_not_wired_is_one_step_no_case_reaches(tmp_path):
     c = shop_canvas(tmp_path)
     assert [(a["name"], a["wired"]) for a in c["agents"]] == [
         ("shoe-shop-support", True),
         ("billing-bot", False),
     ]
     billing = c["agents"][1]
-    assert billing["level"] == "A1"
-    assert [(s["id"], s["level"], s["cases"]) for s in billing["steps"]] == [("reply", "A1", 0)]
+    assert [(s["id"], s["cases"]) for s in billing["steps"]] == [("reply", 0)]
     assert billing["steps"][0]["next"] == {
         "text": "Wire it with a break round",
         "command": "/evals++ break billing-bot",
     }
     assert (billing["latest_run"], billing["previous_run"], billing["change"]) == (None,) * 3
-    # Four steps of the wired agent and one for the agent not wired.
-    assert c["coverage"] == {"covered": 3, "steps": 5, "percent": 60}
+
+
+def test_the_pass_rate_is_the_latest_runs_passed_both_and_at_least_once(tmp_path):
+    assert shop_canvas(tmp_path)["pass_rate"] == {
+        "run_id": RUN_2,
+        "cases": 5,
+        "passed_both": 4,
+        "passed_at_least_once": 5,
+    }
 
 
 def test_the_wired_agent_is_the_saved_row_whose_path_the_command_names(tmp_path):
@@ -417,7 +415,7 @@ def test_a_wrapper_that_names_a_saved_agent_makes_that_agent_the_wired_one(tmp_p
     folder = wrapped(tmp_path, wrapper, TWO_AGENTS)
     assert wired_names(folder) == [("support", True), ("billing-bot", False)]
     # The wired agent's reply and billing-bot's one step: the wired agent is not counted twice.
-    assert build_canvas(folder, WHEN, None)["coverage"] == {"covered": 1, "steps": 2, "percent": 50}
+    assert steps_of(build_canvas(folder, WHEN, None)) == 2
 
 
 def test_a_command_that_runs_a_saved_agent_as_a_module_names_it(tmp_path):
@@ -449,7 +447,7 @@ def test_the_wired_agent_is_counted_once_whatever_runs_it(tmp_path, command, pat
         ("shop-bot", True),
         *[("billing-bot", False)][: rows - 1],
     ]
-    assert c["coverage"]["steps"] == rows
+    assert steps_of(c) == rows
 
 
 def test_a_tool_called_only_in_the_second_repeat_still_reaches_its_step(tmp_path):
@@ -462,7 +460,7 @@ def test_a_tool_called_only_in_the_second_repeat_still_reaches_its_step(tmp_path
             row["tool_calls"] = []
     path.write_text(json.dumps(data))
     refund = step(build_canvas(folder, WHEN, None), "tool:refund")
-    assert (refund["cases"], refund["level"]) == (1, "A2")
+    assert (refund["cases"], refund["runs"], refund["calls"]) == (1, 1, 1)
 
 
 def test_two_saved_agents_with_the_scripts_name_leave_it_unnamed(tmp_path):
@@ -655,6 +653,95 @@ def test_a_path_only_in_a_js_wrappers_comment_names_no_agent(tmp_path, comment):
     ]
 
 
+JS_SHOP_AND_BILLING = [("shop-bot", "agent.js"), ("billing-bot", "billing/bot.js")]
+RUNS_BILLING_JS = (
+    'require("child_process").spawnSync("node", ["billing/bot.js"], {stdio: "inherit"});'
+)
+BILLING_WIRED = [("billing-bot", True), ("shop-bot", False)]
+
+
+def node_wrapper(root: Path, name: str, text: str) -> list:
+    command = ["node", name]
+    folder = make_folder(root, {}, {"a": {}}, agents=JS_SHOP_AND_BILLING, command=command)
+    (folder / name).write_text(text)
+    return wired_names(folder)
+
+
+@pytest.mark.parametrize("name", ["run.mts", "run.cts", "run.jsx", "run.tsx"])
+def test_a_wrapper_ending_in_mts_cts_jsx_or_tsx_has_javascript_comments(tmp_path, name):
+    text = RUNS_BILLING_JS + " // agent.js is old\n"
+    assert node_wrapper(tmp_path, name, text) == BILLING_WIRED
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "#!/usr/bin/env node",
+        "#!/usr/local/bin/node",
+        "#! /usr/bin/env -S deno run --allow-run",
+        "#!/usr/bin/env bun",
+    ],
+)
+def test_a_wrapper_whose_first_line_runs_node_deno_or_bun_has_javascript_comments(tmp_path, first):
+    text = first + "\n" + RUNS_BILLING_JS + " // agent.js is old\n"
+    assert node_wrapper(tmp_path, "run", text) == BILLING_WIRED
+
+
+@pytest.mark.parametrize("first", ["#!/bin/sh", "#!/opt/node/bin/python3"])
+def test_a_wrapper_whose_first_line_runs_another_language_keeps_hash_comments(tmp_path, first):
+    text = first + '\nexec node billing/bot.js "$@" # agent.js is old\n'
+    assert node_wrapper(tmp_path, "run", text) == BILLING_WIRED
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        RUNS_BILLING_JS + "/* agent.js is old */\n",
+        RUNS_BILLING_JS + "// agent.js is old\n",
+        'require("child_process").spawnSync(/* not agent.js */"node", ["billing/bot.js"]);\n',
+    ],
+    ids=["block-after-semicolon", "line-after-semicolon", "block-after-paren"],
+)
+def test_a_comment_glued_to_code_in_a_js_wrapper_names_no_agent(tmp_path, text):
+    assert node_wrapper(tmp_path, "run.js", text) == BILLING_WIRED
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'const all = glob.sync("/*.json");\n' + RUNS_BILLING_JS + '\nconst old = "logs/*/x";\n',
+        'const note = "a // b"; ' + RUNS_BILLING_JS + "\n",
+        "if (/^https?:\\/\\//.test(url)) " + RUNS_BILLING_JS + "\n",
+        's = s.replace(/"/g, ""); const u = "http://x.test/a"; ' + RUNS_BILLING_JS + "\n",
+        "const ok = (u) => { return /^https?:\\/\\//.test(u) }; " + RUNS_BILLING_JS + "\n",
+        "const share = total\n  / count; // agent.js was slower\n" + RUNS_BILLING_JS + "\n",
+    ],
+    ids=[
+        "glob-in-quotes",
+        "spaced-mark-in-quotes",
+        "regex",
+        "regex-with-a-quote",
+        "regex-after-a-word",
+        "division-at-line-start",
+    ],
+)
+def test_a_mark_in_quotes_or_a_regular_expression_in_a_js_wrapper_is_code(tmp_path, text):
+    assert node_wrapper(tmp_path, "run.js", text) == BILLING_WIRED
+
+
+def test_the_changelog_names_every_ending_and_runner_read_as_javascript():
+    def listed(words: tuple) -> str:
+        quoted = [f"`{w}`" for w in words]
+        return ", ".join(quoted[:-1]) + " or " + quoted[-1]
+
+    changelog = (Path(__file__).resolve().parent.parent / "CHANGELOG.md").read_text()
+    assert (
+        f"A wrapper whose name ends in {listed(canvas.SLASH_SUFFIXES)}, or whose first line is a "
+        f"`#!` line that runs {listed(canvas.SLASH_RUNNERS)}, is read as JavaScript: `//` and "
+        "`/* */` are comments outside quotes and most regular expressions."
+    ) in " ".join(changelog.split())
+
+
 def test_a_folder_name_alone_in_a_wrapper_is_not_a_name(tmp_path):
     folder = wrapped(tmp_path, "app = load()\nprint(app)\n", [("a", "app"), ("b", "billing")])
     assert wired_names(folder) == [("target", True), ("a", False), ("b", False)]
@@ -672,7 +759,7 @@ def test_with_one_saved_agent_that_nothing_else_picks_the_only_row_is_wired(tmp_
     folder = make_folder(tmp_path, {}, {"a": {}}, agents=agents, command=["python3", "agent.py"])
     c = build_canvas(folder, WHEN, None)
     assert [(a["name"], a["wired"]) for a in c["agents"]] == [("billing-bot", True)]
-    assert c["coverage"] == {"covered": 1, "steps": 1, "percent": 100}
+    assert steps_of(c) == 1 and c["agents"][0]["steps"][0]["cases"] == 1
 
 
 @pytest.mark.parametrize(
@@ -720,22 +807,7 @@ def test_a_broken_agents_list_is_read_as_no_list(tmp_path):
     assert [a["name"] for a in build_canvas(folder, WHEN, None)["agents"]] == ["agent"]
 
 
-# ----- coverage, range, change -------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("reached", "covered", "steps", "percent"),
-    [(1, 2, 3, 66), (0, 1, 3, 33), (2, 3, 3, 100), (4, 5, 6, 83)],
-)
-def test_coverage_is_a_whole_percent_rounded_down(tmp_path, reached, covered, steps, percent):
-    tools = {f"t{i}": {"changes": False} for i in range(steps - 1)}
-    first = {"a": (P, P, [f"t{i}" for i in range(reached)])}
-    folder = make_folder(tmp_path, tools, {"a": {}}, [(RUN_1, "1", first)])
-    assert build_canvas(folder, WHEN, None)["coverage"] == {
-        "covered": covered,
-        "steps": steps,
-        "percent": percent,
-    }
+# ----- range and change -------------------------------------------------------------------
 
 
 def test_wilson_on_known_values():
@@ -802,7 +874,6 @@ def test_a_first_run_has_no_previous_and_no_change(tmp_path):
     assert (agent["previous_run"], agent["change"]) == (None, None)
     for s in agent["steps"]:
         assert (s["previous"], s["change"]) == (None, None)
-    assert "first run, nothing to compare yet" in draw(look(80), c)
 
 
 def test_runs_that_count_for_no_saved_case_are_read_but_change_nothing(tmp_path):
@@ -843,7 +914,7 @@ def test_a_file_in_runs_that_is_not_a_result_file_is_skipped(tmp_path):
     assert build_canvas(folder, WHEN, None)["runs_read"] == 1
 
 
-def test_next_lists_each_step_below_a4_lowest_level_first(tmp_path):
+def test_next_lists_each_step_that_lacks_something_what_it_lacks_first(tmp_path):
     assert shop_canvas(tmp_path)["next"] == [
         {
             "n": 1,
@@ -864,117 +935,13 @@ def test_next_lists_each_step_below_a4_lowest_level_first(tmp_path):
     ]
 
 
-def test_no_answer_input_or_seen_text_reaches_the_canvas_or_its_screen(tmp_path):
+def test_no_answer_input_or_seen_text_reaches_the_canvas(tmp_path):
     folder = shop(tmp_path)
     raw = "".join(p.read_text() for p in folder.rglob("*.json"))
     assert all(word in raw for word in PLANTED)
-    c = build_canvas(folder, WHEN, BUILD)
-    shown = [json.dumps(c), *(draw(look(w), c) for w in (40, 80, 120)), draw(look(0, fit=False), c)]
-    for text in shown:
-        for word in PLANTED:
-            assert word not in text
-
-
-# ----- the terminal canvas -----------------------------------------------------------------
-
-
-def golden() -> dict[str, str]:
-    parts = re.split(r"^===== (.+)\n", GOLDEN_SCREENS.read_text(), flags=re.M)[1:]
-    return {parts[i]: parts[i + 1].rstrip("\n") for i in range(0, len(parts), 2)}
-
-
-DRAWN = {
-    "shop 80": lambda shop, _: draw(look(80), shop),
-    "shop colour 80": lambda shop, _: tags(draw(look(80, True), shop)),
-    "shop ascii 80": lambda shop, _: draw(look(80, ascii=True), shop),
-    "shop 40": lambda shop, _: draw(look(40), shop),
-    "seven tools 80": lambda _, seven: draw(look(80), seven),
-    "seven tools 50": lambda _, seven: draw(look(50), seven),
-}
-
-
-@pytest.fixture
-def both(tmp_path):
-    return shop_canvas(tmp_path / "a"), seven_canvas(tmp_path / "b")
-
-
-def test_the_golden_file_holds_every_canvas_screen():
-    assert set(golden()) == set(DRAWN)
-
-
-@pytest.mark.parametrize("name", sorted(DRAWN))
-def test_each_canvas_screen_is_its_golden_word_for_word(both, name):
-    assert DRAWN[name](*both) == golden()[name]
-
-
-@pytest.mark.parametrize("width", [40, 50, 79, 80, 100, 200])
-def test_no_line_is_wider_than_80_or_the_terminal(both, width):
-    for c in both:
-        for mode in ({}, {"colour": True}, {"ascii": True}):
-            for line in SGR.sub("", draw(look(width, **mode), c)).splitlines():
-                assert cells(line) <= min(width, 80), (width, mode, line)
-        for line in draw(look(0, fit=False), c).splitlines():
-            assert cells(line) <= 80, line
-
-
-def test_a_wider_terminal_draws_the_80_column_canvas(both):
-    for c in both:
-        assert draw(look(200), c) == draw(look(80), c) == draw(look(0, fit=False), c)
-
-
-def test_colour_never_adds_or_removes_a_character(both):
-    for c in both:
-        for width in (40, 80):
-            coloured = draw(look(width, colour=True), c)
-            assert "\x1b[" in coloured
-            assert SGR.sub("", coloured) == draw(look(width), c)
-            assert "\x1b" not in draw(look(width), c)
-
-
-def test_ascii_mode_has_no_character_above_127(both):
-    for c in both:
-        text = draw(look(80, ascii=True), c)
-        assert all(ord(ch) < 128 for ch in text), [ch for ch in text if ord(ch) >= 128]
-
-
-def test_an_a1_step_is_a_dashed_box_and_others_are_solid(tmp_path):
-    lines = draw(look(80), shop_canvas(tmp_path)).splitlines()
-    dashed_side, solid_side = theme.GLYPHS["box_dv"], theme.GLYPHS["box_v"]
-    lookup = next(line for line in lines if " lookup_order " in line)
-    assert lookup.rstrip().endswith(dashed_side)
-    ticket = next(line for line in lines if " create_ticket " in line)
-    assert ticket.strip().startswith(solid_side) and dashed_side not in ticket.split("create")[0]
-    billing = next(line for line in lines if " billing-bot " in line)
-    assert billing.strip().startswith(dashed_side)
-
-
-def test_tool_boxes_wrap_to_rows_of_three(both):
-    _, seven_tools = both
-    lines = draw(look(80), seven_tools).splitlines()
-    names = re.compile(r"[│╎] tool_\d")
-    assert [len(names.findall(line)) for line in lines if names.search(line)] == [3, 3, 1]
-    narrow = draw(look(50), seven_tools).splitlines()
-    assert [len(names.findall(ln)) for ln in narrow if names.search(ln)] == [2, 2, 2, 1]
-
-
-def test_a_long_name_is_cut_in_its_box_and_whole_in_next(tmp_path):
-    name = "a_tool_with_a_name_far_too_long_for_a_box"
-    folder = make_folder(tmp_path, {name: {"changes": False}}, {})
-    text = draw(look(80), build_canvas(folder, WHEN, None))
-    assert f"{name}: no case reaches it" in text
-    assert any(theme.GLYPHS["cut"] in line and "a_tool_with" in line for line in text.splitlines())
-
-
-def test_control_characters_in_a_name_print_as_spaces(tmp_path):
-    folder = make_folder(tmp_path, {"bad\x1b[31mtool": {"changes": False}}, {})
-    text = draw(look(80), build_canvas(folder, WHEN, None))
-    assert "\x1b" not in text
-    assert "bad [31mtool" in text
-
-
-def test_the_screen_ends_with_the_notes_and_sent_nothing(tmp_path):
-    lines = draw(look(80), shop_canvas(tmp_path)).splitlines()
-    assert lines[-3:] == [canvas.LEVELS_NOTE, canvas.A5_NOTE, "Evals++ sent nothing."]
+    said = json.dumps(build_canvas(folder, WHEN, BUILD))
+    for word in PLANTED:
+        assert word not in said
 
 
 # ----- evals++ report ----------------------------------------------------------------------
@@ -986,14 +953,16 @@ def listing(folder: Path) -> dict:
     }
 
 
-def test_report_prints_the_canvas_and_next_steps_and_writes_nothing(tmp_path, monkeypatch, capsys):
+def test_report_prints_the_scorecard_and_next_steps_and_writes_nothing(
+    tmp_path, monkeypatch, capsys
+):
     folder = shop(tmp_path)
     monkeypatch.chdir(folder)
     before = listing(folder)
     assert run_cli(monkeypatch, "report") == 0
     out = capsys.readouterr()
     assert out.err == ""
-    assert "coverage 60%: 3 of 5 steps at A2 or above" in out.out
+    assert "4 of 5 passed both runs (80%) · 5 at least once · 1 flipped · 0 failed both" in out.out
     assert (
         "\nNext\n  1  lookup_order: no case reaches it  →  /evals++ break shoe-shop-support\n"
         in (out.out)
@@ -1047,7 +1016,7 @@ def test_report_needs_no_agent_program_on_this_machine(tmp_path, monkeypatch, ca
     folder = make_folder(tmp_path, {}, {"a": {}}, command=["no-such-program-evals-pp", "x.py"])
     monkeypatch.chdir(folder)
     assert run_cli(monkeypatch, "report") == 0
-    assert "\nx · level A2, from its lowest step · 0 tools\n" in capsys.readouterr().out
+    assert "scorecard · x\n" in capsys.readouterr().out
 
 
 def test_report_takes_no_other_flag(tmp_path, monkeypatch, capsys):
@@ -1103,12 +1072,8 @@ def test_a_case_with_an_owner_runs_exactly_as_before(tmp_path, monkeypatch, caps
     assert after_json == before_json
 
 
-def test_owners_count_toward_a4_and_a_blank_owner_is_no_owner(tmp_path):
+def test_owners_count_and_a_blank_owner_is_no_owner(tmp_path):
     runs = [(r, "1", {"a": (P, P, []), "b": (P, P, [])}) for r in (RUN_1, RUN_2)]
     folder = make_folder(tmp_path, {}, {"a": {"owner": "support-team"}, "b": {"owner": "  "}}, runs)
     reply = step(build_canvas(folder, WHEN, None), "reply")
-    assert (reply["level"], reply["owners_missing"], reply["why"]) == (
-        "A3",
-        1,
-        "2 cases, 1 with no owner",
-    )
+    assert (reply["owners_missing"], reply["why"]) == (1, "2 cases, 1 with no owner")

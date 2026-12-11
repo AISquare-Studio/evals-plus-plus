@@ -53,22 +53,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **The report: a canvas, levels A1 to A5, a coverage badge and a branch.** `evals++ report` prints
-  the canvas of each agent's steps (its reply, then each tool in its tools list), each step at a
-  level from A1 Untested to A5 Proven (provisional: names and rules may change), the repo's coverage
-  (the steps at A2 or above), each step's range and what changed since the run before. `--write`
-  saves `evals/canvas.json`, `evals/report.html` (one page that loads nothing), `evals/badge.svg`
-  and the entry file `evals/AGENTS.md`, or `evals/EVALS_PLUS_PLUS.md` beside an `AGENTS.md` that
-  Evals++ did not write. None of them holds an answer, an input or what a check saw. `--commit` then
-  puts `evals/` on the local branch `evals-plus-plus/report`, as one commit on HEAD, and prints the
-  push command; nothing is pushed. In Claude Code the analysis shows the canvas once an agent is
-  wired, and after that analysis, a break round or a run one question offers to save the report
-  and put it on the branch (not tested live yet). `evals++ --help` lists `report`.
+- **The report: a scorecard, a step map, a pass-rate badge and a branch.** `evals++ report` prints
+  the scorecard of the saved cases' latest run: how many passed both runs, with at least once beside
+  it where there is room; the top 3 failures, each with its failure mode, case name, the step that
+  broke, its input and its failure mode's fix hint, cut to fit; the step map of each agent's steps
+  (its reply, then each tool in its tools list), with the steps no case reached dashed; what
+  regressed since the run before; the untested steps; and the flips, named and not saved. A
+  failure's title keeps its case name whole, its failure mode's name cut first, so two failures of
+  one mode never read the same. A control character in a tool name, an input or an answer prints as
+  a space. Piped, as Claude reads it, it fits 80 columns with no broken box and no colour; in a
+  terminal it may widen to 120. `evals++ report --run <result file>` prints one result file's
+  scorecard. No screen, page or file names a level. `--write` saves `evals/canvas.json` (schema 2:
+  for each step, the cases that reach it, its runs, its calls in the latest run, its pass counts,
+  and the cases with no owner or left out of the latest run), `evals/report.html` (one page that
+  loads nothing), `evals/badge.svg` (`<p>/<n> passed both runs` for the latest run, or `not run
+  yet`) and the entry file `evals/AGENTS.md`, or `evals/EVALS_PLUS_PLUS.md` beside an `AGENTS.md`
+  that Evals++ did not write. None of them holds an answer, an input or what a check saw. `--commit`
+  then puts `evals/` on the local branch `evals-plus-plus/report`, as one commit on HEAD, and prints
+  the push command; nothing is pushed. In Claude Code the analysis shows the scorecard once an agent
+  is wired, a break round ends with its own scorecard, whole in Claude's reply, with one fix line
+  for the agent's own code under it in place of each hint, and after that analysis, a break round or
+  a run one question offers to save the report and put it on the branch (not tested live yet).
+  `evals++ --help` lists `report`.
+- A result file keeps each case's number, input and catalogue entry, so a round's scorecard can
+  show its inputs after its drafts file is gone. Result files stay in `.evals-plus-plus/runs/`,
+  which git ignores.
 - On the report page, a step no case reaches says `no case reaches it` under Latest and Change, as
   its box does, and so does an agent found but not wired, in the steps table and in "This run
   against the last". A step that cases reach but no run has read yet still says `not run yet`.
 - A `report.html` that would pass 200 KB draws less and says how much less. It is not a hard cap:
-  with more than about 100 tools, or about 150 agents found but not wired, it can still pass
+  with more than about 150 tools, or about 200 agents found but not wired, it can still pass
   200 KB.
 - The four report files are written all or none: each is written beside its place before any is
   swapped in, so a write that fails, as when `report.html` is a folder or the disk is full, leaves
@@ -80,12 +94,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   this worktree is refused with "Switch this worktree to another branch." `--json` with `--write`
   or `--commit` is refused in one line, exit 2.
 - The canvas reads which agent is wired more closely, so a wired agent is not counted twice in
-  these shapes. A path only in a wrapper's comment names no agent, and comments are read by the
-  wrapper's language (`//` and `/* */` in JavaScript and TypeScript, `#` in the rest), so a glob
-  such as `cases/*.json` or Python's `//` is code. A `cd` into a saved agent's folder names it
-  when the command and the wrapper name no saved path. An `sh -c` line is named after the script
-  it runs. A root `agent.py` is not named by a longer saved path ending in it, such as
-  `vendor/agent.py`.
+  these shapes. A path only in a wrapper's comment names no agent. A wrapper whose name ends in
+  `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx` or `.tsx`, or whose first line is a `#!`
+  line that runs `node`, `deno` or `bun`, is read as JavaScript: `//` and `/* */` are comments
+  outside quotes and most regular expressions. In any other wrapper a comment starts with `#` at
+  a line's start or after a space, or with `//` or `/*` at a line's start, after any indent. So
+  `"cases/*.json"` in quotes, `ls logs/*/` in a shell line and Python's `10 // 2` are code. A
+  `cd` into a saved agent's folder names it when the command and the wrapper name no saved path.
+  An `sh -c` line is named after the script it runs. A root `agent.py` is not named by a longer
+  saved path ending in it, such as `vendor/agent.py`.
 - **Break wires the tools.** When break wires an agent, it reads the agent's code and lists every
   tool it can call, those the model provider runs included when the agent's request names them
   (no session has had one yet), on one question screen, `Tools`: each tool's name, what it does,
@@ -191,15 +208,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   never only in its thinking. That reply text did not reach the developer in any break round
   tried live, so the `Report` question now carries in its own text the round's heading, the
   counts line as printed, the saved and dismissed counts, the survived line and the result file
-  (seen in Claude Code in 2 of 2 break rounds, on the sample and a local test agent). The
+  (seen in Claude Code in 2 of 2 break rounds, on the sample and a local test agent). To make
+  room for the top failures' title lines, it now leaves out the saved and dismissed counts and
+  the result file, which stay in the reply (not tested live yet). The
   result of `/evals-plus-plus run` and its `Report` question are unchanged.
 - The analysis is told to print its table, canvas and findings in the reply as soon as the
   `report` call returns, the canvas in a `text` fence, and to ask the `Report` question only
-  after them. That question now carries a short canvas in its own text: at most 6 lines,
-  copied from the canvas as printed (its coverage line, the agent's level line, `Next` and its
-  items), cut between items with `And <n> more.` as the last, sized to fit the 9 lines this
-  question has on a screen of 80 by 24 (seen in Claude Code in 3 of 3 analyses of the sample;
-  the canvas in the reply text in none).
+  after them. That question now carries a short form in its own text, sized to fit the 9
+  lines this question has on a screen of 80 by 24 (seen in Claude Code in 3 of 3 analyses of the
+  sample, with an earlier form; the reply text in none). Its lines are now the scorecard's, each
+  as printed: the pass line, each top failure's title line, the `untested` line, then `Next`
+  and its first item when two lines are left (not tested live yet).
 - When break drafts `evals-plus-plus.json`, it is told to propose `timeout_s` from what the
   agent is, 120 for an agent run here as a command and at least 600 for one reached over the
   web, and to say why in one line; a break round or a run is told to ask the Bash tool for the

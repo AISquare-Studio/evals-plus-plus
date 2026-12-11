@@ -41,9 +41,9 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or
-`evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names,
-counts, verdicts, builds, tool names, levels and next steps: no answer, no input and no text a
-check saw. Each is written beside the old one and then swapped in, so a link in its place is
+`evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names, counts,
+verdicts, builds, tool names, each step's pass counts and next steps: no answer, no input and no
+text a check saw. Each is written beside the old one and then swapped in, so a link in its place is
 replaced, never written through. `--commit` also adds one commit to the local branch
 `evals-plus-plus/report`.
 

@@ -19,10 +19,11 @@ HELP_ROWS = (
     ("evals++ run --cases FILE", "run one drafts file instead"),
     ("evals++ run --json", "one JSON object on stdout, for machines"),
     ("evals++ catalogue", "the 9 failure modes a break round draws from"),
-    ("evals++ report", "the canvas: each agent's steps, levels A1 to A5"),
+    ("evals++ report", "the scorecard: pass rate, top failures, step map"),
+    ("evals++ report --run FILE", "the scorecard of one result file"),
     ("evals++ report --write", "save it in evals/: page, badge, data, entry file"),
     ("evals++ report --commit", "save it, then put evals/ on its own branch"),
-    ("evals++ report --json", "the canvas data as JSON, for machines"),
+    ("evals++ report --json", "the report's data as JSON, for machines"),
     ("evals++ --version", "print the version"),
 )
 PAD = " " * 8

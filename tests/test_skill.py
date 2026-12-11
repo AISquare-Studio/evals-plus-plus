@@ -197,9 +197,18 @@ def test_a_break_round_shows_the_engines_counts_line_and_the_scorecard_in_its_re
     assert step10 < brk.index(reply) < brk.index("11. Ask the report question")
     how = section(BODY, "How every command runs")
     assert (
-        "The scorecard that ends a break round goes in your reply text before the `Report` "
-        "question (break, step 10)." in how
+        "The scorecard that ends a break round goes in your reply text, whole, in a `text` "
+        "fence, before the `Report` question (break, step 10)." in how
     )
+    report_run = "scripts/evals-plus-plus report --run <result file>`, with the result file step 7"
+    assert step10 < brk.index(report_run) < brk.index("Then print the template below alone.")
+    scorecard = (
+        "    ```text\n    <the round's scorecard, as the engine printed it, without its last "
+        "line>\n    ```"
+    )
+    assert all(scorecard in block for block in ends)
+    assert "<n>. fix → <one line that would fix this agent's code for top failure n>" in ends[0]
+    assert "never reworded, cut or redrawn" in brk
     # Markdown would fold the engine's runs of spaces; a text fence keeps the line as printed.
     printed = screens.counts_line(Look(colour=False, ascii=False, fit=False, width=100), BREAK)
     assert "\n" not in printed and "  ! 1 error  " in printed
@@ -217,10 +226,13 @@ def rows_at_80_by_24(text):
     return sum(len(textwrap.wrap(line, 78)) or 1 for line in text.splitlines())
 
 
-def test_after_a_break_round_the_report_question_carries_the_counts_line_and_a_short_scorecard():
-    from evals_plus_plus import screens
+def test_after_a_break_round_the_report_question_carries_the_counts_line_and_a_short_scorecard(
+    tmp_path,
+):
+    from evals_plus_plus import scorecard, screens
     from evals_plus_plus.look import Look
     from screen_fixtures import BREAK
+    from test_scorecard import card_of, shop
 
     brk, asks = section(BODY, "Break"), section(BODY, "The report question")
     step11 = brk.index("11. Ask the report question")
@@ -228,27 +240,33 @@ def test_after_a_break_round_the_report_question_carries_the_counts_line_and_a_s
         "Its question carries the end of the round as well, short, since the developer may not "
         "see your reply. After the question's line, put a blank line, then these lines, one "
         "under the other: `Evals++ · break · <agent> · round <r> done`; the counts line the "
-        "engine printed in step 7, exactly as printed, never your own count of it; `Saved <K> "
-        "in evals/cases/. Dismissed <D>.`, leaving out a part that is 0, and the whole line when "
-        "both are; the survived line, `Survived <N> of <M>. <K> breaks saved.`, as in the "
-        "template; last, `Results: <result file>`."
+        "engine printed in step 7, exactly as printed, never your own count of it; the title "
+        "line of each top failure on the scorecard, as printed, the line that starts with its "
+        "number and ends with `step: <step>`, at most 3; last, the survived line, `Survived <N> "
+        "of <M>. <K> breaks saved.`, as in the template. Never a line of a box: a box cut short "
+        "looks broken."
     )
     assert step11 < brk.index(rule)
     [example] = re.findall(r"```\n(.*?)\n *```", brk[step11:], re.S)
     example = textwrap.dedent(example)
     [asked] = re.findall(r"question `(Save the report[^`]*)`", asks)
     piped = Look(colour=False, ascii=False, fit=False, width=100)
+    printed = scorecard.draw(piped, card_of(shop(tmp_path))).splitlines()
+    titles = [
+        line
+        for i, line in enumerate(printed[:-1])
+        if re.match(r"  \d  ", line) and printed[i + 1].startswith("  ┌")
+    ]
     n = BREAK["counts"]
     assert example.splitlines() == [
         asked,
         "",
         "Evals++ · break · support-bot · round 1 done",
         screens.counts_line(piped, BREAK),
-        "Saved 7 in evals/cases/. Dismissed 2.",
+        *titles,
         f"Survived {n['pass'] + n['flip']} of {BREAK['total']}. 7 breaks saved.",
-        f"Results: {BREAK['result_file']}",
     ]
-    assert n["broke"] == 7 + 2
+    assert len(titles) == 3 and all(len(t) <= 78 for t in titles)
     assert rows_at_80_by_24(example) <= question_rows_at_80_by_24(asks) == 9
     # The widest counts line a round of at most 25 inputs prints still takes one row.
     counts = [
@@ -272,10 +290,11 @@ def test_the_report_question_names_the_two_paths_whose_short_lines_it_carries():
     assert (
         "Text you print between tool calls may still not reach the developer, so the `Report` "
         "question carries the same in its own text as well, short enough for a screen of 80 by "
-        "24: a short canvas after the analysis (analysis, step 9), the counts line and a short "
-        "scorecard after a break round (break, step 11)." in section(BODY, "How every command runs")
+        "24: a short scorecard after the analysis (analysis, step 9), the counts line and a "
+        "short scorecard after a break round (break, step 11)."
+        in section(BODY, "How every command runs")
     )
-    for part, step in (("Analysis", "9. When the canvas was shown"), ("Break", "11. Ask the")):
+    for part, step in (("Analysis", "9. When the scorecard was shown"), ("Break", "11. Ask the")):
         text = section(BODY, part)
         assert text.index(step) < text.index("Its question carries the "), part
 
@@ -1423,7 +1442,7 @@ def test_the_report_question_is_asked_once_after_the_analysis_a_round_and_a_run(
         assert section(BODY, part).count("the report question") == 1, part
     analysis = section(BODY, "Analysis")
     assert analysis.index("The last line is exactly `Evals++ sent nothing.`") < analysis.index(
-        "9. When the canvas was shown, ask the report question"
+        "9. When the scorecard was shown, ask the report question"
     )
     brk = section(BODY, "Break")
     assert brk.index("**Survived <M> of <M>. 0 breaks saved.**") < brk.index(
@@ -1448,97 +1467,85 @@ def test_the_skill_never_pushes():
         ], skill
 
 
-def test_the_analysis_shows_the_canvas_right_after_the_agents_table():
+def test_the_analysis_shows_the_scorecard_right_after_the_agents_table():
     analysis = section(BODY, "Analysis")
     assert (
-        "run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report` for the canvas" in analysis
+        "run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report` for the scorecard of the "
+        "saved cases' latest run" in analysis
     )
     assert "exactly as printed but without its last line, `Evals++ sent nothing.`" in analysis
-    assert "leave the canvas and its code block out" in analysis
+    assert "leave the scorecard and its code block out" in analysis
     # The analysis only shows the report; writing it waits for the question.
     assert "scripts/evals-plus-plus report --" not in analysis
     [stand] = [
         b for b in re.findall(r"~~~markdown\n(.*?)~~~", analysis, re.S) if "evals stand" in b
     ]
     table = stand.index("| - | <name> *(skill)* | *no evals* | `<path>` |")
-    canvas = stand.index(
-        "```text\n   <the canvas, as the engine printed it, without its last line>\n   ```"
+    card = stand.index(
+        "```text\n   <the scorecard, as the engine printed it, without its last line>\n   ```"
     )
-    assert table < canvas < stand.index("**<n> findings**")
+    assert table < card < stand.index("**<n> findings**")
 
 
-def test_the_analysis_prints_the_canvas_in_its_reply_before_any_question_after_the_report():
+def test_the_analysis_prints_the_scorecard_in_its_reply_before_any_question_after_the_report():
     analysis = section(BODY, "Analysis")
-    called = analysis.index("scripts/evals-plus-plus report` for the canvas")
+    called = analysis.index("scripts/evals-plus-plus report` for the scorecard")
     first = (
         "Print the template below in your reply as soon as the `report` call returns, before any "
-        "question after it: the canvas must be in your reply text, because Claude Code folds a "
-        "tool's output to a few lines or hides it."
+        "question after it: the scorecard must be in your reply text, because Claude Code folds "
+        "a tool's output to a few lines or hides it."
     )
     [stand] = [
         b for b in re.findall(r"~~~markdown\n(.*?)~~~", analysis, re.S) if "evals stand" in b
     ]
     assert called < analysis.index(first) < analysis.index(stand)
-    assert "```text\n   <the canvas, as the engine printed it" in stand
+    assert "```text\n   <the scorecard, as the engine printed it" in stand
     asked = (
-        '9. When the canvas was shown, ask the report question (see "The report question"), only '
-        "after the template above is in your reply, never before it."
+        '9. When the scorecard was shown, ask the report question (see "The report question"), '
+        "only after the template above is in your reply, never before it."
     )
     assert analysis.index(stand) < analysis.index(asked)
     how = section(BODY, "How every command runs")
     assert (
-        "In the analysis, the canvas goes in your reply text, in a `text` fence, as soon as the "
-        "`report` call returns and before any question after it (analysis, step 8)." in how
+        "In the analysis, the scorecard goes in your reply text, in a `text` fence, as soon as "
+        "the `report` call returns and before any question after it (analysis, step 8)." in how
     )
 
 
-def short_canvas(printed):
-    """The lines analysis step 9 puts in the Report question, read from the canvas as printed."""
+def short_scorecard(printed):
+    """The lines analysis step 9 puts in the Report question, read from the scorecard."""
     lines = printed.splitlines()
-    head = [
-        next(line for line in lines if line.startswith("coverage ")),
-        next(line for line in lines if ", from its lowest step" in line),
-        "Next",
+    out = [next(line for line in lines if "passed both runs" in line or "not run yet" in line)]
+    out += [
+        line
+        for i, line in enumerate(lines[:-1])
+        if re.match(r"  \d  ", line) and lines[i + 1].startswith("  ┌")
     ]
-    start = lines.index("Next") + 1
-    items = []
-    for line in lines[start : lines.index("", start)]:
-        if not items or re.match(r" {2,}\d+ {2}", line):
-            items.append([line])
-        else:
-            items[-1].append(line)
-    if sum(map(len, items)) <= 3:
-        return head + [line for item in items for line in item]
-    kept = []
-    for item in items:
-        if sum(map(len, kept)) + len(item) > 2:
-            break
-        kept.append(item)
-    more = f"And {len(items) - len(kept)} more."
-    return head + [line for item in kept for line in item] + [more]
+    out += [line for line in lines if line.startswith("  untested ")][:1]
+    if len(out) <= 4:
+        at = lines.index("Next")
+        out += lines[at : at + 2]
+    return out
 
 
-def test_after_the_analysis_the_report_question_carries_a_short_canvas_that_fits_80_by_24(
+def test_after_the_analysis_the_report_question_carries_a_short_scorecard_that_fits_80_by_24(
     tmp_path, monkeypatch
 ):
-    from pathlib import Path
-
-    from canvas_fixtures import FIRST_RUN, FIXTURES, LONG_NAMES
-    from evals_plus_plus.canvas import draw, read_canvas
+    from evals_plus_plus import scorecard
     from evals_plus_plus.look import Look
-    from test_engine import seeded_sample
+    from test_scorecard import card_of, round_folder, shop
 
     analysis, asks = section(BODY, "Analysis"), section(BODY, "The report question")
-    step9 = analysis.index("9. When the canvas was shown")
+    step9 = analysis.index("9. When the scorecard was shown")
     rule = (
-        "Its question carries the canvas as well, short, since the developer may not see your "
-        "reply: the whole canvas does not fit a question at 80 by 24, which has room for 9 lines "
-        "of this one above its options. After the question's line, put a blank line, then at "
-        "most 6 lines of the canvas, each as printed, one under the other with no blank line: "
-        "its `coverage` line, the line that names the agent and its level, `Next`, then the "
-        "lines of the items under `Next`, in order. Cut only between items: when the items need "
-        "more than 3 lines, keep those that fit in 2 and end with `And <n> more.`, where n "
-        "counts the items left out."
+        "Its question carries the scorecard as well, short, since the developer may not see "
+        "your reply: the whole scorecard does not fit a question at 80 by 24, which has room for "
+        "9 lines of this one above its options. After the question's line, put a blank line, "
+        "then at most 6 lines of the scorecard, each as printed, one under the other with no "
+        "blank line: its line that says `passed both runs`, or `not run yet`; the title line of "
+        "each top failure, the line that starts with its number and ends with `step: <step>`; "
+        "the first line of `untested` when it printed one; then, when two lines are left, "
+        "`Next` and the first line under it. Never a line of a box: a box cut short looks broken."
     )
     assert step9 < analysis.index(rule)
     room = question_rows_at_80_by_24(asks)
@@ -1546,19 +1553,21 @@ def test_after_the_analysis_the_report_question_carries_a_short_canvas_that_fits
     [example] = re.findall(r"```\n(.*?)\n *```", analysis[step9:], re.S)
     [asked] = re.findall(r"question `(Save the report[^`]*)`", asks)
     piped = Look(colour=False, ascii=False, fit=False, width=100)
-    short = short_canvas(draw(piped, FIRST_RUN))
+    shop_card = card_of(shop(tmp_path / "a"))
+    short = short_scorecard(scorecard.draw(piped, shop_card))
     assert textwrap.dedent(example).splitlines() == [asked, "", *short]
-    seeded_sample(tmp_path, monkeypatch)
-    canvases = {**FIXTURES, "long names": LONG_NAMES, "the sample": read_canvas(Path("."))}
-    for name, canvas in canvases.items():
-        printed = draw(piped, canvas).splitlines()
-        short = short_canvas("\n".join(printed))
+    folder, _ = round_folder(tmp_path / "b")
+    not_run = shop(tmp_path / "c")
+    for path in (not_run / ".evals-plus-plus" / "runs").iterdir():
+        path.unlink()
+    for name, card in (("shop", shop_card), ("one", card_of(folder)), ("none", card_of(not_run))):
+        printed = scorecard.draw(piped, card).splitlines()
+        short = short_scorecard("\n".join(printed))
         assert len(short) <= 6, name
-        at = [printed.index(line) for line in short if not line.startswith("And ")]
+        at = [printed.index(line) for line in short]
         assert at == sorted(at), name
+        assert not any(line.lstrip()[:1] in "┌│└╎" for line in short), name
         assert rows_at_80_by_24("\n".join([asked, "", *short])) <= room, name
-    assert short_canvas(draw(piped, FIXTURES["change"]))[-1] == "And 2 more."
-    assert short_canvas(draw(piped, LONG_NAMES))[-1] == "And 2 more."
 
 
 def test_every_report_template_ends_with_sent_nothing_and_reads_the_engines_lines():

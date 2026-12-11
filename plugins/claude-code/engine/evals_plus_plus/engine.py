@@ -1036,8 +1036,11 @@ def keep(
     rows: list[dict],
     tools: dict,
     stopped: str | None = None,
+    inputs: dict | None = None,
 ) -> None:
-    """Write the run's result file; a stopped round keeps what it did up to its stop."""
+    """Write the run's result file; a stopped round keeps what it did up to its stop. `inputs`
+    keeps each case's number, input and catalogue entry, so the scorecard can show a round's
+    inputs after its drafts file is gone."""
     data = {
         "tool": "evals-plus-plus",
         "version": VERSION,
@@ -1050,6 +1053,8 @@ def keep(
         "results": rows,
         "sent": [],
     }
+    if inputs is not None:
+        data["inputs"] = inputs
     if stopped:
         data["stopped"] = stopped
     path.write_text(json.dumps(data, indent=2))
@@ -1250,7 +1255,11 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
         live.finish()
 
     n = {v: list(verdicts.values()).count(v) for v in ("PASS", "FAIL", "FLIP")}
-    keep(result_file, run_id, build, verdicts, broke_in_one_run, rows, kept)
+    inputs = {
+        key: {"n": number, "input": case["input"], "catalogue_entry": case.get("catalogue_entry")}
+        for key, _, case, number in cases
+    }
+    keep(result_file, run_id, build, verdicts, broke_in_one_run, rows, kept, inputs=inputs)
     if as_json:
         say(
             json.dumps(

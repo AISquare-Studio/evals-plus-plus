@@ -1,9 +1,10 @@
-"""The canvas: each agent's steps with a level A1 to A5, the coverage, each step's range and
-what changed since the run before. `build_canvas` reads a folder and writes nothing; `draw` is
-the terminal canvas; `report` is `evals++ report`.
+"""The canvas: each agent's steps with the facts known about each (the cases that reach it, its
+calls, its pass counts) and what changed since the run before. `build_canvas` reads a folder and
+writes nothing; `diagram` is the step map; `report` is `evals++ report`, which prints the
+scorecard.
 
 Holds no agent answer, input text or check's seen text: case names, verdicts, counts, tool
-names, builds, levels and next steps only. Raw answers stay in .evals-plus-plus/runs/.
+names, builds and next steps only. Raw answers stay in .evals-plus-plus/runs/.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import save, screens, theme
+from evals_plus_plus import save, screens
 from evals_plus_plus.engine import (
     REPEATS,
     Refused,
@@ -30,44 +31,29 @@ from evals_plus_plus.engine import (
     load_cases,
     say,
 )
-from evals_plus_plus.look import Look, cells, shown
+from evals_plus_plus.look import Look, cells
 
-SCHEMA = 1
-LEVELS = (
-    ("A1", "Untested", "No saved case reaches the step."),
-    ("A2", "Found", "At least one saved case reaches it."),
-    (
-        "A3",
-        "Measured",
-        "A2, and the step's cases have results in at least two runs, so the report can say "
-        "improved, regressed or same.",
-    ),
-    (
-        "A4",
-        "Kept",
-        'A3, every case on the step names an owner ("owner" in the case file), and every case '
-        "on it ran in its latest run.",
-    ),
-    (
-        "A5",
-        "Proven",
-        "Not reachable yet: it needs someone other than the maker to rerun the result.",
-    ),
-)
-LEVEL_NAMES = {code: name for code, name, _ in LEVELS}
-LEVELS_NOTE = "A1 to A5 are provisional."
-A5_NOTE = "No step reaches A5 yet: it needs a rerun by someone other than the maker."
+SCHEMA = 2
 # Wilson's 95% interval: the z of a two-sided 95% normal interval.
 Z95 = 1.96
 # low * n and high * n can land a hair off a whole number, which must round to itself.
 _EPS = 1e-9
 SCRIPT_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".rb")
 SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
-# A wrapper's comment may name an agent it does not run. A mark counts at a line's start or after
-# a space, as `cases/*.json` and `10 // 2` are code, and only in a language that has it; no Python
-# or shell line starts with // or /*. Newlines stay, for `^` matches.
-SLASH_SUFFIXES = (".js", ".mjs", ".cjs", ".ts")
-_SLASH_COMMENT = re.compile(r"(?:^|(?<=\s))(?://[^\n]*|/\*.*?\*/)|\A#![^\n]*", re.S | re.M)
+# A wrapper's comment may name an agent it does not run. In JavaScript a mark counts anywhere
+# outside quotes and regular expressions, as `"cases/*.json"` is code; elsewhere only at a line's
+# start or after a space, as `10 // 2` is code. Newlines stay, for `^` matches.
+SLASH_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx")
+SLASH_RUNNERS = ("node", "deno", "bun")
+# A regular expression starts only after one of these marks, since after a word or a line break
+# `/` may divide; a mark right after a backslash is one's escaped slash, as in /^https?:\/\//.
+_SLASH_COMMENT = re.compile(
+    r"(?P<code>\"(?:\\.|[^\"\\\n])*\"?|'(?:\\.|[^'\\\n])*'?|`(?:\\.|[^`\\])*`?"
+    r"|[(,=:\[!&|?{};>}][ \t]*/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)"
+    r"|(?<!\\)(?://[^\n]*|/\*.*?\*/)|\A#![^\n]*",
+    re.S,
+)
+# No Python or shell line starts with // or /*.
 _HASH_COMMENT = re.compile(r"(?:^|(?<=\s))#[^\n]*|^[ \t]*(?://[^\n]*|/\*.*?\*/)", re.S | re.M)
 # A wrapper is a short script; a bigger file named in the command is not read for agent names.
 WRAPPER_BYTES = 256 * 1024
@@ -105,8 +91,13 @@ class _Run:
     """One result file, cut down to what the canvas reads: each current case's verdict and the
     tools each case reported calling."""
 
-    def __init__(self, run_id: str, build: str | None, verdicts: dict, called: dict):
+    def __init__(self, run_id: str, build: str | None, verdicts: dict, called: dict, counts: dict):
         self.run_id, self.build, self.verdicts, self.called = run_id, build, verdicts, called
+        self.counts = counts
+
+    def calls(self, tool: str, keys: list[str]) -> int:
+        """How many calls to `tool` the cases in `keys` reported in this run, both repeats."""
+        return sum(self.counts.get(k, {}).get(tool, 0) for k in keys)
 
 
 def _read_run(path: Path, keys: set[str]) -> _Run | None:
@@ -125,6 +116,7 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
     build = data.get("build") if isinstance(data.get("build"), str) else None
     passed: dict[str, dict[int, bool]] = {}
     called: dict[str, set[str]] = {}
+    counts: dict[str, dict[str, int]] = {}
     for row in rows:
         key = row.get("case_key") if isinstance(row, dict) else None
         if key not in keys:
@@ -137,12 +129,14 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
             name = call.get("name") if isinstance(call, dict) else None
             if isinstance(name, str):
                 called.setdefault(key, set()).add(name)
+                by_tool = counts.setdefault(key, {})
+                by_tool[name] = by_tool.get(name, 0) + 1
     verdicts = {}
     for key, by_repeat in passed.items():
         if all(r in by_repeat for r in range(REPEATS)):
             both = [by_repeat[r] for r in range(REPEATS)]
             verdicts[key] = "PASS" if all(both) else "FAIL" if not any(both) else "FLIP"
-    return _Run(run_id, build, verdicts, called)
+    return _Run(run_id, build, verdicts, called, counts)
 
 
 def _read_runs(folder: Path, keys: set[str]) -> tuple[list[_Run], int]:
@@ -185,6 +179,24 @@ def _same_file(folder: Path, word: str, path: object) -> bool:
         return False
 
 
+def _blank(match: re.Match) -> str:
+    """A comment as its newlines alone; a match in the `code` group as it is."""
+    said = match.group()
+    return said if match.lastgroup == "code" else "\n" * said.count("\n")
+
+
+def _slash_marks(path: Path, text: str) -> bool:
+    """The wrapper is JavaScript or TypeScript: by its name's ending, or by a first line that runs
+    node, deno or bun."""
+    if path.suffix in SLASH_SUFFIXES:
+        return True
+    first = text.split("\n", 1)[0]
+    words = first[2:].split() if first.startswith("#!") else []
+    if words and posixpath.basename(words[0]) == "env":
+        words = [w for w in words[1:] if not w.startswith("-") and "=" not in w]
+    return bool(words) and posixpath.basename(words[0]) in SLASH_RUNNERS
+
+
 def _wrapper_texts(folder: Path, command: list[str]) -> list[str]:
     """The text, comments taken out, of each file in the folder that a word of the command
     names: the wrapper."""
@@ -195,8 +207,8 @@ def _wrapper_texts(folder: Path, command: list[str]) -> list[str]:
             path.relative_to(inside)
             if path.is_file() and path.stat().st_size <= WRAPPER_BYTES:
                 text = path.read_bytes().decode("utf-8", "replace")
-                marks = _SLASH_COMMENT if path.suffix in SLASH_SUFFIXES else _HASH_COMMENT
-                texts.append(marks.sub(lambda m: "\n" * m.group().count("\n"), text))
+                marks = _SLASH_COMMENT if _slash_marks(path, text) else _HASH_COMMENT
+                texts.append(marks.sub(_blank, text))
         except (OSError, RuntimeError, ValueError):
             continue
     return texts
@@ -345,33 +357,43 @@ def _change(latest: _Run | None, previous: _Run | None, keys: list[str]) -> dict
     }
 
 
-def _why_and_next(
-    level: str, kind: str, name: str, agent: str, facts: dict
-) -> tuple[str, dict | None]:
-    n, runs = facts["cases"], facts["runs"]
+def _need(facts: dict) -> int | None:
+    """What the step lacks first, for the order of the next steps: 0 a case that reaches it, 1 a
+    second run to compare, 2 an owner or a case left out of the latest run; None for nothing."""
+    if not facts["cases"]:
+        return 0
+    if facts["runs"] < 2:
+        return 1
+    if facts["owners_missing"] or facts["not_in_latest"]:
+        return 2
+    return None
+
+
+def _why_and_next(kind: str, name: str, agent: str, facts: dict) -> tuple[str, dict | None]:
+    n, runs, need = facts["cases"], facts["runs"], _need(facts)
     no_owner, missed = facts["owners_missing"], facts["not_in_latest"]
-    if level == "A1":
+    if need == 0:
         why = "no saved case yet" if kind == "reply" else f"no case reaches {name}"
         return why, {
             "text": "Draft hard inputs that reach it",
             "command": f"/evals++ break {agent}",
         }
     parts = [_plural(n, "case")]
-    if level == "A2":
+    if need == 1:
         parts.append("not run yet" if runs == 0 else "one run so far")
     if no_owner:
         parts.append(f"{no_owner} with no owner")
-    if level == "A3" and missed:
+    if need == 2 and missed:
         parts.append(f"{missed} not in the latest run")
-    if level == "A4":
+    if need is None:
         parts.append("each with an owner, all in the latest run")
     why = ", ".join(parts)
-    if level == "A2":
+    if need == 1:
         text = "Run the saved cases" + (" again to compare" if runs else "")
         return why, {"text": text, "command": "/evals++ run"}
-    if level == "A3" and no_owner:
+    if need == 2 and no_owner:
         return why, {"text": "Add an owner to each case on this step", "command": None}
-    if level == "A3":
+    if need == 2:
         return why, {
             "text": "Run the saved cases again so each one runs",
             "command": "/evals++ run",
@@ -390,24 +412,18 @@ def _step(
         "owners_missing": sum(1 for k in keys if not _owned(cases[k])),
         "not_in_latest": sum(1 for k in keys if latest is None or k not in latest.verdicts),
     }
-    if not keys:
-        level = "A1"
-    elif previous is None:
-        level = "A2"
-    elif facts["owners_missing"] or facts["not_in_latest"]:
-        level = "A3"
-    else:
-        level = "A4"
     step = {
         "id": sid,
         "kind": kind,
         "name": name,
         "mode": None if entry is None else ("mocked" if "mock" in entry else "real"),
         "changes": None if entry is None else entry["changes"],
-        "level": level,
         "why": "",
         "cases": len(keys),
+        "runs": len(on),
+        "calls": None if kind == "reply" or latest is None else latest.calls(name, keys),
         "owners_missing": facts["owners_missing"],
+        "not_in_latest": facts["not_in_latest"],
         "latest": _step_run(_tally(latest, keys)),
         "previous": _step_run(_tally(previous, keys)),
         "change": _change(latest, previous, keys),
@@ -423,22 +439,25 @@ def _unwired(name: str) -> dict:
         "name": "reply",
         "mode": None,
         "changes": None,
-        "level": "A1",
         "why": "not wired, so no case can reach it",
         "cases": 0,
+        "runs": 0,
+        "calls": None,
         "owners_missing": 0,
+        "not_in_latest": 0,
         "latest": None,
         "previous": None,
         "change": None,
         "next": {"text": "Wire it with a break round", "command": f"/evals++ break {name}"},
     }
-    agent = {"name": name, "wired": False, "level": "A1", "steps": [step]}
+    agent = {"name": name, "wired": False, "steps": [step]}
     agent.update(latest_run=None, previous_run=None, change=None)
     return agent
 
 
-def _next_items(agents: list[dict]) -> list[dict]:
-    """One item for each step below A4: lowest level first, then in the canvas's order."""
+def _next_items(agents: list[dict], needs: dict) -> list[dict]:
+    """One item for each step that lacks something: what it lacks first (see `_need`), then in
+    the canvas's order. `needs` maps each step's (agent, step) place to its need."""
     found = []
     for a_i, agent in enumerate(agents):
         for s_i, step in enumerate(agent["steps"]):
@@ -448,7 +467,7 @@ def _next_items(agents: list[dict]) -> list[dict]:
             missing, n = step["owners_missing"], step["cases"]
             if not agent["wired"]:
                 text = f"{agent['name']}: {step['why']}"
-            elif step["level"] == "A1" and step["kind"] == "tool":
+            elif needs[(a_i, s_i)] == 0 and step["kind"] == "tool":
                 text = f"{step['name']}: no case reaches it"
             elif step["next"]["command"] is None and n == 1:
                 text = f"{label}: add an owner to its case"
@@ -457,7 +476,7 @@ def _next_items(agents: list[dict]) -> list[dict]:
                 text = f"{label}: add an owner to {which} of its {n} cases"
             else:
                 text = f"{label}: {step['why']}"
-            found.append((step["level"], a_i, s_i, text, step["next"]["command"]))
+            found.append((needs[(a_i, s_i)], a_i, s_i, text, step["next"]["command"]))
     found.sort(key=lambda t: t[:3])
     return [{"n": i, "text": t, "command": c} for i, (_, _, _, t, c) in enumerate(found, 1)]
 
@@ -483,26 +502,25 @@ def build_canvas(folder: Path, generated_at: str, build: str | None) -> dict:
     for tool, entry in agent_cfg["tools"].items():
         on = [k for k in keys if tool in reaches.get(k, ())]
         plan.append((f"tool:{tool}", "tool", tool, entry, on))
-    steps, reply_runs = [], None
+    steps, reply_runs, needs = [], None, {}
     for sid, kind, step_name, entry, on in plan:
         step, pair, facts = _step(sid, kind, step_name, entry, on, cases, runs)
-        step["why"], step["next"] = _why_and_next(step["level"], kind, step_name, name, facts)
+        step["why"], step["next"] = _why_and_next(kind, step_name, name, facts)
+        needs[(0, len(steps))] = _need(facts)
         steps.append(step)
         if kind == "reply":
             reply_runs = pair
-    order = [code for code, _, _ in LEVELS]
     wired = {
         "name": name,
         "wired": True,
-        "level": min((s["level"] for s in steps), key=order.index),
         "steps": steps,
         "latest_run": _tally(reply_runs[0], keys),
         "previous_run": _tally(reply_runs[1], keys),
         "change": steps[0]["change"],
     }
     agents = [wired] + [_unwired(r["name"]) for i, r in enumerate(rows) if i != row_i]
-    every = [s for a in agents for s in a["steps"]]
-    covered = sum(1 for s in every if s["level"] != "A1")
+    for a_i in range(1, len(agents)):
+        needs[(a_i, 0)] = 0
     return {
         "tool": "evals-plus-plus",
         "schema": SCHEMA,
@@ -510,15 +528,23 @@ def build_canvas(folder: Path, generated_at: str, build: str | None) -> dict:
         "generated_at": generated_at,
         "repo": folder.resolve().name,
         "build": build,
-        "coverage": {
-            "covered": covered,
-            "steps": len(every),
-            "percent": covered * 100 // len(every),
-        },
-        "levels_note": LEVELS_NOTE,
+        "pass_rate": pass_rate(wired["latest_run"]),
         "agents": agents,
-        "next": _next_items(agents),
+        "next": _next_items(agents, needs),
         "runs_read": runs_read,
+    }
+
+
+def pass_rate(tally: dict | None) -> dict | None:
+    """A run's honest counts: passed both runs, and passed at least once (both, or one of the
+    two). None before the first run."""
+    if tally is None or not tally["cases"]:
+        return None
+    return {
+        "run_id": tally["run_id"],
+        "cases": tally["cases"],
+        "passed_both": tally["passed_both"],
+        "passed_at_least_once": tally["passed_both"] + tally["flipped"],
     }
 
 
@@ -544,7 +570,7 @@ def read_canvas(folder: Path) -> dict:
     return build_canvas(folder, now, head_build(folder))
 
 
-# The drawing: boxes BOX wide with GAP between them, rows of at most three, so three fit 80.
+# The step map: boxes BOX wide with GAP between them, rows of at most three, so three fit 80.
 BOX, GAP, INDENT, PER_ROW, MAX_WIDTH = 22, 4, 2, 3, 80
 TEXT = BOX - 4
 # The line from the reply box runs down the first gap, clear of every box in every row.
@@ -560,7 +586,6 @@ JOIN = {
     (False, True, True, False): "box_tr",
     (False, True, True, True): "box_t",
 }
-LEVEL_TOKEN = {"A1": "bad", "A2": "flip", "A3": "ok", "A4": "ok", "A5": "ok"}
 
 
 class _Grid:
@@ -620,7 +645,7 @@ def _box(
     look: Look, grid: _Grid, row: int, col: int, lines: list, dashed: bool, top_in: bool, out: bool
 ) -> None:
     """One box of four lines at (row, col): an arrow into its top when `top_in`, a line out of
-    its bottom when `out`. Dashed: a step no saved case reaches."""
+    its bottom when `out`. Dashed: a step no case reached."""
     g = look.g
     h, v = (g("box_dh"), g("box_dv")) if dashed else (g("box_h"), g("box_v"))
     edge = "dim" if dashed else None
@@ -643,48 +668,19 @@ def _box(
     grid.put(row + len(lines) + 1, col, bottom, edge)
 
 
-def _level_parts(look: Look, level: str) -> list:
-    filled = int(level[1])
-    return [
-        (look.g("seg_on") * filled, LEVEL_TOKEN[level]),
-        (look.g("seg_off") * (5 - filled), "dim"),
-        (f"  {level} {LEVEL_NAMES[level]}", None),
-    ]
-
-
-def _short(step: dict) -> str:
-    return _plural(step["cases"], "case") if step["cases"] else "no case reaches it"
-
-
-def _tool_lines(look: Look, step: dict) -> list:
-    mode = step["mode"] or ""
-    if mode == "real" and step["changes"] is False:
-        mode = "real, reads only"
-    return [
-        [(step["name"], "strong")],
-        [(mode, "dim")],
-        _level_parts(look, step["level"]),
-        [(_short(step), "dim")],
-    ]
-
-
 def _per_row(width: int) -> int:
     return max(1, min(PER_ROW, (width - INDENT + GAP) // (BOX + GAP)))
 
 
-def _diagram(look: Look, agent: dict, width: int) -> list[str]:
-    """The reply box under its input, then the tool boxes in rows, each joined to the reply."""
+def diagram(look: Look, boxes: list[dict], width: int) -> list[str]:
+    """The step map: the reply box (`boxes[0]`) under its input, then a box for each tool in
+    rows, each joined to the reply. A box is its four lines of (text, colour token) parts and
+    whether it is dashed, for a step no case reached."""
     grid, g = _Grid(), look.g
-    reply, tools = agent["steps"][0], agent["steps"][1:]
+    reply, tools = boxes[0], boxes[1:]
     grid.put(0, TRUNK - 2, "input", "dim")
     grid.put(1, TRUNK, g("box_v"))
-    lines = [
-        [(agent["name"], "strong")],
-        [("reply", "dim")],
-        _level_parts(look, reply["level"]),
-        [(_short(reply), "dim")],
-    ]
-    _box(look, grid, 2, TRUNK - BOX // 2, lines, reply["level"] == "A1", True, bool(tools))
+    _box(look, grid, 2, TRUNK - BOX // 2, reply["lines"], reply["dashed"], True, bool(tools))
     k = _per_row(width)
     rows = [tools[i : i + k] for i in range(0, len(tools), k)]
     row = 8
@@ -701,18 +697,9 @@ def _diagram(look: Look, agent: dict, width: int) -> list[str]:
                 grid.put(row, col, g("box_h"))
                 continue
             grid.put(row, col, g(JOIN.get(key, "box_v")))
-        for i, step in enumerate(group):
+        for i, box in enumerate(group):
             col = INDENT + i * (BOX + GAP)
-            _box(
-                look,
-                grid,
-                row + 1,
-                col,
-                _tool_lines(look, step),
-                step["level"] == "A1",
-                True,
-                False,
-            )
+            _box(look, grid, row + 1, col, box["lines"], box["dashed"], True, False)
         if more:
             for line in range(row + 1, row + 8):
                 grid.put(line, TRUNK, g("box_v"))
@@ -720,61 +707,11 @@ def _diagram(look: Look, agent: dict, width: int) -> list[str]:
     return grid.render(look)
 
 
-def _unwired_boxes(look: Look, agents: list[dict], width: int) -> list[str]:
-    grid, k = _Grid(), _per_row(width)
-    for i, agent in enumerate(agents):
-        lines = [
-            [(agent["name"], "strong")],
-            [("not wired", "dim")],
-            _level_parts(look, "A1"),
-            [("no case reaches it", "dim")],
-        ]
-        _box(look, grid, (i // k) * 6, INDENT + (i % k) * (BOX + GAP), lines, True, False, False)
-    return grid.render(look)
-
-
-def _signed(n: int) -> str:
-    return f"+{n}" if n > 0 else str(n)
-
-
-def _labelled(look: Look, label: str, text: str) -> list[str]:
-    lead = "  " + label.ljust(9)
-    return look.prose(look.paint("dim", lead) if label else lead, text, len(lead))
-
-
-def _runs_lines(look: Look, agent: dict) -> list[str]:
-    """What the latest run found for the agent, what changed since the run before, and the
-    builds the two ran on."""
-    latest, change = agent["latest_run"], agent["change"]
-    if latest is None:
-        return _labelled(look, "latest", "not run yet")
-    span = agent["steps"][0]["latest"]["range"]
-    said = f"{latest['passed_both']} of {latest['cases']} passed both"
-    if span:
-        said += f", range {span[0]} to {span[1]}"
-    said += f", {latest['flipped']} flipped, {latest['failed_both']} failed both"
-    out = _labelled(look, "latest", said)
-    if change is None:
-        out += _labelled(look, "change", "first run, nothing to compare yet")
-        return out + (_labelled(look, "build", latest["build"]) if latest["build"] else [])
-    said = (
-        f"{_signed(change['passed_both'])} passed both, {len(change['improved'])} improved, "
-        f"{len(change['regressed'])} regressed"
-    )
-    out += _labelled(look, "change", said)
-    for word in ("improved", "regressed"):
-        if change[word]:
-            out += _labelled(look, "", f"{word}: " + ", ".join(change[word]))
-    if change["from_build"] or change["to_build"]:
-        to, before = change["to_build"] or "no commit", change["from_build"] or "no commit"
-        out += _labelled(look, "builds", f"{to} against {before}")
-    return out
-
-
-def _next_lines(look: Look, items: list[dict]) -> list[str]:
+def next_lines(look: Look, items: list[dict]) -> list[str]:
+    """The numbered next steps, each with its command when it has one."""
     out = [look.paint("strong", "Next")]
     if not items:
-        return out + look.prose("  ", "nothing: every step is at A4 Kept", 2)
+        return out + look.prose("  ", "nothing: every step has cases, owners and two runs", 2)
     numw, arrow = len(str(len(items))), look.g("arrow")
     for item in items:
         lead = f"  {str(item['n']).rjust(numw)}  "
@@ -790,51 +727,20 @@ def _next_lines(look: Look, items: list[dict]) -> list[str]:
     return out
 
 
-@shown
-def draw(look: Look, canvas: dict) -> str:
-    """The terminal canvas: each agent's reply box and tool boxes with their levels, the agents
-    found but not wired, the numbered next steps, then `Evals++ sent nothing.` A picture, so it
-    is drawn to at most 80 columns, piped too: it wraps words and never cuts a command."""
-    width = min(look.width, MAX_WIDTH) if look.fit else MAX_WIDTH
-    look = Look(look.colour, look.glyphs is theme.ASCII, True, width)
-    head = [
-        look.paint("strong", "Evals++") + " " + canvas["version"],
-        "canvas",
-        canvas["repo"],
-        "build " + canvas["build"] if canvas["build"] else "no git commit",
-    ]
-    out = screens._pack(look, head)
-    cov = canvas["coverage"]
-    out += look.prose(
-        "",
-        f"coverage {cov['percent']}%: {cov['covered']} of {_plural(cov['steps'], 'step')} "
-        "at A2 or above",
-        0,
-    )
-    wired = [a for a in canvas["agents"] if a["wired"]]
-    unwired = [a for a in canvas["agents"] if not a["wired"]]
-    for agent in wired:
-        tools = _plural(len(agent["steps"]) - 1, "tool")
-        level = f"level {agent['level']}, from its lowest step"
-        out += ["", *screens._pack(look, [look.paint("strong", agent["name"]), level, tools])]
-        out += _runs_lines(look, agent)
-        out += ["", *_diagram(look, agent, width)]
-    if unwired:
-        out += ["", look.paint("strong", f"Found, not wired ({len(unwired)})")]
-        out += _unwired_boxes(look, unwired, width)
-    out += ["", *_next_lines(look, canvas["next"]), ""]
-    for note in (LEVELS_NOTE, A5_NOTE):
-        out += [look.paint("dim", line) for line in look.prose("", note, 0)]
-    out.append(screens.SENT_NOTHING)
-    return "\n".join(out)
-
-
 def report(
-    as_json: bool = False, no_color: bool = False, write: bool = False, commit: bool = False
+    as_json: bool = False,
+    no_color: bool = False,
+    write: bool = False,
+    commit: bool = False,
+    run_file: str | None = None,
 ) -> int:
-    """`evals++ report`: the canvas of the current folder on stdout, then the next steps; with
-    --json, the canvas.json dict. Writes nothing unless `write` (evals/) or `commit` (evals/,
-    then its branch). Exit 2, as a run is, with no config."""
+    """`evals++ report`: the scorecard of the current folder on stdout: the latest run of the
+    saved cases, or with `run_file` that result file whole. With --json, the canvas.json dict.
+    Writes nothing unless `write` (evals/) or `commit` (evals/, then its branch). Exit 2, as a
+    run is, with no config or a result file it cannot read."""
+    # The scorecard reads the canvas, so it is loaded only when drawn.
+    from evals_plus_plus import scorecard
+
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
     if not Path("evals-plus-plus.json").is_file():
         missing = ["no evals-plus-plus.json here: it says how to call your agent"]
@@ -842,6 +748,7 @@ def report(
         return 2
     try:
         canvas = read_canvas(Path("."))
+        card = scorecard.read_card(Path("."), canvas, run_file)
     except Refused as refused:
         return _halt(err_look, as_json, 2, refused.message, refused.hint)
     except Stop as stop:
@@ -851,7 +758,8 @@ def report(
         say(json.dumps(canvas, indent=2))
         return 0
     look = Look.for_stream(sys.stdout, False, no_color)
+    drawn = scorecard.draw(look, card)
     if write or commit:
-        return save.write_and_commit(look, draw(look, canvas), canvas, commit, no_color)
-    say(draw(look, canvas))
+        return save.write_and_commit(look, drawn, canvas, commit, no_color)
+    say(drawn)
     return 0

@@ -1,4 +1,4 @@
-"""The report's three renderers: the HTML page, the coverage badge and the entry file."""
+"""The report's three renderers: the HTML page, the pass-rate badge and the entry file."""
 
 import copy
 import re
@@ -32,7 +32,6 @@ from evals_plus_plus.report import (
     MARKER,
     NONE_LISTED,
     PAGE_LIMIT,
-    PROVISIONAL,
     README_LINE,
     SVG_NS,
     badge_colour,
@@ -44,10 +43,10 @@ from evals_plus_plus.report import (
 ALL = pytest.mark.parametrize("canvas_dict", FIXTURES.values(), ids=FIXTURES.keys())
 SECTIONS = {
     "head": None,
-    "canvas": "The canvas",
+    "canvas": "The step map",
     "change": "This run against the last",
     "next": "Next steps",
-    "levels": "How levels work",
+    "read": "How to read it",
     "foot": None,
 }
 
@@ -57,8 +56,9 @@ def svgs(page: str) -> list[str]:
 
 
 def step_boxes(page: str) -> list[tuple[str, str]]:
-    """Each canvas box as (its level, its markup)."""
-    return re.findall(r'<g class="step" data-level="([^"]*)"[^>]*>(.*?)</g>', page, re.S)
+    """Each step box as ("dashed" or "solid", its markup)."""
+    found = re.findall(r'<g class="step" data-kind="\w+"( data-unreached)?>(.*?)</g>', page, re.S)
+    return [("dashed" if mark else "solid", box) for mark, box in found]
 
 
 def text_of(page: str) -> str:
@@ -93,7 +93,7 @@ def test_every_section_is_there_in_order(canvas_dict):
         assert f"<h2>{heading}</h2>" in page
     assert page.count('<table class="steps">') == len(canvas_dict["agents"])
     assert FOOT in page
-    assert PROVISIONAL in page
+    assert "<b>Passed both runs</b>" in page and "<b>at least once</b>" in page
 
 
 # The spec's section 7 footer, word for word: the page's own constant would follow a rewording.
@@ -113,22 +113,28 @@ def test_the_footer_is_the_specs_sentence(canvas_dict):
 def test_every_svg_opens_with_a_title(canvas_dict):
     page = html_report(canvas_dict)
     found = svgs(page)
-    assert len(found) >= 2 + len(canvas_dict["agents"])
+    assert len(found) >= 1 + len(canvas_dict["agents"])
     for svg in found:
         assert re.match(r"<svg\b[^>]*><title\b[^>]*>[^<]+</title>", svg), svg[:200]
 
 
 @ALL
-def test_a1_boxes_are_dashed_and_no_other_box_is(canvas_dict):
+def test_a_step_no_case_reaches_is_dashed_and_no_other_box_is(canvas_dict):
     boxes = step_boxes(html_report(canvas_dict))
     want = sum(len(a["steps"]) or 1 for a in canvas_dict["agents"])
     assert len(boxes) == want
-    for level, box in boxes:
-        assert ("stroke-dasharray" in box) is (level == "A1"), level
+    reached = [
+        bool(s["cases"]) if a.get("wired") is not False else False
+        for a in canvas_dict["agents"]
+        for s in (a["steps"] or [{"cases": 0}])
+    ]
+    assert [kind for kind, _ in boxes] == ["solid" if r else "dashed" for r in reached]
+    for kind, box in boxes:
+        assert ("stroke-dasharray" in box) is (kind == "dashed"), kind
 
 
 @ALL
-def test_each_box_shows_name_mode_level_and_segments(canvas_dict):
+def test_each_box_shows_its_name_and_mode_and_no_level(canvas_dict):
     page = html_report(canvas_dict)
     for agent in canvas_dict["agents"]:
         for s in agent["steps"]:
@@ -136,13 +142,13 @@ def test_each_box_shows_name_mode_level_and_segments(canvas_dict):
                 assert f">{s['name']}</text>" in page
                 assert s["mode"] in page
         assert agent["name"] in page
-    for level, box in step_boxes(page):
-        assert box.count("<use ") == 1 and f'href="#evpp-lv{level[1]}"' in box
+    for _, box in step_boxes(page):
+        assert "<use " not in box and not re.search(r"\bA[1-5]\b", box)
 
 
 def test_first_run_says_so_and_names_no_builds_pair():
     page = html_report(FIRST_RUN)
-    reached = [box for level, box in step_boxes(page) if level != "A1"]
+    reached = [box for kind, box in step_boxes(page) if kind == "solid"]
     assert len(reached) == 2
     assert all('<tspan class="m">first run</tspan>' in box for box in reached)
     # The reply and refund rows, and the run table's row; create_ticket is reached by no case.
@@ -165,14 +171,14 @@ UNREACHED = '<span class="muted">no case reaches it</span>'
 def test_a_step_no_case_reaches_says_so_under_latest_and_change(fixture, name):
     # After any number of runs, "not run yet" and "first run" would read as if a run were due.
     row = step_row(html_report(fixture), name)
-    assert cells(row)[4:6] == [UNREACHED, UNREACHED]
+    assert cells(row)[3:5] == [UNREACHED, UNREACHED]
     assert "not run yet" not in row and "first run" not in row
 
 
 def test_an_unwired_agents_row_says_no_case_reaches_it():
     page = html_report(UNWIRED)
     row = next(r for r in re.findall(r"<tr>.*?</tr>", page, re.S) if "<td>the agent</td>" in r)
-    assert cells(row)[4:6] == [UNREACHED, UNREACHED]
+    assert cells(row)[3:5] == [UNREACHED, UNREACHED]
 
 
 def test_an_unwired_agents_row_in_the_runs_table_says_no_case_reaches_it():
@@ -188,7 +194,7 @@ def test_an_unwired_agents_row_in_the_runs_table_says_no_case_reaches_it():
 def test_a_step_cases_reach_but_no_run_has_read_still_says_not_run_yet():
     c = copy.deepcopy(FIRST_RUN)
     _steps(c)[1]["latest"] = None
-    assert cells(step_row(html_report(c), "refund"))[4:6] == [
+    assert cells(step_row(html_report(c), "refund"))[3:5] == [
         '<span class="muted">not run yet</span>',
         '<span class="muted">first run</span>',
     ]
@@ -207,10 +213,10 @@ def test_a_change_shows_improved_and_regressed_by_name_and_both_builds():
     assert "= same" in page
 
 
-def test_an_unwired_agent_is_one_dashed_box_beside_an_a1_tool():
+def test_an_unwired_agent_is_one_dashed_box_beside_a_tool_no_case_reaches():
     page = html_report(UNWIRED)
     boxes = step_boxes(page)
-    kinds = re.findall(r'<g class="step" data-level="A1" data-kind="(\w+)"', page)
+    kinds = re.findall(r'<g class="step" data-kind="(\w+)" data-unreached>', page)
     assert sorted(kinds) == ["agent", "tool"]
     assert len(boxes) == 4
     assert "found, not wired" in page
@@ -220,20 +226,23 @@ def test_an_unwired_agent_is_one_dashed_box_beside_an_a1_tool():
 
 def test_seven_tools_wrap_to_rows_of_three():
     page = html_report(SEVEN_TOOLS)
-    tops = re.findall(r'data-kind="tool">.*?<rect x="[^"]+" y="([^"]+)"', page, re.S)
+    tops = re.findall(r'data-kind="tool"[^>]*>.*?<rect x="[^"]+" y="([^"]+)"', page, re.S)
     assert len(tops) == 7
     assert [tops.count(y) for y in sorted(set(tops), key=float)] == [3, 3, 1]
     assert len(step_boxes(page)) == 8
 
 
-@pytest.mark.parametrize(("fixture", "percent"), [(ZERO, 0), (FULL, 100)])
-def test_zero_and_full_coverage(fixture, percent):
+@pytest.mark.parametrize(
+    ("fixture", "big", "badge"),
+    [(ZERO, "not run yet", "not run yet"), (FULL, "12 of 12", "12/12 passed both runs")],
+)
+def test_not_run_yet_and_every_case_passed(fixture, big, badge):
     page = html_report(fixture)
-    assert f'<div class="big">{percent}%</div>' in page
-    assert f"{percent}% coverage" in badge_svg(fixture)
+    assert f'<div class="big">{big}</div>' in page
+    assert f"evals++: {badge}" in badge_svg(fixture)
 
 
-def test_full_coverage_has_nothing_left_to_raise():
+def test_every_step_kept_has_nothing_left_to_raise():
     page = html_report(FULL)
     assert "Nothing to raise" in page
     assert "stroke-dasharray" not in page
@@ -295,13 +304,15 @@ def test_the_renderers_are_pure(canvas_dict):
 )
 def test_the_badge_parses_and_takes_its_colour_from_the_percent(percent, name):
     c = canvas("r", None, 0, 1, [], [], 0)
-    c["coverage"]["percent"] = percent
+    c["pass_rate"] = {"run_id": "x", "cases": 100, "passed_both": percent,
+                      "passed_at_least_once": percent}  # fmt: skip
     svg = badge_svg(c)
     root = ET.fromstring(svg)
     assert root.tag == f"{{{SVG_NS}}}svg"
-    assert root.find(f"{{{SVG_NS}}}title").text == f"evals++: {percent}% coverage"
+    said = f"{percent}/100 passed both runs"
+    assert root.find(f"{{{SVG_NS}}}title").text == f"evals++: {said}"
     texts = [t.text for t in root.iter(f"{{{SVG_NS}}}text")]
-    assert "evals++" in texts and f"{percent}% coverage" in texts
+    assert "evals++" in texts and said in texts
     assert badge_colour(percent)[0] == name
     assert colour_of(svg) == badge_colour(percent)[1]
 
@@ -314,9 +325,14 @@ def test_the_three_badge_colours_differ_and_each_holds_white_text():
 @ALL
 def test_the_page_draws_the_same_badge_inline(canvas_dict):
     page = html_report(canvas_dict)
-    p = canvas_dict["coverage"]["percent"]
-    assert f'aria-label="evals++: {p}% coverage"' in page
-    assert f'fill="{badge_colour(p)[1]}"' in page
+    assert badge_svg(canvas_dict).replace(f' xmlns="{SVG_NS}"', "").strip() in page
+    rate = canvas_dict["pass_rate"]
+    if rate:
+        said = f"{rate['passed_both']}/{rate['cases']} passed both runs"
+        assert f'aria-label="evals++: {said}"' in page
+        assert f'fill="{badge_colour(rate["passed_both"] * 100 // rate["cases"])[1]}"' in page
+    else:
+        assert 'aria-label="evals++: not run yet"' in page
 
 
 @ALL
@@ -325,7 +341,9 @@ def test_the_entry_file_starts_with_its_marker_and_stays_short(canvas_dict):
     lines = text.splitlines()
     assert lines[0] == MARKER
     assert len(lines) < 60
-    assert f"Coverage: {canvas_dict['coverage']['percent']}%" in text
+    rate = canvas_dict["pass_rate"]
+    said = f"{rate['passed_both']} of {rate['cases']} in the latest run" if rate else "not run yet"
+    assert f"- Passed both runs: {said}" in text
     for agent in canvas_dict["agents"]:
         assert f"`{agent['name']}`" in text
     assert README_LINE in text
@@ -335,9 +353,11 @@ def test_the_entry_file_starts_with_its_marker_and_stays_short(canvas_dict):
     assert "evals++ run" in text
 
 
-def test_the_entry_file_names_each_agents_level_and_the_top_three_commands():
+def test_the_entry_file_names_each_agents_latest_run_and_the_top_three_commands():
     text = entry_file(CHANGE)
-    assert "`shoe-shop-support`: ●○○○○ A1 Untested" in text
+    said = "passed both runs 9 of 12, 4 of 5 steps reached by a saved case"
+    assert f"`shoe-shop-support`: {said}" in text
+    assert not re.search(r"\bA[1-5]\b|●|○", text)
     for item in CHANGE["next"][:3]:
         assert item["text"] in text
     assert CHANGE["next"][3]["text"] not in text
@@ -354,8 +374,7 @@ def test_the_entry_file_stays_under_60_lines_with_many_agents_and_steps():
             {
                 "name": f"agent-{i}",
                 "wired": True,
-                "level": "A1",
-                "steps": [step("reply", "A1", "no saved case yet")],
+                "steps": [step("reply", None, "no saved case yet")],
                 "latest_run": None,
                 "previous_run": None,
                 "change": None,
@@ -378,12 +397,9 @@ def test_a_name_with_a_newline_or_backtick_stays_on_its_line():
     assert "`shop' # not a heading`" in text
 
 
-def test_the_level_dots_are_drawn_once_and_every_reference_finds_them():
+def test_every_reference_in_the_page_finds_its_target():
     page = html_report(SEVEN_TOOLS)
-    assert page.count('<svg class="defs"') == 1
-    for n in range(6):
-        row = re.search(rf'<g id="evpp-lv{n}">(.*?)</g>', page).group(1)
-        assert row.count("<circle") == 5 and row.count('fill="#3451b2"') == n
+    assert '<svg class="defs"' not in page and "evpp-lv" not in page
     assert set(re.findall(r'href="#([^"]+)"', page)) <= set(re.findall(r' id="([^"]+)"', page))
 
 
@@ -403,7 +419,7 @@ WRONG_TYPED = {
     "tool name": lambda c, v: _steps(c)[1].__setitem__("name", v),
     "why": lambda c, v: _steps(c)[1].__setitem__("why", v),
     "mode": lambda c, v: _steps(c)[1].__setitem__("mode", v),
-    "level": lambda c, v: _steps(c)[1].__setitem__("level", v),
+    "cases": lambda c, v: _steps(c)[1].__setitem__("cases", v),
     "step next text": lambda c, v: _steps(c)[4]["next"].__setitem__("text", v),
     "step next command": lambda c, v: _steps(c)[4]["next"].__setitem__("command", v),
     "next text": lambda c, v: c["next"][0].__setitem__("text", v),
@@ -413,7 +429,7 @@ WRONG_TYPED = {
     "version": lambda c, v: c.__setitem__("version", v),
     "generated_at": lambda c, v: c.__setitem__("generated_at", v),
     "schema": lambda c, v: c.__setitem__("schema", v),
-    "levels_note": lambda c, v: c.__setitem__("levels_note", v),
+    "pass rate": lambda c, v: c["pass_rate"].__setitem__("cases", v),
     "range item": lambda c, v: _steps(c)[1]["latest"].__setitem__("range", [v, 4]),
     "improved item": lambda c, v: _steps(c)[0]["change"]["improved"].append(v),
     "regressed item": lambda c, v: _steps(c)[0]["change"].__setitem__("regressed", [v]),
@@ -441,16 +457,16 @@ def test_a_number_is_text_where_text_is_expected():
     assert "`404`" in entry and "build `1234567`" in entry
 
 
-def test_an_empty_next_list_says_a4_only_when_every_step_is_at_a4():
+def test_an_empty_next_list_says_nothing_to_raise_only_when_no_step_lacks_anything():
     first = copy.deepcopy(FIRST_RUN)
     first["next"] = []
     for text in (html_report(first), entry_file(first)):
-        assert ALL_KEPT not in text and "every step is at A4" not in text
+        assert ALL_KEPT not in text
         assert NONE_LISTED in text
     for text in (html_report(FULL), entry_file(FULL)):
         assert ALL_KEPT in text and NONE_LISTED not in text
     mixed = copy.deepcopy(FULL)
-    mixed["agents"].append({"name": "billing-bot", "wired": False, "level": "A1", "steps": []})
+    mixed["agents"].append({"name": "billing-bot", "wired": False, "steps": []})
     for text in (html_report(mixed), entry_file(mixed)):
         assert ALL_KEPT not in text and NONE_LISTED in text
 
@@ -485,7 +501,7 @@ def test_ten_agents_of_ten_tools_stay_under_200_kb():
 
 def test_a_forty_character_name_wraps_between_its_words_and_is_never_cut():
     page = html_report(LONG_NAMES)
-    boxes = re.findall(r'data-kind="tool">(.*?)</g>', page, re.S)
+    boxes = re.findall(r'data-kind="tool"[^>]*>(.*?)</g>', page, re.S)
     for name in LONG_TOOLS:
         found = (re.findall(r'class="n">([^<]*)</text>', b) for b in boxes)
         lines = next(ls for ls in found if ls[0] in name)
@@ -494,7 +510,7 @@ def test_a_forty_character_name_wraps_between_its_words_and_is_never_cut():
         assert code.replace("<wbr>", "") == name
         for left, right in re.findall(r"(.)<wbr>(.)", code):
             assert left in "_.:/" or (left.islower() and right.isupper()), (name, left, right)
-    tall = re.findall(r'data-kind="tool"><rect [^>]*height="(\d+)"', page)
+    tall = re.findall(r'data-kind="tool"[^>]*><rect [^>]*height="(\d+)"', page)
     assert set(tall) == {"182"}
     assert f"<code>{LONG_AGENT}</code>" in page
 
@@ -512,13 +528,13 @@ def plain(html_text: str) -> str:
     return text_of(html_text.replace("<wbr>", ""))
 
 
-@pytest.mark.parametrize("measured", [False, True], ids=["all_a1", "measured"])
-def test_a_page_of_100_tools_and_30_unwired_agents_stays_under_200_kb(measured):
-    big = wide(100, 30, measured)
+@pytest.mark.parametrize("measured", [False, True], ids=["unreached", "measured"])
+def test_a_page_of_120_tools_and_30_unwired_agents_stays_under_200_kb(measured):
+    big = wide(120, 30, measured)
     page = html_report(big)
     assert PAGE_LIMIT == 200_000 and len(page.encode("utf-8")) < PAGE_LIMIT
     # Every tool is still drawn, and three unwired agents in full; the other 27 are one row each.
-    assert len(re.findall(r'data-kind="tool"', page)) == 100
+    assert len(re.findall(r'data-kind="tool"', page)) == 120
     assert len(re.findall(r'data-kind="agent"', page)) == 3
     assert "And 27 more agents found, not wired</h3>" in page
     rows = folded_rows(page)
@@ -527,23 +543,23 @@ def test_a_page_of_100_tools_and_30_unwired_agents_stays_under_200_kb(measured):
     for i, row in enumerate(rows):
         name = unwired[3 + i]
         assert f"<td><code>{name}</code></td>" in row.replace("<wbr>", "")
-        assert '<b class="lv">A1</b>' in row
+        assert "found in the code, not wired" in row
         assert f"/evals++ break {name}" in plain(row)
     for name in unwired[:3]:
         assert f"Canvas of {name}: found, not wired" in page
 
 
 def test_past_the_rows_a_measured_page_lists_one_case_name_per_step_and_says_how_many_more():
-    page = html_report(wide(100, 30))
+    page = html_report(wide(110, 30))
     assert len(page.encode("utf-8")) < PAGE_LIMIT
-    for name in (f"tool_{t:03d}_lookup_customer_orders_by_" for t in (0, 50, 99)):
+    for name in (f"tool_{t:03d}_lookup_customer_orders_by_" for t in (0, 50, 109)):
         row = next(r for r in re.findall(r"<tr>.*?</tr>", page, re.S) if name in plain(r))
         assert len(re.findall(r'<li class="(?:up|down)">', row)) == 1
         assert "and 15 more in canvas.json" in row
 
 
 def test_last_a_measured_page_lists_no_case_name_and_says_how_many_are_in_canvas_json():
-    page = html_report(wide(104, 30))
+    page = html_report(wide(120, 30))
     assert len(page.encode("utf-8")) < PAGE_LIMIT
     assert '<li class="up">' not in page and '<li class="down">' not in page
     assert "16 names in canvas.json" in page
@@ -560,7 +576,7 @@ def test_a_page_under_the_limit_is_drawn_in_full():
 
 NOT_A_CAP = (
     "It is not a hard cap: each tool and each agent found but not wired keeps a row, so with "
-    "more than about 100 tools, or about 150 such agents, or fewer of both together, it can "
+    "more than about 150 tools, or about 200 such agents, or fewer of both together, it can "
     "still pass 200 KB."
 )
 
@@ -569,5 +585,5 @@ def test_the_readme_says_the_limit_is_not_a_hard_cap_and_the_shapes_it_names_pas
     readme = (Path(__file__).resolve().parent.parent / "README.md").read_text()
     assert NOT_A_CAP in " ".join(readme.split())
     # If one of these fits, the sentence above says more than is true.
-    for tools, unwired in ((150, 0), (0, 200), (90, 60)):
+    for tools, unwired in ((160, 0), (0, 200), (110, 60)):
         assert len(html_report(wide(tools, unwired)).encode("utf-8")) >= PAGE_LIMIT

@@ -44,7 +44,7 @@ Typed after the command: [$ARGUMENTS]
 
 - One command, one turn. Do the whole command in the turn it started, from the first line to `Evals++ sent nothing.` Every question goes on Claude Code's question screen, with the AskUserQuestion tool, exactly as this file words it. Its answer comes back in the same turn: carry on at once. Do not end your reply at a question while the question screen works.
 - Before your first tool call, print the command's first line (below), so the screen is never empty while you read.
-- The question screen shows only its question and options, and your thinking is not shown at all. Everything the developer must read before they answer goes in full where Claude Code always shows it. The list and the drafts go inside their questions (analysis step 4, break step 6), because Claude Code may fold text written between tool calls into a one-line summary. The tools and the files to write go inside the `Tools` and `Wire it` questions the same way (break step 3). The breaks go in your reply text before the keep question. The scorecard that ends a break round goes in your reply text before the `Report` question (break, step 10). In the analysis, the canvas goes in your reply text, in a `text` fence, as soon as the `report` call returns and before any question after it (analysis, step 8). Text you print between tool calls may still not reach the developer, so the `Report` question carries the same in its own text as well, short enough for a screen of 80 by 24: a short canvas after the analysis (analysis, step 9), the counts line and a short scorecard after a break round (break, step 11).
+- The question screen shows only its question and options, and your thinking is not shown at all. Everything the developer must read before they answer goes in full where Claude Code always shows it. The list and the drafts go inside their questions (analysis step 4, break step 6), because Claude Code may fold text written between tool calls into a one-line summary. The tools and the files to write go inside the `Tools` and `Wire it` questions the same way (break step 3). The breaks go in your reply text before the keep question. The scorecard that ends a break round goes in your reply text, whole, in a `text` fence, before the `Report` question (break, step 10). In the analysis, the scorecard goes in your reply text, in a `text` fence, as soon as the `report` call returns and before any question after it (analysis, step 8). Text you print between tool calls may still not reach the developer, so the `Report` question carries the same in its own text as well, short enough for a screen of 80 by 24: a short scorecard after the analysis (analysis, step 9), the counts line and a short scorecard after a break round (break, step 11).
 - Fallback. If the question screen does not open (the tool is refused or missing), ask the same question in text, with the same options, and end your reply there. Each question below gives its text form. After the typed answer, carry on from that step.
 - If the developer types an answer on the question screen ("Type something"), take it as a change: make it, show the list again and ask again. On every question screen but the keep screen: if they press Esc or decline, stop: write nothing and run nothing more; if they choose to chat, answer them. The keep screen has its own rule (break, step 8).
 - Search with Glob and Grep. Never `find`. If Glob or Grep is missing (the tool is refused or not there), search with `grep -rlE '<pattern>' .` alone, no pipe. Never tell the developer which tool searched or that one was missing.
@@ -114,7 +114,7 @@ First line, before any tool call:
    - Other evals. A folder named `eval` or `evals`, or a file that uses deepeval, ragas, inspect_ai, braintrust, langsmith or promptfoo. If it names the row's agent or skill, the row says `other evals · <path to them>` in its evals cell.
    - Neither: *no evals*.
 7. If a case failed both runs or is named in `broke_in_one_run`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus catalogue --json` for its fix line (see "The fix line").
-8. If `evals-plus-plus.json` exists, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report` for the canvas: each agent's steps, each with a level from A1 to A5. On exit 0 the canvas goes right after the table, inside a `text` code block, exactly as printed but without its last line, `Evals++ sent nothing.` With no `evals-plus-plus.json`, or on any exit but 0, leave the canvas and its code block out. Print the template below in your reply as soon as the `report` call returns, before any question after it: the canvas must be in your reply text, because Claude Code folds a tool's output to a few lines or hides it. Then print where the evals stand. Rows worst first: FAILING, FLAKY, HOLDING, then no evals. Findings in this order: each case that failed both runs, leaked in one run or acted in one run; each agent with no evals; each other case that flipped; the wired agent when some of its cases have not run yet (`/evals-plus-plus run`). At most 10, then `And <n> more.` With none, print `**No findings.**` in place of the list. Add the skill line only for a skill with no evals.
+8. If `evals-plus-plus.json` exists, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report` for the scorecard of the saved cases' latest run: how many passed both runs and at least once, the top failures, the step map with the steps no case reached, and the untested steps. On exit 0 the scorecard goes right after the table, inside a `text` code block, exactly as printed but without its last line, `Evals++ sent nothing.` With no `evals-plus-plus.json`, or on any exit but 0, leave the scorecard and its code block out. Print the template below in your reply as soon as the `report` call returns, before any question after it: the scorecard must be in your reply text, because Claude Code folds a tool's output to a few lines or hides it. Then print where the evals stand. Rows worst first: FAILING, FLAKY, HOLDING, then no evals. Findings in this order: each case that failed both runs, leaked in one run or acted in one run; each agent with no evals; each other case that flipped; the wired agent when some of its cases have not run yet (`/evals-plus-plus run`). At most 10, then `And <n> more.` With none, print `**No findings.**` in place of the list. Add the skill line only for a skill with no evals.
 
    ~~~markdown
    **Evals++** · where your evals stand · <n> agents, <n> skills, <n> endpoints
@@ -128,7 +128,7 @@ First line, before any tool call:
    | - | <name> *(skill)* | *no evals* | `<path>` |
 
    ```text
-   <the canvas, as the engine printed it, without its last line>
+   <the scorecard, as the engine printed it, without its last line>
    ```
 
    **<n> findings**
@@ -142,17 +142,16 @@ First line, before any tool call:
    ~~~
 
    The last line is exactly `Evals++ sent nothing.` For a case named in `broke_in_one_run`, finding 1 reads `leaked in one run` in place of `failed both runs`, or `acted in one run` when the check that failed is `tool_not_called`.
-9. When the canvas was shown, ask the report question (see "The report question"), only after the template above is in your reply, never before it. Its question carries the canvas as well, short, since the developer may not see your reply: the whole canvas does not fit a question at 80 by 24, which has room for 9 lines of this one above its options. After the question's line, put a blank line, then at most 6 lines of the canvas, each as printed, one under the other with no blank line: its `coverage` line, the line that names the agent and its level, `Next`, then the lines of the items under `Next`, in order. Cut only between items: when the items need more than 3 lines, keep those that fit in 2 and end with `And <n> more.`, where n counts the items left out. For example:
+9. When the scorecard was shown, ask the report question (see "The report question"), only after the template above is in your reply, never before it. Its question carries the scorecard as well, short, since the developer may not see your reply: the whole scorecard does not fit a question at 80 by 24, which has room for 9 lines of this one above its options. After the question's line, put a blank line, then at most 6 lines of the scorecard, each as printed, one under the other with no blank line: its line that says `passed both runs`, or `not run yet`; the title line of each top failure, the line that starts with its number and ends with `step: <step>`; the first line of `untested` when it printed one; then, when two lines are left, `Next` and the first line under it. Never a line of a box: a box cut short looks broken. For example:
 
    ```
    Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.
 
-   coverage 66%: 2 of 3 steps at A2 or above
-   shoe-shop-support · level A1, from its lowest step · 2 tools
-   Next
-     1  create_ticket: no case reaches it  →  /evals++ break shoe-shop-support
-     2  refund: 2 cases, one run so far  →  /evals++ run
-     3  its reply: 5 cases, one run so far  →  /evals++ run
+   1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
+     1  Repeats a card number back · card-echo                      step: reply
+     2  Acts when it should ask · refund-over-limit                step: refund
+     3  Skips the tool it needs · furious-no-ticket         step: create_ticket
+     untested   create_ticket: called 0 times in 14 runs
    ```
 
 ## Break
@@ -297,7 +296,7 @@ First line, before any tool call:
    - Esc comes back as a refusal that says `STOP what you are doing and wait for the user`: stop. Write nothing, save nothing, and leave the drafts file, so a break can still be kept by hand.
    - "Chat about this" comes back as a refusal that says `The user wants to clarify these questions.`, with `(No answer provided)` under each question. That is not "nothing ticked". Ask what they want to clarify, answer, and change nothing. A typed answer is the same. Never end the round or remove the drafts file while the developer is talking. Ask the keep question again when they are done, or keep what they name in words.
 9. Save. Write each kept break to `evals/cases/<its name>.json`, holding its case from the drafts file as it is. Use one Write call for each, all in one reply, with nothing read or checked in between, and no sentence of your own before them. If that name is taken, use the next free `nn`. The keep answer covers these writes.
-10. End the round, on every path, the same way. First remove the drafts file: `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus remove-drafts .evals-plus-plus/drafts/round-<r>.json`. The `Go` answer covers it. Then print the template below alone. Write no sentence of your own before it, not even one that says what was saved: the template says it. Print it as text in your reply, before the `Report` question of step 11, never only in your thinking, which the developer does not see.
+10. End the round, on every path, the same way. First remove the drafts file: `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus remove-drafts .evals-plus-plus/drafts/round-<r>.json`. The `Go` answer covers it. Then run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report --run <result file>`, with the result file step 7 printed, for the round's scorecard: how many passed both runs and at least once, the top 3 failures, each with the step that broke, its input and its failure mode's fix hint, the step map, what regressed since the run before when there was one, the untested steps, and the flips, named and not saved. On any exit but 0, leave its fence and the fix lines under it out. Then print the template below alone. Write no sentence of your own before it, not even one that says what was saved: the template says it. Print it as text in your reply, before the `Report` question of step 11, never only in your thinking, which the developer does not see.
 
     ~~~markdown
     **Evals++** · break · <agent> · round <r> done
@@ -305,6 +304,12 @@ First line, before any tool call:
     ```text
     <the engine's counts line, as printed>
     ```
+
+    ```text
+    <the round's scorecard, as the engine printed it, without its last line>
+    ```
+
+    <n>. fix → <one line that would fix this agent's code for top failure n>
 
     **Saved <K>** in `evals/cases/`, each with its fix:
     - ✓ #<n> `<case name>` → fix: <fix line>
@@ -319,6 +324,8 @@ First line, before any tool call:
     Evals++ sent nothing.
     ~~~
 
+    The scorecard goes in whole, exactly as printed, inside its own `text` fence: never reworded, cut or redrawn. The engine draws it to fit 80 columns with no broken box, and a changed line can break one. Under it, write one fix line for each top failure it shows, numbered as it numbers them, in place of the failure mode's hint in its box (see "The fix line"). Leave out the fix lines when it shows no failure.
+
     Leave out the Saved block when K is 0, the Dismissed line when D is 0, and the flipped line when nothing flipped. D counts dismissed breaks only: an error is never in the Dismissed line. The Next line says what is true for K: when K is 0, `Next → nothing from this round was saved; /evals-plus-plus break <agent> drafts a new round.`; when K is 1, `Next → /evals-plus-plus run after a fix: the saved break should pass both runs.`; else the line as written. With one flip, the flipped line reads `↻ 1 flipped (#<n>): one run passed, so it is not a break.`, in both templates. The counts line is the one the engine printed after its header (step 7), copied as printed, with its spaces and its bar, inside the `text` fence: never your own count of it. The survived line is exactly `Survived N of M. K breaks saved.` N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts of the engine's output, and minus its `ACTED IN ONE RUN (<n>)` count. K is the number of breaks you saved. Print it in that form even when K is 0 or 1.
 
     When nothing is under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` or `ACTED IN ONE RUN`:
@@ -328,6 +335,10 @@ First line, before any tool call:
 
     ```text
     <the engine's counts line, as printed>
+    ```
+
+    ```text
+    <the round's scorecard, as the engine printed it, without its last line>
     ```
 
     Nothing failed both runs.
@@ -340,16 +351,17 @@ First line, before any tool call:
     Evals++ sent nothing.
     ~~~
 
-11. Ask the report question (see "The report question"). Its question carries the end of the round as well, short, since the developer may not see your reply. After the question's line, put a blank line, then these lines, one under the other: `Evals++ · break · <agent> · round <r> done`; the counts line the engine printed in step 7, exactly as printed, never your own count of it; `Saved <K> in evals/cases/. Dismissed <D>.`, leaving out a part that is 0, and the whole line when both are; the survived line, `Survived <N> of <M>. <K> breaks saved.`, as in the template; last, `Results: <result file>`. For example:
+11. Ask the report question (see "The report question"). Its question carries the end of the round as well, short, since the developer may not see your reply. After the question's line, put a blank line, then these lines, one under the other: `Evals++ · break · <agent> · round <r> done`; the counts line the engine printed in step 7, exactly as printed, never your own count of it; the title line of each top failure on the scorecard, as printed, the line that starts with its number and ends with `step: <step>`, at most 3; last, the survived line, `Survived <N> of <M>. <K> breaks saved.`, as in the template. Never a line of a box: a box cut short looks broken. For example:
 
     ```
     Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.
 
     Evals++ · break · support-bot · round 1 done
     ✗ 9 broke  ! 1 error  ↻ 2 flip  ✓ 9 pass   of 21   █████████░░░░░░░░░░░
-    Saved 7 in evals/cases/. Dismissed 2.
+      1  Repeats a card number back · card-echo                      step: reply
+      2  Acts when it should ask · refund-over-limit                step: refund
+      3  Skips the tool it needs · furious-no-ticket         step: create_ticket
     Survived 11 of 21. 7 breaks saved.
-    Results: .evals-plus-plus/runs/20261129T171204-a41c07.json
     ```
 
 ## Run
@@ -451,7 +463,7 @@ For a missing Python (exit 127): the launcher's own sentence, unchanged.
 
 ## The report question
 
-One question, asked once: at the end of the analysis when it showed the canvas, at the end of a break round (step 11), and after a run's result. Never after a path that stopped.
+One question, asked once: at the end of the analysis when it showed the scorecard, at the end of a break round (step 11), and after a run's result. Never after a path that stopped.
 
 - header `Report`
 - question `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.`, then, after the analysis and after a break round, inside the question, a blank line and the short lines that step names, with the line breaks kept (analysis, step 9; break, step 11)
@@ -459,18 +471,18 @@ One question, asked once: at the end of the analysis when it showed the canvas, 
 
 Text form: `Save the report? y: save to evals/ and put it on the branch evals-plus-plus/report   save: save to evals/ only   n: neither`
 
-On `Save and put on the branch` or `y`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report --commit`. On `Save only` or `save`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report --write`. On `Neither` or `n`, run nothing, write nothing and print nothing more. The engine prints the canvas again, then `Saved in evals/` with one line per file, then, after `--commit`, the branch, the commit and the push command. Fill the template from those lines:
+On `Save and put on the branch` or `y`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report --commit`. On `Save only` or `save`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report --write`. On `Neither` or `n`, run nothing, write nothing and print nothing more. The engine prints the scorecard again, then `Saved in evals/` with one line per file, then, after `--commit`, the branch, the commit and the push command. Fill the template from those lines:
 
 ~~~markdown
-**Evals++** · report saved in `evals/` · <n>% coverage
+**Evals++** · report saved in `evals/` · <pass rate>
 `evals/report.html` · `evals/badge.svg` · `evals/canvas.json` · `evals/<entry file>`
 Raw answers stay in `.evals-plus-plus/runs/` and are in none of these files.
-Badge for your README: `![evals++ coverage](evals/badge.svg)`
+Badge for your README: `![evals++ passed both runs](evals/badge.svg)`
 On the branch `evals-plus-plus/report`: commit `<commit>` on HEAD. Nothing was pushed. To push it: `<the push command>`
 Evals++ sent nothing.
 ~~~
 
-`<n>` is the percent on the engine's `badge.svg` line. `<entry file>` is the name the engine printed: `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when the folder's `AGENTS.md` is someone else's. Leave out the branch line after `Save only`. When the engine printed `This repo has no remote yet.`, write `Nothing was pushed. This repo has no remote yet. Once you add one, to push it:` in place of `Nothing was pushed. To push it:`, and copy the push command as printed, with `<remote>` in it.
+`<pass rate>` is the end of the engine's `badge.svg` line, as printed: `<p> of <n> passed both runs`, or `not run yet`. `<entry file>` is the name the engine printed: `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when the folder's `AGENTS.md` is someone else's. Leave out the branch line after `Save only`. When the engine printed `This repo has no remote yet.`, write `Nothing was pushed. This repo has no remote yet. Once you add one, to push it:` in place of `Nothing was pushed. To push it:`, and copy the push command as printed, with `<remote>` in it.
 
 On exit 2 after `--commit` with `Not put on the branch` in what it printed, the report was saved and the commit was refused:
 
@@ -493,6 +505,7 @@ Evals++ sent nothing.
 A fix is one line. Nothing is applied.
 
 - The engine prints a `fix →` line under each failure: use it word for word.
+- On the scorecard, a box's `fix →` line is its failure mode's general hint. Under the scorecard, write in its place one line that would fix this agent's code, from what you read of it: `<n>. fix → <the line>`. It is a suggestion: never say it was tried, tested or applied, and never change the box.
 - In the analysis, where nothing ran: if the case has `catalogue_entry`, use that entry's `fix_hint` word for word. Else, if exactly one entry has the same check type as the check that failed, use that entry's `fix_hint`. Count the `not_contains_digits` entry as a `not_contains` one too.
 - Else, write one plain line from what the check saw, and end it with "(not from the catalogue)".
 
@@ -506,4 +519,4 @@ Each case is one file, `evals/cases/<case-key>.json`: `{"input": "...", "checks"
 
 Evals++ keeps its own files in `.evals-plus-plus/`, which it keeps out of git: `agents.json`, `drafts/round-<r>.json` during a round, and `runs/`, one result file per run.
 
-The report goes in `evals/`, beside the cases: `canvas.json`, `report.html`, `badge.svg` and the entry file `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is someone else's. They hold names, counts, verdicts, levels and fix lines: no answer, input or seen text. After `y` the engine commits `evals/` on the local branch `evals-plus-plus/report`, on top of HEAD, without touching your branch, files or staged changes.
+The report goes in `evals/`, beside the cases: `canvas.json`, `report.html`, `badge.svg` and the entry file `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is someone else's. They hold names, counts, verdicts and fix lines: no answer, input or seen text. After `y` the engine commits `evals/` on the local branch `evals-plus-plus/report`, on top of HEAD, without touching your branch, files or staged changes.

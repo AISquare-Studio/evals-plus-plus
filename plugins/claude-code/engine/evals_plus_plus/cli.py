@@ -16,7 +16,7 @@ from evals_plus_plus.look import Look
 FLAGS = {
     "run": {"--cases", "--json", "--no-color", "--exit-zero"},
     "catalogue": {"--json", "--no-color"},
-    "report": {"--json", "--no-color", "--write", "--commit"},
+    "report": {"--json", "--no-color", "--write", "--commit", "--run"},
 }
 
 
@@ -75,6 +75,7 @@ def _main() -> int:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
     write = commit = False
+    run_file = None
     while rest:
         flag = rest.pop(0)
         if flag not in FLAGS[command]:
@@ -91,6 +92,10 @@ def _main() -> int:
             if not rest or rest[0].startswith("--"):
                 return _refuse("--cases needs a drafts file or a folder after it.", no_color)
             case_dir = Path(rest.pop(0))
+        elif flag == "--run":
+            if not rest or rest[0].startswith("--"):
+                return _refuse("--run needs a result file after it.", no_color)
+            run_file = rest.pop(0)
     if command == "catalogue":
         return catalogue(as_json, no_color)
     if command == "report":
@@ -98,5 +103,8 @@ def _main() -> int:
             # One line, as every other refusal of a report that is not written.
             said = "evals++ report --json does not go with --write or --commit. Nothing ran."
             return save.refuse(said, no_color)
-        return report(as_json, no_color, write, commit)
+        if run_file is not None and (as_json or write or commit):
+            said = "evals++ report --run goes alone: it only prints. Nothing ran."
+            return save.refuse(said, no_color)
+        return report(as_json, no_color, write, commit, run_file)
     return run(case_dir, as_json, no_color, exit_zero)

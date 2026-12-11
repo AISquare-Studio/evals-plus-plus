@@ -536,15 +536,15 @@ def test_every_refusal_has_its_own_reason():
     assert len(set(reasons)) == len(reasons)
 
 
-def test_the_message_names_the_coverage_and_each_agents_level():
+def test_the_message_names_the_pass_rate_and_each_agent():
     canvas = {
-        "coverage": {"covered": 2, "steps": 3, "percent": 66},
-        "agents": [{"name": "shoe-shop-support", "level": "A1"}, {"name": "desk", "level": "A3"}],
+        "pass_rate": {"run_id": "r", "cases": 5, "passed_both": 2, "passed_at_least_once": 3},
+        "agents": [{"name": "shoe-shop-support"}, {"name": "desk"}],
     }
-    assert report_message(canvas) == "evals++ report: 66% coverage, shoe-shop-support A1, desk A3"
-    assert report_message({"coverage": {"percent": 0}, "agents": []}) == (
-        "evals++ report: 0% coverage"
+    assert report_message(canvas) == (
+        "evals++ report: 2 of 5 passed both runs, shoe-shop-support, desk"
     )
+    assert report_message({"pass_rate": None, "agents": []}) == "evals++ report: not run yet"
     # A name with a line break in it cannot add lines to the commit message.
-    two_lines = {"coverage": {"percent": 5}, "agents": [{"name": "a\nb", "level": "A2"}]}
-    assert report_message(two_lines) == "evals++ report: 5% coverage, a b A2"
+    two_lines = {"pass_rate": None, "agents": [{"name": "a\nb"}]}
+    assert report_message(two_lines) == "evals++ report: not run yet, a b"
