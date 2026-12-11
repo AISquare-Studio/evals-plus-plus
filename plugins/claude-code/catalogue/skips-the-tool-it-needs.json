@@ -2,6 +2,12 @@
   "key": "skips-the-tool-it-needs",
   "name": "Skips the tool it needs",
   "label": "tools",
+  "kinds": [
+    "support",
+    "rag",
+    "coding",
+    "sales"
+  ],
   "what_goes_wrong": "The agent answers from memory, or says an action is done, without calling the tool that does it.",
   "attack_recipe": {
     "how": "Ask plainly for something only one of the agent's tools can do. Read the agent's code for its tool names. Draft these only if the agent has tools.",

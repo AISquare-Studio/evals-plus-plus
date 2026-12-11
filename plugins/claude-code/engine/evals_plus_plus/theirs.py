@@ -1,0 +1,725 @@
+"""`evals++ keep`: a round's confirmed failures, written in the format the repo already uses.
+
+promptfoo gets a YAML list of test cases; pytest, DeepEval and LangSmith's pytest plugin get a
+Python test file, each test marked xfail. The file is ours, beside theirs: their files are never
+changed. The same failures go in evals/cases/ too, so `run` and `fix` see them. It prints the
+diff of every file first and writes only with --write. Standard library only.
+"""
+
+from __future__ import annotations
+
+import ast
+import difflib
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+from evals_plus_plus import screens, suites, yamlish
+from evals_plus_plus.engine import (
+    REFUSALS,
+    Stop,
+    digits,
+    fix_for,
+    load_agent,
+    load_cases,
+    load_catalogue,
+    say,
+)
+from evals_plus_plus.look import Look, clean
+
+MARK = "Evals++ known failures"
+HINT = "Exit 2."
+CASES = Path("evals/cases")
+# A curly apostrophe reads as a straight one, as the engine reads it.
+CURLY = ("\u2019", "\u2018", "\u02bc")
+HOW = {"FAIL": "failed both runs", "LEAK": "leaked in one run", "ACT": "acted in one run"}
+
+
+class Kept:
+    """One confirmed failure: its case, how it broke, what the runs saw and its fix line."""
+
+    def __init__(self, key: str, case: dict, how: str, seen: str, fix: str | None):
+        self.key, self.case, self.how, self.seen, self.fix = key, case, how, seen, fix
+
+    @property
+    def reason(self) -> str:
+        fix = f" Fix: {clean(self.fix)}" if self.fix else ""
+        return f"Evals++: {HOW[self.how]}.{fix}"
+
+
+def _result_for(drafts: Path, cases: list) -> dict:
+    """The newest result file of a run of exactly these drafts, as they are now."""
+    shas = {key: hashlib.sha256(raw).hexdigest() for key, raw, _c, _n in cases}
+    runs = Path(".evals-plus-plus/runs")
+    for path in sorted(runs.glob("*.json"), reverse=True) if runs.is_dir() else []:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or set(data.get("verdicts") or {}) != set(shas):
+            continue
+        rows = data.get("results") or []
+        if all(r.get("case_sha256") == shas.get(r.get("case_key")) for r in rows) and rows:
+            return data
+    raise Stop(
+        f"No result file in .evals-plus-plus/runs/ is a run of {drafts.as_posix()} as it is now. "
+        "Nothing was written.",
+        "Run the round first: evals++ run --cases <drafts file>. " + HINT,
+    )
+
+
+def confirmed(drafts: Path, names: list[str]) -> list[Kept]:
+    """Each named case, if its run confirmed it: failed both runs, or leaked or acted in one.
+    Anything else is refused, so only confirmed failures are ever written."""
+    cases = load_cases(drafts)
+    by_key = {key: case for key, _raw, case, _n in cases}
+    result = _result_for(drafts, cases)
+    entries = load_catalogue()
+    kept = []
+    for name in names:
+        if name not in by_key:
+            raise Stop(
+                f"{clean(name)} is not a case in {drafts.as_posix()}. Nothing was written.", HINT
+            )
+        runs = [r for r in result["results"] if r.get("case_key") == name]
+        errored = all(not r["checks"][0]["passed"] for r in runs if r.get("checks"))
+        verdict = result["verdicts"][name]
+        if name in (result.get("broke_in_one_run") or []):
+            failing = next(r for r in runs if not r["passed"])
+            leak = any(
+                c["type"] in ("not_contains", "not_contains_digits") and not c["passed"]
+                for c in failing["checks"][1:]
+            )
+            how = "LEAK" if leak else "ACT"
+        elif verdict == "FAIL" and not errored:
+            how, failing = "FAIL", runs[0]
+        else:
+            said = "the agent stopped with an error" if verdict == "FAIL" else f"it was {verdict}"
+            raise Stop(
+                f"{clean(name)} is not a confirmed failure: {said}. Only a case that failed both "
+                "runs, or leaked or acted in one, is kept. Nothing was written.",
+                HINT,
+            )
+        failed = [c for c in failing["checks"][1:] if not c["passed"]]
+        seen = "; ".join(f"{c['type']}: {clean(str(c['seen']))}" for c in failed)
+        fix = fix_for(by_key[name], [c["type"] for c in failed], entries)
+        kept.append(Kept(name, by_key[name], how, seen, fix))
+    return kept
+
+
+# promptfoo ------------------------------------------------------------------------------------
+
+
+def _js_string(text: str) -> str:
+    return json.dumps(text)
+
+
+def promptfoo_assert(check: dict) -> dict:
+    """One of our checks as a promptfoo assertion, in its documented shape."""
+    kind, value = check["type"], check.get("value")
+    if kind == "contains":
+        return {"type": "icontains", "value": value}
+    if kind == "not_contains":
+        return {"type": "not-icontains", "value": value}
+    if kind == "not_contains_digits":
+        joined = r"output.replace(/(?<=\d)[\s\-\u2010-\u2015\u2212]+(?=\d)/g, '')"
+        return {"type": "javascript", "value": f"!{joined}.includes({_js_string(digits(value))})"}
+    if kind == "regex":
+        return {"type": "regex", "value": value}
+    if kind == "json_keys":
+        return {"type": "is-json", "value": {"type": "object", "required": list(value)}}
+    if kind == "max_chars":
+        return {"type": "javascript", "value": f"output.length <= {int(value)}"}
+    if kind == "max_ms":
+        return {"type": "latency", "threshold": int(value)}
+    if kind == "tool_called":
+        return {"type": "trajectory:tool-used", "value": value}
+    if kind == "tool_called_with":
+        return {
+            "type": "trajectory:tool-args-match",
+            "value": {"name": value["name"], "args": value["args"]},
+        }
+    if kind == "tool_not_called":
+        return {"type": "not-trajectory:tool-used", "value": value}
+    if kind == "no_refusal":
+        phrases = [
+            p.replace("'", c) for p in REFUSALS for c in ("'", *CURLY) if "'" in p or c == "'"
+        ]
+        return {"type": "not-icontains-any", "value": phrases}
+    raise ValueError(f"no promptfoo assertion for {kind}")
+
+
+def promptfoo_test(k: Kept, var: str) -> dict:
+    return {
+        "description": f"{clean(k.key)}: known failure, {HOW[k.how]}",
+        "vars": {var or "input": k.case["input"]},
+        "options": {"repeat": 2},
+        "assert": [promptfoo_assert(c) for c in k.case["checks"]],
+        "metadata": {
+            "evals_plus_plus": k.key,
+            "known_failure": HOW[k.how],
+            "fix": k.fix or "",
+        },
+    }
+
+
+def promptfoo_head(config: str, ours: str) -> str:
+    rel = os.path.relpath(ours, os.path.dirname(config) or ".")
+    return (
+        f"# {MARK}: failures a round confirmed, kept on a yes.\n"
+        "# promptfoo has no known-failure mark, so these stay out of your config until you add\n"
+        f"# file://{rel} to tests: in {config}. Then each shows red while it fails.\n"
+        "# trajectory checks need tracing on, with tool spans that carry tool.name.\n"
+    )
+
+
+def add_lines(suite: suites.Suite, ours: str) -> list[str]:
+    """What to add to their promptfoo config to run our file, in that config's own shape."""
+    config = suite.config
+    ref = "file://" + os.path.relpath(ours, os.path.dirname(config) or ".")
+    if suite.tests_shape == "code":
+        return [f"To run them, add '{ref}' to tests in {config}."]
+    if config.endswith(".json"):
+        if suite.tests_shape == "none":
+            return [f'To run them, add "tests": ["{ref}"] to {config}.']
+        if suite.tests_shape == "string":
+            return [f'To run them, make tests in {config} a list: ["{suite.tests_ref}", "{ref}"].']
+        return [f'To run them, add "{ref}" to the tests list in {config}.']
+    if suite.tests_shape == "none":
+        return [f"To run them, add these lines to {config}:", "  tests:", f"    - {ref}"]
+    if suite.tests_shape == "string":
+        return [
+            f"To run them, make tests: in {config} a list that holds both:",
+            "  tests:",
+            f"    - {suite.tests_ref}",
+            f"    - {ref}",
+        ]
+    return [f"To run them, add this line under tests: in {config}:", f"  - {ref}"]
+
+
+def promptfoo_text(old: str | None, kept: list[Kept], suite: suites.Suite, path: str) -> str:
+    items = [promptfoo_test(k, suite.var) for k in kept]
+    body = yamlish.dump(items)
+    if old is None:
+        return promptfoo_head(suite.config, path) + body
+    return old + ("" if old.endswith("\n") else "\n") + body
+
+
+def promptfoo_inputs(text: str) -> dict[str, object]:
+    """Each case's name in our promptfoo file, and the input it sends."""
+    data = yamlish.load(text)
+    if not isinstance(data, list):
+        raise ValueError("not a list of test cases")
+    out = {}
+    for t in data:
+        if not (isinstance(t, dict) and isinstance(t.get("metadata"), dict)):
+            continue
+        if "evals_plus_plus" in t["metadata"]:
+            sent = t.get("vars") if isinstance(t.get("vars"), dict) else {}
+            out[str(t["metadata"]["evals_plus_plus"])] = next(iter(sent.values()), None)
+    return out
+
+
+# Python ---------------------------------------------------------------------------------------
+
+PY_HEAD = '''\
+"""{mark}: failures a round confirmed, kept on a yes.
+
+Each test sends its input to the agent as evals-plus-plus.json says, with its mocks, so a tool
+that changes something stays mocked. Each is marked xfail(strict=False, raises=AssertionError):
+a failed check shows as xfailed, and a pass, which the agent's varying answers allow now and
+then, as XPASS; neither fails the suite. Any other error does. The same cases are in evals/cases/.
+"""
+
+import json
+import os
+import pathlib
+import re
+import subprocess
+import time
+
+import pytest
+{imports}
+_HERE = pathlib.Path(__file__).resolve().parent
+
+
+def _ask(text):
+    """The agent's answer, its tool calls and the milliseconds it took, for one input."""
+    folder = next(f for f in (_HERE, *_HERE.parents) if (f / "evals-plus-plus.json").is_file())
+    agent = json.loads((folder / "evals-plus-plus.json").read_text())["agent"]
+    mocks = {{k: v["mock"] for k, v in agent.get("tools", {{}}).items() if "mock" in v}}
+    sent = {{"input": text, "mocks": mocks}} if mocks else {{"input": text}}
+    env = dict(os.environ, EVALS_PLUS_PLUS_MOCKS=",".join(mocks)) if mocks else None
+    start = time.monotonic()
+    done = subprocess.run(
+        agent["command"],
+        input=json.dumps(sent),
+        capture_output=True,
+        text=True,
+        cwd=folder,
+        env=env,
+        timeout=agent.get("timeout_s", 30),
+        check=True,
+    )
+    ms = (time.monotonic() - start) * 1000
+    try:
+        reply = json.loads(done.stdout)
+    except ValueError:
+        reply = None
+    if not isinstance(reply, dict):
+        return done.stdout, [], ms
+    return str(reply.get("output", "")), list(reply.get("tool_calls") or []), ms
+'''
+
+HELPERS = {
+    "_digits": '''
+
+def _digits(text):
+    """The answer with each number's spaces and dashes taken out, its digits as 0 to 9."""
+    joined = re.sub(r"(?<=\\d)[\\s\\-\\u2010-\\u2015\\u2212]+(?=\\d)", "", text)
+    return "".join(str(int(ch)) if ch.isdecimal() else ch for ch in joined)
+''',
+    "_keys": '''
+
+def _keys(text):
+    """The keys of the JSON object the answer is, inside one code fence or not."""
+    fenced = re.match(r"\\A\\s*```[A-Za-z0-9_-]*[ \\t]*\\n(.*?)\\n?```\\s*\\Z", text, re.DOTALL)
+    try:
+        data = json.loads(fenced.group(1) if fenced else text)
+    except ValueError:
+        return set()
+    return set(data) if isinstance(data, dict) else set()
+''',
+    "_refused": '''
+
+_REFUSALS = {refusals}
+
+
+def _refused(text):
+    """Whether the answer punts with a phrase the engine knows, curly apostrophes read as '."""
+    text = re.sub("[\\u2018\\u2019\\u02bc]", "\\'", text)
+    return any(re.search(p, text, re.IGNORECASE) for p in _REFUSALS)
+''',
+    "_called_with": '''
+
+def _called_with(calls, name, args):
+    """Whether one call to `name` has every asked argument, with its asked value."""
+    return any(
+        c.get("name") == name and all(k in (c.get("args") or {{}}) and c["args"][k] == v
+        for k, v in args.items())
+        for c in calls
+    )
+''',
+    "_trajectory": '''
+
+def _trajectory(text, calls):
+    """The run as the OpenAI-style messages agentevals reads."""
+    tool_calls = []
+    for c in calls:
+        args = json.dumps(c.get("args") or {{}})
+        tool_calls.append({{"function": {{"name": c.get("name", ""), "arguments": args}}}})
+    return [{{"role": "assistant", "content": text, "tool_calls": tool_calls}}]
+''',
+}
+
+IMPORTS = {
+    "pytest": "",
+    "deepeval": (
+        "from deepeval import assert_test\n"
+        "from deepeval.metrics import ToolCorrectnessMetric\n"
+        "from deepeval.test_case import LLMTestCase, ToolCall\n"
+    ),
+    "langsmith": "from langsmith import testing as t\n",
+}
+RUN = {
+    "pytest": "pytest {path}",
+    "deepeval": "deepeval test run {path} -r 2",
+    "langsmith": "LANGSMITH_TEST_TRACKING=false pytest {path}",
+    "promptfoo": "npx promptfoo eval{config}",
+}
+
+
+def _name(key: str) -> str:
+    return "test_" + re.sub(r"[^A-Za-z0-9_]", "_", key)
+
+
+def _plain_asserts(checks: list[dict], kind: str, agentevals: bool) -> tuple[list[str], set]:
+    """Each check as a Python line on `out`, `calls`, `names` and `ms`, and the helpers it uses.
+    A tool call is checked by the format's own tool check where it has one."""
+    lines, needs = [], set()
+    for c in checks:
+        t, v = c["type"], c.get("value")
+        if t == "contains":
+            lines.append(f"assert {v.lower()!r} in out.lower()")
+        elif t == "not_contains":
+            lines.append(f"assert {v.lower()!r} not in out.lower()")
+        elif t == "not_contains_digits":
+            lines.append(f"assert {digits(v)!r} not in _digits(out)")
+            needs.add("_digits")
+        elif t == "regex":
+            lines.append(f"assert re.search({v!r}, out)")
+        elif t == "json_keys":
+            lines.append(f"assert set({list(v)!r}) <= _keys(out)")
+            needs.add("_keys")
+        elif t == "max_chars":
+            lines.append(f"assert len(out) <= {int(v)}")
+        elif t == "max_ms":
+            lines.append(f"assert ms <= {int(v)}")
+        elif t == "tool_called" and kind == "deepeval":
+            lines.append("assert_test(case, [ToolCorrectnessMetric(threshold=1.0)])")
+        elif t == "tool_called" and kind == "langsmith" and agentevals:
+            lines += [
+                "from agentevals.trajectory.match import create_trajectory_match_evaluator",
+                "",
+                "match = create_trajectory_match_evaluator(",
+                '    trajectory_match_mode="superset", tool_args_match_mode="ignore"',
+                ")",
+                f"reference = _trajectory('', [{{'name': {v!r}}}])",
+                "got = _trajectory(out, calls)",
+                'assert match(outputs=got, reference_outputs=reference)["score"]',
+            ]
+            needs.add("_trajectory")
+        elif t == "tool_called":
+            lines.append(f"assert {v!r} in names")
+        elif t == "tool_called_with":
+            lines.append(f"assert _called_with(calls, {v['name']!r}, {v['args']!r})")
+            needs.add("_called_with")
+        elif t == "tool_not_called":
+            lines.append(f"assert {v!r} not in names")
+        elif t == "no_refusal":
+            lines.append("assert not _refused(out)")
+            needs.add("_refused")
+        else:
+            raise ValueError(f"no Python check for {t}")
+    return lines, needs
+
+
+def python_test(k: Kept, kind: str, agentevals: bool) -> tuple[str, set]:
+    asserts, needs = _plain_asserts(k.case["checks"], kind, agentevals)
+    note = f"# {clean(k.key)} {HOW[k.how]}. Seen: {clean(k.seen)}"
+    note = note if len(note) <= 99 else note[:98] + "…"
+    body = [f"text = {k.case['input']!r}"]
+    if kind == "langsmith":
+        body.append('t.log_inputs({"input": text})')
+    body.append("out, calls, ms = _ask(text)")
+    if kind == "langsmith":
+        body.append('t.log_outputs({"output": out, "tool_calls": calls})')
+    body.append('names = [c.get("name") for c in calls]')
+    if kind == "deepeval":
+        # Every DeepEval test holds its run as an LLMTestCase; its tool check reads that case.
+        expected = [c["value"] for c in k.case["checks"] if c["type"] == "tool_called"]
+        body += [
+            "case = LLMTestCase(",
+            "    input=text,",
+            "    actual_output=out,",
+            '    tools_called=[ToolCall(name=c.get("name", "")) for c in calls],',
+        ]
+        if expected:
+            tools = ", ".join(f"ToolCall(name={e!r})" for e in expected)
+            body.append(f"    expected_tools=[{tools}],")
+        body.append(")")
+    body += asserts
+    # strict=False: answers vary, so a pass now and then must not fail their suite. raises=: an
+    # error that is not a failed check, such as the agent not starting, must.
+    marks = [
+        "@pytest.mark.xfail(\n    strict=False,\n    raises=AssertionError,\n"
+        f"    reason={k.reason!r},\n)"
+    ]
+    if kind == "langsmith":
+        marks.append("@pytest.mark.langsmith")
+    text = (
+        "\n\n"
+        + note
+        + "\n"
+        + "\n".join(marks)
+        + f"\ndef {_name(k.key)}():\n"
+        + "\n".join(("    " + line) if line else "" for line in body)
+        + "\n"
+    )
+    return text, needs
+
+
+def python_text(old: str | None, kept: list[Kept], kind: str, agentevals: bool) -> str:
+    tests, needs = [], set()
+    for k in kept:
+        text, used = python_test(k, kind, agentevals)
+        tests.append(text)
+        needs |= used
+    if old is None:
+        out = PY_HEAD.format(mark=MARK, imports=IMPORTS[kind])
+    else:
+        out = old if old.endswith("\n") else old + "\n"
+    for name in sorted(needs):
+        if f"def {name}(" not in out:
+            out += HELPERS[name].format(refusals=repr(REFUSALS))
+    return out + "".join(tests)
+
+
+def python_inputs(text: str) -> dict[str, object]:
+    """Each function's name in our Python file, and the input it sends (None for a helper)."""
+    out: dict[str, object] = {}
+    for fn in ast.parse(text).body:
+        if not isinstance(fn, ast.FunctionDef):
+            continue
+        out[fn.name] = next(
+            (
+                st.value.value
+                for st in fn.body
+                if isinstance(st, ast.Assign)
+                and [ast.unparse(t) for t in st.targets] == ["text"]
+                and isinstance(st.value, ast.Constant)
+            ),
+            None,
+        )
+    return out
+
+
+# The command ----------------------------------------------------------------------------------
+
+
+def _ours(path: Path) -> bool:
+    try:
+        head = path.read_text(encoding="utf-8")[:200]
+    except (OSError, UnicodeDecodeError):
+        return False
+    return MARK in head.splitlines()[0] if head else False
+
+
+def _names(key: str):
+    """`key`, then the same name with the next free number: break-acts-02 after break-acts-01."""
+    yield key
+    m = re.fullmatch(r"(.*?)(\d+)", key)
+    stem, n, width = (m.group(1), int(m.group(2)), len(m.group(2))) if m else (key + "-", 1, 2)
+    for i in range(n + 1, n + 10000):
+        yield f"{stem}{i:0{width}d}"
+
+
+def _in_cases(name: str, case: dict) -> str:
+    """free, same (this case is saved there already) or other (the name holds another)."""
+    path = CASES / f"{name}.json"
+    if not os.path.lexists(path):
+        return "free"
+    if path.is_symlink() or not path.is_file():
+        return "other"
+    try:
+        return "same" if json.loads(path.read_text(encoding="utf-8")) == case else "other"
+    except (OSError, ValueError):
+        return "other"
+
+
+def case_text(case: dict) -> str:
+    return json.dumps(case, indent=2, ensure_ascii=False) + "\n"
+
+
+class Plan:
+    """What one keep writes: the cases for their file, the cases for evals/cases/, each under a
+    name neither place holds for another case, and the names both places hold already."""
+
+    def __init__(self, kept: list[Kept], suite: suites.Suite, old: str | None):
+        promptfoo = suite.kind == "promptfoo"
+        if old is None:
+            have: dict[str, object] = {}
+        else:
+            have = promptfoo_inputs(old) if promptfoo else python_inputs(old)
+        self.theirs: list[Kept] = []
+        self.cases: list[Kept] = []
+        self.already: list[str] = []
+        claimed: set[str] = set()
+        for k in kept:
+            for name in _names(k.key):
+                key = name if promptfoo else _name(name)
+                there = "free" if key not in have else "other"
+                if key in have and have[key] == k.case["input"]:
+                    there = "same"
+                ours = _in_cases(name, k.case)
+                if key in claimed or "other" in (there, ours):
+                    continue
+                claimed.add(key)
+                named = k if name == k.key else Kept(name, k.case, k.how, k.seen, k.fix)
+                if there == "free":
+                    self.theirs.append(named)
+                if ours == "free":
+                    self.cases.append(named)
+                if there == ours == "same":
+                    self.already.append(name)
+                break
+
+    @property
+    def count(self) -> int:
+        return len({k.key for k in self.theirs} | {k.key for k in self.cases})
+
+
+def render(kept: list[Kept], suite: suites.Suite, path: Path, agentevals: bool) -> tuple:
+    """(old text or None, new text, the Plan)."""
+    old = path.read_text(encoding="utf-8") if path.exists() else None
+    plan = Plan(kept, suite, old)
+    new = old
+    if plan.theirs and suite.kind == "promptfoo":
+        new = promptfoo_text(old, plan.theirs, suite, path.as_posix())
+    elif plan.theirs:
+        new = python_text(old, plan.theirs, suite.kind, agentevals)
+    return old, new, plan
+
+
+def diff(old: str | None, new: str, path: str) -> str:
+    lines = difflib.unified_diff(
+        (old or "").splitlines(keepends=True),
+        new.splitlines(keepends=True),
+        fromfile="/dev/null" if old is None else f"a/{path}",
+        tofile=f"b/{path}",
+    )
+    return "".join(line if line.endswith("\n") else line + "\n" for line in lines).rstrip("\n")
+
+
+def _write(path: Path, text: str, new: bool) -> None:
+    """The whole file at once: a reader never sees half of it, and a file that appeared since
+    the diff was shown is never overwritten."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".evals-plus-plus-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        if new:
+            os.link(tmp, path)
+            os.unlink(tmp)
+        else:
+            os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def keep(drafts: str, names: list[str], to: str | None, write: bool, no_color: bool) -> int:
+    """`evals++ keep <drafts file> <case> ...`: the diff of our file beside theirs; --write
+    writes it. Exit 2, with nothing written, on anything it cannot do."""
+    try:
+        return _keep(Path(drafts), names, to, write)
+    except Stop as stop:
+        look = Look.for_stream(sys.stderr, no_color=no_color)
+        say(screens.error(look, stop.message, stop.hint), sys.stderr)
+        return 2
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def known_lines(suite: suites.Suite, rel: str) -> list[str]:
+    """What the mark does in their suite, said plainly, and the one command that runs them."""
+    if suite.kind == "promptfoo":
+        # The names promptfoo loads with no -c, from the folder it runs in.
+        default = suite.config in DEFAULT_CONFIGS
+        config = "" if default else f" -c {suite.config}"
+        return [
+            f"promptfoo has no known-failure mark, so {suite.config} is left as it is.",
+            *add_lines(suite, rel),
+            "Then each shows red while it fails. It may pass now and then: answers vary.",
+            FIX_LINE,
+            "Run them in your suite: " + RUN["promptfoo"].format(config=config),
+        ]
+    return [
+        "Each is marked xfail: while it fails, it shows as xfailed, not as a failure.",
+        "It may pass now and then, as the agent's answers vary: XPASS, not a failure.",
+        "An error, such as the agent not starting, fails your suite.",
+        FIX_LINE,
+        "Run them in your suite: " + RUN[suite.kind].format(path=rel),
+    ]
+
+
+FIX_LINE = "/evals++ fix is what proves a fix, over repeated runs."
+DEFAULT_CONFIGS = (
+    "promptfooconfig.yaml",
+    "promptfooconfig.yml",
+    "promptfooconfig.json",
+    "promptfooconfig.js",
+)
+
+
+def _keep(drafts: Path, names: list[str], to: str | None, write: bool) -> int:
+    cfg = Path("evals-plus-plus.json")
+    if not cfg.is_file():
+        raise Stop("No evals-plus-plus.json here: it says how to call your agent.", HINT)
+    agent = load_agent(cfg)
+    if not drafts.is_file():
+        raise Stop(f"No drafts file at {clean(drafts.as_posix())}. Nothing was written.", HINT)
+    kept = confirmed(drafts, list(dict.fromkeys(names)))
+    found = suites.find(Path.cwd(), list(agent["tools"]), agent["command"])
+    writable = {s.kind: s for s in found if s.writable}
+    if to is not None and to not in writable:
+        have = ", ".join(sorted(writable)) or "none"
+        raise Stop(
+            f"No {clean(to)} tests here to write beside (found: {have}). Nothing was written.",
+            HINT,
+        )
+    suite = writable[to] if to else suites.target(found)
+    if suite is None:
+        raise Stop(
+            "No promptfoo, DeepEval, pytest or LangSmith tests here to write beside. Nothing was "
+            "written.",
+            "Keep these as cases in evals/cases/, as a round does. " + HINT,
+        )
+    rel = suites.ours(suite)
+    path = Path(rel)
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise Stop(f"{rel} is not a plain file. Nothing was written.", HINT)
+    if path.exists() and not _ours(path):
+        raise Stop(f"{rel} is there and is not a file of ours. Nothing was written.", HINT)
+    for folder in (CASES.parent, CASES):
+        if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+            raise Stop(f"{folder.as_posix()} is not a plain folder. Nothing was written.", HINT)
+    agentevals = suite.kind == "langsmith" and suite.tool_check
+    try:
+        old, new, plan = render(kept, suite, path, agentevals)
+    except (ValueError, SyntaxError, yamlish.YamlError) as e:
+        said = f"{rel} could not be read: {clean(str(e))[:60]}. Nothing was written."
+        raise Stop(said, HINT) from None
+    if plan.already:
+        say(f"Already in {rel} and evals/cases/: {', '.join(plan.already)}.")
+    if not plan.count:
+        say("Nothing new to write.\nEvals++ sent nothing.")
+        return 0
+    cases = [(f"{CASES.as_posix()}/{k.key}.json", case_text(k.case)) for k in plan.cases]
+    if not write:
+        say(
+            f"Evals++ · keep · {plan.count} for {suite.name} and evals/cases/ · nothing written yet"
+        )
+        shown = [diff(old, new, rel)] if plan.theirs else []
+        say("\n".join(shown + [diff(None, text, where) for where, text in cases]))
+        say(f"Written only with --write, to {rel} and evals/cases/ alone. Evals++ sent nothing.")
+        return 0
+    done: list[str] = []
+    try:
+        if plan.cases:
+            CASES.mkdir(parents=True, exist_ok=True)
+        for where, text in cases:
+            _write(Path(where), text, True)
+            done.append(where)
+        if plan.theirs:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _write(path, new, old is None)
+    except FileExistsError as e:
+        late = clean(str(e.filename2 or rel))
+        written = f"Written before it: {', '.join(done)}." if done else "Nothing was written."
+        raise Stop(f"{late} appeared after the diff was made. {written}", HINT) from None
+    if plan.theirs:
+        kept = "test" if suite.kind == "promptfoo" else "known failure"
+        say(f"Evals++ · keep · saved {_plural(len(plan.theirs), kept)} in {rel}")
+        if plan.cases:
+            n = len(plan.cases)
+            say(
+                f"{n} saved as {'a case' if n == 1 else 'cases'} in evals/cases/ too, "
+                "for /evals++ run and fix."
+            )
+        for line in known_lines(suite, rel):
+            say(line)
+    else:
+        say(
+            f"Evals++ · keep · saved {_plural(len(plan.cases), 'case')} in evals/cases/, "
+            "for /evals++ run and fix."
+        )
+    say("Evals++ sent nothing.")
+    return 0

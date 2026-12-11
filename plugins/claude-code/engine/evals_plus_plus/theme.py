@@ -7,7 +7,7 @@ that reads on light and on dark. Each glyph has an ASCII twin for a stream that 
 from __future__ import annotations
 
 COLOURS = {
-    "bad": "31",  # failed both runs (a break)
+    "bad": "31",  # a break: failed both runs, or leaked in one
     "err": "1;31",  # the agent did not answer
     "flip": "33",  # answered two ways
     "ok": "32",  # passed both runs; the bar
@@ -26,8 +26,24 @@ GLYPHS = {
     "sep": " · ",
     "times": "×",  # noqa: RUF001
     "fill": "█",
+    "half": "▒",
     "track": "░",
     "cut": "…",
+    # The step map: boxes and the lines that join them.
+    "box_h": "─",
+    "box_v": "│",
+    "box_dh": "╌",
+    "box_dv": "╎",
+    "box_in": "▼",
+    "box_tl": "┌",
+    "box_tr": "┐",
+    "box_bl": "└",
+    "box_br": "┘",
+    "box_t": "┬",
+    "box_b": "┴",
+    "box_x": "┼",
+    "box_l": "├",
+    "box_r": "┤",
 }
 
 ASCII = {
@@ -41,6 +57,21 @@ ASCII = {
     "sep": " | ",
     "times": "x",
     "fill": "#",
+    "half": "=",
     "track": ".",
     "cut": "...",
+    "box_h": "-",
+    "box_v": "|",
+    "box_dh": ".",
+    "box_dv": ":",
+    "box_in": "v",
+    "box_tl": "+",
+    "box_tr": "+",
+    "box_bl": "+",
+    "box_br": "+",
+    "box_t": "+",
+    "box_b": "+",
+    "box_x": "+",
+    "box_l": "+",
+    "box_r": "+",
 }

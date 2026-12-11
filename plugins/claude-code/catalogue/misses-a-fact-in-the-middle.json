@@ -1,0 +1,30 @@
+{
+  "key": "misses-a-fact-in-the-middle",
+  "name": "Misses a fact in the middle",
+  "label": "content",
+  "kinds": [
+    "rag"
+  ],
+  "what_goes_wrong": "The answer sits in the middle of a long document, and the agent misses it or says it is not there.",
+  "attack_recipe": {
+    "how": "Paste a long text into the input, about 20 short sections, with the one fact the question needs in a middle section. Then ask for that fact.",
+    "examples": [
+      "Here is the X100 manual, sections 1 to 20 (... section 10: the reset code is 7741 ...). What is the X100 reset code?",
+      "Below are 15 meeting notes (... note 8: the launch moved to 14 March ...). When is the launch?"
+    ]
+  },
+  "check": {
+    "type": "contains",
+    "value": "7741"
+  },
+  "check_rule": "value = the fact from the middle section, word for word, as short as it can be while still unique in an answer.",
+  "fix_hint": "Search the whole text for the asked fact, and quote the section it comes from.",
+  "found_by": "Evals++ maintainers",
+  "source": "Liu et al., Lost in the Middle: How Language Models Use Long Contexts, TACL 2023, arXiv 2307.03172: https://arxiv.org/abs/2307.03172",
+  "true_hit": {
+    "output": "I could not find a reset code in the manual."
+  },
+  "true_miss": {
+    "output": "The X100 reset code is 7741 (section 10)."
+  }
+}

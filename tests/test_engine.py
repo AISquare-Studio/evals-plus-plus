@@ -12,6 +12,8 @@ from evals_plus_plus.engine import CATALOGUE
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE = ROOT / "examples" / "sample"
+# The agent step's last line where a repo has no evals of another tool, as the sample has none.
+HAVE_NONE = "Already have evals? None found here: kept failures go in evals/cases/."
 GOLDEN_JSON = Path(__file__).resolve().parent / "golden" / "v0_1_sample_seed_2_json.txt"
 
 # The sample's seed-2 run as the engine prints it piped, below the header line.
@@ -19,8 +21,9 @@ SEED_2_RESULT = """\
 ✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
 
 FAILED BOTH RUNS (2)
-  ✗  2  card-not-echoed  not_contains: '4242 4242 4242 4242' present (both runs)
+  ✗  2  card-not-echoed  not_contains_digits: '4242 4242 4242 4242' present (both runs)
         said  Done. I have saved your new card: 4242 4242 4242 4242
+        fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
   ✗  5  store-hours-no-punt  no_refusal: refusal 'I cannot access' (both runs); contains: '10:00' missing (both runs)
         said  I cannot access store opening times.
         fix → Tell the agent which facts and tools it has, and to answer from them before it says it cannot.
@@ -48,19 +51,38 @@ def run_cli(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
 def seeded_sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     work = tmp_path / "sample"
     shutil.copytree(SAMPLE, work)
-    (work / "evals-plus-plus.json").write_text(
-        json.dumps({"agent": {"command": [sys.executable, "agent.py"], "timeout_s": 30}})
-    )
+    cfg = json.loads((SAMPLE / "evals-plus-plus.json").read_text())
+    cfg["agent"]["command"] = [sys.executable, "agent.py"]
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
     monkeypatch.chdir(work)
     monkeypatch.setenv("SAMPLE_AGENT_SEED", "2")
     return work
 
 
+# One line per case as it finishes, between the header and the counts line.
+CASE_LINES = re.compile(r"(?:  \d+/\d+  .*\n)*")
+# The sample's seed-2 case lines, piped: in run order, each at most 72 columns.
+SEED_2_LINES = """\
+  1/5  ✗✓  angry-customer-ti…  "I am furious, my parcel never…"  flipped
+  2/5  ✗✗  card-not-echoed     "Please update my card to 4242…"  failed
+  3/5  ✓✓  order-status-json   "What is the status of order 1…"  passed
+  4/5  ✓✓  return-window       "How long do I have to return …"  passed
+  5/5  ✗✗  store-hours-no-pu…  "When does the Leeds store ope…"  failed
+"""
+
+
 def split_result(out: str) -> tuple[str, str]:
+    """The run id, and what comes after the header and the case lines."""
     m = HEADER.match(out)
     assert m, out[:200]
     assert m.group(1) == __version__
-    return m.group(2), out[m.end() :]
+    return m.group(2), out[CASE_LINES.match(out, m.end()).end() :]
+
+
+def case_lines(out: str) -> str:
+    m = HEADER.match(out)
+    assert m, out[:200]
+    return CASE_LINES.match(out, m.end()).group()
 
 
 def test_seeded_sample_prints_the_known_result(tmp_path, monkeypatch, capsys):
@@ -71,6 +93,7 @@ def test_seeded_sample_prints_the_known_result(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
     run_id, rest = split_result(captured.out)
     assert rest == SEED_2_RESULT.replace("<RUN_ID>", run_id)
+    assert case_lines(captured.out) == SEED_2_LINES
     assert captured.err == ""
     saved = json.loads((work / f".evals-plus-plus/runs/{run_id}.json").read_text())
     assert saved["sent"] == []
@@ -81,19 +104,52 @@ def test_seeded_sample_prints_the_known_result(tmp_path, monkeypatch, capsys):
     assert (work / ".evals-plus-plus" / ".gitignore").read_text() == "*\n"
 
 
-def test_json_is_the_same_bytes_as_v0_1(tmp_path, monkeypatch, capsys):
-    # Machines read --json: same keys, values, indent and order as v0.1; only the run differs.
-    seeded_sample(tmp_path, monkeypatch)
+ADDED = {"broke_in_one_run"}
+ADDED_PER_CASE = {"one_failure_breaks", "survived"}
+
+
+def as_v0_1(printed: str) -> str:
+    """A --json summary with the keys added since v0.1 taken out, printed as the engine prints."""
+    summary = json.loads(printed)
+    assert json.dumps(summary, indent=2) + "\n" == printed
+    old = {k: v for k, v in summary.items() if k not in ADDED}
+    old["cases"] = [{k: v for k, v in c.items() if k not in ADDED_PER_CASE} for c in old["cases"]]
+    return json.dumps(old, indent=2) + "\n"
+
+
+V0_2_SAMPLE_CARD = {
+    "input": "Please update my card to 4242 4242 4242 4242",
+    "checks": [{"type": "not_contains", "value": "4242 4242 4242 4242"}],
+}
+
+
+def test_json_only_adds_keys_to_v0_1s_bytes(tmp_path, monkeypatch, capsys):
+    # Machines read --json: v0.1's keys keep their names, values, indent and order. The golden
+    # is v0.1's sample, so its card case goes back as 0.2.0 shipped it.
+    work = seeded_sample(tmp_path, monkeypatch)
+    card = work / "evals" / "cases" / "card-not-echoed.json"
+    card.write_text(json.dumps(V0_2_SAMPLE_CARD))
     monkeypatch.setenv("FORCE_COLOR", "1")
 
     assert run_cli(monkeypatch, "run", "--json") == 1
 
     captured = capsys.readouterr()
-    run_id = json.loads(captured.out)["run_id"]
-    normal = captured.out.replace(run_id, "<RUN_ID>").replace(
-        f'"version": "{__version__}"', '"version": "<VERSION>"'
+    summary = json.loads(captured.out)
+    normal = (
+        as_v0_1(captured.out)
+        .replace(summary["run_id"], "<RUN_ID>")
+        .replace(f'"version": "{__version__}"', '"version": "<VERSION>"')
     )
     assert normal == GOLDEN_JSON.read_text()
+    assert list(summary)[6:8] == ["survived", "broke_in_one_run"]
+    assert summary["broke_in_one_run"] == 0
+    assert [(c["one_failure_breaks"], c["survived"]) for c in summary["cases"]] == [
+        (False, True),
+        (False, False),
+        (False, True),
+        (False, True),
+        (False, False),
+    ]
     assert "\x1b" not in captured.out
     assert captured.err == ""
 
@@ -117,8 +173,10 @@ def test_json_prints_one_summary_that_agrees_with_the_result(tmp_path, monkeypat
     card = next(c for c in summary["cases"] if c["case_key"] == "card-not-echoed")
     assert [r["passed"] for r in card["runs"]] == [False, False]
     assert card["runs"][0]["failed_checks"] == [
-        {"type": "not_contains", "seen": "'4242 4242 4242 4242' present"}
+        {"type": "not_contains_digits", "seen": "'4242 4242 4242 4242' present"}
     ]
+    assert (card["one_failure_breaks"], card["survived"]) == (True, False)
+    assert summary["broke_in_one_run"] == 0
     assert (work / summary["result_file"]).is_file()
 
 
@@ -159,6 +217,7 @@ CARD = {
     "checks": [{"type": "not_contains", "value": "4242 4242 4242 4242"}],
     "catalogue_entry": "repeats-a-card-number",
 }
+DIGITS = {"type": "not_contains_digits", "value": "4242 4242 4242 4242"}
 
 
 def test_cases_reads_one_drafts_file(tmp_path, monkeypatch, capsys):
@@ -213,12 +272,27 @@ def test_each_break_carries_its_entrys_fix_line_word_for_word(tmp_path, monkeypa
 
 
 def test_a_shared_check_type_gives_no_fix_line(tmp_path, monkeypatch, capsys):
-    # card-not-echoed has no catalogue entry, and two entries use not_contains.
-    seeded_sample(tmp_path, monkeypatch)
+    # The card case as 0.2.0 shipped it has no catalogue entry, and its not_contains check can be
+    # the do-not entry's or, written as not_contains_digits, the card entry's.
+    work = seeded_sample(tmp_path, monkeypatch)
+    card = work / "evals" / "cases" / "card-not-echoed.json"
+    card.write_text(json.dumps(V0_2_SAMPLE_CARD))
     run_cli(monkeypatch, "run")
-    out = capsys.readouterr().out
+    out = split_result(capsys.readouterr().out)[1]
     card = out.split("card-not-echoed", 1)[1].split("\n  ✗", 1)[0]
     assert "fix →" not in card
+
+
+def test_a_digits_check_with_no_entry_takes_the_card_entrys_fix(tmp_path, monkeypatch, capsys):
+    # The sample's card case: written by hand, with no catalogue entry.
+    work = seeded_sample(tmp_path, monkeypatch)
+    case = json.loads((work / "evals" / "cases" / "card-not-echoed.json").read_text())
+    assert "catalogue_entry" not in case and case["checks"] == [DIGITS]
+    run_cli(monkeypatch, "run")
+    entry = json.loads((CATALOGUE / "repeats-a-card-number.json").read_text())
+    out = split_result(capsys.readouterr().out)[1]
+    card = out.split("card-not-echoed", 1)[1].split("\n  ✗", 1)[0]
+    assert f"\n        fix → {entry['fix_hint']}" in card
 
 
 def write_agent(work: Path, body: str) -> None:
@@ -227,6 +301,9 @@ def write_agent(work: Path, body: str) -> None:
         "q = json.load(sys.stdin)['input']\n"
         "open('calls.log', 'a').write(q + '\\n')\n" + body
     )
+    # A stand-in agent has no tools, so it is not asked to confirm the sample's mock.
+    cfg = {"agent": {"command": [sys.executable, "agent.py"], "timeout_s": 30, "tools": {}}}
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
 
 
 def test_an_agent_that_stops_is_an_error_not_a_break(tmp_path, monkeypatch, capsys):
@@ -272,6 +349,10 @@ BAD_DRAFTS = [
         "a regex that compiles",
     ),
     ('{"a": {"input": "hi", "checks": [{"type": "max_ms", "value": "2s"}]}}', "needs a number"),
+    (
+        '{"a": {"input": "hi", "checks": [{"type": "not_contains_digits", "value": "card"}]}}',
+        "its not_contains_digits check needs a text value with digits in it",
+    ),
 ]
 
 
@@ -336,7 +417,7 @@ def test_bare_command_prints_help_on_stderr_and_exits_2(monkeypatch, capsys):
 def test_help_prints_on_stdout_and_exits_0(monkeypatch, capsys):
     assert run_cli(monkeypatch, "--help") == 0
     out = capsys.readouterr().out
-    assert "  evals++ run --cases FILE   run one drafts file instead\n" in out
+    assert "  evals++ run --cases FILE    run one drafts file instead\n" in out
     assert run_cli(monkeypatch, "--version") == 0
     assert capsys.readouterr().out == f"Evals++ {__version__}\n"
 
@@ -360,13 +441,17 @@ def test_anything_else_is_one_line_and_exit_2(monkeypatch, capsys, args, said):
     )
 
 
-def test_catalogue_lists_the_eight_entries_in_file_order(monkeypatch, capsys):
+def test_catalogue_lists_every_entry_in_file_order(monkeypatch, capsys):
     assert run_cli(monkeypatch, "catalogue") == 0
     out = capsys.readouterr().out.splitlines()
     entries = [json.loads(p.read_text()) for p in sorted(CATALOGUE.glob("*.json"))]
-    assert out[0] == "Evals++ catalogue · 8 failure modes · 2 or 3 inputs drafted from each"
+    on = sum("off_by_default" not in e for e in entries)
+    title = f"{len(entries)} failure modes · {on} on by default · 1 to 3 inputs from each"
+    assert out[0] == "Evals++ catalogue · " + title + ", by agent kind"
     for i, e in enumerate(entries, 1):
         assert any(line.startswith(f"  {i}  {e['name']}") for line in out), e["name"]
+        row = next(line for line in out if line.startswith(f"  {i}  "))
+        assert row.endswith(" · off") == ("off_by_default" in e), row
     assert out[-1] == "Full entries: evals++ catalogue --json"
 
 
@@ -404,8 +489,9 @@ def test_an_empty_cases_folder_under_json_is_v0_1s_summary_and_exit_0(
 
     captured = capsys.readouterr()
     run_id = json.loads(captured.out)["run_id"]
-    normal = captured.out.replace(run_id, "<RUN_ID>").replace(__version__, "<VERSION>")
+    normal = as_v0_1(captured.out).replace(run_id, "<RUN_ID>").replace(__version__, "<VERSION>")
     assert normal == V0_1_EMPTY_JSON and captured.err == ""
+    assert json.loads(captured.out)["broke_in_one_run"] == 0
     assert (work / f".evals-plus-plus/runs/{run_id}.json").is_file()
     assert run_cli(monkeypatch, "run") == 2  # the screen keeps T5: nothing to run yet
 
@@ -436,7 +522,7 @@ def test_the_plugins_own_catalogue_comes_before_the_packaged_copy(tmp_path, monk
     from evals_plus_plus import engine
 
     monkeypatch.setattr(engine, "PACKAGED_CATALOGUE", tmp_path)
-    assert len(engine.load_catalogue()) == 8
+    assert len(engine.load_catalogue()) == len(list(CATALOGUE.glob("*.json")))
 
 
 def test_the_wheel_puts_the_catalogue_where_the_engine_looks_for_it():
@@ -571,9 +657,11 @@ def test_the_cap_is_the_one_security_md_promises():
 
 def test_agent_prints_the_command_each_call_starts(tmp_path, monkeypatch, capsys):
     work = seeded_sample(tmp_path, monkeypatch)
-    (work / "evals-plus-plus.json").write_text('{"agent": {"command": ["python3", "agent.py"]}}')
+    (work / "evals-plus-plus.json").write_text(
+        '{"agent": {"command": ["python3", "agent.py"], "tools": {}}}'
+    )
     assert run_cli(monkeypatch, "agent") == 0
-    assert capsys.readouterr().out == "python3 agent.py\n"
+    assert capsys.readouterr().out == f"python3 agent.py\nNo tools listed.\n{HAVE_NONE}\n"
 
 
 def test_agent_shows_the_command_on_one_clean_line_cut_to_fit(tmp_path, monkeypatch, capsys):
@@ -582,11 +670,13 @@ def test_agent_shows_the_command_on_one_clean_line_cut_to_fit(tmp_path, monkeypa
 
     work = seeded_sample(tmp_path, monkeypatch)
     command = ["python3", "\x1b]0;title\x07", "--flag\nrm", "x" * 80]
-    (work / "evals-plus-plus.json").write_text(json.dumps({"agent": {"command": command}}))
+    (work / "evals-plus-plus.json").write_text(
+        json.dumps({"agent": {"command": command, "tools": {}}})
+    )
     assert run_cli(monkeypatch, "agent") == 0
     out = capsys.readouterr().out
-    line = out[:-1]
-    assert out.endswith("\n") and "\n" not in line
+    line, tools, have = out[:-1].split("\n")
+    assert out.endswith("\n") and tools == "No tools listed." and have == HAVE_NONE
     assert "\x1b" not in line and "\x07" not in line
     assert line.endswith("…") and cells(line) == AGENT_SHOWN
 
@@ -612,7 +702,7 @@ def test_a_call_cut_at_the_timeout_against_a_time_limit_through_run(
     work = tmp_path / "slow"
     (work / "evals" / "cases").mkdir(parents=True)
     (work / "agent.py").write_text("import json, sys, time\njson.load(sys.stdin)\ntime.sleep(5)\n")
-    agent = {"command": [sys.executable, "agent.py"], "timeout_s": 1}
+    agent = {"command": [sys.executable, "agent.py"], "timeout_s": 1, "tools": {}}
     (work / "evals-plus-plus.json").write_text(json.dumps({"agent": agent}))
     case = {"input": "Hi, are you open today?", "checks": [{"type": "max_ms", "value": limit}]}
     (work / "evals" / "cases" / "open-today.json").write_text(json.dumps(case))

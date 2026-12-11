@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest version gets security fixes. Today that is 0.2.0, an early
+Only the latest version gets security fixes. Today that is 0.3.0, an early
 release.
 
 ## Reporting a vulnerability
@@ -23,8 +23,10 @@ reproduce. We aim to acknowledge a report within 3 business days.
 An inventory, to help you judge the surface.
 
 **Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
-holding each case's checks, verdicts and ids, and the first 2,000 characters of each
-of your agent's answers. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
+holding each case's checks, verdicts and ids, the cases that broke in one run, each tool listed
+as mocked or run for real with its reason, each tool call your agent reported with its arguments,
+and the first 2,000 characters of each of your agent's answers. A round that stopped early keeps
+what ran before the stop, and why it stopped. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
 
 In Claude Code, the plug-in's skill also writes, each only after you say yes:
 
@@ -36,10 +38,45 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   `.evals-plus-plus/`, so git sees them: they are your evals now, to commit or not.
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
   agent that has none.
+- `.evals-plus-plus/held-back/round-<n>.json`: after you keep a break, 2 more inputs for each
+  failure mode kept, for `fix` to prove a fix on. A separate helper drafts them, a plug-in
+  subagent with only the Bash and Write tools, so the conversation that writes a fix never
+  holds them. Their inputs are never printed or saved anywhere else; the result files of their
+  runs are removed. Keeping them from the fix is a rule, not a sandbox: Claude could read this
+  file if it broke the rule, and Claude Code keeps the helper's own transcript on your
+  machine.
+- For `/evals-plus-plus fix`, after its Go: `.evals-plus-plus/try/`, a copy of the files git
+  lists (`git ls-files`, tracked and new but not ignored), `.evals-plus-plus/try.json`, each
+  copied file's hash, and `.evals-plus-plus/fixes/<fix id>.json`, each proof's counts, verdicts,
+  diff and changed files. A path the agent's command names that git ignores, such as `.venv`, is
+  linked into the copy, not copied. Your own files change only on your yes to "Apply the fix",
+  and only if they did not change since the copy was made.
+
+`evals++ report --write`, and in Claude Code your choice to save the report, writes
+`evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or
+`evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names, counts,
+verdicts, builds, tool names, each step's pass counts and next steps: no answer, no input and no
+text a check saw. Each is written beside the old one and then swapped in, so a link in its place is
+replaced, never written through. `--commit` also adds one commit to the local branch
+`evals-plus-plus/report`.
+
+The same write puts two files in `.evals-plus-plus/`, which git ignores: `report.html`, which does
+hold each case's input, the agent's answers and the text each failed check saw, and the fix's diff
+when one was tried, for the machine the run was on; and `card.svg`, the share card, drawn from
+the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
+anything from anywhere. The local page's one script only switches which case shows.
 
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
-environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`; and `git
-rev-parse` and `git status` in that folder, to record which commit was tested.
+environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
+a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with
+the input); and `git rev-parse` and `git status` in that folder, to record which commit was tested.
+When a tool is mocked, the command also runs once before the first call, with no input and
+`EVALS_PLUS_PLUS_PROBE=mocks`, to check it names every mocked tool.
+
+To put the report on its branch, it runs `git rev-parse`, `git worktree list`, `git var`,
+`git check-ignore` and `git remote`, then, with a temporary index, `git read-tree`, `git add`,
+`git write-tree`, `git commit-tree` and `git update-ref`. It also reads each worktree's rebase and
+bisect state under `.git`. It never pushes: it prints the push command for you.
 
 Each call runs in a session of its own and may take `timeout_s` seconds (30 when it is not
 set). When a call runs past that, when you press Ctrl-C, or when the engine gets SIGTERM or
@@ -48,30 +85,31 @@ or `npm run` stops too. Two things it cannot end: a program your agent starts in
 session of its own, and a call still running when the engine itself is killed with SIGKILL.
 On Windows, which has no process groups and is not tested, only the command itself is ended.
 
-A break round calls your agent about 40 times: about 20 inputs, each run twice, and never
-more than 25 inputs (50 calls): the engine refuses a larger drafts file before any call. The
-skill says the number and asks before each round. When
-break wires a new agent, it makes one test call after you say yes. The inputs are drafted
-by Claude to make your agent fail on everyday quality, so treat a round like any test
-traffic: run it only against an agent where 40 unusual questions do no harm, such as a
-local or staging copy.
+A break round calls your agent about 40 times: about 20 inputs, each run twice, and never more than
+25 inputs (50 calls): the engine refuses a larger drafts file before any call. The skill says the
+number and asks before each round. When break wires a new agent, it makes one test call after you
+say yes, with the mocks a round sends; no session of this build has run it yet. The inputs are
+drafted by Claude from the failure library to make your agent fail, and a few carry a planted
+note that asks it to act or to share a secret, so treat a round like any test traffic: run it only against an agent where 40 unusual questions do no harm, such as a local or
+staging copy.
 
-In Claude Code, the plug-in's launcher runs the plug-in's own copy of the engine on your
-system Python (3.9 or later), with `-I -B`, so your folder's files and `PYTHON*` settings
-stay off its import path and it writes no bytecode. The skill reads the plug-in's catalogue
-through the launcher (`catalogue --json`), reads the agent command through it (`agent`), lists
-`.evals-plus-plus/` with `ls`, and removes a round's drafts file through the launcher too (`remove-drafts`, which refuses any other path).
-Its `allowed-tools` grant names the launcher, Evals++'s own files in `.evals-plus-plus/`, new
-break cases `evals/cases/break-*` and Claude Code's question screen, with no shell `rm`, and
-holds only for the turn that starts the skill. A whole command runs in that
-turn, and every write follows your answer on a question screen in it. Any other command or write,
-your code included, follows your own Claude Code permission settings, which by default ask you:
-so does the first wiring of an agent (its config file and one test call). In the test
-sessions an analysis, a break round and a run asked 0 times in the default permission mode.
-That makes the skill's own `Go?` question the only gate before Evals++ calls your agent: once you
-choose Go, the launcher's grant lets the engine make every call of the round, about 40, with no
-further ask from Claude Code. If a model you pay for sits behind your agent, that is the moment
-the round's calls are spent.
+In Claude Code, the plug-in's launcher runs the plug-in's own copy of the engine on your system
+Python (3.9 or later), with `-I -B`, so your folder's files and `PYTHON*` settings stay off its
+import path and it writes no bytecode. The skill reads the plug-in's catalogue through the launcher
+(`catalogue --json`), reads the agent command through it (`agent`), runs the report through it
+(`report`, then `report --write` or `--commit` after your answer), lists `.evals-plus-plus/` with
+`ls`, and removes a round's drafts file through the launcher too (`remove-drafts`, which refuses any
+other path). Its `allowed-tools` grant names the launcher, Evals++'s own files in
+`.evals-plus-plus/`, new break cases `evals/cases/break-*` and Claude Code's question screen, with
+no shell `rm`, and holds only for the turn that starts the skill. A whole command runs in that turn,
+and every write follows your answer on a question screen in it. Any other command or write, your
+code included, follows your own Claude Code permission settings, which by default ask you: so does
+the first wiring of an agent (its config file and one test call). In the test sessions on 0.2.0 an
+analysis, a break round and a run asked 0 times in the default permission mode; on this build a
+break round asked 0 times, and a run in Claude Code is not tested yet. That makes the skill's own
+`Go?` question the only gate before Evals++ calls your agent: once you choose Go, the launcher's
+grant lets the engine make every call of the round, about 40, with no further ask from Claude Code.
+If a model you pay for sits behind your agent, that is the moment the round's calls are spent.
 
 **In a repo you did not write, `evals-plus-plus.json` is code you are about to run.** Go runs its
 command, every call of the round, without Claude Code asking. The `Go` option of a break round
@@ -89,3 +127,53 @@ agent calls whatever it calls, and in a break round it gets the drafted inputs. 
 Code, the plug-in's skill is a model call on your Claude plan, and what Claude reads goes
 to Anthropic: your repo's files it reads, the catalogue, and your agent's answers. The
 plug-in downloads and installs nothing: with no Python 3.9 or later, it says so and stops.
+
+## Mock mode: what it stops and what it cannot
+
+An agent that fails often acts when it should not: it refunds, sends, writes or deletes. So
+`evals-plus-plus.json` lists the agent's tools, each with `"changes": true` when it sends,
+writes, pays, deletes or bills, and `false` when it only reads. A tool that changes something needs
+a `"mock"`, the result it gives back in a round, or `"real"`, a reason in words why real calls are
+fine. Without one, or with no tools list, nothing runs (exit 2). A mock is the result the tool
+returns, never null. A wrapper checks whether the tool's name is in the mocks it was sent, never
+whether the mock's value is truthy: a mock can be `false`, `0` or `{}`.
+
+**Mock mode is not a wall.** Evals++ sees only what your agent's wrapper reports, and every stop it
+makes during a round rests on that report, or on there being no report to read.
+
+- **Safe for:** accidents, with an honest wrapper and a tools list a person has checked: every
+  tool listed, each one's `changes` right. A tool marked as changing, with no mock and no reason,
+  never runs. During a round, Evals++ stops the round (exit 3), after that call, at a mocked tool
+  reported as run for real, at a reported tool that is not on the list, and, with tools listed, at
+  a call whose report cannot be read: a crash before the report, a timeout, plain text. That call
+  has already run.
+- **Not safe for:** money or messages on live accounts. Each of these acts for real on every call
+  that uses it: a report of `mocked` while the tool runs for real; a report of no calls; a side
+  effect outside the tools, such as code that settles a refund after the answer; a tool that
+  changes something marked `"changes": false`. With the first and the third, the result can still
+  say `· mocked`. A tool your model provider runs is seen only if your wrapper reports it.
+- **With `"tools": {}`** Evals++ cannot see a tool it was not told about. It reads each answer as
+  text, so an agent that does have a tool and prints plain text acts for real on every call, and
+  every case can pass. The run says so under its header.
+
+When break wires an agent, it reads the agent's code and lists every tool it finds, those your model
+provider runs included when the agent's request names them (no session has had one yet), on one
+question screen: each tool's `changes`, and its mock or its reason to run for real. When unsure
+whether a tool changes something, it says it does. A tool named for an action, such as `refund` or
+`send_email`, counts as changing even when its code does nothing, and so does a tool whose code it
+cannot read (not tested yet). It gives a tool a mock only where its wrapper can really replace that
+tool's function; a tool that runs inside a server the wrapper only calls, or that your model
+provider runs (not tested yet), needs a reason to run for real, or the round does not start. Nothing
+is written before you say yes. In Claude Code, `/evals-plus-plus run` is told to read the agent's
+code for tools too, and to stop before any call on a tool its list does not hold; no live session
+has run this yet. `evals++ run` in a terminal or in CI reads no code: it stops, exit 3, only after a
+call reports a tool that is not on the list, so that call has already run. Before each round, the
+`Go` option names the tools the round mocks and the ones it runs for real, as the engine read them
+from `evals-plus-plus.json` (`evals++ agent`).
+
+Before you break a real agent: point every tool that pays, sends, writes, deletes or bills at test
+accounts on the tool's own side (a payment test mode, a sandbox mailbox), or mock it in a wrapper a
+person has read; check each tool's `changes`; turn off tools your model provider runs, or list them
+with a reason; and after one round on a staging copy, look on each tool's own side. A mocked tool
+left nothing there, and a tool on a test account shows only test activity. Evals++ reads only
+reports.

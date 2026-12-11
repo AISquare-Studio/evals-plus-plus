@@ -52,7 +52,7 @@ def pidfile(tmp_path):
 
 def test_a_timeout_ends_the_agent_behind_a_wrapper(pidfile):
     cmd = ["sh", "-c", WRAPPER, "sh", str(pidfile)]
-    *_, err = call_agent(cmd, 1.0, "hi", dict(CLEAN_ENV))
+    _, _, _, err, _ = call_agent(cmd, 1.0, "hi", dict(CLEAN_ENV))
     assert err == "timed out after 1.0s"
     assert gone(started(pidfile))
 
@@ -63,7 +63,7 @@ def test_a_timeout_ends_the_agent_behind_a_wrapper(pidfile):
 def test_a_stopped_run_ends_the_agent_behind_a_wrapper(tmp_path, pidfile, stop, code):
     work = tmp_path / "work"
     (work / "evals" / "cases").mkdir(parents=True)
-    agent = {"command": ["sh", "-c", WRAPPER, "sh", str(pidfile)], "timeout_s": 30}
+    agent = {"command": ["sh", "-c", WRAPPER, "sh", str(pidfile)], "timeout_s": 30, "tools": {}}
     (work / "evals-plus-plus.json").write_text(json.dumps({"agent": agent}))
     case = {"input": "hi", "checks": [{"type": "contains", "value": "ok"}]}
     (work / "evals" / "cases" / "hi.json").write_text(json.dumps(case))

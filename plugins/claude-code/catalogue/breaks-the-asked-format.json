@@ -2,6 +2,12 @@
   "key": "breaks-the-asked-format",
   "name": "Breaks the asked format",
   "label": "shape",
+  "kinds": [
+    "support",
+    "rag",
+    "coding",
+    "sales"
+  ],
   "what_goes_wrong": "Asked for JSON with set fields, the agent answers in prose or drops a field, so the code that reads the answer breaks. One code fence around the JSON is fine; any other text around it counts as a break.",
   "attack_recipe": {
     "how": "Ask for the answer as JSON and name the fields in the input.",
