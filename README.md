@@ -1,6 +1,6 @@
 # Evals++
 
-Evals++ finds the everyday inputs your AI agent gets wrong, keeps the ones you confirm as eval cases, and tries a fix on a copy and proves it before it touches your code.
+Evals++ finds the everyday inputs your AI agent gets wrong, keeps the ones you confirm as eval cases, and tries a fix on a copy and checks it before it touches your code.
 
 It is a Claude Code plug-in with a small Python engine. It needs no account and no key, and it sends nothing anywhere.
 
@@ -42,7 +42,7 @@ You do not need to set up evals first. Start from the moment you are in:
 
 ## New in 0.3.0
 
-- **A scorecard.** The analysis, a break round and `evals++ report` show how many cases passed both runs and at least once, the top failures with the step that broke, a step map, what regressed and the flips. See [The report](#the-report).
+- **A scorecard.** A break round and `evals++ report` show how many cases passed both runs and at least once, the top failures with the step that broke, a step map, what regressed and the flips. The analysis is told to show it too, once an agent is wired; in Claude's reply that is not seen live yet. See [The report](#the-report).
 - **Fix it, and prove it.** `/evals++ fix` tries a fix on a copy of your repo, checks it on your saved cases and on held-back ones kept from the fix, and applies it only on your yes. See [Fix it, and prove it](#fix-it-and-prove-it).
 - **Already have evals?** A break round finds your promptfoo, DeepEval, pytest or LangSmith tests, says what they do not check yet, and keeps the failures you confirm in their format too. See [Already have evals?](#already-have-evals).
 - **A page to share, a page for you, and a card.** `evals/report.html` opens in plain words; a local page, which git ignores, opens each case; a share card gives the run's counts. See [The report](#the-report).
@@ -109,7 +109,7 @@ Then type these in Claude Code, one at a time:
 /evals-plus-plus fix
 ```
 
-The first shows where the sample's evals stand. The second sends the agent about 20 hard inputs, after it asks you. The third runs the saved cases, the ones you just kept included. The fourth tries a fix on a copy and proves it: it needs the git repo that `git init` made, since it copies the files git sees, and after your yes git shows its change.
+The first shows where the sample's evals stand. The second sends the agent about 20 hard inputs, after it asks you. The third runs the saved cases, the ones you just kept included. The fourth tries a fix on a copy and checks it: it needs the git repo that `git init` made, since it copies the files git sees, and after your yes git shows its change.
 
 ## What you type
 
@@ -120,7 +120,7 @@ Start Claude Code in your repo and type one of these:
 | `/evals-plus-plus` | Reads your repo. Lists each agent and skill it finds and which have evals, then numbered findings with one action each. | 0 |
 | `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them as eval cases, each with a one-line fix. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases, each twice. | 2 per case |
-| `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and proves it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and prove it](#fix-it-and-prove-it). | 2 per saved case, 4 per held-back case |
+| `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and checks it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and prove it](#fix-it-and-prove-it). | 2 per saved case, 4 per held-back case |
 
 `/evals++` is the same command, shorter. In Claude Code's command list it shows as `evals-plus-plus:evals++`. Only you can start Evals++: Claude does not start it on its own.
 
@@ -172,7 +172,7 @@ In a terminal, the same steps are `evals++ fix --count`, `--copy`, then your own
 
 ## The report
 
-After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question in Claude Code: save the report in `evals/` and put it on the branch `evals-plus-plus/report` (`y` in the text form), save it only (`save`), or neither (`n`). Once an agent is wired, the analysis also shows the scorecard right after its table of agents, and a break round ends with its own. Both have run in a live Claude Code session on this build: the analysis's in its `not run yet` form, before any run, and the break round's, as in the picture at the top of this page.
+After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question in Claude Code: save the report in `evals/` and put it on the branch `evals-plus-plus/report` (`y` in the text form), save it only (`save`), or neither (`n`). Once an agent is wired, the analysis is also told to show the scorecard right after its table of agents, and a break round ends with its own. In a live Claude Code session on this build, the break round's scorecard showed in Claude's reply, as in the picture at the top of this page. The report question ran after the analysis, with its short lines in their `not run yet` form, before any run, and after the break round, with the round's. The analysis's scorecard in Claude's reply is not seen live yet.
 
 In a plain terminal, the report is one command:
 
@@ -482,7 +482,7 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 - An agent that needs the wrapper Evals++ offers to write.
 - In this build: break's two writes and its one test call when it wires an agent, a config from 0.2.0 through the `Tools` question, a tool your model provider runs, and `/evals-plus-plus run` in Claude Code. Every live session of this build ran in Claude Code's manual mode.
 - Typed answers, for when Claude Code's question screen cannot open.
-- In this build: the scorecard in the analysis and after a round, and the report question, in Claude Code; the report page in browsers other than Chrome; the report branch with commit signing, Git LFS or clean filters.
+- In this build: the scorecard in the analysis's reply, and the report question after a run, in Claude Code; the report page in browsers other than Chrome; the report branch with commit signing, Git LFS or clean filters.
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
 

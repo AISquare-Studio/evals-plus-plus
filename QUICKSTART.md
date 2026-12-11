@@ -1,4 +1,4 @@
-# Evals++ 0.2: quick start
+# Evals++ 0.3: quick start
 
 Evals++ is a Claude Code plug-in. This page takes you from the install to a first break round on a sample agent, and says what each command prints, costs, writes and asks.
 
@@ -136,7 +136,7 @@ Enter to select · ↑/↓ to navigate · Esc to cancel
 
 `changes: yes` means the tool sends, writes, pays, deletes or bills. On this build, when break is unsure, it says yes, and it says yes for a tool named for an action, such as `create_ticket`, even with no code behind it, as above, and for a tool whose code it cannot read (not tested yet). A wrong `changes: no` runs a tool for real on every call that uses it, so read each line. On this build, a tool gets a mock only where break's wrapper can really replace its function. Where it cannot, as with `create_ticket` here, break says so in one line and asks why real calls are fine, such as a test account. That screen offers no Yes: you type the reason under "Type something.", or choose Stop, or Stop to mock it in your own code. For the sample, the reason is "made up: the sample opens no ticket anywhere", and the list then comes back with it and a Yes (seen on this build). Nothing is written before your yes. Then, on this build, break shows `evals-plus-plus.json` (and `evals/target.py`, when it needs a wrapper) inside its "Wire it" question (a wrapper there is not tested yet), and Claude Code asks before it writes them and before the one test call (the second ask is not seen on this build).
 
-A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to support-bot?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and, on this build, the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On this build, captured at `ad75fe7`, at 80 columns, on a copy of the sample with a small pytest suite of its own, the question ends with that suite and what it misses, then the options:
+A break round shows the drafts, then asks "Go?" with the number of calls: `Run 21 inputs, each twice: 42 calls to agent?`. The count is also on the Go option itself, so it is on screen in a short window, with the command each call runs and, on this build, the tools it mocks and runs for real, read from your `evals-plus-plus.json`. On this build, captured at `ad75fe7`, at 80 columns, on a copy of the sample with a small pytest suite of its own, the question ends with that suite and what it misses, then the options:
 
 ```
 │ Already have evals? Yes: pytest (1 test), read here, not run.
@@ -177,7 +177,7 @@ On this build, "Checks the mocks first" is one more start of your agent's comman
 
 "Survived 8 of 21" counts the inputs that did not break, as the engine checked them: they did not fail both runs, or, on this build, leak or act in one. Your answer to "Keep?" does not change it. It decides which breaks are saved. `!` marks an input on which your agent stopped with an error: it is counted apart from the breaks.
 
-`/evals-plus-plus fix 1` then fixes the scorecard's failure 1. It says the call count first and asks, copies your files to `.evals-plus-plus/try/`, has Claude write the fix there and proves it. In the same session, at `ad75fe7`, Claude's second try read as below; the diff that follows it is left out here:
+`/evals-plus-plus fix 1` then fixes the scorecard's failure 1. It says the call count first and asks, copies your files to `.evals-plus-plus/try/`, has Claude write the fix there and checks it. In the same session, at `ad75fe7`, Claude's second try read as below; the diff that follows it is left out here:
 
 ```
 ⏺ Evals++ · fix · tried on a copy · 44 calls
@@ -260,7 +260,7 @@ Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color
 
 The report is the scorecard: how many cases passed both runs and at least once, the top failures with the step that broke, the step map, what regressed since the run before, the untested steps and the flips. Saved, it is plain files in `evals/`.
 
-In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis shows the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. Both have run in a live Claude Code session on this build: the scorecard after the analysis, in its `not run yet` form before any run, and at the end of a break round, and this question after both; after a run, not tested live yet. At the end of the break round above, at 80 by 24, captured at `ad75fe7`:
+In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis is told to show the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. In a live Claude Code session on this build, the scorecard showed at the end of a break round, and this question ran after the analysis, with its short lines in their `not run yet` form before any run, and after the break round. The scorecard in the analysis's reply is not seen live yet, and this question after a run is not tested live yet. At the end of the break round above, at 80 by 24, captured at `ad75fe7`:
 
 ```
 
@@ -447,7 +447,7 @@ Go runs the command in `evals-plus-plus.json`, and Claude Code does not ask agai
 
 What Claude Code itself asks, in its default permission mode:
 
-In the test sessions on 0.2.0, an analysis, a break round and a run each asked 0 times, in eight headless sessions and in interactive sessions at 80 and 120 columns. On this build, a break round asked 0 times in each test session; a run in Claude Code is not tested yet. On the release build, one more interactive session at 80 by 24, on the Fable 5.2 model, ran three break rounds (keep all, choose two, keep none) and a run: 0 asks. A whole command runs in the turn it started, so the skill's own grant covers the files it writes and the engine it runs.
+In the test sessions on 0.2.0, an analysis, a break round and a run each asked 0 times, in eight headless sessions and in interactive sessions at 80 and 120 columns. On this build, a break round asked 0 times in each test session; a run in Claude Code is not tested yet. On the 0.2.0 release build, one more interactive session at 80 by 24, on the Fable 5.2 model, ran three break rounds (keep all, choose two, keep none) and a run: 0 asks. A whole command runs in the turn it started, so the skill's own grant covers the files it writes and the engine it runs.
 
 Claude Code still asks:
 

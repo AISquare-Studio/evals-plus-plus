@@ -275,7 +275,12 @@ def test_with_no_fix_the_summary_says_none_was_tried(tmp_path):
     write_fix(folder, OLD_FIX)
     shared, local, _ = built(folder)
     assert shared["summary"]["fix"] is None
-    assert "No fix has been tried on this run yet." in report.html_report(shared)
+    page = report.html_report(shared)
+    assert "No fix has been tried on this run yet." in page
+    assert (
+        "tries one on a copy of the repo, then checks it on cases kept from the fix by a rule."
+        in page
+    )
     assert "No fix tried yet." in local[pages.LOCAL_PAGE]
     assert "Then it" not in local[pages.CARD]
 

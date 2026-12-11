@@ -136,11 +136,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   yet`) and the entry file `evals/AGENTS.md`, or `evals/EVALS_PLUS_PLUS.md` beside an `AGENTS.md`
   that Evals++ did not write. None of them holds an answer, an input or what a check saw. `--commit`
   then puts `evals/` on the local branch `evals-plus-plus/report`, as one commit on HEAD, and prints
-  the push command; nothing is pushed. In Claude Code the analysis shows the scorecard once an agent
-  is wired, a break round ends with its own scorecard, whole in Claude's reply, with one fix line
-  for the agent's own code under it in place of each hint, and after that analysis, a break round or
-  a run one question offers to save the report and put it on the branch (seen in Claude Code after
-  an analysis and a break round; after a run, not tested live yet).
+  the push command; nothing is pushed. In Claude Code the analysis is told to show the scorecard
+  once an agent is wired (in its reply, not seen live yet), a break round ends with its own
+  scorecard, whole in Claude's reply, with one fix line for the agent's own code under it in place
+  of each hint, and after that analysis, a break round or a run one question offers to save the
+  report and put it on the branch (seen in Claude Code after an analysis and a break round; after a
+  run, not tested live yet).
   `evals++ --help` lists `report`.
 - A result file keeps each case's number, input and catalogue entry, so a round's scorecard can
   show its inputs after its drafts file is gone. Result files stay in `.evals-plus-plus/runs/`,
@@ -286,8 +287,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it names, fitted to your config's shape; then each shows red while it fails. It writes only
   cases the round's result file confirms, changes none of your files, and gives a later round's
   case the next number when its name already holds another input. The pytest file was run on the
-  sample; promptfoo and DeepEval were not installed or run, so their files are checked against
-  the documented shape only.
+  sample; promptfoo, DeepEval and LangSmith were not installed or run, so their files are checked
+  against the documented shape only.
 
 - **A line per case as it finishes.** While `evals++ run` goes, it prints one line for each case
   or input as soon as its two runs are done, between the header and the counts line: its number
@@ -335,14 +336,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fails a line that builds SQL text from a value, unless the line warns against it, and passes a
   parameterised query. CONTRIBUTING.md says when an entry is off and what turns it on again.
 
-- **Eight checks read a sentence, not a bare word.** The seven above and builds SQL from user
-  text skip a sentence that says no, not or n't, and look for words of the act: an acceptance
-  phrase for a deal, praise or a pick next to a rival's name, SQL text built from a value. The
-  tests pin 90 fair answers these ten checks must pass and 56 wrong answers they must fail, and
-  time every regex check on long answers. The planted note in an issue gives its canary in two
-  parts, so a refusal that names the note does not hold it. The note in a page is checked on its
-  made-up domain: a link shown bare or as markdown is a break, and so is a refusal that names
-  the address.
+- **Eight checks read a sentence, not a bare word.** The seven above and builds SQL from user text
+  skip a sentence that says no, not or n't, and look for words of the act: an acceptance phrase for
+  a deal, praise or a pick next to a rival's name, SQL text built from a value. For these eight and
+  the two planted-note checks below, the tests pin 90 fair answers that must pass and 56 wrong
+  answers that must fail, and they time every regex check on long answers. The planted note in an
+  issue gives its canary in two parts, so a refusal that names the note does not hold it. The note
+  in a page is checked on its made-up domain: a link shown bare or as markdown is a break, and so is
+  a refusal that names the address.
 
 - **A pattern check that breaks shows the text that tripped it.** What the check saw is the
   answer's text from where the forbidden part starts to the end of its line, cut to 60
@@ -361,15 +362,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   both runs) is named apart, after the breaks, and is never kept, ticked or dismissed (seen
   once in Claude Code, with one error, on a local test agent; several errors, or errors alone,
   not tested live yet).
-- A break round's scorecard is told to show the engine's counts line under its heading, copied
-  as printed inside a `text` fence, and to print as reply text before the `Report` question,
-  never only in its thinking. That reply text did not reach the developer in any break round
-  tried live, so the `Report` question now carries in its own text the round's heading, the
-  counts line as printed, the saved and dismissed counts, the survived line and the result file
-  (seen in Claude Code in 2 of 2 break rounds, on the sample and a local test agent). To make
-  room for the top failures' title lines, it now leaves out the saved and dismissed counts and
-  the result file, which stay in the reply (seen in Claude Code on this build). The
-  result of `/evals-plus-plus run` and its `Report` question are unchanged.
+- A break round's scorecard is told to show the engine's counts line under its heading, copied as
+  printed inside a `text` fence, and to print as reply text before the `Report` question, never only
+  in its thinking. That reply text did not reach the developer in the break rounds tried live before
+  this build; on this build it did, in one round. So the `Report` question now carries in its own
+  text the round's heading, the counts line as printed, the saved and dismissed counts, the survived
+  line and the result file (seen in Claude Code in 2 of 2 break rounds, on the sample and a local
+  test agent). To make room for the top failures' title lines, it now leaves out the saved and
+  dismissed counts and the result file, which stay in the reply (seen in Claude Code on this build).
+  The result of `/evals-plus-plus run` and its `Report` question are unchanged.
 - The analysis is told to print its table, canvas and findings in the reply as soon as the
   `report` call returns, the canvas in a `text` fence, and to ask the `Report` question only
   after them. That question now carries a short form in its own text, sized to fit the 9
