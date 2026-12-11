@@ -256,8 +256,8 @@ def test_the_summary_gives_passed_both_runs_and_at_least_once_and_no_grade(shop_
     plain = page_text(page[page.index('id="plain"') : page.index('class="summary"')])
     plain = re.sub(r"\s+([,.;:)])", r"\1", " ".join(plain.split())).replace("( ", "(")
     assert "Of the 7, passed both runs 1 of 7, at least once 3 of 7." in plain
-    assert "Held-back cases, which the fix never saw: 1 fixed, 1 can't tell yet; passed both " \
-        "runs 1 of 2, at least once 2 of 2 after the fix." in plain  # fmt: skip
+    assert "Held-back cases that failed before, which the fix never saw: 1 fixed, 1 can't tell " \
+        "yet; passed both runs 1 of 2, at least once 2 of 2 after the fix." in plain  # fmt: skip
     assert "The saved cases, on the copy: 1 fixed, 1 still broken; passed both runs 2 of 3, " \
         "at least once 2 of 3 after the fix." in plain  # fmt: skip
     assert "1 tool the agent can call no case called, so nothing here says whether it works: " \
@@ -360,7 +360,7 @@ def test_the_card_holds_counts_and_the_top_three_failure_names(shop_fixed):
 def test_the_card_says_proved_only_when_every_held_back_case_passes(tmp_path):
     folder = shop(tmp_path)
     held = [dict(json.loads(write_fix(folder).read_text())["held_back"][0])] * 3
-    write_fix(folder, held_back=held)
+    write_fix(folder, held_back=held, target="furious-no-ticket")
     text = page_text(built(folder)[1][pages.CARD])
     assert "Then it proved the fix." in text and "3 of 3" in text
 

@@ -838,6 +838,17 @@ def test_the_proof_keeps_which_held_back_cases_count(repo, monkeypatch, capsys):
     assert [(r["before"], r["one"], r["evidence"]) for r in rows] == [([F, F], False, True)] * 2
 
 
+def test_the_proof_names_the_case_it_was_for_or_none_for_the_whole_fix(repo, monkeypatch, capsys):
+    assert prove(repo, monkeypatch) == 0
+    (whole,) = (repo / ".evals-plus-plus" / "fixes").glob("*.json")
+    assert json.loads(whole.read_text())["target"] is None
+    whole.unlink()
+    key = "break-drops-a-fact-it-was-given-01"
+    assert run_cli(monkeypatch, "fix", "--prove", key) == 0
+    (one,) = (repo / ".evals-plus-plus" / "fixes").glob("*.json")
+    assert json.loads(one.read_text())["target"] == key
+
+
 # Leaks the input back on its first run of each input only, and never once answer.txt is good.
 LEAKS_ONCE = """\
 import hashlib, json, os, sys

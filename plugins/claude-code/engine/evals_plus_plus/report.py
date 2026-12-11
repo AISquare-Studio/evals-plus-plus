@@ -707,22 +707,30 @@ def _fixed_part(s: dict) -> str:
         f"<p>A fix was tried on a copy of the repo, changing {_list(files) or 'no file'}, "
         "and checked there. It reaches the repo's own files only on the developer's yes.</p>"
     ]
+    # A held-back case that passed before passes with or without the fix: never counted here.
     for label, part in (
         ("The saved cases, on the copy", saved),
-        ("Held-back cases, which the fix never saw", held),
+        ("Held-back cases that failed before, which the fix never saw", held),
     ):
         n = _num(part.get("cases")) or 0
         if not n:
             continue
-        counts = [
-            f"{_num(part.get(v)) or 0} {v}"
-            for v in ("fixed", "still broken", "can't tell yet", "regressed")
-            if _num(part.get(v))
-        ]
+        verdicts = ("fixed", "still broken", "can't tell yet")
+        verdicts += ("regressed",) if part is saved else ()
+        counts = [f"{_num(part.get(v)) or 0} {v}" for v in verdicts if _num(part.get(v))]
         p, q = _num(part.get("passed_both")) or 0, _num(part.get("passed_at_least_once")) or 0
         said = f"{', '.join(counts)}; " if counts else ""
         out.append(f"<p>{label}: {_e(said)}{_both(p, q, n)} after the fix.</p>")
-    if not _num(held.get("cases")):
+    kept = _num(held.get("kept")) or 0
+    if kept and not _num(held.get("cases")):
+        out.append("<p>Held-back cases, which the fix never saw: could not test this fix: ")
+        out.append("none failed before.</p>")
+    if isinstance(held.get("not_evidence"), str) and held["not_evidence"]:
+        out.append(f"<p>{_e(held['not_evidence'])}.</p>")
+    if _num(held.get("regressed")):
+        gone = _plural(_num(held.get("regressed")) or 0, "held-back case")
+        out.append(f"<p>{gone} that passed both runs before failed after the fix: regressed.</p>")
+    if not kept:
         out.append("<p>No held-back case was kept, so the fix is checked only on saved cases.</p>")
     return "".join(out)
 

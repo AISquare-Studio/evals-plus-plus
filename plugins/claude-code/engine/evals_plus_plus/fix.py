@@ -699,6 +699,7 @@ def _proof(
         "version": VERSION,
         "fix_id": time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3),
         "calls": plan.calls,
+        "target": plan.target,
         "saved": saved,
         "held_back": held,
         "files": [c["path"] for c in changes],

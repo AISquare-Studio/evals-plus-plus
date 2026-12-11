@@ -36,10 +36,7 @@ def _headline(facts: dict, fix: dict | None) -> tuple[str, str]:
     )
     if fix is None:
         return first, ""
-    held = fix.get("held_back") or {}
-    hn, hp = _n(held, "cases"), _n(held, "passed_both")
-    saved = fix.get("saved") or {}
-    if hn and hp == hn and not _n(saved, "regressed") and not _n(held, "regressed"):
+    if fix.get("proved") is True:
         return first, "Then it proved the fix."
     return first, "Then it tried a fix."
 
@@ -67,9 +64,11 @@ def card_svg(facts: dict, canvas: dict) -> str:
     noun = "inputs" if facts.get("drafts") else "cases"
     sub = f"{n} {noun}, each run twice." if n else "No saved case has run yet."
     held = (fix or {}).get("held_back") or {}
-    if fix is not None and _n(held, "cases"):
-        kept = _plural(_n(held, "cases"), "case")
-        sub += f" /evals++ fix tried a fix on a copy, with {kept} it had kept back."
+    kept = _n(held, "kept")
+    if fix is not None and kept:
+        sub += (
+            f" /evals++ fix tried a fix on a copy, with {_plural(kept, 'case')} it had kept back."
+        )
     elif fix is not None:
         sub += " /evals++ fix tried a fix on a copy."
     out = [
@@ -108,10 +107,15 @@ def card_svg(facts: dict, canvas: dict) -> str:
     else:
         out.append(_t(56, top + 40, "No confirmed failure in this run.", 22, "#b8bfc6"))
     x = 690 if rows else 56
-    if fix is not None and _n(held, "cases"):
+    tone = "#8bd17c"
+    if fix is not None and kept and _n(held, "cases"):
         big = f"{_n(held, 'passed_both')} of {_n(held, 'cases')}"
-        said = "held-back cases pass both runs after the fix,"
-        said2 = f"which never saw them · {_n(held, 'regressed')} regressed"
+        said = "held-back cases that failed before"
+        said2 = f"pass both runs after the fix · {_n(held, 'regressed')} regressed"
+    elif fix is not None and kept:
+        big, tone = "can't tell", "#b8bfc6"
+        said = "held back: could not test this fix,"
+        said2 = "none of them failed before"
     elif n:
         big = f"{p} of {n}"
         said = "passed both runs in this run,"
@@ -119,11 +123,11 @@ def card_svg(facts: dict, canvas: dict) -> str:
     else:
         big, said, said2 = "not run", "no saved case has run yet", ""
     out += [
-        _t(x, top + 62, _e(big), 76, "#8bd17c", font_weight="750", letter_spacing="-2"),
+        _t(x, top + 62, _e(big), 76, tone, font_weight="750", letter_spacing="-2"),
         _t(x, top + 104, _e(said), 17, "#b8bfc6"),
         _t(x, top + 128, _e(said2), 17, "#b8bfc6"),
     ]
-    if n and fix is not None and _n(held, "cases"):
+    if n and fix is not None and kept:
         out.append(f'<rect x="{x}" y="{top + 158}" width="3" height="30" fill="#8bd17c"/>')
         rate = (
             f'This run: passed both runs <tspan fill="#8bd17c" font-weight="700">{p} of {n}'

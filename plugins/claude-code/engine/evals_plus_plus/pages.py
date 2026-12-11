@@ -12,6 +12,7 @@ from pathlib import Path
 
 from evals_plus_plus import report, scorecard, sharecard
 from evals_plus_plus.engine import REPEATS, _strict
+from evals_plus_plus.fix import NO_TEST, _not_evidence, broken
 from evals_plus_plus.report import _e, _id, _text
 
 HOME = Path(".evals-plus-plus")
@@ -59,6 +60,46 @@ def _proved(items: list[dict]) -> dict:
     out["passed_both"] = sum(1 for a in after if len(a) >= REPEATS and all(a))
     out["passed_at_least_once"] = sum(1 for a in after if any(a))
     return out
+
+
+def failed_before(item: dict) -> bool:
+    """A held-back case counts for a fix only if it broke on the agent as it was, as the fix's
+    own proof counts it; a record without that mark is read from its runs before."""
+    said = item.get("evidence")
+    return (
+        said
+        if isinstance(said, bool)
+        else broken(_runs(item.get("before")), item.get("one") is True)
+    )
+
+
+def _held_proof(held: list[dict]) -> dict:
+    """Held-back cases as proof: counts of those that failed before, the rest named apart."""
+    counted = [i for i in held if failed_before(i)]
+    idle = [{"before": _runs(i.get("before"))} for i in held if not failed_before(i)]
+    out = _proved(counted)
+    out["kept"] = len(held)
+    out["regressed"] = sum(1 for i in held if i.get("verdict") == "regressed")
+    out["not_evidence"] = _not_evidence(idle) if idle else ""
+    return out
+
+
+def _was_proved(fix: dict, saved: list[dict], held: dict) -> bool:
+    """Proved: a held-back case that failed before, all of those pass both runs after, nothing
+    regressed, and every case the fix was for is fixed."""
+    target = fix.get("target")
+    if isinstance(target, str):
+        aimed = [i for i in saved if i.get("key") == target]
+    else:
+        aimed = [i for i in saved if broken(_runs(i.get("before")), i.get("one") is True)]
+    regressed = held["regressed"] or sum(1 for i in saved if i.get("verdict") == "regressed")
+    return (
+        held["cases"] > 0
+        and held["passed_both"] == held["cases"]
+        and not regressed
+        and bool(aimed)
+        and all(i.get("verdict") == "fixed" for i in aimed)
+    )
 
 
 def latest_fix(folder: Path, run_id: object) -> dict | None:
@@ -120,11 +161,13 @@ def summary(canvas: dict, card: dict, fix: dict | None) -> dict:
         saved = [i for i in fix["saved"] if isinstance(i, dict)]
         held = [i for i in fix.get("held_back") or [] if isinstance(i, dict)]
         files = [f for f in fix.get("files") or [] if isinstance(f, str)]
+        held_back = _held_proof(held)
         out["fix"] = {
             "fix_id": fix["fix_id"],
             "files": files,
             "saved": _proved(saved),
-            "held_back": _proved(held),
+            "held_back": held_back,
+            "proved": _was_proved(fix, saved, held_back),
             "cases": {i["key"]: i.get("verdict") for i in saved if isinstance(i.get("key"), str)},
         }
     return out
@@ -285,7 +328,10 @@ def _fix_part(case: dict, fix: dict | None) -> str:
         for i in fix.get("held_back") or []
         if isinstance(i, dict) and case.get("mode") and i.get("mode_name") == case["mode"]
     ]
-    rows += [row("held back", _e(i.get("mode_name"), "a held-back case"), i) for i in held]
+    counted = [i for i in held if failed_before(i)]
+    rows += [row("held back", _e(i.get("mode_name"), "a held-back case"), i) for i in counted]
+    if held and not counted:
+        rows.append(row("held back", _e(NO_TEST), {"verdict": "can't tell yet"}))
     if rows:
         out.append(
             '<div class="scroll"><table class="ba"><thead><tr><th scope="col">case</th>'
@@ -299,6 +345,9 @@ def _fix_part(case: dict, fix: dict | None) -> str:
             '<p class="muted small">Held-back cases were kept from the fix and run twice on the '
             "agent as it was, then twice on the copy. Their inputs are not kept here.</p>"
         )
+    if len(counted) < len(held):
+        idle = [{"before": _runs(i.get("before"))} for i in held if not failed_before(i)]
+        out.append(f'<p class="muted small">{_e(_not_evidence(idle))}.</p>')
     elif mine is not None:
         out.append('<p class="muted small">No held-back case of this failure mode was kept.</p>')
     return "".join(out)

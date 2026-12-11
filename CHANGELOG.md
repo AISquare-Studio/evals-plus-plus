@@ -105,7 +105,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cases included without their inputs. It works with the keyboard (Tab, Enter, the arrow keys,
   Home and End) and fits a 390 px wide screen. With scripts off, every case shows at once.
 - **A share card.** The same write puts `.evals-plus-plus/card.svg` beside it: 1200 by 630, with
-  the run's counts, up to three failures by name and step, and the held-back count after a fix.
+  the run's counts, up to three failures by name and step, and, after a fix, how many held-back
+  cases that failed before pass both runs. As in the fix's own proof, a held-back case that
+  passed before is not counted, on the card or either page: it is named apart, "passed before too:
+  not evidence". The card says the fix was proved only when at least one held-back case failed
+  before, every one of those passes both runs after, nothing regressed and every case the fix was
+  for is fixed; with no held-back case that failed before it says "can't tell". A proof file now
+  names the case the fix was for, or none for the whole fix.
   It is drawn from the shared report's facts, so it holds no input and no answer. It needs no
   new dependency. In Claude Code the save question does not name these two files yet, and
   neither has been opened in a live session.
