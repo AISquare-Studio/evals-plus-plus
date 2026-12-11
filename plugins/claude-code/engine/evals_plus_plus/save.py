@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from evals_plus_plus import gitreport, report, screens
+from evals_plus_plus import gitreport, pages, report, screens
 from evals_plus_plus.engine import say
 from evals_plus_plus.look import Look
 
@@ -112,6 +112,36 @@ def write_report(folder: Path, canvas: dict) -> list[str]:
     return list(files)
 
 
+def write_local(folder: Path, files: dict[str, str]) -> list[str]:
+    """Write the local page and the card into `<folder>/.evals-plus-plus/`, all or none, and
+    keep git out of it as a run does. Returns their names. Raises Unsaved."""
+    home = folder / pages.HOME
+    if home.is_symlink():
+        raise Unsaved(".evals-plus-plus/ here is a link, so the local report is not written.")
+    if home.exists() and not home.is_dir():
+        raise Unsaved(".evals-plus-plus here is a file, so the local report has nowhere to go.")
+    try:
+        home.mkdir(exist_ok=True)
+        ignore = home / ".gitignore"
+        if not ignore.exists() and not ignore.is_symlink():
+            ignore.write_text("*\n")
+        _put_all(home, {name: text.encode("utf-8") for name, text in files.items()})
+    except OSError as e:
+        said = f"The local report could not be written in .evals-plus-plus/: {e.strerror or e}."
+        raise Unsaved(said) from None
+    return list(files)
+
+
+def local_lines(look: Look, names: list[str]) -> list[str]:
+    """What went in .evals-plus-plus/: the page with inputs and answers, and the card."""
+    where = "in .evals-plus-plus/, which git ignores"
+    out = [look.paint("strong", "On this machine only") + look.g("sep") + where]
+    w = max(len(n) for n in names) + 3
+    for name in names:
+        out += look.prose("  " + name.ljust(w), pages.WHAT_LOCAL[name], 2 + w)
+    return out
+
+
 def saved_lines(look: Look, names: list[str], rate: object) -> list[str]:
     """What --write wrote, the line that keeps raw answers out, and the README line. `rate` is
     the badge's own words: passed both runs, or not run yet."""
@@ -147,14 +177,27 @@ def refuse(message: str, no_color: bool) -> int:
     return 2
 
 
-def write_and_commit(look: Look, drawn: str, canvas: dict, commit: bool, no_color: bool) -> int:
-    """Write evals/, then on `commit` put it on the branch. Prints the drawn canvas, what was
-    saved, the branch, then `Evals++ sent nothing.` A refusal is one line on stderr and exit 2;
-    a refused commit leaves the report saved, and stdout says what was saved first."""
+def write_and_commit(
+    look: Look, drawn: str, canvas: dict, commit: bool, no_color: bool, card: dict | None = None
+) -> int:
+    """Write evals/ and, from the scorecard's `card`, the local page and the share card in
+    .evals-plus-plus/; then on `commit` put evals/ on the branch. Prints the drawn canvas, what
+    was saved, the branch, then `Evals++ sent nothing.` A refusal is one line on stderr and exit
+    2; a refused commit or local page leaves evals/ saved, and stdout says what was saved first."""
+    local: dict[str, str] = {}
+    if card is not None:
+        canvas, local = pages.build(Path("."), canvas, card)
     try:
         names = write_report(Path("."), canvas)
     except Unsaved as e:
         return refuse(e.message, no_color)
+    refused = None
+    local_names: list[str] = []
+    if local:
+        try:
+            local_names = write_local(Path("."), local)
+        except Unsaved as e:
+            refused = e.message
     body = drawn.rstrip("\n")
     if body.endswith(screens.SENT_NOTHING):
         body = body[: -len(screens.SENT_NOTHING)].rstrip("\n")
@@ -165,13 +208,16 @@ def write_and_commit(look: Look, drawn: str, canvas: dict, commit: bool, no_colo
         else "not run yet"
     )
     lines = [body, "", *saved_lines(look, names, said)]
-    refused = None
+    if local_names:
+        lines += ["", *local_lines(look, local_names)]
+    elif refused:
+        lines += ["", "The local report was not written: the last line says why."]
     if commit:
         try:
             done = gitreport.commit_report(gitreport.report_message(canvas))
             lines += ["", *committed_lines(look, done)]
         except gitreport.NotCommitted as e:
-            refused = e.message
+            refused = refused or e.message
             lines += ["", f"Not put on the branch {gitreport.BRANCH}: the next line says why."]
     say("\n".join([*lines, "", screens.SENT_NOTHING]))
     return refuse(refused, no_color) if refused else 0

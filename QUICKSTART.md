@@ -346,6 +346,7 @@ The agents in those sessions were local scripts that answer at once; a real agen
 | `.evals-plus-plus/runs/<run id>.json` | after each run, one file |
 | `.evals-plus-plus/.gitignore` | keeps that folder out of git |
 | `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`; rewritten each time |
+| `.evals-plus-plus/report.html` and `.evals-plus-plus/card.svg` | at the same time: the report with inputs and answers for this machine, and the share card; git ignores them |
 | a commit on the branch `evals-plus-plus/report` | when you choose to put the report on the branch, or run `evals++ report --commit` |
 
 Every write follows one of your answers, in the same turn.

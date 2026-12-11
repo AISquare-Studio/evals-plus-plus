@@ -91,6 +91,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   --keep` writes `held-back/round-<n>.json` under a number no file there has, and never replaces
   a file. A draft no keep took, left by a helper that gave up, is removed when the next helper
   reads its brief (that removal is not run in Claude Code yet).
+- **The shared report opens in plain words.** `evals/report.html` now starts with four short
+  parts a reader who does not write code can follow: what was tested, what failed, what was fixed
+  and proved, and what was not tested, each with passed both runs and at least once, and no grade.
+  A table then lists each case of the run by name with its verdict, failure mode, step and the
+  fix's verdict. It still holds no input, no answer and no text a check saw; the same facts go in
+  `evals/canvas.json` under `summary`. "Fixed and proved" reads the newest `evals++ fix --prove`
+  record made after the run, from `.evals-plus-plus/fixes/`; with none, it says no fix was tried.
+- **A local report with each case opened.** `evals++ report --write` and `--commit` also write
+  `.evals-plus-plus/report.html`, which git ignores, for the machine the run was on. Pick a case
+  to see its input, the agent's answer in both runs with what each failed check saw, the step that
+  broke on a small step map, and, when a fix was proved, its diff and before and after, held-back
+  cases included without their inputs. It works with the keyboard (Tab, Enter, the arrow keys,
+  Home and End) and fits a 390 px wide screen. With scripts off, every case shows at once.
+- **A share card.** The same write puts `.evals-plus-plus/card.svg` beside it: 1200 by 630, with
+  the run's counts, up to three failures by name and step, and the held-back count after a fix.
+  It is drawn from the shared report's facts, so it holds no input and no answer. It needs no
+  new dependency. In Claude Code the save question does not name these two files yet, and
+  neither has been opened in a live session.
 - **The report: a scorecard, a step map, a pass-rate badge and a branch.** `evals++ report` prints
   the scorecard of the saved cases' latest run: how many passed both runs, with at least once beside
   it where there is room; the top 3 failures, each with its failure mode, case name, the step that

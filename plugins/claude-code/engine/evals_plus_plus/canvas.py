@@ -760,6 +760,6 @@ def report(
     look = Look.for_stream(sys.stdout, False, no_color)
     drawn = scorecard.draw(look, card)
     if write or commit:
-        return save.write_and_commit(look, drawn, canvas, commit, no_color)
+        return save.write_and_commit(look, drawn, canvas, commit, no_color, card)
     say(drawn)
     return 0

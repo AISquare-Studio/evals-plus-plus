@@ -60,6 +60,12 @@ text a check saw. Each is written beside the old one and then swapped in, so a l
 replaced, never written through. `--commit` also adds one commit to the local branch
 `evals-plus-plus/report`.
 
+The same write puts two files in `.evals-plus-plus/`, which git ignores: `report.html`, which does
+hold each case's input, the agent's answers and the text each failed check saw, and the fix's diff
+when one was proved, for the machine the run was on; and `card.svg`, the share card, drawn from
+the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
+anything from anywhere. The local page's one script only switches which case shows.
+
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
 a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with

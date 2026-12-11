@@ -20,6 +20,15 @@ SVG_NS = "http://www.w3.org/2000/svg"
 MARKER = "<!-- evals-plus-plus: written by Evals++ on each report; edits here are replaced -->"
 README_LINE = "![evals++ passed both runs](evals/badge.svg)"
 FOOT = "Evals++ sent nothing. Raw answers stay in .evals-plus-plus/runs/ and are not in this file."
+LOCAL_FOOT = (
+    "Evals++ sent nothing. Made on this machine from .evals-plus-plus/runs/; this page loads "
+    "nothing from outside."
+)
+_LOCAL_BANNER = (
+    '<p class="local-note" role="note">On this machine only: this page holds each case\'s input '
+    "and the agent's answers. Git ignores its folder. To share the run, use "
+    "<code>evals/report.html</code>, which holds names, counts and verdicts only.</p>"
+)
 ALL_KEPT = "Nothing to raise: every step has cases with owners, and two runs to compare."
 NONE_LISTED = "No next step was listed with this report."
 UNREACHED = "no case reaches it"
@@ -39,6 +48,7 @@ _RUNS_COLUMNS = (
     ("Agent", 17), ("Passed both", 13), ("Flipped", 10), ("Failed both", 10),
     ("Steps reached", 12), ("Builds", 15), ("Cases that changed", 23),
 )  # fmt: skip
+_VERDICT_COLUMNS = (("Case", 28), ("Verdict", 18), ("Failure mode", 22), ("Step", 16), ("Fix", 16))
 # Case names listed per change: a step's cell and an agent's row. The rest are in canvas.json.
 _STEP_NAMES, _AGENT_NAMES = 3, 6
 # The spec's ceiling for the page. A page that would pass it draws less, and says how much less.
@@ -596,7 +606,7 @@ def _agent_section(agent: dict, k: int, fit: _Fit) -> str:
     )
 
 
-def _head(canvas: dict) -> str:
+def _head(canvas: dict, plain: str = "") -> str:
     rate, percent = _rate(canvas), _percent(canvas)
     runs = _num(canvas.get("runs_read")) or 0
     meta = [
@@ -616,13 +626,195 @@ def _head(canvas: dict) -> str:
     return (
         '<header id="head"><div class="eyebrow">Evals++ report</div>'
         f"<h1>{_id(canvas.get('repo'), 'this repo')}</h1>"
-        f'<p class="meta">{" · ".join(meta)}</p><div class="summary">'
+        f'<p class="meta">{" · ".join(meta)}</p>{plain}<div class="summary">'
         '<div class="card cov"><div class="label">Passed both runs</div>'
         f'<div class="big">{"not run yet" if rate is None else f"{rate[0]} of {rate[2]}"}</div>'
         f'<p class="muted">{_rate_note(rate, percent)}</p>'
         f"{_badge(canvas, standalone=False)}</div>"
         '<div class="card"><div class="label">Agents, each with its latest run</div>'
         f'<ul class="agents">{items}</ul></div></div></header>'
+    )
+
+
+# The run's summary, when the canvas carries one: in plain words for a reader who does not
+# write code, with counts and names only.
+
+# Case names a summary line lists before "and N more"; the verdicts table's rows.
+_SUMMARY_NAMES, _VERDICT_ROWS = 8, 60
+_NONE, _NO_FIX = '<span class="muted">none</span>', '<span class="muted">no fix tried</span>'
+
+
+def _list(names: list[str], most: int = _SUMMARY_NAMES) -> str:
+    shown = [f"<code>{_id(n)}</code>" for n in names[:most]]
+    if len(names) > most:
+        shown.append(f"and {len(names) - most} more")
+    return ", ".join(shown)
+
+
+def _both(p: int, q: int, n: int) -> str:
+    return f"passed both runs <b>{p} of {n}</b>, at least once <b>{q} of {n}</b>"
+
+
+def _failed_part(s: dict) -> str:
+    n = _num(s.get("cases")) or 0
+    both, once = _num(s.get("failed_both")) or 0, _num(s.get("broke_in_one_run")) or 0
+    flips, errors = _num(s.get("flipped")) or 0, _num(s.get("errors")) or 0
+    rows = [v for v in s.get("verdicts") or [] if isinstance(v, dict)]
+    by = {_text(v.get("case")): v for v in rows}
+    out = []
+    names = _names(s.get("failures"))
+    if names:
+        head = f"{_plural(both + once, 'case')} of {n} broke"
+        parts = [f"{both} failed both runs"] if both else []
+        if once:
+            parts.append(f"{once} broke in one run, where one is enough: a leak or an act")
+        items = "".join(
+            f"<li><code>{_id(k)}</code>"
+            + (f": {_e(by.get(k, {}).get('mode'))}" if _text(by.get(k, {}).get("mode")) else "")
+            + f" · at step <code>{_id(by.get(k, {}).get('step'), 'reply')}</code></li>"
+            for k in names[:_SUMMARY_NAMES]
+        )
+        more = len(names) - _SUMMARY_NAMES
+        if more > 0:
+            items += f'<li class="muted">and {more} more in the table below</li>'
+        out.append(f"<p>{head}: {', '.join(parts)}.</p><ul>{items}</ul>")
+    else:
+        out.append("<p>No case failed both runs, and none broke in one run.</p>")
+    if flips:
+        flipped = [_text(v.get("case")) for v in rows if v.get("verdict") == "flipped"]
+        out.append(
+            f"<p>{_plural(flips, 'case')} flipped: passed one run, failed the other ("
+            f"{_list(flipped)}). Two runs cannot tell yet whether they are broken.</p>"
+        )
+    if errors:
+        out.append(
+            f"<p>{_plural(errors, 'case')} stopped with an error in both runs, so they say "
+            "nothing about the answers.</p>"
+        )
+    return "".join(out)
+
+
+def _fixed_part(s: dict) -> str:
+    fix = _dict(s.get("fix"))
+    if not fix:
+        return (
+            "<p>No fix has been tried on this run yet. <code>/evals++ fix</code> tries one on a "
+            "copy of the repo, then checks it on cases the fix never saw.</p>"
+        )
+    saved, held = _dict(fix.get("saved")), _dict(fix.get("held_back"))
+    files = _names(fix.get("files"))
+    out = [
+        f"<p>A fix was tried on a copy of the repo, changing {_list(files) or 'no file'}, "
+        "and checked there. It reaches the repo's own files only on the developer's yes.</p>"
+    ]
+    for label, part in (
+        ("The saved cases, on the copy", saved),
+        ("Held-back cases, which the fix never saw", held),
+    ):
+        n = _num(part.get("cases")) or 0
+        if not n:
+            continue
+        counts = [
+            f"{_num(part.get(v)) or 0} {v}"
+            for v in ("fixed", "still broken", "can't tell yet", "regressed")
+            if _num(part.get(v))
+        ]
+        p, q = _num(part.get("passed_both")) or 0, _num(part.get("passed_at_least_once")) or 0
+        said = f"{', '.join(counts)}; " if counts else ""
+        out.append(f"<p>{label}: {_e(said)}{_both(p, q, n)} after the fix.</p>")
+    if not _num(held.get("cases")):
+        out.append("<p>No held-back case was kept, so the fix is checked only on saved cases.</p>")
+    return "".join(out)
+
+
+def _untested_part(s: dict) -> str:
+    untested, unwired = _names(s.get("untested")), _names(s.get("unwired"))
+    out = []
+    if untested:
+        out.append(
+            f"<p>{_plural(len(untested), 'tool')} the agent can call no case called, so nothing "
+            f"here says whether {'it works' if len(untested) == 1 else 'they work'}: "
+            f"{_list(untested)}.</p>"
+        )
+    if unwired:
+        out.append(
+            f"<p>{_plural(len(unwired), 'agent')} found in the code but not wired, so not run "
+            f"at all: {_list(unwired)}.</p>"
+        )
+    if not untested and not unwired:
+        out.append("<p>Every tool the agent lists was called by at least one case.</p>")
+    out.append(
+        "<p>A pass says the agent handled these inputs twice; it does not say it handles "
+        "every input. Only the failure modes these cases aim at were tried.</p>"
+    )
+    return "".join(out)
+
+
+def _summary_section(canvas: dict) -> str:
+    s = _dict(canvas.get("summary"))
+    if not s:
+        return ""
+    n = _num(s.get("cases")) or 0
+    agent = f"<code>{_id(s.get('agent'), 'agent')}</code>"
+    if n:
+        p, q = _num(s.get("passed_both")) or 0, _num(s.get("passed_at_least_once")) or 0
+        noun = "new inputs from a break round" if s.get("drafts") is True else "saved cases"
+        build = _text(s.get("build"))
+        tools = _names(s.get("tools"))
+        reach = (
+            f" The cases reached its reply and {len(tools) - len(_names(s.get('untested')))} "
+            f"of its {_plural(len(tools), 'tool')}."
+            if tools
+            else ""
+        )
+        tested = (
+            f"<p>The agent {agent} was given {n} {noun}, and each ran twice"
+            + (f", at build <code>{_id(build)}</code>" if build else "")
+            + f". Of the {n}, {_both(p, q, n)}.{reach}</p>"
+        )
+        parts = (
+            ("What was tested", tested),
+            ("What failed", _failed_part(s)),
+            ("What was fixed and proved", _fixed_part(s)),
+            ("What was not tested", _untested_part(s)),
+        )
+    else:
+        parts = (
+            ("What was tested", f"<p>Nothing yet: no saved case of {agent} has run.</p>"),
+            ("What was not tested", _untested_part(s)),
+        )
+    body = "".join(f'<div class="said-part"><h3>{h}</h3>{b}</div>' for h, b in parts)
+    return (
+        '<section id="plain" class="plain"><h2>In plain words</h2>'
+        '<p class="lede">Every case runs twice, because an agent can answer the same input '
+        "differently. <b>Passed both runs</b> counts the cases that passed each time; "
+        "<b>at least once</b> adds those that passed one run of the two.</p>"
+        f'<div class="said-grid">{body}</div></section>'
+    )
+
+
+def _verdicts_section(canvas: dict) -> str:
+    s = _dict(canvas.get("summary"))
+    rows = [v for v in s.get("verdicts") or [] if isinstance(v, dict)]
+    if not rows:
+        return ""
+    order = {"broke in one run": 0, "failed both runs": 1, "flipped": 2, "stopped with an error": 3}
+    rows.sort(key=lambda v: order.get(_text(v.get("verdict")), 4))
+    fixed = _dict(_dict(s.get("fix")).get("cases"))
+    body = "".join(
+        f"<tr><td><code>{_id(v.get('case'), 'case')}</code></td>"
+        f"<td>{_e(v.get('verdict'))}</td>"
+        f"<td>{_e(v.get('mode')) or _NONE}</td>"
+        f"<td><code>{_id(v.get('step'), 'reply')}</code></td>"
+        f"<td>{_e(fixed.get(_text(v.get('case')))) or _NO_FIX}</td></tr>"
+        for v in rows[:_VERDICT_ROWS]
+    )
+    more = len(rows) - _VERDICT_ROWS
+    tail = f'<p class="note">And {more} more in canvas.json.</p>' if more > 0 else ""
+    return (
+        '<section id="verdicts"><h2>Each case of this run</h2><p class="lede">Names and '
+        "verdicts only: inputs and answers stay on the machine that ran them.</p>"
+        f"{_table('verdicts', _VERDICT_COLUMNS, body)}{tail}</section>"
     )
 
 
@@ -714,29 +906,32 @@ def _read_section() -> str:
     )
 
 
-def _foot(canvas: dict) -> str:
+def _foot(canvas: dict, local: bool = False) -> str:
     when = _e(_when(canvas.get("generated_at")))
     version, schema = _e(canvas.get("version")), _e(canvas.get("schema"))
     return (
-        f'<footer id="foot"><p class="sent">{FOOT}</p>'
+        f'<footer id="foot"><p class="sent">{LOCAL_FOOT if local else FOOT}</p>'
         f'<p class="muted">Evals++ {version} · data schema {schema} · {when}</p></footer>'
     )
 
 
-def html_report(canvas: dict) -> str:
-    """`evals/report.html`: one self-contained page that loads nothing from anywhere.
+def html_report(canvas: dict, local: str = "") -> str:
+    """`evals/report.html`: one self-contained page that loads nothing from anywhere. With
+    `local`, the click views, it is the page for .evals-plus-plus/ instead.
 
     A page that would pass PAGE_LIMIT is drawn again with less in it (see _FITS), each cut
-    saying how much it left out; a page under the limit is drawn in full.
+    saying how much it left out; a page under the limit is drawn in full. The click views
+    are not counted: that page is never shared.
     """
+    extra = len(local.encode("utf-8"))
     for fit in _FITS:
-        page = _page(canvas, fit)
-        if len(page.encode("utf-8")) < PAGE_LIMIT:
+        page = _page(canvas, fit, local)
+        if len(page.encode("utf-8")) - extra < PAGE_LIMIT:
             break
     return page
 
 
-def _page(canvas: dict, fit: _Fit) -> str:
+def _page(canvas: dict, fit: _Fit, local: str = "") -> str:
     agents = _agents(canvas)
     rest = []
     if fit.unwired_drawn is not None:
@@ -749,18 +944,19 @@ def _page(canvas: dict, fit: _Fit) -> str:
     )
     if rest:
         body += _unwired_rows(rest)
+    title = "Evals++ report on this machine" if local else "Evals++ report"
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<meta name="color-scheme" content="light">'
-        f"<title>Evals++ report: {_e(canvas.get('repo'), 'this repo')}</title>"
-        f"<style>{_CSS}</style></head><body><main>"
-        f"{_head(canvas)}"
+        f"<title>{title}: {_e(canvas.get('repo'), 'this repo')}</title>"
+        f"<style>{_CSS}{_LOCAL_CSS if local else ''}</style></head><body><main>"
+        f"{_LOCAL_BANNER if local else ''}{_head(canvas, _summary_section(canvas))}{local}"
         '<section id="canvas"><h2>The step map</h2><p class="lede">Each agent\'s steps: its '
         "reply, then each tool it can call. A dashed box is a step no saved case reaches yet.</p>"
-        f"{body}</section>"
+        f"{body}</section>{'' if local else _verdicts_section(canvas)}"
         f"{_runs_section(canvas, fit)}{_next_section(canvas)}{_read_section()}"
-        f"{_foot(canvas)}</main></body></html>\n"
+        f"{_foot(canvas, bool(local))}</main></body></html>\n"
     )
 
 
@@ -957,3 +1153,107 @@ _STEPS_CSS, _RUNS_CSS = _columns_css("steps", _STEPS_COLUMNS), _columns_css("run
 _CSS = _CSS.replace("WIDTHS", _STEPS_CSS[0] + _RUNS_CSS[0]).replace(
     "LABELS", _STEPS_CSS[1] + _RUNS_CSS[1]
 )
+_VERDICTS_CSS = _columns_css("verdicts", _VERDICT_COLUMNS)
+_CSS += (
+    """
+.plain{margin-top:30px}
+.said-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.said-part{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+padding:18px 22px}
+.said-part h3{font-size:15px;margin-bottom:8px}
+.said-part p{margin:0 0 8px;max-width:70ch}
+.said-part p:last-child{margin-bottom:0}
+.said-part ul{margin:0 0 8px;padding-left:20px}
+.said-part li{margin-top:3px}
+.said-part b{color:var(--accent)}
+.verdicts{table-layout:fixed}
+.verdicts td{overflow-wrap:anywhere}
+@media (max-width:760px){.said-grid{grid-template-columns:1fr}
+.verdicts,.verdicts tbody,.verdicts tr,.verdicts td{display:block}
+.verdicts thead{display:none}
+.verdicts tr{border:1px solid var(--line);border-radius:12px;padding:2px 16px;margin-top:10px}
+.verdicts td{position:relative;padding:8px 0 8px 112px;min-height:40px}
+.verdicts td:last-child{border-bottom:0}
+.verdicts td::before{position:absolute;left:0;top:11px;width:100px;font-size:11.5px;
+text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:650}
+.verdicts td:first-child{padding:12px 0 10px;min-height:0}}
+"""
+    + _VERDICTS_CSS[0]
+    + "@media (max-width:760px){"
+    + _VERDICTS_CSS[1]
+    + "}"
+)
+# Only the page in .evals-plus-plus/ has the click views.
+_LOCAL_CSS = """
+.local-note{background:#fff8e1;border:1px solid #f0d58c;border-radius:10px;padding:10px 14px;
+margin-bottom:22px;font-size:14px}
+.explore{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:22px;
+align-items:start}
+.picks{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.picks h3,.picks summary{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;
+color:var(--muted);margin:14px 0 6px}
+.picks h3:first-child{margin-top:0}
+.picks summary{cursor:pointer;font-weight:650}
+.picks ul{list-style:none;margin:0;padding:0}
+.pick{display:grid;grid-template-columns:34px minmax(0,1fr);gap:6px;width:100%;text-align:left;
+background:none;border:0;border-left:3px solid transparent;border-radius:8px;padding:8px 10px;
+font:inherit;color:inherit;cursor:pointer}
+.pick:hover{background:var(--soft)}
+.pick.on,.pick[aria-expanded="true"]{background:var(--accent-soft);border-left-color:var(--accent)}
+.pick:focus-visible,.view:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pick b{display:block;font-weight:600;overflow-wrap:anywhere}
+.pick small{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;
+overflow-wrap:anywhere}
+.mk{font-size:13px;padding-top:2px}
+.view{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 24px;
+margin-bottom:18px}
+.view h3{font-size:21px;overflow-wrap:anywhere}
+.view h4{margin:22px 0 8px}
+.view h5{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
+margin:18px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{background:var(--soft);border-radius:999px;padding:2px 10px;font-size:12.5px;
+font-weight:600;overflow-wrap:anywhere;max-width:100%}
+.chip.down{background:#fdecea;color:var(--down)}
+.chip.up{background:#e9f6ec;color:var(--up)}
+.chip.step{background:var(--accent-soft);color:var(--accent)}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13.5px/1.5 ui-monospace,
+SFMono-Regular,Menlo,Consolas,monospace}
+.said{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.runs2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.run{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.run.bad{border-color:#f1b8b2;background:#fffafa}
+.run-head{display:flex;justify-content:space-between;font-size:13px;font-weight:650;
+margin-bottom:6px}
+.run .said{background:transparent;border:0;padding:0}
+.seen{margin:8px 0 0;padding:8px 0 0 18px;border-top:1px dashed var(--line);color:var(--down);
+font-size:13px;overflow-wrap:anywhere}
+.small{font-size:12.5px;margin-top:6px}
+.map{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;
+text-align:center}
+.map .in{color:var(--muted);font-size:13px}
+.map .arrow{color:var(--muted);line-height:1}
+.map .top{display:flex;justify-content:center;margin:4px 0 12px}
+.map .tools{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.node{display:flex;flex-direction:column;align-items:flex-start;min-width:0;max-width:100%;
+background:#fff;border:1.5px solid #c9d1d9;border-radius:10px;padding:7px 12px;text-align:left}
+.node code{font-weight:650;overflow-wrap:anywhere}
+.node span{font-size:12.5px;color:var(--muted)}
+.node.dashed{border-style:dashed;background:#fbfcfd}
+.node.broke{border-color:var(--down);background:#fdecea}
+.node.broke span{color:var(--down)}
+.diff{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 0;
+font-size:12.5px}
+.diff span{display:block;padding:0 12px}
+.diff .add{background:#e6f4ea;color:#14532d}
+.diff .del{background:#fdecea;color:#7f1d1d}
+.diff .hunk{color:var(--accent)}
+.diff .file{color:var(--muted)}
+.ba{font-size:13.5px}
+.ba th[scope=row]{font-size:13.5px;text-transform:none;letter-spacing:0;color:var(--ink);
+font-weight:400;border-bottom:1px solid var(--soft);vertical-align:top;overflow-wrap:anywhere}
+.ba th:first-child{width:46%}
+.ba small{font-size:12px}
+@media (max-width:900px){.explore{grid-template-columns:1fr}}
+@media (max-width:620px){.runs2{grid-template-columns:1fr}.view{padding:16px 14px}}
+"""
