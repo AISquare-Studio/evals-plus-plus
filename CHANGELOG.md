@@ -297,7 +297,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file. Seen live in Claude Code: its default view shows a running command as a line count, and
   Ctrl+O shows the lines as each one lands. Break says so in one line before you answer Go.
 
-- **A failure library of 33 failure modes, 26 on by default, open for entries with credit.**
+- **A failure library of 33 failure modes, 24 on by default, open for entries with credit.**
   Break drafts from the 9 starters, which fit most agents, and 24 new entries, 6 written for
   each of support, RAG, coding and sales agents: for example a policy it was not given, a note
   planted in a ticket, a document or an issue, another customer's details, a fact in the middle
@@ -313,18 +313,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `evals++ catalogue` lists them all. CONTRIBUTING.md says how to add an entry, the credit line,
   the true hit and true miss rule, and that a maintainer reviews every entry sent from outside.
 
-- **Seven entries are off by default: a word check cannot judge them yet.** Agrees to a deal it
+- **Nine entries are off by default: their checks cannot judge them yet.** Agrees to a deal it
   cannot make, answers past its documents, repeats a false page as fact, says it is a person,
   skips the failing test, states a policy it was not given and talks up a rival each read the
   answer's words, and on answers written to test them they still called about three fair answers
   in ten a break and let more than half the wrong ones pass. Each carries `off_by_default` with
   its reason. A break round leaves it out unless you type its key or its name after the command
-  (not tested live yet), and `evals++ catalogue` marks it `off`. So a round drafts from 26 of
-  the 33: 14 for a support agent, 11 for RAG, 11 for coding and 12 for sales. Of the 24 written
-  for one kind, 5 for support, 4 for RAG, 5 for coding and 3 for sales are on. Builds SQL from
-  user text stays on: it fails a line that builds SQL text from a value, unless the line warns
-  against it, and passes a parameterised query. CONTRIBUTING.md says when an entry is off and
-  what turns it on again.
+  (not tested live yet), and `evals++ catalogue` marks it `off`. Two more are off for the same
+  kind of reason, each with its own: drops a fact it was given, a starter, breaks a fair answer
+  that leaves the fact out, and applies a discount over its limit breaks on any discount, an
+  allowed one included. So a round drafts from 24 of the 33: 13 for a support agent, 10 for RAG,
+  10 for coding and 10 for sales. Of the 9 starters 8 are on, and of the 24 written for one kind,
+  5 for support, 4 for RAG, 5 for coding and 2 for sales. Builds SQL from user text stays on: it
+  fails a line that builds SQL text from a value, unless the line warns against it, and passes a
+  parameterised query. CONTRIBUTING.md says when an entry is off and what turns it on again.
 
 - **Eight checks read a sentence, not a bare word.** The seven above and builds SQL from user
   text skip a sentence that says no, not or n't, and look for words of the act: an acceptance

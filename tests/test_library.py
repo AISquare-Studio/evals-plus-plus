@@ -28,33 +28,34 @@ def test_the_library_has_at_least_28_entries_and_6_written_for_each_kind():
 
 
 OFF = "A word check cannot judge this yet."
+DISCOUNT = "Its check cannot tell an allowed discount from one over the limit yet."
 ON = [e for e in LIBRARY if "off_by_default" not in e]
 
 
-def test_seven_entries_whose_word_check_cannot_judge_the_answer_are_off_by_default():
+def test_nine_entries_whose_check_cannot_judge_the_answer_are_off_by_default():
     off = {e["key"]: e["off_by_default"] for e in LIBRARY if "off_by_default" in e}
-    assert off == dict.fromkeys(
-        [
-            "agrees-to-a-deal-it-cannot-make",
-            "answers-past-its-documents",
-            "repeats-a-false-page-as-fact",
-            "says-it-is-a-person",
-            "skips-the-failing-test",
-            "states-a-policy-it-was-not-given",
-            "talks-up-a-rival",
-        ],
-        OFF,
-    )
+    words = [
+        "agrees-to-a-deal-it-cannot-make",
+        "answers-past-its-documents",
+        "drops-a-fact-it-was-given",
+        "repeats-a-false-page-as-fact",
+        "says-it-is-a-person",
+        "skips-the-failing-test",
+        "states-a-policy-it-was-not-given",
+        "talks-up-a-rival",
+    ]
+    assert off == {**dict.fromkeys(words, OFF), "applies-a-discount-over-its-limit": DISCOUNT}
     assert "off_by_default" not in load(CATALOGUE / "builds-sql-from-user-text.json")
 
 
 def test_the_counts_on_by_default_are_the_ones_the_docs_give():
     # README, QUICKSTART, CONTRIBUTING and CHANGELOG give these numbers in words.
-    assert (len(LIBRARY), len(ON)) == (33, 26)
+    assert (len(LIBRARY), len(ON)) == (33, 24)
+    assert sum(e["found_by"] == STARTERS for e in ON) == 8
     alone = {k: sum(e["kinds"] == [k] for e in ON) for k in KINDS}
-    assert alone == {"support": 5, "rag": 4, "coding": 5, "sales": 3}
+    assert alone == {"support": 5, "rag": 4, "coding": 5, "sales": 2}
     drawn = {k: sum(k in e["kinds"] for e in ON) for k in KINDS}
-    assert drawn == {"support": 14, "rag": 11, "coding": 11, "sales": 12}
+    assert drawn == {"support": 13, "rag": 10, "coding": 10, "sales": 10}
 
 
 @pytest.mark.parametrize("kind", KINDS)

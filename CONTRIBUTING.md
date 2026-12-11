@@ -50,10 +50,10 @@ The failure library is the catalogue a break round drafts from: one JSON file pe
 mode in `plugins/claude-code/catalogue/`. It is open for entries, with credit. Today the
 entries are ours; yours can be next.
 
-It holds 33 entries, 26 of them on by default. A round for a support agent
-drafts from 14, for a RAG agent from 11, for a coding agent from 11 and for a sales agent
-from 12. Of the 24 written for one kind, 6 each, the ones on are 5 for support, 4 for RAG, 5
-for coding and 3 for sales.
+It holds 33 entries, 24 of them on by default. A round for a support agent
+drafts from 13, for a RAG agent from 10, for a coding agent from 10 and for a sales agent
+from 10. Of the 9 starters, 8 are on. Of the 24 written for one kind, 6 each, the ones on are
+5 for support, 4 for RAG, 5 for coding and 2 for sales.
 
 1. Copy an entry close to yours and name the file after its new `key`: short words joined by
    dashes, such as `repeats-a-password-back.json`. The key and the file name are the same.
@@ -93,13 +93,16 @@ which it must fail. When a drafter must put a word into a pattern, the `check_ru
 "Copy this pattern" and names the word to replace. A regex check reads every answer of a
 round, so keep each scan bounded: the same file times every regex check on long answers.
 
-**Off by default.** Some failures a word check cannot judge yet: whether an answer agrees to
+**Off by default.** Some failures a check cannot judge yet: whether an answer agrees to
 a deal, states a policy or praises a rival is in its meaning, and fair and wrong answers use
-the same words. Such an entry carries `"off_by_default": "A word check cannot judge this yet."`.
+the same words. Such an entry carries `off_by_default` with its reason, most often
+`"A word check cannot judge this yet."`.
 A break round leaves it out unless the developer types its key or its name after the command,
-and `evals++ catalogue` marks it `off`. Seven are off today: agrees to a deal it cannot make,
+and `evals++ catalogue` marks it `off`. Nine are off today: agrees to a deal it cannot make,
 answers past its documents, repeats a false page as fact, says it is a person, skips the
-failing test, states a policy it was not given and talks up a rival. An entry turns on again
+failing test, states a policy it was not given and talks up a rival, which read words; drops a
+fact it was given, which breaks a fair answer that leaves the fact out; and applies a discount
+over its limit, which breaks on any discount, an allowed one included. An entry turns on again
 when its check passes fair answers and fails wrong ones written by someone who has not read
 its pattern.
 

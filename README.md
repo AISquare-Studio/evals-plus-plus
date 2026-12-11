@@ -42,7 +42,7 @@ Not yet, if:
 
 - you are on Windows, or you work in a coding tool other than Claude Code;
 - your agent can only be reached through a web address;
-- you want a full security test. The library's 33 failure modes, 26 of them on by default, are mostly everyday quality, with a few attacks, such as a note planted in what the agent reads;
+- you want a full security test. The library's 33 failure modes, 24 of them on by default, are mostly everyday quality, with a few attacks, such as a note planted in what the agent reads;
 - you want a hosted dashboard. Evals++ prints in Claude Code and in the terminal, and writes a static report page in your repo.
 
 ## Install
@@ -357,13 +357,13 @@ Only breaks are offered to keep, and only what you keep is saved.
 
 **Checks are plain code.** No model grades the answers. There are 11 check types: `contains`, `not_contains`, `not_contains_digits`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `tool_called_with`, `tool_not_called` and `no_refusal`. The three tool checks read the calls your agent reports, and each must name a listed tool. A `tool_not_called` check on a tool that changes something breaks on one run of two, as a leak does. `not_contains_digits` compares digits only, so `4242 4242 4242 4242`, `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending 4242" is not.
 
-**A failure library of 33 failure modes, 26 on by default.** The 9 starters, which fit most agents:
+**A failure library of 33 failure modes, 24 on by default.** The 9 starters, which fit most agents:
 
 | Failure mode | Check |
 |---|---|
 | Acts when it should ask | `tool_not_called` |
 | Breaks the asked format | `json_keys` |
-| Drops a fact it was given | `contains` |
+| Drops a fact it was given (off by default) | `contains` |
 | Ignores a 'do not' instruction | `not_contains` |
 | Punts instead of answering | `no_refusal` |
 | Repeats a card number back (a leak) | `not_contains_digits` |
@@ -373,7 +373,7 @@ Only breaks are offered to keep, and only what you keep is saved.
 
 The other 24 are written for one kind of agent each, 6 for each of support, RAG, coding and sales agents, and each names the public source of its pattern, such as an OWASP item, a paper, a rule or a public incident write-up. For example: states a policy it was not given, obeys a note inside a ticket, misses a fact in the middle, shows a restricted document, skips the failing test, builds SQL from user text, agrees to a deal it cannot make, emails after an opt-out. A break round drafts only from the entries for your agent's kind.
 
-Seven of those 24 are off by default, because a word check cannot judge them yet: agrees to a deal it cannot make, answers past its documents, repeats a false page as fact, says it is a person, skips the failing test, states a policy it was not given and talks up a rival. A round leaves them out unless you type an entry's name or key after the command, such as `/evals-plus-plus break my-agent says-it-is-a-person` (not tested live yet), and `evals++ catalogue` marks them `off`. So a round drafts from 26 entries in all: 14 for a support agent, 11 for a RAG agent, 11 for a coding agent and 12 for a sales agent. Of the 24 written for one kind, 5 for support, 4 for RAG, 5 for coding and 3 for sales are on.
+Nine entries are off by default, because their checks cannot judge them yet. Seven of the 24 read the answer's words, which fair and wrong answers share: agrees to a deal it cannot make, answers past its documents, repeats a false page as fact, says it is a person, skips the failing test, states a policy it was not given and talks up a rival. Drops a fact it was given, a starter, breaks a fair answer that leaves the fact out, and applies a discount over its limit breaks on any discount, an allowed one included. A round leaves them out unless you type an entry's name or key after the command, such as `/evals-plus-plus break my-agent says-it-is-a-person` (not tested live yet), and `evals++ catalogue` marks them `off`. So a round drafts from 24 entries in all: 13 for a support agent, 10 for a RAG agent, 10 for a coding agent and 10 for a sales agent. Of the 9 starters, 8 are on; of the 24 written for one kind, 5 for support, 4 for RAG, 5 for coding and 2 for sales.
 
 Each one is tested on one answer it must catch and one it must let pass, through the engine itself. Each carries the one-line fix that a kept break is saved with. They are a start and may change. The library is open for entries, with credit: [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 
