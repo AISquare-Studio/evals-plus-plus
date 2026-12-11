@@ -1,7 +1,7 @@
 {
   "tool": "evals-plus-plus",
   "schema": 2,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "generated_at": "2026-12-07T09:00:00+00:00",
   "repo": "shoe-shop",
   "build": "2222222",

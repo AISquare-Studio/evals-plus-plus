@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Changed
 
 - **Breaking: `evals-plus-plus.json` must list the agent's tools.** A config written by 0.2.0 has

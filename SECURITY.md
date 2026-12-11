@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest version gets security fixes. Today that is 0.2.0, an early
+Only the latest version gets security fixes. Today that is 0.3.0, an early
 release.
 
 ## Reporting a vulnerability

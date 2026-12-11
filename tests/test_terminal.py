@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from evals_plus_plus import __version__
 from evals_plus_plus.look import cells
 from test_engine import SAMPLE
 
@@ -157,7 +158,7 @@ def test_the_first_line_comes_before_the_first_call_and_the_live_line_moves_whil
         if p.stem != "store-hours-no-punt":
             p.unlink()
     drawn, times = in_terminal(work, 120)
-    assert SGR.sub("", drawn).startswith("Evals++ 0.2.0 · run ")
+    assert SGR.sub("", drawn).startswith(f"Evals++ {__version__} · run ")
     assert times[0] < 1.0
     one_call = drawn.split("1 of 2 calls")[0]
     assert one_call.count("\r\x1b[2K") >= 4, "the timer redraws while a slow call runs"

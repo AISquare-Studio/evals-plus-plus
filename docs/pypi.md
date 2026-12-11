@@ -63,5 +63,5 @@ no model.
 It needs Python 3.9 or later and nothing else. It sends nothing anywhere: each run's results stay in
 `.evals-plus-plus/runs/`, which it keeps out of git.
 
-Version 0.2.0 is an early release, tested on macOS only. MIT licence. Source, the sample agent and
+Version 0.3.0 is an early release, tested on macOS only. MIT licence. Source, the sample agent and
 how to report a problem: <https://github.com/AISquare-Studio/evals-plus-plus>.

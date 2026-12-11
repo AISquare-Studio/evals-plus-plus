@@ -29,7 +29,7 @@ In a plain terminal, the engine's `run` runs your saved cases, its `catalogue` l
 
 ## Install
 
-Use the two lines in the [README](README.md#install). Then start Claude Code in your repo and type `/evals-plus-plus`. `claude plugin list` shows `evals-plus-plus@evals-plus-plus`, version 0.2.0.
+Use the two lines in the [README](README.md#install). Then start Claude Code in your repo and type `/evals-plus-plus`. `claude plugin list` shows `evals-plus-plus@evals-plus-plus`, version 0.3.0.
 
 ### Install from a folder
 

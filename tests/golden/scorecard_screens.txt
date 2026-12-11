@@ -1,5 +1,5 @@
 ===== reply 80
-Evals++ 0.2.0 · scorecard · shoe-shop-support · 7 cases, each run twice
+Evals++ 0.3.0 · scorecard · shoe-shop-support · 7 cases, each run twice
 run 20261206T100000-bbbbbb · build 2222222
 
 1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
@@ -64,7 +64,7 @@ Next
 Results  .evals-plus-plus/runs/20261206T100000-bbbbbb.json
 Evals++ sent nothing.
 ===== terminal 80
-Evals++ 0.2.0 · scorecard · shoe-shop-support · 7 cases, each run twice
+Evals++ 0.3.0 · scorecard · shoe-shop-support · 7 cases, each run twice
 run 20261206T100000-bbbbbb · build 2222222
 
 1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
@@ -128,7 +128,7 @@ Next
 Results  .evals-plus-plus/runs/20261206T100000-bbbbbb.json
 Evals++ sent nothing.
 ===== terminal 100
-Evals++ 0.2.0 · scorecard · shoe-shop-support · 7 cases, each run twice
+Evals++ 0.3.0 · scorecard · shoe-shop-support · 7 cases, each run twice
 run 20261206T100000-bbbbbb · build 2222222
 
 1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
@@ -193,7 +193,7 @@ Next
 Results  .evals-plus-plus/runs/20261206T100000-bbbbbb.json  (kept on this machine)
 Evals++ sent nothing.
 ===== terminal 120
-Evals++ 0.2.0 · scorecard · shoe-shop-support · 7 cases, each run twice
+Evals++ 0.3.0 · scorecard · shoe-shop-support · 7 cases, each run twice
 run 20261206T100000-bbbbbb · build 2222222
 
 1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
@@ -256,7 +256,7 @@ Next
 Results  .evals-plus-plus/runs/20261206T100000-bbbbbb.json  (kept on this machine)
 Evals++ sent nothing.
 ===== terminal colour 80
-[bold]Evals++[/] 0.2.0 · scorecard · shoe-shop-support · 7 cases, each run twice
+[bold]Evals++[/] 0.3.0 · scorecard · shoe-shop-support · 7 cases, each run twice
 [dim]run 20261206T100000-bbbbbb · build 2222222[/]
 
 [bold]1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both[/]
@@ -320,7 +320,7 @@ Evals++ sent nothing.
 [dim]Results  [/].evals-plus-plus/runs/20261206T100000-bbbbbb.json
 Evals++ sent nothing.
 ===== terminal ascii 80
-Evals++ 0.2.0 | scorecard | shoe-shop-support | 7 cases, each run twice
+Evals++ 0.3.0 | scorecard | shoe-shop-support | 7 cases, each run twice
 run 20261206T100000-bbbbbb | build 2222222
 
 1 of 7 passed both runs (14%) | 3 at least once | 2 flipped | 4 failed both
@@ -385,7 +385,7 @@ Next
 Results  .evals-plus-plus/runs/20261206T100000-bbbbbb.json
 Evals++ sent nothing.
 ===== not run 80
-Evals++ 0.2.0 · scorecard · shoe-shop-support
+Evals++ 0.3.0 · scorecard · shoe-shop-support
 build 2222222
 
   not run yet: 7 saved cases
@@ -417,7 +417,7 @@ Next
 
 Evals++ sent nothing.
 ===== round 80
-Evals++ 0.2.0 · scorecard · shoe-shop-support · 2 inputs, each run twice
+Evals++ 0.3.0 · scorecard · shoe-shop-support · 2 inputs, each run twice
 run 20261206T110000-cccccc · build 2222222
 
 0 of 2 passed both runs (0%) · 1 at least once · 1 flipped · 1 failed both

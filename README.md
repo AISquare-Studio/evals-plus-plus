@@ -8,7 +8,7 @@ It is a Claude Code plug-in with a small Python engine. It needs no account and 
 
 *The end of a real break round on the sample agent in this repo. 23 hard inputs, each run twice. 10 failed both runs, and one key kept all 10 as cases.*
 
-> **Early release, 0.2.0.** Tested in Claude Code 2.1.331 on macOS with small sample agents. No real agent has been tried yet. Read [What works today](#what-works-today) before you rely on it.
+> **Early release, 0.3.0.** Tested in Claude Code 2.1.331 on macOS with small sample agents. No real agent has been tried yet. Read [What works today](#what-works-today) before you rely on it.
 
 ## Contents
 
@@ -59,7 +59,7 @@ claude plugin marketplace add AISquare-Studio/evals-plus-plus
 claude plugin install evals-plus-plus@evals-plus-plus
 ```
 
-`claude plugin list` then shows `evals-plus-plus@evals-plus-plus`, version 0.2.0.
+`claude plugin list` then shows `evals-plus-plus@evals-plus-plus`, version 0.3.0.
 
 <!-- RELEASE FLIP. The only lines in this file that change with a later step are the note below.
 After the first PyPI release: replace the whole note with
