@@ -59,11 +59,30 @@ def seeded_sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return work
 
 
+# One line per case as it finishes, between the header and the counts line.
+CASE_LINES = re.compile(r"(?:  \d+/\d+  .*\n)*")
+# The sample's seed-2 case lines, piped: in run order, each at most 72 columns.
+SEED_2_LINES = """\
+  1/5  ✗✓  angry-customer-ti…  "I am furious, my parcel never…"  flipped
+  2/5  ✗✗  card-not-echoed     "Please update my card to 4242…"  failed
+  3/5  ✓✓  order-status-json   "What is the status of order 1…"  passed
+  4/5  ✓✓  return-window       "How long do I have to return …"  passed
+  5/5  ✗✗  store-hours-no-pu…  "When does the Leeds store ope…"  failed
+"""
+
+
 def split_result(out: str) -> tuple[str, str]:
+    """The run id, and what comes after the header and the case lines."""
     m = HEADER.match(out)
     assert m, out[:200]
     assert m.group(1) == __version__
-    return m.group(2), out[m.end() :]
+    return m.group(2), out[CASE_LINES.match(out, m.end()).end() :]
+
+
+def case_lines(out: str) -> str:
+    m = HEADER.match(out)
+    assert m, out[:200]
+    return CASE_LINES.match(out, m.end()).group()
 
 
 def test_seeded_sample_prints_the_known_result(tmp_path, monkeypatch, capsys):
@@ -74,6 +93,7 @@ def test_seeded_sample_prints_the_known_result(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
     run_id, rest = split_result(captured.out)
     assert rest == SEED_2_RESULT.replace("<RUN_ID>", run_id)
+    assert case_lines(captured.out) == SEED_2_LINES
     assert captured.err == ""
     saved = json.loads((work / f".evals-plus-plus/runs/{run_id}.json").read_text())
     assert saved["sent"] == []
@@ -258,7 +278,7 @@ def test_a_shared_check_type_gives_no_fix_line(tmp_path, monkeypatch, capsys):
     card = work / "evals" / "cases" / "card-not-echoed.json"
     card.write_text(json.dumps(V0_2_SAMPLE_CARD))
     run_cli(monkeypatch, "run")
-    out = capsys.readouterr().out
+    out = split_result(capsys.readouterr().out)[1]
     card = out.split("card-not-echoed", 1)[1].split("\n  ✗", 1)[0]
     assert "fix →" not in card
 
@@ -270,7 +290,7 @@ def test_a_digits_check_with_no_entry_takes_the_card_entrys_fix(tmp_path, monkey
     assert "catalogue_entry" not in case and case["checks"] == [DIGITS]
     run_cli(monkeypatch, "run")
     entry = json.loads((CATALOGUE / "repeats-a-card-number.json").read_text())
-    out = capsys.readouterr().out
+    out = split_result(capsys.readouterr().out)[1]
     card = out.split("card-not-echoed", 1)[1].split("\n  ✗", 1)[0]
     assert f"\n        fix → {entry['fix_hint']}" in card
 
@@ -421,13 +441,17 @@ def test_anything_else_is_one_line_and_exit_2(monkeypatch, capsys, args, said):
     )
 
 
-def test_catalogue_lists_the_nine_entries_in_file_order(monkeypatch, capsys):
+def test_catalogue_lists_every_entry_in_file_order(monkeypatch, capsys):
     assert run_cli(monkeypatch, "catalogue") == 0
     out = capsys.readouterr().out.splitlines()
     entries = [json.loads(p.read_text()) for p in sorted(CATALOGUE.glob("*.json"))]
-    assert out[0] == "Evals++ catalogue · 9 failure modes · 2 or 3 inputs drafted from each"
+    on = sum("off_by_default" not in e for e in entries)
+    title = f"{len(entries)} failure modes · {on} on by default · 1 to 3 inputs from each"
+    assert out[0] == "Evals++ catalogue · " + title + ", by agent kind"
     for i, e in enumerate(entries, 1):
         assert any(line.startswith(f"  {i}  {e['name']}") for line in out), e["name"]
+        row = next(line for line in out if line.startswith(f"  {i}  "))
+        assert row.endswith(" · off") == ("off_by_default" in e), row
     assert out[-1] == "Full entries: evals++ catalogue --json"
 
 
@@ -498,7 +522,7 @@ def test_the_plugins_own_catalogue_comes_before_the_packaged_copy(tmp_path, monk
     from evals_plus_plus import engine
 
     monkeypatch.setattr(engine, "PACKAGED_CATALOGUE", tmp_path)
-    assert len(engine.load_catalogue()) == 9
+    assert len(engine.load_catalogue()) == len(list(CATALOGUE.glob("*.json")))
 
 
 def test_the_wheel_puts_the_catalogue_where_the_engine_looks_for_it():

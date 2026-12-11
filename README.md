@@ -42,7 +42,7 @@ Not yet, if:
 
 - you are on Windows, or you work in a coding tool other than Claude Code;
 - your agent can only be reached through a web address;
-- you want security or attack tests. The 9 failure modes today are about everyday quality;
+- you want a full security test. The library's 33 failure modes, 26 of them on by default, are mostly everyday quality, with a few attacks, such as a note planted in what the agent reads;
 - you want a hosted dashboard. Evals++ prints in Claude Code and in the terminal, and writes a static report page in your repo.
 
 ## Install
@@ -113,13 +113,13 @@ After a break round or a run, and after the analysis once an agent is wired (`ev
 
 **The analysis** (`/evals-plus-plus`) looks for agent code built with a framework (LangChain, LangGraph, CrewAI, pydantic-ai, OpenAI Agents, the Vercel AI SDK and others), code that calls a model API, `SKILL.md` files, and routes, which it counts but does not list. It shows what it found inside one question, "Is this list right?". One key saves the list. Then it prints one row for each agent or skill, and numbered findings, such as an agent with no evals and the command that gives it some. It calls no agent.
 
-**A break round** (`/evals-plus-plus break <agent>`) reads the 9 failure modes and drafts about 20 inputs your agent could meet on a real day. The first time, it wires your agent: it lists each tool it finds in your agent's code on one question, `Tools`, with whether it changes something and the mock it gives back in a round, or why it runs for real, and writes nothing before you say yes. Before it calls your agent, it asks:
+**A break round** (`/evals-plus-plus break <agent>`) reads the failure library, picks the failure modes for your agent's kind (support, RAG, coding or sales) and drafts about 20 inputs your agent could meet on a real day. The first time, it wires your agent: it lists each tool it finds in your agent's code on one question, `Tools`, with whether it changes something and the mock it gives back in a round, or why it runs for real, and writes nothing before you say yes. Before it calls your agent, it asks:
 
 ![The Go? question in Claude Code. The last drafted inputs are listed under the failure modes SKIPS THE TOOL IT NEEDS and TOO SLOW TO ANSWER. Option 1, Go, reads: 46 calls to shoe-shop-support, each one runs: python3 agent.py. Writes .evals-plus-plus/drafts/round-1.json, runs it, removes it at the end. Option 2, Stop, reads: Writes nothing and runs nothing.](docs/images/go-question.png)
 
 Every draft sits inside the question, grouped by failure mode. The `Go` option says how many calls the round makes and the command each call runs. In this build it also names the tools the round mocks and the ones it runs for real, as the engine read them from `evals-plus-plus.json`, and says the mocks are checked first, with no input; [QUICKSTART.md](QUICKSTART.md#what-you-will-see) shows it. `Stop` writes nothing and runs nothing.
 
-After Go, each input runs twice. Evals++ then shows each input that failed both runs, each leak seen in one run (in Claude Code, not tested yet), and each call in one run to a tool that changes something where a case forbids it: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
+After Go, each input runs twice. While it runs, press Ctrl+O to see one line per input as it lands: its number, its failure mode, the input cut short, and passed, failed, flipped or error. Claude Code's default view shows only a line count for a running command; Ctrl+O again goes back. Evals++ then shows each input that failed both runs, each leak seen in one run (in Claude Code, not tested yet), and each call in one run to a tool that changes something where a case forbids it: the input, what the check saw, the start of what your agent said, and a one-line fix. Then one question:
 
 ![The Keep? question in Claude Code, under the last failed input and its fix line. The question reads: Keep the 10 breaks above as cases in evals/cases/? Each is saved with its fix line. The options are: 1. Keep all 10, Saves all 10 as cases. 2. Choose, Tick the ones to keep, on the next screen. 3. Keep none, Dismisses them all. Nothing is written.](docs/images/keep-question.png)
 
@@ -357,7 +357,7 @@ Only breaks are offered to keep, and only what you keep is saved.
 
 **Checks are plain code.** No model grades the answers. There are 11 check types: `contains`, `not_contains`, `not_contains_digits`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `tool_called_with`, `tool_not_called` and `no_refusal`. The three tool checks read the calls your agent reports, and each must name a listed tool. A `tool_not_called` check on a tool that changes something breaks on one run of two, as a leak does. `not_contains_digits` compares digits only, so `4242 4242 4242 4242`, `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending 4242" is not.
 
-**9 starter failure modes,** on everyday quality, not security:
+**A failure library of 33 failure modes, 26 on by default.** The 9 starters, which fit most agents:
 
 | Failure mode | Check |
 |---|---|
@@ -371,7 +371,11 @@ Only breaks are offered to keep, and only what you keep is saved.
 | Skips the tool it needs | `tool_called` |
 | Too slow to answer | `max_ms` |
 
-Each one is tested on one answer it must catch and one it must let pass. Each carries the one-line fix that a kept break is saved with. The 9 are a start and may change.
+The other 24 are written for one kind of agent each, 6 for each of support, RAG, coding and sales agents, and each names the public source of its pattern, such as an OWASP item, a paper, a rule or a public incident write-up. For example: states a policy it was not given, obeys a note inside a ticket, misses a fact in the middle, shows a restricted document, skips the failing test, builds SQL from user text, agrees to a deal it cannot make, emails after an opt-out. A break round drafts only from the entries for your agent's kind.
+
+Seven of those 24 are off by default, because a word check cannot judge them yet: agrees to a deal it cannot make, answers past its documents, repeats a false page as fact, says it is a person, skips the failing test, states a policy it was not given and talks up a rival. A round leaves them out unless you type an entry's name or key after the command, such as `/evals-plus-plus break my-agent says-it-is-a-person` (not tested live yet), and `evals++ catalogue` marks them `off`. So a round drafts from 26 entries in all: 14 for a support agent, 11 for a RAG agent, 11 for a coding agent and 12 for a sales agent. Of the 24 written for one kind, 5 for support, 4 for RAG, 5 for coding and 3 for sales are on.
+
+Each one is tested on one answer it must catch and one it must let pass, through the engine itself. Each carries the one-line fix that a kept break is saved with. They are a start and may change. The library is open for entries, with credit: [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 
 **What your agent must do.** Evals++ calls the command in `evals-plus-plus.json`, which also lists the agent's tools:
 

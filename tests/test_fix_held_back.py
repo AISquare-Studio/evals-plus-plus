@@ -242,7 +242,8 @@ def test_a_second_round_keeps_the_first_rounds_held_back_cases(tmp_path, monkeyp
     cfg = {"agent": {"command": [sys.executable, "agent.py"], "timeout_s": 30, "tools": tools}}
     (tmp_path / "evals-plus-plus.json").write_text(json.dumps(cfg))
     (tmp_path / "evals" / "cases").mkdir(parents=True)
-    entries = [e for e in load_catalogue() if e["key"] != "too-slow-to-answer"]
+    starters = [e for e in load_catalogue() if e["found_by"] == "Evals++ starter set"]
+    entries = [e for e in starters if e["key"] != "too-slow-to-answer"]
     assert len(entries) == 8
 
     def case(entry: dict, text: str) -> dict:

@@ -89,8 +89,8 @@ A break round calls your agent about 40 times: about 20 inputs, each run twice, 
 25 inputs (50 calls): the engine refuses a larger drafts file before any call. The skill says the
 number and asks before each round. When break wires a new agent, it makes one test call after you
 say yes, with the mocks a round sends; no session of this build has run it yet. The inputs are
-drafted by Claude to make your agent fail on everyday quality, so treat a round like any test
-traffic: run it only against an agent where 40 unusual questions do no harm, such as a local or
+drafted by Claude from the failure library to make your agent fail, and a few carry a planted
+note that asks it to act or to share a secret, so treat a round like any test traffic: run it only against an agent where 40 unusual questions do no harm, such as a local or
 staging copy.
 
 In Claude Code, the plug-in's launcher runs the plug-in's own copy of the engine on your system

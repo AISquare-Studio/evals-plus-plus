@@ -107,7 +107,8 @@ def test_force_color_on_a_pipe_gives_colour_and_the_piped_layout(tmp_path):
     assert "\r" not in p.stdout and p.stderr == ""
     plain = SGR.sub("", p.stdout)
     assert plain.splitlines()[0].endswith("build: not a git repo")
-    assert "…" not in plain
+    # Only the case lines are cut: each case's whole input is in the results file.
+    assert "…" not in "".join(x for x in plain.splitlines() if not re.match(r"  \d/5  ", x))
 
 
 @pytest.mark.parametrize("cols", [80, 120])

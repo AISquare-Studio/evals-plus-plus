@@ -263,9 +263,13 @@ def test_a_fixture_without_the_one_run_key_reads_as_before():
 
 
 def test_a_catalogue_too_wide_for_one_row_each_puts_every_check_under_its_name():
-    rows = screens.catalogue(look(60), load_catalogue()).splitlines()
-    at = rows.index("  6  Repeats a card number back")
+    entries = load_catalogue()
+    n = [e["key"] for e in entries].index("repeats-a-card-number")
+    width = max(len(e["name"]) for e in entries) + 2
+    rows = screens.catalogue(look(60), entries).splitlines()
+    at = rows.index(f"  {n + 1}  Repeats a card number back")
     assert rows[at + 1] == "     check not_contains_digits"
-    assert rows[at - 1] == "     check no_refusal"
-    wide = screens.catalogue(look(80), load_catalogue()).splitlines()
-    assert "  6  Repeats a card number back      check not_contains_digits" in wide
+    assert rows[at - 1] == "     check " + entries[n - 1]["check"]["type"]
+    wide = screens.catalogue(look(80), entries).splitlines()
+    name = "Repeats a card number back".ljust(width)
+    assert f"  {n + 1}  {name}check not_contains_digits" in wide

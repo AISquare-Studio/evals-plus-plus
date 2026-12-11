@@ -324,7 +324,7 @@ def test_a_go_question_with_25_drafts_stays_under_the_cut(tmp_path):
     assert "cut each input longer than 40 characters to its first 40 and `…`" in section(
         body, "Break"
     )
-    names = [e["name"] for e in load_catalogue()]
+    names = [e["name"] for e in load_catalogue() if e["found_by"] == "Evals++ starter set"]
     assert len(names) == 9
     per_mode = {name: 3 if i < 7 else 2 for i, name in enumerate(names)}
     agent = "a-support-agent-with-a-long-name-for-tests"

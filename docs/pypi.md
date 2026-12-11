@@ -53,7 +53,7 @@ That is the sample agent in the repository's `examples/sample/`, a made-up shop 
 no model.
 
 - `evals++ run --json` prints one JSON object, for machines.
-- `evals++ catalogue` lists the 9 everyday failure modes; `--json` prints them whole.
+- `evals++ catalogue` lists the 33 failure modes of the failure library; `--json` prints them whole.
 - It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode
   labelled `leaks`, such as the card entry), or acted in one run (a call to a tool that changes
   something, which a `tool_not_called` check forbids), 0 when none did, 2 on a setup error,

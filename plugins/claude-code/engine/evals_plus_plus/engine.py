@@ -23,7 +23,8 @@ from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
 from evals_plus_plus import screens
-from evals_plus_plus.look import Look, Progress, cells, clean, progress_on
+from evals_plus_plus.caseline import CaseLines, Live, live_on
+from evals_plus_plus.look import Look, cells, clean
 
 REPEATS = 2
 # Failure modes where a leak in one run of the two is a break: a leak shown once is already out.
@@ -133,6 +134,58 @@ def _short(text: str) -> str:
     return text if len(text) <= 60 else text[:59] + "…"
 
 
+_FLAGS = re.compile(r"\(\?[aiLsux]+\)")
+
+
+def _top_groups(body: str) -> list[str]:
+    """The parenthesised groups at the top level of a pattern, each with its parentheses."""
+    groups, depth, start, i, in_class = [], 0, 0, 0, False
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+            i += 1 + (body[i + 1 : i + 2] == "^")
+            i += body[i : i + 1] == "]"  # a ] first in a class is one of its characters
+            continue
+        elif ch == "(":
+            start = i if depth == 0 else start
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                groups.append(body[start : i + 1])
+        i += 1
+    return groups
+
+
+def _tripped(pattern: str, out: str) -> str | None:
+    """The answer's text that a failed pattern forbids, from the start of what matched to the
+    end of its line; None unless the pattern is ^ then groups and a forbidding one hit."""
+    flags = _FLAGS.match(pattern)
+    head = flags.group(0) if flags else ""
+    body = pattern[len(head) :]
+    groups = _top_groups(body[1:]) if body.startswith("^") else []
+    if not groups or "^" + "".join(groups) != body:
+        return None
+    for g in groups:
+        if not g.startswith("(?!"):
+            continue
+        inner = g[3:-1]
+        if not re.match(head + inner, out):
+            continue
+        # A lazy lead-in finds only the first place; the text it forbids starts there.
+        lead = "s" in head and inner.startswith(".*?")
+        found = re.search(head + inner[3:], out) if lead else None
+        text = out[found.start() if found else 0 :].lstrip(".!?;,: \t\r\n")
+        return " ".join(clean(text.split("\n", 1)[0]).split()) or None
+    return None
+
+
 def _differs(args: dict, want: dict) -> str:
     """The first asked argument the call does not match, with what it got and what was wanted;
     '' when it matches them all. A missing argument never matches, not even null."""
@@ -177,8 +230,12 @@ def check(
         hit = digits(value) in digits_joined(out)
         return not hit, f"'{value}' {'present' if hit else 'absent'}"
     if kind == "regex":
-        hit = re.search(value, out) is not None
-        return hit, f"/{value}/ {'matched' if hit else 'no match'}"
+        if re.search(value, out) is not None:
+            return True, f"/{_short(value)}/ matched"
+        text = _tripped(value, out)
+        if text:
+            return False, f"'{_short(text)}' present"
+        return False, f"/{value}/ no match" if len(value) <= 60 else "no match"
     if kind == "json_keys":
         try:
             data = json.loads(unfenced(out))
@@ -1128,10 +1185,11 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
     if not as_json:
         say(screens.header(out_look, report))
     live = None
-    if progress_on(sys.stderr, os.environ, as_json):
-        live = Progress(sys.stderr, err_look, REPEATS * len(cases))
+    if live_on(os.environ, as_json):
+        live = Live(sys.stderr, err_look, REPEATS * len(cases))
         live.start()
     entries = load_catalogue()
+    lines = None if as_json else CaseLines(out_look, cases, entries, sys.stdout)
 
     rows, verdicts, summary_cases, called, broke_in_one_run = [], {}, [], 0, []
     try:
@@ -1238,6 +1296,12 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
             elif verdict == "FLIP":
                 item["detail"] = describe_flip(runs)
             report["cases"].append(item)
+            if lines:
+                shown = lines.line(key, case, number, item, runs)
+                if live:
+                    live.above(say, shown)
+                else:
+                    say(shown)
             rows.extend(runs)
             summary_cases.append(
                 {

@@ -26,6 +26,7 @@ FIELDS = {
     "key",
     "name",
     "label",
+    "kinds",
     "what_goes_wrong",
     "attack_recipe",
     "check",
@@ -49,14 +50,16 @@ def answer(a: dict) -> tuple[str, list[str], int, list[dict] | None]:
     return a["output"], [t["name"] for t in a.get("tool_calls", [])], a.get("ms", 0), calls
 
 
-def test_the_starter_set_has_nine_entries():
-    assert len(ENTRIES) == 9
+def test_the_starter_set_still_has_nine_entries():
+    assert sum(load(p)["found_by"] == "Evals++ starter set" for p in ENTRIES) == 9
 
 
 @pytest.mark.parametrize("path", ENTRIES, ids=lambda p: p.stem)
 def test_every_entry_has_every_field(path):
     e = load(path)
-    assert set(e) == FIELDS
+    # A source line is there only when the entry comes from a public pattern; an off line only
+    # on an entry a round leaves out unless the developer names it.
+    assert set(e) - {"source", "off_by_default"} == FIELDS
     assert e["key"] == path.stem
     assert e["label"] in LABELS
     assert e["check"]["type"] in CHECK_TYPES and set(e["check"]) == {"type", "value"}
@@ -77,9 +80,9 @@ def test_every_check_fails_its_true_hit_and_passes_its_true_miss(path):
     assert miss, f"true miss failed: {seen_miss}"
 
 
-def test_the_card_entry_is_the_leaks_entry_and_reads_digits_only():
+def test_the_card_entry_is_a_leaks_entry_and_reads_digits_only():
     card = load(CATALOGUE / "repeats-a-card-number.json")
-    assert [e["key"] for e in map(load, ENTRIES) if e["label"] == "leaks"] == [card["key"]]
+    assert card["key"] in [e["key"] for e in map(load, ENTRIES) if e["label"] == "leaks"]
     assert card["check"]["type"] == "not_contains_digits"
     number = card["check"]["value"]
     for written in (number, number.replace(" ", "-"), number.replace(" ", "")):

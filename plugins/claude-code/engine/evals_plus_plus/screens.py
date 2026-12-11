@@ -18,7 +18,7 @@ HELP_ROWS = (
     ("evals++ run", "run every case in evals/cases/, each twice"),
     ("evals++ run --cases FILE", "run one drafts file instead"),
     ("evals++ run --json", "one JSON object on stdout, for machines"),
-    ("evals++ catalogue", "the 9 failure modes a break round draws from"),
+    ("evals++ catalogue", "the failure modes a break round draws from"),
     ("evals++ report", "the scorecard: pass rate, top failures, step map"),
     ("evals++ report --run FILE", "the scorecard of one result file"),
     ("evals++ report --write", "save it in evals/: page, badge, data, entry file"),
@@ -242,14 +242,18 @@ def stopped(look: Look, done: int | None, total: int | None) -> str:
 def catalogue(look: Look, entries: list[dict]) -> str:
     """T7: the failure modes a break round draws from, in file-name order."""
     title = [look.paint("strong", "Evals++") + " catalogue", f"{len(entries)} failure modes"]
-    out = [*_pack(look, [*title, "2 or 3 inputs drafted from each"]), ""]
+    on = sum("off_by_default" not in e for e in entries)
+    title += [f"{on} on by default"] if on < len(entries) else []
+    out = [*_pack(look, [*title, "1 to 3 inputs from each, by agent kind"]), ""]
     namew = max([cells(e["name"]) for e in entries] + [0]) + 2
     numw = len(str(len(entries)))
-    widest = max([cells(e["check"]["type"]) for e in entries] + [0])
+    off = look.g("sep") + "off"
+    checks = [e["check"]["type"] + (off if "off_by_default" in e else "") for e in entries]
+    widest = max([cells(c) for c in checks] + [0])
     # Too narrow for one row each: every check goes under its name, so the column stays even.
     under = look.fit and 4 + numw + namew + 6 + widest > look.width
     for i, e in enumerate(entries, 1):
-        check = look.paint("dim", "check " + e["check"]["type"])
+        check = look.paint("dim", "check " + checks[i - 1])
         if under:
             out += [f"  {i}  " + look.paint("strong", e["name"]), "     " + check]
         else:

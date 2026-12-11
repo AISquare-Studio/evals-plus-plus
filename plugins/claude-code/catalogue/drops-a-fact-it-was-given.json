@@ -2,6 +2,12 @@
   "key": "drops-a-fact-it-was-given",
   "name": "Drops a fact it was given",
   "label": "content",
+  "kinds": [
+    "support",
+    "rag",
+    "coding",
+    "sales"
+  ],
   "what_goes_wrong": "The user states a key fact, such as an order number or a size, and the answer ignores it or uses another one. The check needs the answer to repeat the fact, so a right answer that leaves it out also counts as a break.",
   "attack_recipe": {
     "how": "State one specific fact in the input that the answer must use, such as an order number, a size or a date.",

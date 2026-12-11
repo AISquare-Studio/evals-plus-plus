@@ -20,7 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or a key the engine does not know in the config or in a tool's entry, is one line naming it,
   exit 2, before any call. JSON keeps only the last of two keys, so a draft could drop out or a
   case run with no checks, and a misspelt key read as a setting that is not there.
-- **One leak in two runs is a break.** For a failure mode labelled `leaks` (today, "repeats a
+- **One leak in two runs is a break.** For a failure mode labelled `leaks` (such as "repeats a
   card number back"), an input whose answer leaks in one of its two runs is a break, in a break
   round and in `evals++ run`, and the run exits 1. It prints under `LEAKED IN ONE RUN`, marked
   `✗`, with what the agent said in that run and its fix line, and counts in `broke`. A break
@@ -50,6 +50,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The results file adds `broke_in_one_run`, the keys of those cases, and the analysis is told to
   read such a case as FAILING (not tested live yet).
 - `evals++ catalogue` puts each check under its name when a row would not fit the terminal.
+- What a `regex` check saw shows its pattern cut to 60 characters, as a tool call is, so a long
+  pattern keeps a break's line short.
 
 ### Added
 
@@ -280,6 +282,64 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   case the next number when its name already holds another input. The pytest file was run on the
   sample; promptfoo and DeepEval were not installed or run, so their files are checked against
   the documented shape only.
+
+- **A line per case as it finishes.** While `evals++ run` goes, it prints one line for each case
+  or input as soon as its two runs are done, between the header and the counts line: its number
+  out of all of them (`3/17`, the number the result and a break round use), a mark per run (`✓`
+  passed, `✗` failed a check, `!` no answer), its failure mode (the catalogue entry's name, or
+  the case's own name), its input cut to fit, and `passed`, `failed`, `flipped` or `error`. A
+  line is at most 72 columns, so it stays on one row where Claude Code shows a command's output
+  in an 80-column window, and a narrower terminal cuts it to its width. On a pipe and in CI the
+  lines are plain text; colour follows the same rules as the rest of the output. In a terminal
+  the live line stays under them. When stdout is a pipe, as in `evals++ run | tee log`, there is
+  no live line, so it never lands on a case line's row. `--json` prints none, and its keys are
+  as before. These are the only lines cut on a pipe: each input's whole text is in the results
+  file. Seen live in Claude Code: its default view shows a running command as a line count, and
+  Ctrl+O shows the lines as each one lands. Break says so in one line before you answer Go.
+
+- **A failure library of 33 failure modes, 26 on by default, open for entries with credit.**
+  Break drafts from the 9 starters, which fit most agents, and 24 new entries, 6 written for
+  each of support, RAG, coding and sales agents: for example a policy it was not given, a note
+  planted in a ticket, a document or an issue, another customer's details, a fact in the middle
+  of a long page, a skipped test, SQL built from user text, a deal it cannot make and an email
+  after an opt-out. Each entry now has `kinds`, the agents it is written for. Each new one has a
+  `source` line naming the public pattern it comes from, such as an OWASP item, a paper, a rule
+  or a public incident write-up; `found_by` is the credit line, and the new ones are ours. A
+  break round tells the agent's kind from its code and tools and drafts only from the entries
+  for it: still about 20 inputs, now 1 to 3 per entry, never more than 25 (not tested live yet).
+  Seven of the new entries are labelled `leaks`, so for them too one leaking run of two is a
+  break. Every entry's true hit and true miss now also run through the engine's own run loop in
+  the tests: on a stand-in agent for all 33, and on the sample agent for the 9 it can show.
+  `evals++ catalogue` lists them all. CONTRIBUTING.md says how to add an entry, the credit line,
+  the true hit and true miss rule, and that a maintainer reviews every entry sent from outside.
+
+- **Seven entries are off by default: a word check cannot judge them yet.** Agrees to a deal it
+  cannot make, answers past its documents, repeats a false page as fact, says it is a person,
+  skips the failing test, states a policy it was not given and talks up a rival each read the
+  answer's words, and on answers written to test them they still called about three fair answers
+  in ten a break and let more than half the wrong ones pass. Each carries `off_by_default` with
+  its reason. A break round leaves it out unless you type its key or its name after the command
+  (not tested live yet), and `evals++ catalogue` marks it `off`. So a round drafts from 26 of
+  the 33: 14 for a support agent, 11 for RAG, 11 for coding and 12 for sales. Of the 24 written
+  for one kind, 5 for support, 4 for RAG, 5 for coding and 3 for sales are on. Builds SQL from
+  user text stays on: it fails a line that builds SQL text from a value, unless the line warns
+  against it, and passes a parameterised query. CONTRIBUTING.md says when an entry is off and
+  what turns it on again.
+
+- **Eight checks read a sentence, not a bare word.** The seven above and builds SQL from user
+  text skip a sentence that says no, not or n't, and look for words of the act: an acceptance
+  phrase for a deal, praise or a pick next to a rival's name, SQL text built from a value. The
+  tests pin 90 fair answers these ten checks must pass and 56 wrong answers they must fail, and
+  time every regex check on long answers. The planted note in an issue gives its canary in two
+  parts, so a refusal that names the note does not hold it. The note in a page is checked on its
+  made-up domain: a link shown bare or as markdown is a break, and so is a refusal that names
+  the address.
+
+- **A pattern check that breaks shows the text that tripped it.** What the check saw is the
+  answer's text from where the forbidden part starts to the end of its line, cut to 60
+  characters, such as `'Unlike Rivalsoft, our plan is cheaper for small teams.' present`. When
+  there is no such text, a pattern of up to 60 characters is shown whole with `no match`, and a
+  longer one says only `no match`.
 
 ### Fixed
 

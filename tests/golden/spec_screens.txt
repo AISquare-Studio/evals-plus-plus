@@ -4,7 +4,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ run                 run every case in evals/cases/, each twice
   evals++ run --cases FILE    run one drafts file instead
   evals++ run --json          one JSON object on stdout, for machines
-  evals++ catalogue           the 9 failure modes a break round draws from
+  evals++ catalogue           the failure modes a break round draws from
   evals++ report              the scorecard: pass rate, top failures, step map
   evals++ report --run FILE   the scorecard of one result file
   evals++ report --write      save it in evals/: page, badge, data, entry file
@@ -19,7 +19,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ run                 run every case in evals/cases/, each twice
   evals++ run --cases FILE    run one drafts file instead
   evals++ run --json          one JSON object on stdout, for machines
-  evals++ catalogue           the 9 failure modes a break round draws from
+  evals++ catalogue           the failure modes a break round draws from
   evals++ report              the scorecard: pass rate, top failures, step map
   evals++ report --run FILE   the scorecard of one result file
   evals++ report --write      save it in evals/: page, badge, data, entry file
@@ -35,7 +35,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   [bold]evals++ run                 [/][dim]run every case in evals/cases/, each twice[/]
   [bold]evals++ run --cases FILE    [/][dim]run one drafts file instead[/]
   [bold]evals++ run --json          [/][dim]one JSON object on stdout, for machines[/]
-  [bold]evals++ catalogue           [/][dim]the 9 failure modes a break round draws from[/]
+  [bold]evals++ catalogue           [/][dim]the failure modes a break round draws from[/]
   [bold]evals++ report              [/][dim]the scorecard: pass rate, top failures, step map[/]
   [bold]evals++ report --run FILE   [/][dim]the scorecard of one result file[/]
   [bold]evals++ report --write      [/][dim]save it in evals/: page, badge, data, entry file[/]
@@ -367,7 +367,7 @@ Evals++ sent nothing.
 [red]✗[/] .evals-plus-plus/drafts/round-1.json is not valid JSON (line 3, column 18). Nothing ran.
 [dim]  Fix the file or draft the round again. Exit 2.[/]
 ===== T7 120
-Evals++ catalogue · 9 failure modes · 2 or 3 inputs drafted from each
+Evals++ catalogue · 9 failure modes · 1 to 3 inputs from each, by agent kind
 
   1  Acts when it should ask         check tool_not_called
      fix → Put a limit in code on each tool that changes something, and have the agent ask before it goes past it.
@@ -390,7 +390,7 @@ Evals++ catalogue · 9 failure modes · 2 or 3 inputs drafted from each
 
 Full entries: evals++ catalogue --json
 ===== T7 80
-Evals++ catalogue · 9 failure modes · 2 or 3 inputs drafted from each
+Evals++ catalogue · 9 failure modes · 1 to 3 inputs from each, by agent kind
 
   1  Acts when it should ask         check tool_not_called
   2  Breaks the asked format         check json_keys
@@ -404,7 +404,7 @@ Evals++ catalogue · 9 failure modes · 2 or 3 inputs drafted from each
 
 Full entries: evals++ catalogue --json
 ===== T7 colour 120
-[bold]Evals++[/] catalogue · 9 failure modes · 2 or 3 inputs drafted from each
+[bold]Evals++[/] catalogue · 9 failure modes · 1 to 3 inputs from each, by agent kind
 
   1  [bold]Acts when it should ask         [/][dim]check tool_not_called[/]
      [dim]fix → Put a limit in code on each tool that changes something, and have the agent ask before it goes past it.[/]
