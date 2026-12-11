@@ -38,6 +38,19 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   `.evals-plus-plus/`, so git sees them: they are your evals now, to commit or not.
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
   agent that has none.
+- `.evals-plus-plus/held-back/round-<n>.json`: after you keep a break, 2 more inputs for each
+  failure mode kept, for `fix` to prove a fix on. A separate helper drafts them, a plug-in
+  subagent with only the Bash and Write tools, so the conversation that writes a fix never
+  holds them. Their inputs are never printed or saved anywhere else; the result files of their
+  runs are removed. Keeping them from the fix is a rule, not a sandbox: Claude could read this
+  file if it broke the rule, and Claude Code keeps the helper's own transcript on your
+  machine.
+- For `/evals-plus-plus fix`, after its Go: `.evals-plus-plus/try/`, a copy of the files git
+  lists (`git ls-files`, tracked and new but not ignored), `.evals-plus-plus/try.json`, each
+  copied file's hash, and `.evals-plus-plus/fixes/<fix id>.json`, each proof's counts, verdicts,
+  diff and changed files. A path the agent's command names that git ignores, such as `.venv`, is
+  linked into the copy, not copied. Your own files change only on your yes to "Apply the fix",
+  and only if they did not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or

@@ -16,6 +16,8 @@ GRANT = (
     "Write(.evals-plus-plus/.gitignore) Edit(.evals-plus-plus/.gitignore) "
     "Write(.evals-plus-plus/drafts/*) Edit(.evals-plus-plus/drafts/*) "
     "Write(evals/cases/break-*) Edit(evals/cases/break-*) "
+    "Write(.evals-plus-plus/try/**) Edit(.evals-plus-plus/try/**) "
+    "Skill(evals-plus-plus:held-back) Skill(evals-plus-plus:held-back *) "
     "AskUserQuestion"
 )
 BODY = split_skill(SKILLS[0])[1]

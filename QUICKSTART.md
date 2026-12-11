@@ -377,7 +377,7 @@ In every other failure mode, an input that fails one run of two is a flip, as be
 ## Not built yet
 
 - A step map you can click. The report page in `evals/` is static, and it draws no hand-offs between agents.
-- A fix that changes your code and proves it by a rerun. Evals++ prints a one-line suggestion.
+- A fix proved on more than two runs a side. `/evals-plus-plus fix` (new, run live on copies of the sample only) runs two and can say "can't tell yet".
 - Break on a skill. Break covers agents that a command can call.
 - More than one wired agent per folder.
 - Agents reached only through a web address.

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import save, screens
+from evals_plus_plus import fix, save, screens
 from evals_plus_plus.canvas import report
 from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run, say
 from evals_plus_plus.look import Look
@@ -96,6 +96,11 @@ def _main() -> int:
     if command == "keep":
         # The skill's save step for a repo with evals of its own, so not on the help screen.
         return _keep([a for a in rest if a != "--no-color"], no_color)
+    if command == "fix":
+        return _fix(rest, no_color)
+    if command == "hold-back":
+        # The break round's helper's own step, so it is not on the help screen.
+        return _hold_back(rest, no_color)
     if command not in FLAGS:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
@@ -133,3 +138,39 @@ def _main() -> int:
             return save.refuse(said, no_color)
         return report(as_json, no_color, write, commit, run_file)
     return run(case_dir, as_json, no_color, exit_zero)
+
+
+# `evals++ fix` takes one step at a time: the skill runs them in this order, around its questions.
+# `--count` and `--prove` take one saved case's name, for `fix <n>`.
+FIX_STEPS = {
+    "--count": fix.count,
+    "--copy": fix.copy,
+    "--prove": fix.prove,
+    "--apply": fix.apply,
+}
+TAKES_A_CASE = ("--count", "--prove")
+
+
+def _fix(rest: list[str], no_color: bool) -> int:
+    words = [a for a in rest if a != "--no-color"]
+    if not words or words[0] not in FIX_STEPS:
+        return _refuse("evals++ fix takes one of --count, --copy, --prove or --apply.", no_color)
+    step, more = words[0], words[1:]
+    if step in TAKES_A_CASE and len(more) == 1 and not more[0].startswith("-"):
+        return FIX_STEPS[step](no_color, more[0])
+    if more:
+        said = f"evals++ fix {step} takes one saved case's name or nothing after it."
+        if step not in TAKES_A_CASE:
+            said = f"evals++ fix {step} takes nothing after it."
+        return _refuse(said, no_color)
+    return FIX_STEPS[step](no_color)
+
+
+HOLD_BACK_STEPS = {"--brief": fix.hold_back_brief, "--keep": fix.hold_back_keep}
+
+
+def _hold_back(rest: list[str], no_color: bool) -> int:
+    words = [a for a in rest if a != "--no-color"]
+    if len(words) != 2 or words[0] not in HOLD_BACK_STEPS:
+        return _refuse("evals++ hold-back takes --brief or --keep, then a round number.", no_color)
+    return HOLD_BACK_STEPS[words[0]](words[1])

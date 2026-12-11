@@ -17,6 +17,7 @@ It is a Claude Code plug-in with a small Python engine. It needs no account and 
 - [Try it on the sample](#try-it-on-the-sample)
 - [What you type](#what-you-type)
 - [What you will see](#what-you-will-see)
+- [Fix it, and prove it](#fix-it-and-prove-it)
 - [The report](#the-report)
 - [Already have evals?](#already-have-evals)
 - [What it does to your code and your data](#what-it-does-to-your-code-and-your-data)
@@ -76,6 +77,7 @@ This repo holds `examples/sample/`, a made-up shoe-shop support agent. It calls 
 ```sh
 cp -R ~/.claude/plugins/marketplaces/evals-plus-plus/examples/sample ~/evals-plus-plus-sample
 cd ~/evals-plus-plus-sample
+git init && git add -A
 claude
 ```
 
@@ -85,9 +87,10 @@ Then type these in Claude Code, one at a time:
 /evals-plus-plus
 /evals-plus-plus break shoe-shop-support
 /evals-plus-plus run
+/evals-plus-plus fix
 ```
 
-The first shows where the sample's evals stand. The second sends the agent about 20 hard inputs, after it asks you. The third runs the saved cases, the ones you just kept included.
+The first shows where the sample's evals stand. The second sends the agent about 20 hard inputs, after it asks you. The third runs the saved cases, the ones you just kept included. The fourth tries a fix on a copy and proves it: it needs the git repo that `git init` made, since it copies the files git sees, and after your yes git shows its change.
 
 ## What you type
 
@@ -98,6 +101,7 @@ Start Claude Code in your repo and type one of these:
 | `/evals-plus-plus` | Reads your repo. Lists each agent and skill it finds and which have evals, then numbered findings with one action each. | 0 |
 | `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them as eval cases, each with a one-line fix. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases, each twice. | 2 per case |
+| `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and proves it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and prove it](#fix-it-and-prove-it). | 2 per saved case, 4 per held-back case |
 
 `/evals++` is the same command, shorter. In Claude Code's command list it shows as `evals-plus-plus:evals++`. Only you can start Evals++: Claude does not start it on its own.
 
@@ -130,6 +134,22 @@ The round ends with the screen at the top of this page. `Survived 13 of 23` coun
 **A run** (`/evals-plus-plus run`) asks the same `Go?` question with its call count, runs every saved case twice, and prints what failed both runs, what leaked in one run (in Claude Code, not tested yet), what flipped, and a fix line for each failure.
 
 All three screens above are real captures from Claude Code 2.1.331 on 0.2.0, redrawn from the terminal's own output; this build's Go option adds the tools line, as QUICKSTART shows. Every screen in Claude Code, with the text of each, is in [QUICKSTART.md](QUICKSTART.md#what-you-will-see).
+
+## Fix it, and prove it
+
+`/evals-plus-plus fix` tries a fix on a copy of your repo and shows whether it worked, before it touches your files. `fix 1` fixes the first failure only, and runs only that failure mode's held-back cases, with every saved case. New in this build; in Claude Code it has run on copies of the sample only.
+
+1. It says the number of calls first, and asks. Outside a git repo it says so instead, before it asks anything: run `git init` first.
+2. It copies the files git sees into `.evals-plus-plus/try/`, and Claude writes the fix there. Files git ignores, such as `.env`, are not copied.
+3. It runs the held-back cases twice on your agent as it is and twice on the copy, and your saved cases twice on the copy. A saved case's "before" is its newest run.
+4. It shows each case before and after: `fixed` (failed both runs, then passed both), `still broken` (failed both runs after), `can't tell yet` (a run flipped, or a side has fewer than two runs), and `regressed`, listed first, for a case that passed both runs before and fails after. Its before and after counts take only the saved cases that ran twice before; a new one is counted apart. Then the diff.
+5. "Apply the fix to agent.py? Your files have not changed yet." One yes writes it into your files, unstaged. If one of those files changed since the copy was made, nothing is applied and it says so.
+
+**Held-back cases** are 2 more inputs per failure mode, drafted in the break round that found the failure and kept in `.evals-plus-plus/held-back/`. A separate helper drafts them, a plug-in subagent with only the Bash and Write tools, and the conversation gets back only their count, so the fix it writes later is written without seeing them. Only their count and verdicts are ever shown or saved, never their inputs, so a fix that passes them did not just learn your saved cases. Keeping them from the fix is a rule the skill gives, not a sandbox: they sit on your disk, Claude could read them if it broke the rule, and Claude Code keeps the helper's own transcript on your machine.
+
+**Two runs are not proof.** A flaky case can pass twice by chance, which is why `can't tell yet` exists. Mocks stay on for every run, before and after, and a fix may not change `evals-plus-plus.json` or a saved case: the engine refuses both.
+
+In a terminal, the same steps are `evals++ fix --count`, `--copy`, then your own edit in `.evals-plus-plus/try/`, `--prove` and `--apply`. For one case, give its name after `--count` and `--prove`.
 
 ## The report
 
@@ -280,7 +300,7 @@ The pytest file is tested by running it on the sample agent, as it fails, as it 
 
 ## What it does to your code and your data
 
-**Your code.** Evals++ never changes it. A fix line is a suggestion for you to apply, or not.
+**Your code.** Evals++ changes it only when you answer yes to "Apply the fix" after `/evals-plus-plus fix`. A fix line is a suggestion for you to apply, or not.
 
 **The files it writes.** Each one only after your answer, in the same turn:
 
@@ -292,6 +312,9 @@ The pytest file is tested by running it on the sample agent, as it fails, as it 
 | `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent and you say yes |
 | `.evals-plus-plus/runs/<run id>.json` | one after each run |
 | `.evals-plus-plus/.gitignore` | keeps that folder out of git |
+| `.evals-plus-plus/held-back/round-<n>.json` | in a break round, after you keep a break: 2 more inputs per failure mode, for `fix`, drafted by a separate helper |
+| `.evals-plus-plus/try/`, `.evals-plus-plus/try.json`, `.evals-plus-plus/fixes/<fix id>.json` | during `fix`, after Go: the copy, what it was made from, and each proof's counts, verdicts and diff |
+| the files the fix changed | only on your yes to "Apply the fix" |
 | `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`. Rewritten each time |
 | a commit on the branch `evals-plus-plus/report` | when you choose to put the report on the branch, or run `evals++ report --commit` |
 
@@ -414,6 +437,7 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 - On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5; CI has not run it yet.
 - On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome.
+- On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal.
 
 **Not tested yet**
 
@@ -425,10 +449,11 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 - Typed answers, for when Claude Code's question screen cannot open.
 - In this build: the scorecard in the analysis and after a round, and the report question, in Claude Code; the report page in browsers other than Chrome; the report branch with commit signing, Git LFS or clean filters.
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
+- `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
 
 **Not built yet**
 
-- A fix that changes your code and proves it with a rerun. Today you get a one-line suggestion.
+- A fix tried on more than two runs a side. Two runs can say `can't tell yet`, never more.
 - A switch that fails a run on any flip. Read `--json` for that today.
 - Break on a skill, or on an agent reached only through a web address.
 - More than one wired agent per folder.

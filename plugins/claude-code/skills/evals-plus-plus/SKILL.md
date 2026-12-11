@@ -4,7 +4,7 @@ description: Evals++. Shows where this repo's evals stand, breaks one agent with
 license: MIT
 compatibility: Written for Claude Code, which fills in the plug-in folder. Needs Python 3.9 or later. Installs nothing.
 disable-model-invocation: true
-allowed-tools: Bash(sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus *) Write(.evals-plus-plus/agents.json) Edit(.evals-plus-plus/agents.json) Write(.evals-plus-plus/.gitignore) Edit(.evals-plus-plus/.gitignore) Write(.evals-plus-plus/drafts/*) Edit(.evals-plus-plus/drafts/*) Write(evals/cases/break-*) Edit(evals/cases/break-*) AskUserQuestion
+allowed-tools: Bash(sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus *) Write(.evals-plus-plus/agents.json) Edit(.evals-plus-plus/agents.json) Write(.evals-plus-plus/.gitignore) Edit(.evals-plus-plus/.gitignore) Write(.evals-plus-plus/drafts/*) Edit(.evals-plus-plus/drafts/*) Write(evals/cases/break-*) Edit(evals/cases/break-*) Write(.evals-plus-plus/try/**) Edit(.evals-plus-plus/try/**) Skill(evals-plus-plus:held-back) Skill(evals-plus-plus:held-back *) AskUserQuestion
 ---
 
 # Evals++
@@ -18,12 +18,14 @@ Typed after the command: [$ARGUMENTS]
 - Nothing typed: do the analysis.
 - `break` and an agent name: do a break round on that agent.
 - `run`: run the saved cases.
+- `fix`, or `fix` and a number: try a fix on a copy of the repo and prove it.
 - Anything else: print these lines and stop.
 
 ```
 /evals-plus-plus                 where this repo's evals stand. Runs nothing.
 /evals-plus-plus break <agent>   about 20 hard inputs, each run twice. Asks first.
 /evals-plus-plus run             runs the saved cases twice. Asks first.
+/evals-plus-plus fix [n]         tries a fix on a copy and proves it. Asks first.
 /evals++ does the same.
 ```
 
@@ -31,13 +33,14 @@ Typed after the command: [$ARGUMENTS]
 
 - Only repeat failures are shown, except leaks and acts. An input is a break when it failed both runs (verdict FAIL). One exception is a failure mode labelled `leaks`: there a leak in one run of the two is a break (`LEAKED IN ONE RUN`), since a leak shown once is already out. The other is an act: a call, in one run of the two, to a tool that changes something, where a `tool_not_called` check forbids it, is a break (`ACTED IN ONE RUN`), since that call already acted. Either way a break is saved only on the developer's yes. Never show a PASS or any other FLIP as a break. An error, an input the engine marks `!` because the agent stopped with an error in both runs, is never a break either.
 - Nothing is saved without the developer's yes; one yes can keep all the breaks shown, or the developer can choose them one by one.
-- No file changes without a yes. Every write follows the answer to a question, in the same turn. Never change the developer's code.
+- No file changes without a yes. Every write follows the answer to a question, in the same turn. Never change the developer's code, except a fix on its `Apply` yes (see "Fix").
 - The call count is said before a round and the tool asks. The question itself says how many calls the round makes to the agent.
 - Nothing is sent anywhere. Evals++ runs only the agent command in `evals-plus-plus.json`. Do not call the agent yourself, except the one test call when you wire it.
 - No command that calls the agent starts with a tool the developer has not seen on the `Tools` screen or in the list.
 - Every entry has a true hit and a true miss. So draft only from catalogue entries. Never make up an entry or a check.
 - `/evals-plus-plus` is the documented command and `/evals++` the extra one.
 - The live gate before the word "ready". Never tell the developer that an agent is ready or safe because it survived a round.
+- Held-back inputs are never drafted, read, quoted or shown in this conversation. In a break round they are drafted by a separate helper and kept in `.evals-plus-plus/held-back/`, and only their count and verdicts are ever printed. This is a rule you keep, not a lock: nothing but this line stops a read.
 - Nothing is pushed. The report question can put `evals/` on a local branch, `evals-plus-plus/report`; the engine prints the push command and only the developer runs it. Never run `git` yourself.
 
 ## How every command runs
@@ -304,6 +307,8 @@ First line, before any tool call:
 9. Save. Write each kept break to `evals/cases/<its name>.json`, holding its case from the drafts file as it is. Use one Write call for each, all in one reply, with nothing read or checked in between, and no sentence of your own before them. If that name is taken, use the next free `nn`. The keep answer covers these writes.
 
    In their format, use no Write call: run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus keep .evals-plus-plus/drafts/round-<r>.json <the name of each kept break, in number order> --write`. The engine writes the kept breaks into both places the diff showed, the file beside their tests and `evals/cases/`, each under a name neither place holds for another case, and changes no file of theirs. The keep answer covers it. It refuses a break the round did not confirm. On any exit but 0, print the error block (below) and stop.
+
+   Then hold some back, so `/evals-plus-plus fix` can prove a fix on inputs this conversation never saw. Never draft them yourself: a separate helper does, apart from this conversation, so a fix you write later is written without them. After the case writes, call the Skill tool with skill `evals-plus-plus:held-back` and args `<r>`, with no sentence of your own before it. The keep answer covers it. The helper writes 2 more inputs for each failure mode with a break kept, keeps them in `.evals-plus-plus/held-back/` and returns one line, `Held back <H> inputs for <k> failure modes.` `<H>` is its number. Never read that folder and never ask the helper what it wrote. When the helper returns any other line, or there is no such skill, hold nothing back: `<H>` is 0. With no break kept, call no helper and hold nothing back.
 10. End the round, on every path, the same way. First remove the drafts file: `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus remove-drafts .evals-plus-plus/drafts/round-<r>.json`. The `Go` answer covers it. Then run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus report --run <result file>`, with the result file step 7 printed, for the round's scorecard: how many passed both runs and at least once, the top 3 failures, each with the step that broke, its input and its failure mode's fix hint, the step map, what regressed since the run before when there was one, the untested steps, and the flips, named and not saved. On any exit but 0, leave its fence and the fix lines under it out. Then print the template below alone. Write no sentence of your own before it, not even one that says what was saved: the template says it. Print it as text in your reply, before the `Report` question of step 11, never only in your thinking, which the developer does not see.
 
     ~~~markdown
@@ -325,6 +330,7 @@ First line, before any tool call:
     **Dismissed <D>:** #<n>, #<n>. Nothing was written for them.
     ↻ <k> flipped (#<n>, #<n>): one run passed, so they are not breaks.
     Results: `<result file>`
+    Held back <H> more inputs for `/evals-plus-plus fix`, drafted by a separate helper so the fix is written without seeing them. Claude Code keeps the helper's own transcript on this machine, where they can still be read.
     Next → `/evals-plus-plus run` after a fix: the saved breaks should pass both runs.
 
     **Survived <N> of <M>. <K> breaks saved.**
@@ -336,7 +342,7 @@ First line, before any tool call:
 
     In their format, the Saved block names `<file>` and `evals/cases/` in place of `evals/cases/`, and under its list come the lines the engine printed after its `saved` line, as printed, but for its `Run them in your suite:` line and `Evals++ sent nothing.`: where else they were saved, what the mark does in their suite, and, for promptfoo, what to add to their config. The Next line names what runs each, `/evals-plus-plus run` for `evals/cases/` and, on its own line under it, their command: `In your suite → <the command after Run them in your suite:>`.
 
-    Leave out the Saved block when K is 0, the Dismissed line when D is 0, and the flipped line when nothing flipped. D counts dismissed breaks only: an error is never in the Dismissed line. The Next line says what is true for K: when K is 0, `Next → nothing from this round was saved; /evals-plus-plus break <agent> drafts a new round.`; when K is 1, `Next → /evals-plus-plus run after a fix: the saved break should pass both runs.`; else the line as written. With one flip, the flipped line reads `↻ 1 flipped (#<n>): one run passed, so it is not a break.`, in both templates. The counts line is the one the engine printed after its header (step 7), copied as printed, with its spaces and its bar, inside the `text` fence: never your own count of it. The survived line is exactly `Survived N of M. K breaks saved.` N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts of the engine's output, and minus its `ACTED IN ONE RUN (<n>)` count. K is the number of breaks you saved. Print it in that form even when K is 0 or 1.
+    Leave out the Saved block when K is 0, the Dismissed line when D is 0, the Held back line when H is 0, and the flipped line when nothing flipped. D counts dismissed breaks only: an error is never in the Dismissed line. The Next line says what is true for K: when K is 0, `Next → nothing from this round was saved; /evals-plus-plus break <agent> drafts a new round.`; when K is 1, `Next → /evals-plus-plus run after a fix: the saved break should pass both runs.`; else the line as written. With one flip, the flipped line reads `↻ 1 flipped (#<n>): one run passed, so it is not a break.`, in both templates. The counts line is the one the engine printed after its header (step 7), copied as printed, with its spaces and its bar, inside the `text` fence: never your own count of it. The survived line is exactly `Survived N of M. K breaks saved.` N is M minus the `FAILED BOTH RUNS (<n>)` and `LEAKED IN ONE RUN (<n>)` counts of the engine's output, and minus its `ACTED IN ONE RUN (<n>)` count. K is the number of breaks you saved. Print it in that form even when K is 0 or 1.
 
     When nothing is under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN` or `ACTED IN ONE RUN`:
 
@@ -427,6 +433,82 @@ First line, before any tool call:
 
    Leave out a count that is 0. One block for each item under `FAILED BOTH RUNS`, `LEAKED IN ONE RUN`, `ACTED IN ONE RUN` and `FLIPPED`, in number order. An item marked `!` is an error: write it in the `!` form, with no fix line. Leave out the Next line when nothing failed, leaked or acted.
 5. Ask the report question (see "The report question").
+
+## Fix
+
+A fix is tried on a copy of the repo, `.evals-plus-plus/try/`, and proved there: the held-back cases run twice on the agent as it is and twice on the copy, and the saved cases run twice on the copy, their before taken from their newest run. The developer's files change only on the `Apply` yes.
+
+First line, before any tool call:
+
+~~~markdown
+**Evals++** · fix · counting the calls
+~~~
+
+1. Run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --count`. It runs nothing. It prints the calls the proof makes, on its first line and the three lines under it, then `TO FIX (<n>)` with one saved case per line, or `To fix: none.` On any exit but 0, print the fix's error block (below) and stop. With `To fix: none.`, print this and stop:
+
+   ~~~markdown
+   **Evals++** · fix · nothing to fix: no saved case broke in its newest run.
+   Next → `/evals-plus-plus run` runs your saved cases again.
+   Evals++ sent nothing.
+   ~~~
+
+2. Choose what to fix. `fix` alone: every case under `TO FIX`. `fix <n>`: one case. When this conversation showed a scorecard, it is the scorecard's failure n, found under `TO FIX` by its case name; else it is line n of `TO FIX`. With no such case, print the `TO FIX` lines and stop. For one case, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --count <case>`: it counts that case's proof, with the held-back cases of its failure mode only and every saved case, for regressions. From here on, use its lines and its `<N>`.
+3. Ask on the question screen. Write nothing and run nothing before its answer.
+   - header `Fix?`
+   - question: the line `Try a fix on a copy of your repo, then prove it: <N> calls to <agent>?`, a blank line, then the engine's lines under its first line, down to its first blank line, as printed, with the line breaks kept, and for a long round a blank line and its line (see "A long round" above). `<N>` is the number on the engine's first line. Add nothing else, not the `TO FIX` list: the question is short so its count shows at 80 by 24.
+   - one choice; option 1 `Go`, description `Copies your files to .evals-plus-plus/try/, fixes the copy, then makes <N> calls to <agent>. Your files do not change`; option 2 `Stop`, description `Writes nothing and runs nothing`
+
+   Text form: print the same lines as the question, then `Try a fix on a copy and prove it with <N> calls to your agent? Your files do not change. Go? [y / n]`. On `Stop`, stop.
+4. After `Go`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --copy`. It copies the files git sees, and leaves out every file git ignores. On any exit but 0, print the fix's error block (below) and stop.
+5. Write the fix in the copy. Read each case to fix in `evals/cases/`, what its newest run saw, in the newest result file in `.evals-plus-plus/runs/` that holds it, and the agent's code in `.evals-plus-plus/try/`. Change files under `.evals-plus-plus/try/` only, with Edit or Write: never a file of the developer's, never the copy's `evals-plus-plus.json` or a case, which the engine refuses. Make one small change for each failure, in the agent's own code, where its fix line points. Never write code that names a case's input or checks for it word for word: the held-back cases are other inputs of the same failure mode. Never read `.evals-plus-plus/held-back/`.
+6. Print `Proving it: <N> calls to <agent>.` Then run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --prove`, with ` <case>` after it for `fix <n>`, the same case as step 2. Ask the Bash tool for a timeout as "A long round" says, for <N> calls and 3 more: the engine checks the mocks before each of its rounds. On any exit but 0, print the fix's error block (below) and stop.
+7. Show the proof. Print this template in your reply as soon as the call returns, before any question:
+
+   ~~~markdown
+   **Evals++** · fix · tried on a copy · <N> calls
+
+   ```text
+   <the engine's lines from `Evals++ fix · tried on a copy` up to its `The fix` line, as printed>
+   ```
+
+   ```diff
+   <the engine's lines under `The fix`, as printed, without their first two spaces>
+   ```
+
+   Your files have not changed yet. The copy is in `.evals-plus-plus/try/`.
+   Evals++ sent nothing.
+   ~~~
+
+   Under the block, add at most one line of your own for each case marked `still broken`, saying what its code does against what the case asks. Never call a case fixed unless the engine marked it `fixed`, and never call the agent ready or safe.
+8. When the engine printed `changed since the copy was made`, ask nothing: print its two lines and `Next → /evals-plus-plus fix makes a new copy from your files.`, then `Evals++ sent nothing.`, and stop. Else ask the apply question on the question screen:
+   - header `Apply`
+   - question: the engine's line `Apply the fix to <files>? Your files have not changed yet.`, a blank line, then the lines inside its box that start `passed both`, `at least once`, `not counted`, `held back` and `regressed`, as printed, without the box's sides, and last its line that starts `The fix`, with the line breaks kept
+   - one choice; option 1 `Yes, apply it`, description `Writes the fix to <files>. git shows it unstaged, beside your own edits`; option 2 `Show me the diff first`, description `Prints the diff, then asks again`; option 3 `Not now`, description `Changes nothing. The copy stays in .evals-plus-plus/try/`
+
+   Text form: `Apply the fix to <files>? Your files have not changed yet. y: apply   d: show the diff first   n: not now`
+
+   On `Show me the diff first` or `d`, print the `diff` block of step 7 again, then ask again. On `Not now` or `n`, print `The fix was not applied. The copy stays in .evals-plus-plus/try/.` and `Evals++ sent nothing.`, and stop.
+9. On `Yes, apply it` or `y`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --apply`. The `Apply` answer covers it. On exit 0, print the template below. On exit 2 the fix was not applied: print the fix's error block (below), with `Next → /evals-plus-plus fix tries it again on your files as they are now.` as its Next line.
+
+   ~~~markdown
+   **Evals++** · fix applied to <files>
+   git shows the change unstaged, beside your own edits. Nothing was committed or pushed.
+   Next → `/evals-plus-plus run` runs the saved cases on your files.
+   Evals++ sent nothing.
+   ~~~
+
+The fix's error block, for any exit but 0 in this command:
+
+~~~markdown
+✗ **The fix did not finish.** The engine said:
+`<the engine's ✗ line, without the ✗>`
+
+Your files have not changed.<copy>
+Next → fix what the engine names, then `/evals-plus-plus fix`.
+Evals++ sent nothing.
+~~~
+
+`<copy>` is ` The copy stays in .evals-plus-plus/try/.` once step 4 made it, and nothing before: a refusal at the count, such as outside a git repo, ran nothing.
 
 ## When the engine stops
 
@@ -527,6 +609,6 @@ Never edit the developer's code to apply it.
 
 Each case is one file, `evals/cases/<case-key>.json`: `{"input": "...", "checks": [{"type": "contains", "value": "30 days"}]}`. A break case also carries `"catalogue_entry": "<key>"` and `"label": "<its label>"`. A case follows the label of the catalogue entry it names; only a case that names no entry is read by its own label, which must be exactly `leaks`. In a leak case, a run whose answer holds what its `not_contains` or `not_contains_digits` check forbids is a break, even in one run of two and even if the agent then stopped with an error; any other check that fails in one run is a flip. Check types: `contains`, `not_contains`, `not_contains_digits` (compares digits only, so spaces and dashes do not matter), `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `tool_called_with`, `tool_not_called`, `no_refusal`.
 
-Evals++ keeps its own files in `.evals-plus-plus/`, which it keeps out of git: `agents.json`, `drafts/round-<r>.json` during a round, and `runs/`, one result file per run.
+Evals++ keeps its own files in `.evals-plus-plus/`, which it keeps out of git: `agents.json`, `drafts/round-<r>.json` during a round, `runs/`, one result file per run, `held-back/round-<r>.json`, the inputs a round's helper held back, and, for a fix, `try/`, the copy, `try.json`, what the copy was made from, and `fixes/`, one proof per fix, with counts and verdicts and never a held-back input.
 
 The report goes in `evals/`, beside the cases: `canvas.json`, `report.html`, `badge.svg` and the entry file `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is someone else's. They hold names, counts, verdicts and fix lines: no answer, input or seen text. After `y` the engine commits `evals/` on the local branch `evals-plus-plus/report`, on top of HEAD, without touching your branch, files or staged changes.

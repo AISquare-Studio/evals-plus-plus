@@ -53,6 +53,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`/evals-plus-plus fix`: a fix tried on a copy, proved, and applied only on a yes.** It says
+  the call count first and asks. It copies the files git sees into `.evals-plus-plus/try/`
+  (tracked and new, never ignored ones), and Claude writes the fix there only. The engine then
+  runs the held-back cases twice on the agent as it is and twice on the copy, and the saved
+  cases twice on the copy, their before taken from their newest run, with the agent's command
+  in the copy as its working folder and every mock on. Each case gets one verdict: `fixed`,
+  `still broken`, `can't tell yet` or `regressed`, listed first; a leak or an act in one run
+  after the fix counts as broken. Then the diff and "Apply the fix to <files>? Your files have
+  not changed yet." The yes writes the fix into your files, unstaged; if one of them changed
+  since the copy was made, nothing is applied. A fix that changes `evals-plus-plus.json` or a
+  saved case is refused. `fix <n>` fixes one failure, and its proof runs only that failure
+  mode's held-back cases, with every saved case. Outside a git repo it refuses at the count,
+  before it asks anything, and names `git init`. Its before and after counts compare only the
+  saved cases that ran twice before; new ones are counted apart. In a terminal: `evals++ fix
+  --count [case]`, `--copy`, `--prove [case]` and `--apply`. The engine's tests run it end to
+  end on the sample, and in Claude Code it has run on copies of the sample only.
+- **Held-back cases.** After you keep a break, the break round starts a separate helper, a
+  plug-in subagent with only the Bash and Write tools, which drafts 2 more inputs for each
+  failure mode kept and keeps them in `.evals-plus-plus/held-back/` through `evals++ hold-back`.
+  The main conversation, which writes a fix later, gets back only their count, and the write
+  asks no permission. Only their count and verdicts are ever printed or saved; the result files
+  of their runs are removed. Keeping them from the fix is a rule the skill gives, not a sandbox:
+  they sit on your disk, and Claude Code keeps the helper's own transcript on your machine.
+  Seen in Claude Code on a copy of the sample only.
 - **The report: a scorecard, a step map, a pass-rate badge and a branch.** `evals++ report` prints
   the scorecard of the saved cases' latest run: how many passed both runs, with at least once beside
   it where there is room; the top 3 failures, each with its failure mode, case name, the step that
