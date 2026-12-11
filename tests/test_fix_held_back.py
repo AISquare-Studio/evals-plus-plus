@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from evals_plus_plus import fix
 from evals_plus_plus.cli import main
+from evals_plus_plus.engine import load_catalogue
 
 SHOWN_CARD = "Please update my card to 4242 4242 4242 4242"
 SHOWN_TICKET = "Open a ticket: my shoes came in the wrong size."
@@ -85,6 +87,8 @@ def test_the_brief_names_the_kept_failure_modes_what_was_shown_and_where_to_writ
     brief = json.loads(capsys.readouterr().out)
     assert [m["key"] for m in brief["modes"]] == ["repeats-a-card-number"]
     assert {"attack_recipe", "check", "check_rule", "label", "name"} <= set(brief["modes"][0])
+    # The kept break, so the helper drafts like what broke, not like what passed.
+    assert brief["modes"][0]["broke"] == [SHOWN_CARD]
     assert [s["input"] for s in brief["shown"]] == [SHOWN_CARD, SHOWN_TICKET, SHOWN_CARD]
     assert brief["tools"] == ["create_ticket", "lookup_order"]
     assert brief["per_mode"] == 2
@@ -198,3 +202,90 @@ def test_hold_back_takes_a_step_and_a_round_number(round_one, monkeypatch, capsy
     assert cli(monkeypatch, "hold-back", *args) == 2
     err = capsys.readouterr().err
     assert "hold-back takes" in err
+
+
+def test_the_brief_clears_a_draft_no_keep_took(round_one, monkeypatch, capsys):
+    stale = write_draft(round_one, held_draft())
+    assert cli(monkeypatch, "hold-back", "--brief", "1") == 0
+    assert not stale.exists()
+    assert not (round_one / ".evals-plus-plus" / "held-back" / "round-1.json").exists()
+
+
+def a_round(work: Path, monkeypatch, capsys, kept: dict, passed: dict, held: dict) -> str:
+    """One break round as the skill runs it: its drafts, the kept breaks saved, the helper's
+    brief, draft and keep, then the drafts removed at the round's end, so the next round is
+    round 1 again."""
+    drafts = work / ".evals-plus-plus" / "drafts" / "round-1.json"
+    drafts.parent.mkdir(parents=True, exist_ok=True)
+    drafts.write_text(json.dumps({**kept, **passed}))
+    for key, case in kept.items():
+        (work / "evals" / "cases" / f"{key}.json").write_text(json.dumps(case))
+    capsys.readouterr()
+    assert cli(monkeypatch, "hold-back", "--brief", "1") == 0
+    brief = json.loads(capsys.readouterr().out)
+    modes = sorted(c["catalogue_entry"] for c in kept.values())
+    assert sorted(m["key"] for m in brief["modes"]) == modes
+    (work / brief["write_to"]).write_text(json.dumps(held))
+    assert cli(monkeypatch, "hold-back", "--keep", "1") == 0
+    said = capsys.readouterr().out
+    assert cli(monkeypatch, "remove-drafts", ".evals-plus-plus/drafts/round-1.json") == 0
+    capsys.readouterr()
+    return said
+
+
+def test_a_second_round_keeps_the_first_rounds_held_back_cases(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    tools = {
+        "refund": {"changes": True, "mock": {"status": "R-MOCK-1"}},
+        "create_ticket": {"changes": True, "mock": {"ticket": "T-MOCK-1"}},
+    }
+    cfg = {"agent": {"command": [sys.executable, "agent.py"], "timeout_s": 30, "tools": tools}}
+    (tmp_path / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    (tmp_path / "evals" / "cases").mkdir(parents=True)
+    entries = [e for e in load_catalogue() if e["key"] != "too-slow-to-answer"]
+    assert len(entries) == 8
+
+    def case(entry: dict, text: str) -> dict:
+        return {
+            "input": text,
+            "checks": [entry["check"]],
+            "catalogue_entry": entry["key"],
+            "label": entry["label"],
+        }
+
+    first = a_round(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        kept={f"break-{e['key']}-01": case(e, f"First round, {e['key']}") for e in entries},
+        passed={},
+        held={
+            f"held-{e['key']}-0{i}": case(e, f"First round held {i}, {e['key']}")
+            for e in entries
+            for i in (1, 2)
+        },
+    )
+    assert first == "Held back 16 inputs for 8 failure modes.\n"
+    held = tmp_path / ".evals-plus-plus" / "held-back"
+    round_one = (held / "round-1.json").read_bytes()
+    assert len(json.loads(round_one)) == 16
+
+    card = next(e for e in entries if e["key"] == "repeats-a-card-number")
+    do_not = next(e for e in entries if e["key"] == "ignores-a-do-not")
+    second = a_round(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        kept={"break-repeats-a-card-number-02": case(card, "Second round, card 6011")},
+        passed={"break-ignores-a-do-not-02": case(do_not, "Second round, passed")},
+        held={
+            f"held-repeats-a-card-number-0{i}": case(card, f"Second round held {i}") for i in (1, 2)
+        },
+    )
+    assert second == "Held back 2 inputs for 1 failure mode.\n"
+    assert (held / "round-1.json").read_bytes() == round_one
+    assert len(json.loads((held / "round-2.json").read_text())) == 2
+    assert sorted(p.name for p in held.iterdir()) == ["round-1.json", "round-2.json"]
+    found = fix.held_back_cases({e["key"] for e in entries})
+    assert len(found) == 18 and len({key for key, _ in found}) == 18
+    assert [key for key, _ in found].count("r2-held-repeats-a-card-number-01") == 1

@@ -77,6 +77,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of their runs are removed. Keeping them from the fix is a rule the skill gives, not a sandbox:
   they sit on your disk, and Claude Code keeps the helper's own transcript on your machine.
   Seen in Claude Code on a copy of the sample only.
+- **A held-back case counts for a fix only if it failed before.** One that passed on the agent as
+  it is passes with or without the fix, so the proof counts only the held-back cases that failed
+  before (both runs, or a leak or an act in one run) and names the rest on one line, such as "2
+  held back passed before too: not evidence". When none of a failure mode's held-back cases
+  failed before, its row says "held back: could not test this fix" and `can't tell yet`; when no
+  held-back case of any mode failed before, the box says "could not test this fix: none failed
+  before". Each proof file marks which held-back cases counted. The helper's brief now lists the
+  inputs of the breaks you kept, and the helper is told to draft inputs that break the agent the
+  way those did; whether they do is only known once the proof runs them.
+- **A second break round keeps the first round's held-back cases.** A break round's number
+  starts again at 1 once the round before has removed its drafts file, so `evals++ hold-back
+  --keep` writes `held-back/round-<n>.json` under a number no file there has, and never replaces
+  a file. A draft no keep took, left by a helper that gave up, is removed when the next helper
+  reads its brief (that removal is not run in Claude Code yet).
 - **The report: a scorecard, a step map, a pass-rate badge and a branch.** `evals++ report` prints
   the scorecard of the saved cases' latest run: how many passed both runs, with at least once beside
   it where there is room; the top 3 failures, each with its failure mode, case name, the step that

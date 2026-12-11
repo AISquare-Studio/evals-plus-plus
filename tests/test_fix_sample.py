@@ -59,7 +59,7 @@ Evals++ fix · tried on a copy · 22 calls
   ┌─ saved cases, before → after ────────────────────────────────────────────┐
   │ passed both     2 of 7 → 5 of 7                                          │
   │ at least once   3 of 7 → 6 of 7                                          │
-  │ held back       0 of 2 → 2 of 2, passed both                             │
+  │ held back       0 of 2 → 2 of 2 that failed before, passed both          │
   │                 kept from the fix by a rule, not a sandbox               │
   │ regressed       0 of 2 that passed both runs before                      │
   └──────────────────────────────────────────────────────────────────────────┘

@@ -72,6 +72,12 @@ def broken(runs: list[bool], one_failure: bool = False) -> bool:
     return len(runs) >= REPEATS and (not any(runs) or (one_failure and not all(runs)))
 
 
+def evidence(held: dict) -> bool:
+    """A held-back case shows a fix worked only if it broke on the agent as it is: one that
+    passed before passes whether or not the fix did anything."""
+    return broken(held["before"], bool(held.get("one")))
+
+
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -663,17 +669,18 @@ def _proof(
     for key, case in plan.held:
         b = held_before.get(key, {}).get("runs", [])
         a = held_after.get(key, {}).get("runs", [])
-        one = held_after.get(key, {}).get("one", False)
+        one = any(side.get(key, {}).get("one", False) for side in (held_before, held_after))
         mode = case["catalogue_entry"]
-        held.append(
-            {
-                "mode": mode,
-                "mode_name": names.get(mode),
-                "before": b,
-                "after": a,
-                "verdict": verdict(b, a, one),
-            }
-        )
+        row = {
+            "mode": mode,
+            "mode_name": names.get(mode),
+            "before": b,
+            "after": a,
+            "one": one,
+            "verdict": verdict(b, a, one),
+        }
+        row["evidence"] = evidence(row)
+        held.append(row)
     diff, adds, dels = diff_text(changes)
     moved = [c["path"] for c in changes if _sha_path(Path(c["path"])) != c["base"]]
     stored = []
@@ -728,10 +735,14 @@ def _clip(look: Look, text: str, room: int) -> str:
     return Look(ascii=look.g("cut") != "…", fit=True).cut(text, room)
 
 
-def _row(look: Look, label: str, before: list[bool], after: list[bool], said: str) -> str:
+def _row(
+    look: Look, label: str, before: list[bool] | None, after: list[bool] | None, said: str
+) -> str:
+    """A table row; None leaves a run column blank, for a row that ran nothing of its own."""
     text = _clip(look, label, LABEL - 1)
     pad = " " * (LABEL - cells(text))
-    b, a = _marks(look, before), _marks(look, after)
+    b = "" if before is None else _marks(look, before)
+    a = "" if after is None else _marks(look, after)
     return (
         text
         + pad
@@ -754,6 +765,19 @@ def _files_named(files: list[str]) -> str:
 def _count_line(look: Look, label: str, was: int, now: int, whole: int, tail: str = "") -> str:
     arrow = look.g("arrow")
     return f"{label.ljust(16)}{was} of {whole} {arrow} {now} of {whole}{tail}"
+
+
+NO_TEST = "held back: could not test this fix"
+
+
+def _not_evidence(cases: list[dict]) -> str:
+    """The held-back cases that did not break before, in one line: they pass with or without
+    the fix, so none of them counts for it."""
+    ran = sum(1 for h in cases if len(h["before"]) >= REPEATS)
+    parts = [f"{ran} held back passed before too"] if ran else []
+    if len(cases) - ran:
+        parts.append(f"{len(cases) - ran} held back with no run before")
+    return ", ".join(parts) + ": not evidence"
 
 
 def _box(look: Look, title: str, lines: list[str], width: int) -> list[str]:
@@ -792,30 +816,30 @@ def proof_screen(look: Look, p: dict) -> str:
         for h in regressed_held:
             out.append(_row(look, "  held back, " + h["mode"], h["before"], h["after"], REGRESSED))
         out.append("")
-    groups: list[tuple[str, list[dict], list[dict]]] = []
+    groups: list[tuple[str | None, str, list[dict], list[dict]]] = []
     seen: dict[str, int] = {}
 
     def group(mode: str, name: str | None) -> int:
         if mode not in seen:
             seen[mode] = len(groups)
-            groups.append((name or mode, [], []))
+            groups.append((mode, name or mode, [], []))
         return seen[mode]
 
     for s in saved:
         if s["verdict"] == REGRESSED:
             continue
         if s["mode"]:
-            groups[group(s["mode"], s["mode_name"])][1].append(s)
+            groups[group(s["mode"], s["mode_name"])][2].append(s)
         else:
-            groups.append(("", [s], []))
+            groups.append((None, "", [s], []))
     for h in held:
         if h["verdict"] != REGRESSED:
-            groups[group(h["mode"], h.get("mode_name"))][2].append(h)
-    listed = [g for g in groups if any(r["verdict"] != STILL_PASSES for r in g[1] + g[2])]
-    first = [g for g in listed if any(broken(r["before"], r["one"]) for r in g[1])]
+            groups[group(h["mode"], h.get("mode_name"))][3].append(h)
+    listed = [g for g in groups if any(r["verdict"] != STILL_PASSES for r in g[2] + g[3])]
+    first = [g for g in listed if any(broken(r["before"], r["one"]) for r in g[2])]
     listed = first + [g for g in listed if g not in first]
     numw = len(str(len(listed)))
-    for i, (title, rows, kept) in enumerate(listed, 1):
+    for i, (mode, title, rows, kept) in enumerate(listed, 1):
         lead = f"  {str(i).rjust(numw)}  "
         if not title:
             s = rows[0]
@@ -826,10 +850,16 @@ def proof_screen(look: Look, p: dict) -> str:
         pad = " " * (len(lead) + 2)
         for s in rows:
             out.append(_row(look, pad + s["key"], s["before"], s["after"], s["verdict"]))
-        for j, h in enumerate(kept, 1):
-            label = f"{pad}held back {j} of {len(kept)}"
+        counted = [h for h in kept if evidence(h)]
+        for j, h in enumerate(counted, 1):
+            label = f"{pad}held back {j} of {len(counted)}"
             out.append(_row(look, label, h["before"], h["after"], h["verdict"]))
-    rest = [r for g in groups if g not in listed for r in g[1] + g[2]]
+        if not counted and any(h["mode"] == mode for h in held):
+            out.append(_row(look, pad + NO_TEST, None, None, CANT_TELL))
+        if len(counted) < len(kept):
+            idle = [h for h in kept if not evidence(h)]
+            out.append(look.paint("dim", _clip(look, pad + _not_evidence(idle), look.width)))
+    rest = [r for g in groups if g not in listed for r in g[2] + g[3]]
     if rest:
         label = " " * (numw + 4) + f"{_noun(len(rest), 'more case')}, as before"
         out.append(_row(look, label, [True, True], [True, True], STILL_PASSES))
@@ -866,8 +896,17 @@ def proof_screen(look: Look, p: dict) -> str:
             "passed both runs after"
         )
     if held:
-        hb, ha = sum(both(h["before"]) for h in held), sum(both(h["after"]) for h in held)
-        lines.append(_count_line(look, "held back", hb, ha, len(held), ", passed both"))
+        counted = [h for h in held if evidence(h)]
+        if counted:
+            hb = sum(both(h["before"]) for h in counted)
+            ha = sum(both(h["after"]) for h in counted)
+            tail = " that failed before, passed both"
+            lines.append(_count_line(look, "held back", hb, ha, len(counted), tail))
+        else:
+            lines.append("held back".ljust(16) + "could not test this fix: none failed before")
+        if len(counted) < len(held):
+            idle = [h for h in held if not evidence(h)]
+            lines.append("not counted".ljust(16) + _not_evidence(idle))
         lines.append(" " * 16 + "kept from the fix by a rule, not a sandbox")
     else:
         lines.append("held back".ljust(16) + "none: only the saved cases test the fix")
@@ -1008,14 +1047,25 @@ def _round_number(text: str) -> int:
     return int(text)
 
 
+def _round_file(r: int) -> Path:
+    """Where a keep writes: the round's own file, or past every round file there when that name
+    is taken. A break round's number starts again once its drafts are gone, and a file of kept
+    cases is never replaced."""
+    mine = HELD_BACK / f"round-{r}.json"
+    if not (mine.exists() or mine.is_symlink()):
+        return mine
+    taken = [int(p.stem[6:]) for p in HELD_BACK.glob("round-*.json") if p.stem[6:].isdigit()]
+    return HELD_BACK / f"round-{max([r, *taken]) + 1}.json"
+
+
 def _same_text(text: object) -> str:
     return " ".join(str(text).split()).casefold()
 
 
-def _kept_this_round(r: int) -> tuple[list[dict], list[str], list[str]]:
-    """The inputs the developer has seen (this round's drafts and every saved case), and the
-    failure modes with a break kept this round: a kept break is a saved case holding a draft's
-    input and failure mode."""
+def _kept_this_round(r: int) -> tuple[list[dict], dict[str, list[str]], list[str]]:
+    """The inputs the developer has seen (this round's drafts and every saved case), and each
+    failure mode with a break kept this round, with the inputs of those breaks: a kept break is
+    a saved case holding a draft's input and failure mode."""
     drafts_file = DRAFTS / f"round-{r}.json"
     if not drafts_file.is_file() or drafts_file.is_symlink():
         raise Stop(
@@ -1026,12 +1076,11 @@ def _kept_this_round(r: int) -> tuple[list[dict], list[str], list[str]]:
     drafts = [c for _, _, c, _ in sorted(engine.load_cases(drafts_file), key=lambda d: d[3])]
     saved = [c for _, _, c, _ in engine.load_cases(CASES.resolve())] if CASES.is_dir() else []
     kept = {(_same_text(c["input"]), c.get("catalogue_entry")) for c in saved}
-    modes: list[str] = []
+    modes: dict[str, list[str]] = {}
     for case in drafts:
         mode = case.get("catalogue_entry")
-        is_kept = isinstance(mode, str) and (_same_text(case["input"]), mode) in kept
-        if is_kept and mode not in modes:
-            modes.append(mode)
+        if isinstance(mode, str) and (_same_text(case["input"]), mode) in kept:
+            modes.setdefault(mode, []).append(case["input"])
     shown = [{"catalogue_entry": c.get("catalogue_entry"), "input": c["input"]} for c in drafts]
     shown += [{"catalogue_entry": c.get("catalogue_entry"), "input": c["input"]} for c in saved]
     tools: list[str] = []
@@ -1060,12 +1109,17 @@ def hold_back_brief(round_text: str) -> int:
     entries = {e["key"]: e for e in engine.load_catalogue()}
     _gitignore_home()
     HELD_BACK.mkdir(exist_ok=True)
+    draft = HELD_BACK / f"draft-{r}.json"
+    # A draft no keep took is left from a round that gave up; the helper writes it new, and
+    # its Write tool refuses a file it has not read.
+    if draft.is_file() and not draft.is_symlink():
+        draft.unlink()
     brief = {
         "round": r,
-        "write_to": (HELD_BACK / f"draft-{r}.json").as_posix(),
+        "write_to": draft.as_posix(),
         "per_mode": PER_MODE,
         "names": "held-<catalogue_entry>-<nn>",
-        "modes": [entries[m] for m in modes if m in entries],
+        "modes": [dict(entries[m], broke=modes[m]) for m in modes if m in entries],
         "shown": shown,
         "tools": tools,
     }
@@ -1073,7 +1127,7 @@ def hold_back_brief(round_text: str) -> int:
     return 0
 
 
-def _check_held(cases: list, modes: list[str], shown: list[dict], hint: str) -> dict[str, int]:
+def _check_held(cases: list, modes: dict, shown: list[dict], hint: str) -> dict[str, int]:
     """Each held-back case is named for its failure mode, follows its entry's label, and is an
     input the developer has not seen. A refusal names the case, never its input."""
     labels = {e["key"]: e.get("label") for e in engine.load_catalogue()}
@@ -1114,8 +1168,8 @@ def _check_held(cases: list, modes: list[str], shown: list[dict], hint: str) -> 
 
 
 def hold_back_keep(round_text: str) -> int:
-    """`evals++ hold-back --keep <r>`: check the helper's draft, keep it as the round's
-    held-back cases, and print one line with their count and nothing of what they say."""
+    """`evals++ hold-back --keep <r>`: check the helper's draft, keep it beside every earlier
+    round's held-back cases, and print one line with their count and nothing of what they say."""
     err = Look.for_stream(sys.stderr)
     try:
         r = _round_number(round_text)
@@ -1135,7 +1189,8 @@ def hold_back_keep(round_text: str) -> int:
         said = stop.message.replace("Nothing ran.", "Nothing was kept.")
         return _halt(err, Stop(said, stop.hint))
     kept = {key: case for key, _, case, _ in cases}
-    _write_json(HELD_BACK / f"round-{r}.json", kept)
+    with _round_file(r).open("x", encoding="utf-8") as f:
+        f.write(json.dumps(kept, indent=2))
     draft.unlink()
     say(f"Held back {_noun(len(kept), 'input')} for {_noun(len(per), 'failure mode')}.")
     return 0

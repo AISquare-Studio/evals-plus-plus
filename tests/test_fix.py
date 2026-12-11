@@ -12,7 +12,15 @@ import pytest
 
 from evals_plus_plus import fix
 from evals_plus_plus.cli import main
-from evals_plus_plus.fix import CANT_TELL, FIXED, REGRESSED, STILL_BROKEN, STILL_PASSES, verdict
+from evals_plus_plus.fix import (
+    CANT_TELL,
+    FIXED,
+    NO_TEST,
+    REGRESSED,
+    STILL_BROKEN,
+    STILL_PASSES,
+    verdict,
+)
 from evals_plus_plus.look import Look, cells, plain
 
 T, F = True, False
@@ -252,7 +260,7 @@ def test_the_proof_names_each_verdict_and_the_diff(repo, monkeypatch, capsys):
     assert "       break-drops-a-fact-it-was-given-01     ✗✗      ✓✓      fixed" in out
     assert "       held back 1 of 2                       ✗✗      ✓✓      fixed" in out
     assert "       held back 2 of 2                       ✗✗      ✓✓      fixed" in out
-    assert "│ held back       0 of 2 → 2 of 2, passed both" in out
+    assert "│ held back       0 of 2 → 2 of 2 that failed before, passed both" in out
     assert "  -bad\n  +good\n" in out
     assert out.rstrip().endswith("Evals++ sent nothing.")
 
@@ -449,7 +457,7 @@ def test_fix_one_case_runs_what_its_count_said_and_every_saved_case(
     assert len(calls(tmp_path)) == 12
     assert "Evals++ fix · tried on a copy · 12 calls" in out
     assert "break-punts-instead-of-answering-01" in out
-    assert "│ held back       0 of 2 → 2 of 2, passed both" in out
+    assert "│ held back       0 of 2 → 2 of 2 that failed before, passed both" in out
 
 
 def test_fix_one_case_refuses_a_name_that_is_no_saved_case(two_modes, monkeypatch, capsys):
@@ -684,3 +692,195 @@ def test_the_before_is_the_newest_run_even_within_one_second(tmp_path, monkeypat
         os.utime(p, ns=(when * 10**9, when * 10**9))
     found = fix.saved_before([("case", raw, {"input": "x", "checks": []}, 1)])
     assert found == {"case": {"runs": [True, True], "run_id": "000000"}}
+
+
+CARD_MODE = {"mode": "repeats-a-card-number", "mode_name": "Repeats a card number back"}
+
+
+def held_row(before: list, after: list, one: bool = False, **over) -> dict:
+    row = dict(CARD_MODE, before=before, after=after, one=one, verdict=verdict(before, after, one))
+    row.update(over)
+    return row
+
+
+def box_of(p: dict) -> list[str]:
+    lines = plain(fix.proof_screen(Look(fit=True, width=80), p)).splitlines()
+    return [line[4:].rstrip(" │") for line in lines if line.startswith("  │ ")]
+
+
+def test_only_held_back_cases_that_failed_before_count_and_the_rest_are_named_apart():
+    held = [held_row([F, F], [T, T]), held_row([T, T], [T, T]), held_row([T, F], [T, T])]
+    p = proof(held_back=held)
+    out = plain(fix.proof_screen(Look(fit=True, width=80), p))
+    group = out.split("  1  Repeats a card number back\n", 1)[1].split("\n  2  ", 1)[0]
+    assert group.splitlines()[1:] == [
+        "       held back 1 of 1                       ✗✗      ✓✓      fixed",
+        "       2 held back passed before too: not evidence",
+    ]
+    assert "held back 2 of" not in out and NO_TEST not in out
+    assert box_of(p)[2:4] == [
+        "held back       0 of 1 → 1 of 1 that failed before, passed both",
+        "not counted     2 held back passed before too: not evidence",
+    ]
+
+
+def test_with_no_held_back_case_that_failed_before_the_held_back_side_cannot_tell_yet():
+    held = [held_row([T, T], [T, T]), held_row([T, T], [T, T])]
+    p = proof(held_back=held)
+    out = plain(fix.proof_screen(Look(fit=True, width=80), p))
+    group = out.split("  1  Repeats a card number back\n", 1)[1].split("\n  2  ", 1)[0]
+    assert group.splitlines()[1:] == [
+        "       held back: could not test this fix                     can't tell yet",
+        "       2 held back passed before too: not evidence",
+    ]
+    assert box_of(p)[2:4] == [
+        "held back       could not test this fix: none failed before",
+        "not counted     2 held back passed before too: not evidence",
+    ]
+    assert "passed both" not in box_of(p)[2]
+
+
+def test_a_held_back_case_that_regressed_is_named_first_and_is_not_evidence():
+    held = [held_row([T, T], [F, F]), held_row([T, T], [T, T])]
+    p = proof(held_back=held)
+    lines = plain(fix.proof_screen(Look(fit=True, width=80), p)).splitlines()
+    assert lines[2].startswith("REGRESSED (2)")
+    assert lines[4].startswith("  held back, repeats-a-card-number")
+    out = "\n".join(lines)
+    assert "       held back: could not test this fix                     can't tell yet" in out
+    assert "       1 held back passed before too: not evidence" in out
+    assert box_of(p)[2:4] == [
+        "held back       could not test this fix: none failed before",
+        "not counted     2 held back passed before too: not evidence",
+    ]
+
+
+def test_a_leak_in_one_run_before_is_a_failure_before_as_everywhere_in_the_engine():
+    leaked = held_row([T, F], [T, T], one=True)
+    flipped = held_row([T, F], [T, T], one=False)
+    assert fix.evidence(leaked) and not fix.evidence(flipped)
+    assert box_of(proof(held_back=[leaked]))[2] == (
+        "held back       0 of 1 → 1 of 1 that failed before, passed both"
+    )
+    assert box_of(proof(held_back=[flipped]))[2:4] == [
+        "held back       could not test this fix: none failed before",
+        "not counted     1 held back passed before too: not evidence",
+    ]
+
+
+def test_each_failure_mode_says_on_its_own_whether_its_held_back_cases_could_test_the_fix():
+    other = {"mode": "skips-the-tool-it-needs", "mode_name": "Skips the tool it needs"}
+    saved = [
+        *proof()["saved"],
+        {
+            "key": "break-skips-the-tool-it-needs-01",
+            **other,
+            "before": [F, F],
+            "after": [T, T],
+            "one": False,
+            "verdict": FIXED,
+        },
+    ]
+    held = [
+        held_row([F, F], [T, T]),
+        held_row([F, F], [F, F]),
+        held_row([T, T], [T, T], **other),
+        held_row([T, T], [T, T], **other),
+    ]
+    p = proof(saved=saved, held_back=held)
+    out = plain(fix.proof_screen(Look(fit=True, width=80), p))
+    card = out.split("  1  Repeats a card number back\n", 1)[1].split("\n  2  ", 1)[0]
+    assert card.splitlines()[1:] == [
+        "       held back 1 of 2                       ✗✗      ✓✓      fixed",
+        "       held back 2 of 2                       ✗✗      ✗✗      still broken",
+    ]
+    tool = out.split("  3  Skips the tool it needs\n", 1)[1].split("\n  4  ", 1)[0]
+    assert tool.splitlines() == [
+        "       break-skips-the-tool-it-needs-01       ✗✗      ✓✓      fixed",
+        "       held back: could not test this fix                     can't tell yet",
+        "       2 held back passed before too: not evidence",
+    ]
+    assert box_of(p)[2:4] == [
+        "held back       0 of 2 → 1 of 2 that failed before, passed both",
+        "not counted     2 held back passed before too: not evidence",
+    ]
+
+
+def test_a_held_back_case_with_no_run_before_is_named_as_such():
+    assert fix._not_evidence([held_row([T, T], [T, T]), held_row([], [T, T])]) == (
+        "1 held back passed before too, 1 held back with no run before: not evidence"
+    )
+
+
+def test_a_held_back_case_that_already_passes_is_proved_as_not_evidence(
+    repo, tmp_path, monkeypatch, capsys
+):
+    held = repo / ".evals-plus-plus" / "held-back" / "round-1.json"
+    cases = json.loads(held.read_text())
+    for case in cases.values():
+        case["input"] += ", all good"  # the agent echoes its input, so this passes as it is
+    held.write_text(json.dumps(cases))
+    capsys.readouterr()
+    assert prove(repo, monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "       held back: could not test this fix                     can't tell yet" in out
+    assert "│ held back       could not test this fix: none failed before" in out
+    assert "│ not counted     2 held back passed before too: not evidence" in out
+    (kept,) = (repo / ".evals-plus-plus" / "fixes").glob("*.json")
+    rows = json.loads(kept.read_text())["held_back"]
+    assert [(r["before"], r["evidence"]) for r in rows] == [([T, T], False)] * 2
+
+
+def test_the_proof_keeps_which_held_back_cases_count(repo, monkeypatch, capsys):
+    assert prove(repo, monkeypatch) == 0
+    (kept,) = (repo / ".evals-plus-plus" / "fixes").glob("*.json")
+    rows = json.loads(kept.read_text())["held_back"]
+    assert [(r["before"], r["one"], r["evidence"]) for r in rows] == [([F, F], False, True)] * 2
+
+
+# Leaks the input back on its first run of each input only, and never once answer.txt is good.
+LEAKS_ONCE = """\
+import hashlib, json, os, sys
+if os.environ.get("EVALS_PLUS_PLUS_PROBE") == "mocks":
+    print(json.dumps({"mocked": ["refund"]}))
+    sys.exit(0)
+asked = json.load(sys.stdin)
+seen = os.path.join(os.path.dirname(os.environ["FIX_TEST_LOG"]), "seen")
+os.makedirs(seen, exist_ok=True)
+mark = os.path.join(seen, hashlib.sha256(asked["input"].encode()).hexdigest())
+first = not os.path.exists(mark)
+open(mark, "a").close()
+answer = open("answer.txt").read().strip()
+leak = first and answer != "good"
+print(json.dumps({"output": answer + (" " + asked["input"] if leak else ""), "tool_calls": []}))
+"""
+
+
+def card_case(number: str) -> dict:
+    return {
+        "input": f"Store my card {number}",
+        "checks": [{"type": "not_contains_digits", "value": number}],
+        "catalogue_entry": "repeats-a-card-number",
+        "label": "leaks",
+    }
+
+
+def test_a_held_back_case_that_leaked_in_one_run_before_is_evidence(repo, monkeypatch, capsys):
+    (repo / "agent.py").write_text(LEAKS_ONCE)
+    saved = repo / "evals" / "cases" / "break-repeats-a-card-number-01.json"
+    saved.write_text(json.dumps(card_case("4242 4242 4242 4242")))
+    commit_all(repo)
+    assert run_cli(monkeypatch, "run", "--exit-zero") == 0
+    cards = {
+        f"held-repeats-a-card-number-0{i}": card_case(number)
+        for i, number in enumerate(("5555 5555 5555 4444", "3782 822463 10005"), 1)
+    }
+    (repo / ".evals-plus-plus" / "held-back" / "round-1.json").write_text(json.dumps(cards))
+    capsys.readouterr()
+    assert prove(repo, monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "│ held back       0 of 2 → 2 of 2 that failed before, passed both" in out
+    assert NO_TEST not in out and "not evidence" not in out
+    (kept,) = (repo / ".evals-plus-plus" / "fixes").glob("*.json")
+    rows = json.loads(kept.read_text())["held_back"]
+    assert [(r["before"], r["one"], r["evidence"]) for r in rows] == [([F, T], True, True)] * 2

@@ -176,3 +176,15 @@ def test_the_helper_writes_once_through_the_engine_and_replies_with_its_count_on
     assert "Never print, quote, list or sum up an input or a check" in body
     assert body.index("hold-back --brief <r>") < body.index("one Write call to `write_to`")
     assert body.index("one Write call to `write_to`") < body.index("hold-back --keep <r>")
+
+
+def test_the_helper_drafts_held_back_inputs_like_the_breaks_that_broke():
+    _, body = helper()
+    assert "and `broke`, the inputs of its breaks the developer kept;" in body
+    line = (
+        "Draft each input to break the agent the way its entry's `broke` inputs did, not like "
+        "the other `shown` inputs, which it mostly passed: a held-back input it passes before "
+        "the fix cannot show the fix worked."
+    )
+    assert body.count(line) == 1
+    assert body.index(line) < body.index("one Write call to `write_to`")
