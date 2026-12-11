@@ -316,40 +316,55 @@ def test_the_go_questions_lines_fit_its_box_with_long_names_and_a_service_datase
 
 
 def test_a_go_question_with_25_drafts_stays_under_the_cut(tmp_path):
-    """Built as the skill says, at its longest: 25 drafts over all nine failure modes, each input
-    cut to 40 characters, three lines of evals at full width and the long round's line."""
+    """Built as the skill says, at its longest: 25 drafts over every failure mode on for one kind
+    of agent, longest names first, three lines of evals at full width and the long round's line."""
     from test_plugin import SKILLS, section, split_skill
 
     body = split_skill(SKILLS[0])[1]
-    assert "cut each input longer than 40 characters to its first 40 and `…`" in section(
-        body, "Break"
+    brk = section(body, "Break")
+    assert "cut each input longer than 40 characters to its first 40 and `…`" in brk
+    assert (
+        "If it would still pass 1,900, as a round over many failure modes can, cut them to 30."
+        in brk
     )
-    names = [e["name"] for e in load_catalogue() if e["found_by"] == "Evals++ starter set"]
-    assert len(names) == 9
-    per_mode = {name: 3 if i < 7 else 2 for i, name in enumerate(names)}
+    line = (
+        "This round may pass <L> minutes. Then Claude Code moves it to the background, "
+        "where it goes on: type nothing until it ends."
+    )
+    assert line in body
     agent = "a-support-agent-with-a-long-name-for-tests"
+    on = [e for e in load_catalogue() if "off_by_default" not in e]
 
-    def go(width: int) -> str:
-        text, n = f"Run 25 inputs, each twice: 50 calls to {agent}?\n", 0
-        for name, k in per_mode.items():
+    def go(names: list[str], width: int) -> str:
+        # The skill gives each entry 1 to 3 inputs, never more than 25 in all.
+        total = min(25, 3 * len(names))
+        counts = [1] * len(names)
+        for i in range(total - len(names)):
+            counts[i % len(names)] += 1
+        text, n = f"Run {total} inputs, each twice: {2 * total} calls to {agent}?\n", 0
+        for i, name in enumerate(names):
             text += f"\n{name.upper()}\n"
-            for _ in range(k):
+            for _ in range(counts[i]):
                 n += 1
                 said = "x" * 200
                 said = said if len(said) <= width else said[:width] + "…"
                 text += f" {n}. {said}\n"
         text += "\nSkipped: none.\n\n" + "\n".join(["y" * 78] * 3)
-        line = (
-            "This round may pass <L> minutes. Then Claude Code moves it to the background, "
-            "where it goes on: type nothing until it ends."
-        )
-        assert line in body
         return text + "\n\n" + line.replace("<L>", "1000")
 
-    assert n_drafts(go(40)) == 25
-    assert len(go(40)) < 1900, len(go(40))
+    longest = 0
+    for kind in ("support", "rag", "coding", "sales"):
+        names = sorted((e["name"] for e in on if kind in e["kinds"]), key=len, reverse=True)
+        at_40 = go(names, 40)
+        asked = at_40 if len(at_40) < 1900 else go(names, 30)
+        assert n_drafts(asked) == 25
+        assert len(asked) < 1900, (kind, len(asked))
+        longest = max(longest, len(at_40))
+    # The second cut is needed: at 40 the widest kind's round would pass the cut.
+    assert longest >= 1900
     # Uncut, 65-character inputs would pass it: the cut is what keeps the evals lines on screen.
-    assert len(go(65)) > 1900
+    starters = [e["name"] for e in on if e["found_by"] == "Evals++ starter set"]
+    assert len(go(starters, 65)) > 1900
 
 
 def n_drafts(question: str) -> int:
