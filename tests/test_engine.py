@@ -12,6 +12,8 @@ from evals_plus_plus.engine import CATALOGUE
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE = ROOT / "examples" / "sample"
+# The agent step's last line where a repo has no evals of another tool, as the sample has none.
+HAVE_NONE = "Already have evals? None found here: kept failures go in evals/cases/."
 GOLDEN_JSON = Path(__file__).resolve().parent / "golden" / "v0_1_sample_seed_2_json.txt"
 
 # The sample's seed-2 run as the engine prints it piped, below the header line.
@@ -635,7 +637,7 @@ def test_agent_prints_the_command_each_call_starts(tmp_path, monkeypatch, capsys
         '{"agent": {"command": ["python3", "agent.py"], "tools": {}}}'
     )
     assert run_cli(monkeypatch, "agent") == 0
-    assert capsys.readouterr().out == "python3 agent.py\nNo tools listed.\n"
+    assert capsys.readouterr().out == f"python3 agent.py\nNo tools listed.\n{HAVE_NONE}\n"
 
 
 def test_agent_shows_the_command_on_one_clean_line_cut_to_fit(tmp_path, monkeypatch, capsys):
@@ -649,8 +651,8 @@ def test_agent_shows_the_command_on_one_clean_line_cut_to_fit(tmp_path, monkeypa
     )
     assert run_cli(monkeypatch, "agent") == 0
     out = capsys.readouterr().out
-    line, tools = out[:-1].split("\n")
-    assert out.endswith("\n") and tools == "No tools listed."
+    line, tools, have = out[:-1].split("\n")
+    assert out.endswith("\n") and tools == "No tools listed." and have == HAVE_NONE
     assert "\x1b" not in line and "\x07" not in line
     assert line.endswith("…") and cells(line) == AGENT_SHOWN
 

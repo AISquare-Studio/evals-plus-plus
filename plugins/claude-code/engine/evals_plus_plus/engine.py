@@ -869,7 +869,23 @@ def agent_command(no_color: bool = False) -> int:
         return 2
     say(_fit(" ".join(agent["command"])))
     say(tools_line(agent["tools"]))
+    for line in have_evals(agent):
+        say(line)
     return 0
+
+
+def have_evals(agent: dict) -> list[str]:
+    """The first screen's "Already have evals?" lines: what the repo's own evals are, read here
+    and never run. A repo that cannot be read never stops the round: it says so in one line."""
+    from evals_plus_plus import suites
+
+    tools = list(agent["tools"])
+    try:
+        found = suites.find(Path.cwd(), tools, agent["command"])
+    except (OSError, ValueError, RecursionError) as e:
+        why = clean(str(e))[:30]
+        return [f"Already have evals? Not read ({why}): kept failures go in evals/cases/."]
+    return suites.lines(found, tools)
 
 
 def load_catalogue(folder: Path | None = None) -> list[dict]:

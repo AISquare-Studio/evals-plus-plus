@@ -192,6 +192,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `not_contains` check: change its type to `not_contains_digits` to catch the number however
   it is spaced.
 
+- **Already have evals?** Before a break round, `evals++ agent` names the promptfoo, DeepEval,
+  pytest and LangSmith tests in the repo, under its two lines, each with its files and a count of
+  its cases. It reads file names, imports and config keys only: it runs none of them, imports no
+  code, reads no key and sends nothing. It reads promptfoo configs in YAML, JSON and JS (a JS
+  config's cases are not counted) and a DeepEval script that only calls `evaluate()`. For each it
+  says, in that tool's own words, whether any case checks a tool call and whether anything runs
+  twice, and, from the tools list, which tools no case reaches. Datasets kept in LangSmith or
+  Confident AI are named, not read; an export dropped in under the dataset's name is counted. The
+  skill's `Go?` question ends with at most three of these lines, the answer and what the tests
+  miss, so a small screen shows them above its options. A question that would pass 1,900
+  characters shows each input cut to 40 characters, never these lines. With none found it is one
+  line, and kept breaks go in `evals/cases/` as before.
+- **Kept breaks in your own format, and in `evals/cases/`.** `evals++ keep <drafts file> <case>
+  ...` prints one diff and writes only with `--write`: a new file of ours beside your tests, and
+  the same cases in `evals/cases/`, so `run` and `fix` see them. For pytest, DeepEval or
+  LangSmith's pytest plugin it is a Python test file, each test marked
+  `xfail(strict=False, raises=AssertionError)` with a one-line reason: while a case fails it shows
+  as xfailed; it may pass now and then, since the agent's answers vary, and that shows as XPASS
+  without failing your suite; any other error, such as the agent not starting, fails it. A pass
+  there does not prove a fix: `/evals++ fix` does, over repeated runs. For promptfoo, which has no
+  such mark, it is a YAML list of test cases that stays out of your config until you add the line
+  it names, fitted to your config's shape; then each shows red while it fails. It writes only
+  cases the round's result file confirms, changes none of your files, and gives a later round's
+  case the next number when its name already holds another input. The pytest file was run on the
+  sample; promptfoo and DeepEval were not installed or run, so their files are checked against
+  the documented shape only.
+
 ### Fixed
 
 - A wrapper that break drafts is told to still print its JSON after any error (an error reply,

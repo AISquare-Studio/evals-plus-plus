@@ -438,7 +438,10 @@ def test_colour_only_in_a_terminal_and_it_adds_no_character(shop_card):
 # ----- no level anywhere a developer looks ----------------------------------------------------
 
 # The ladder's names as names, capitalised; in lower case they are plain words ("untested steps").
-LEVEL_WORDS = re.compile(r"\bA[1-5]\b|\b(?:Untested|Found|Measured|Kept|Proven)\b|\b[Ll]evels?\b")
+# "Kept failures go in <file>" starts a sentence that says where kept breaks go: not a name.
+LEVEL_WORDS = re.compile(
+    r"\bA[1-5]\b|\b(?:Untested|Found|Measured|Kept(?! failures go in )|Proven)\b|\b[Ll]evels?\b"
+)
 
 
 def level_words(text: str) -> list[str]:

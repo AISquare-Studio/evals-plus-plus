@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from evals_plus_plus.engine import check
-from test_engine import run_cli, seeded_sample, write_drafts
+from test_engine import HAVE_NONE, run_cli, seeded_sample, write_drafts
 
 ROUND = {
     "break-refund-01": {
@@ -956,8 +956,10 @@ def test_agent_names_the_mocked_and_the_real_tools_under_the_command(tmp_path, m
     assert run_cli(monkeypatch, "agent") == 0
 
     out = capsys.readouterr().out.splitlines()
-    assert len(out) == 2 and out[1:] == [
-        "Mocked: refund. Real: create_ticket (made up: the sample opens no ticket anywhere)."
+    # Under them, the "Already have evals?" lines: the sample has none of its own.
+    assert out[1:] == [
+        "Mocked: refund. Real: create_ticket (made up: the sample opens no ticket anywhere).",
+        HAVE_NONE,
     ]
 
 
@@ -987,7 +989,7 @@ def test_the_tools_line_says_what_is_mocked_and_what_runs_for_real(
 
     assert run_cli(monkeypatch, "agent") == 0
 
-    assert capsys.readouterr().out.splitlines()[1:] == [line]
+    assert capsys.readouterr().out.splitlines()[1:] == [line, HAVE_NONE]
 
 
 def test_the_tools_line_is_cleaned_and_each_name_and_reason_cut_to_fit(
@@ -1007,7 +1009,7 @@ def test_the_tools_line_is_cleaned_and_each_name_and_reason_cut_to_fit(
     assert run_cli(monkeypatch, "agent") == 0
 
     out = capsys.readouterr().out
-    assert out.count("\n") == 2 and "\x1b" not in out and "\x07" not in out
+    assert out.count("\n") == 3 and "\x1b" not in out and "\x07" not in out
     line = out.splitlines()[1]
     reason = line.split(" (", 1)[1][: -len(").")]
     assert line.startswith("Mocked: ") and reason.endswith("…") and cells(reason) == AGENT_SHOWN

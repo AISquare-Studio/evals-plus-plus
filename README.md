@@ -18,6 +18,7 @@ It is a Claude Code plug-in with a small Python engine. It needs no account and 
 - [What you type](#what-you-type)
 - [What you will see](#what-you-will-see)
 - [The report](#the-report)
+- [Already have evals?](#already-have-evals)
 - [What it does to your code and your data](#what-it-does-to-your-code-and-your-data)
 - [What it costs](#what-it-costs)
 - [How it decides what is a break](#how-it-decides-what-is-a-break)
@@ -257,6 +258,25 @@ It names `origin` when the repo has it, else the first remote `git remote` lists
 Each new report commit does not follow the one pushed before, so a plain push is refused; `--force-with-lease` replaces the branch on the remote only while it is still where your last push or fetch saw it.
 
 `--commit` refuses with one line and exit 2, and moves no branch, when the folder is not in a git repo, the repo has no commit yet, the branch is checked out, rebased or bisected in a worktree, git has no user name and email, git ignores `evals/`, or git itself fails. The report is still saved in `evals/` then. `--write` refuses the same way when `evals` is a file or a link.
+
+## Already have evals?
+
+If your repo already has promptfoo, DeepEval, pytest or LangSmith tests, a break round finds them first and says so at the end of its `Go?` question: which of the four it found, how many cases, and what they do not check yet, in that tool's own words. That is whether any case checks a tool call, whether anything runs twice, and, from your tools list, the tools no case reaches. It finds them from file names, imports and config keys only: promptfoo configs in YAML, JSON or JS (a JS config's cases are not counted), Python test files, and a DeepEval script that calls `evaluate()`. It runs none of your tests, imports none of your code, reads no key and sends nothing. A dataset kept in LangSmith or Confident AI needs a key to read, so it is named and not counted; export it into the repo under the dataset's name and it is counted.
+
+The breaks you keep then go in two places, both shown to you as one diff before you say yes: in your format, in a new file of ours beside your tests, and in `evals/cases/`, so `/evals++ run` and `/evals++ fix` see them.
+
+| Your tests | The file it writes | Marked as a known failure | A tool call is checked with |
+|---|---|---|---|
+| pytest | `test_evals_plus_plus.py` | `xfail(strict=False, raises=AssertionError)` | an assert on the calls your agent reports |
+| DeepEval | `test_evals_plus_plus_deepeval.py` | the same | `ToolCorrectnessMetric` |
+| LangSmith, pytest plugin | `test_evals_plus_plus_langsmith.py` | the same | `agentevals` if you use it, else an assert |
+| promptfoo | `evals-plus-plus.tests.yaml` | not possible: promptfoo has no such mark | `trajectory:tool-used`, with tracing on |
+
+Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. A pass in your suite does not prove a fix: `/evals++ fix` is what proves one, over repeated runs. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
+
+Only a case that failed both runs, or leaked or acted in one, is written, and none of your own files is changed. A later round's break that holds another input under a name already kept takes the next number. With none of the four found, kept breaks go in `evals/cases/` only, as before.
+
+The pytest file is tested by running it on the sample agent, as it fails, as it passes now and then, and with the agent broken. The promptfoo, DeepEval and LangSmith files are checked against each tool's documented shape only: none of the three is installed or run here.
 
 ## What it does to your code and your data
 

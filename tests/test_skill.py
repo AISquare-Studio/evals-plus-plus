@@ -75,6 +75,12 @@ def test_the_question_screens_carry_the_specs_words():
         "question `Write these <n> files and make one test call to <agent>?`",
         "question: the line `Run <M> inputs, each twice: <2M> calls to <agent>?`, "
         "a blank line, then the drafts",
+        # The answer and the gaps end the question, so a small screen shows them.
+        "then a blank line and the `Already have evals?` lines the `agent` step printed above "
+        "its blank line, at most three, word for word, one under the other",
+        "keep the whole question under 1,900 characters",
+        "draw the drafts shorter, never these lines: cut each input longer than 40 characters "
+        "to its first 40 and `…`",
         # The call count sits on the option the person presses: always on screen (B1).
         "option 1 `Go`, description `<2M> calls to <agent>, each one runs: <command>. <tools> "
         "Checks the mocks first, with no input. Writes .evals-plus-plus/drafts/round-<r>.json, "
@@ -410,7 +416,8 @@ def test_the_search_tool_is_never_named_to_the_developer():
 
 
 def test_any_exit_but_0_prints_the_error_block_and_never_a_result():
-    assert BODY.count("On any exit but 0, print the error block (below) and stop.") == 4
+    # The agent step and the round in break and in run, and the keep step's diff and its write.
+    assert BODY.count("On any exit but 0, print the error block (below) and stop.") == 6
     assert "exit 2 or 127" not in BODY
     assert "never print a result template" in section(BODY, "When the engine stops")
 
