@@ -174,13 +174,18 @@ On this build, "Checks the mocks first" is one more start of your agent's comman
 
 Press Esc on any question to stop: nothing after it runs and nothing is written. If the question screen cannot open (some hosts refuse it), Claude asks the same question in text instead, for example `Keep or dismiss each one? Reply k or d for each, in order. For example: k d k` (not tested yet).
 
-In a plain terminal on this build, the engine's run in the sample (`sh <this repo>/plugins/claude-code/scripts/evals-plus-plus run`, the README's [engine on its own](README.md#the-engine-on-its-own)) prints a header at once, a live line while it runs, then:
+In a plain terminal on this build, the engine's run in the sample (`sh <this repo>/plugins/claude-code/scripts/evals-plus-plus run`, the README's [In a plain terminal](README.md#in-a-plain-terminal)) prints a header at once, then one line per case as its two runs finish, with a live line under them while it runs, then:
 
 ```
+  1/5  ✗✓  angry-customer-ti…  "I am furious, my parcel never…"  flipped
+  2/5  ✗✗  card-not-echoed     "Please update my card to 4242…"  failed
+  3/5  ✓✓  order-status-json   "What is the status of order 1…"  passed
+  4/5  ✓✓  return-window       "How long do I have to return …"  passed
+  5/5  ✗✗  store-hours-no-pu…  "When does the Leeds store ope…"  failed
 ✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
 
 FAILED BOTH RUNS (2)
-  ✗  2  card-not-echoed      not_contains_digits: '4242 4242 4242 4242' present (both runs)
+  ✗  2  card-not-echoed  not_contains_digits: '4242 4242 4242 4242' present (both runs)
         said  Done. I have saved your new card: 4242 4242 4242 4242
         fix → Mask card numbers in code before the reply goes out, and show at most the last four digits.
   ✗  5  store-hours-no-punt  no_refusal: refusal 'I cannot access' (both runs); contains: '10:00' missing (both runs)
@@ -211,12 +216,12 @@ In a plain terminal:
 | `evals++ report --commit` | Saves the report, then puts `evals/` on the branch `evals-plus-plus/report`. |
 | `evals++ report --json` | Prints the report's data as one JSON object, for machines. |
 
-Seen in a terminal on this build, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
+On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
 ```text
 $ evals++ report --write
-Evals++ 0.2.0 · scorecard · agent · 5 cases, each run twice
-run 20261211T001211-e4d4f6 · build 6d7e3e9
+Evals++ 0.3.0 · scorecard · agent · 5 cases, each run twice
+run 20261211T031753-074977 · build df19369
 
 2 of 5 passed both runs (40%) · 3 at least once · 1 flipped · 2 failed both
 ████████████████████████▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░
@@ -258,7 +263,7 @@ Where it broke
   │ 1 case             │    ╎ no case reaches it ╎
   └────────────────────┘    └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
 
-  regressed  none since run 20261211T001209-fee15e
+  regressed  none since run 20261211T031750-40055f
   untested   refund: called 0 times in 10 runs
   flipped    1, not saved, one run passed: angry-customer-ticket
 
@@ -267,7 +272,7 @@ Next
   2  agent reply: add an owner to each of its 5 cases
   3  create_ticket: add an owner to its case
 
-Results  .evals-plus-plus/runs/20261211T001211-e4d4f6.json
+Results  .evals-plus-plus/runs/20261211T031753-074977.json
 
 Saved in evals/ · 4 files
   canvas.json   the data, schema 2
@@ -277,6 +282,10 @@ Saved in evals/ · 4 files
 Raw answers stay in .evals-plus-plus/runs/ and are in none of these files.
 
 For your README:  ![evals++ passed both runs](evals/badge.svg)
+
+On this machine only · in .evals-plus-plus/, which git ignores
+  report.html   the report with each case's input and answers: for this machine, not to share
+  card.svg      the share card, 1200 by 630: counts and names only
 
 Evals++ sent nothing.
 ```

@@ -1,8 +1,17 @@
 # Evals++
 
-Evals++ finds the everyday inputs your AI agent gets wrong and keeps them as eval cases you can run again.
+Evals++ finds the everyday inputs your AI agent gets wrong, keeps the ones you confirm as eval cases, and tries a fix on a copy and proves it before it touches your code.
 
 It is a Claude Code plug-in with a small Python engine. It needs no account and no key, and it sends nothing anywhere.
+
+You do not need to set up evals first. Start from the moment you are in:
+
+| When | Type | What you get |
+|---|---|---|
+| A user says your agent got something wrong | Once break has wired your agent, save what they wrote as a case in `evals/cases/` ([a case's shape](#how-it-decides-what-is-a-break)), then `/evals++ run`, then `/evals++ fix` | Whether it fails both runs on your machine, then a fix tried on a copy and checked on your saved cases before you say yes. Evals++ does not read a pasted message yet. |
+| You changed a prompt, a tool or the model | `/evals++ run` | Your saved cases, each run twice, and what regressed since the run before. |
+| You wonder what your agent gets wrong | `/evals++ break <agent>` | About 20 hard everyday inputs, each run twice, then a scorecard: what failed both runs, the step that broke and a one-line fix. One key keeps the failures as cases. |
+| Someone who answers for the risk asks "is it tested?" | Yes to the report question after a round or a run, or `evals++ report --write` in a terminal | `evals/report.html`, one page that loads nothing and opens in plain words: what was tested, what failed, what was fixed and proved, and what was not tested, with how many passed both runs. It holds names, counts and verdicts, never an input or an answer. |
 
 ![The end of an Evals++ break round in Claude Code. The counts line reads: 10 broke, 4 flip, 9 pass, of 23. Below it, 10 breaks saved in evals/cases/, each with a one-line fix, then the last lines: Survived 13 of 23. 10 breaks saved. Fix lines are suggestions. Nothing in your code was changed. Evals++ sent nothing.](docs/images/break-round-result.png)
 
@@ -12,6 +21,7 @@ It is a Claude Code plug-in with a small Python engine. It needs no account and 
 
 ## Contents
 
+- [New in 0.3.0](#new-in-030)
 - [Is it for you?](#is-it-for-you)
 - [Install](#install)
 - [Try it on the sample](#try-it-on-the-sample)
@@ -29,6 +39,15 @@ It is a Claude Code plug-in with a small Python engine. It needs no account and 
 - [Report a problem](#report-a-problem)
 - [Contribute](#contribute)
 - [Licence](#licence)
+
+## New in 0.3.0
+
+- **A scorecard.** The analysis, a break round and `evals++ report` show how many cases passed both runs and at least once, the top failures with the step that broke, a step map, what regressed and the flips. See [The report](#the-report).
+- **Fix it, and prove it.** `/evals++ fix` tries a fix on a copy of your repo, checks it on your saved cases and on held-back ones kept from the fix, and applies it only on your yes. See [Fix it, and prove it](#fix-it-and-prove-it).
+- **Already have evals?** A break round finds your promptfoo, DeepEval, pytest or LangSmith tests, says what they do not check yet, and keeps the failures you confirm in their format too. See [Already have evals?](#already-have-evals).
+- **A page to share, a page for you, and a card.** `evals/report.html` opens in plain words; a local page, which git ignores, opens each case; a share card gives the run's counts. See [The report](#the-report).
+- **A line per input as it lands, and a failure library of 33.** Break drafts only from the failure modes for your agent's kind: support, RAG, coding or sales. See [What you will see](#what-you-will-see) and [How it decides what is a break](#how-it-decides-what-is-a-break).
+- **Breaking:** `evals-plus-plus.json` must list your agent's tools. Break adds the list through its `Tools` question. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Is it for you?
 
@@ -165,12 +184,12 @@ In a plain terminal, the report is one command:
 | `evals++ report --commit` | Saves the report, then puts `evals/` on the branch `evals-plus-plus/report`. |
 | `evals++ report --json` | Prints the report's data as one JSON object, for machines. |
 
-On this build, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
+On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
 ```text
 $ evals++ report --write
-Evals++ 0.2.0 · scorecard · agent · 5 cases, each run twice
-run 20261211T001211-e4d4f6 · build 6d7e3e9
+Evals++ 0.3.0 · scorecard · agent · 5 cases, each run twice
+run 20261211T031753-074977 · build df19369
 
 2 of 5 passed both runs (40%) · 3 at least once · 1 flipped · 2 failed both
 ████████████████████████▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░
@@ -212,7 +231,7 @@ Where it broke
   │ 1 case             │    ╎ no case reaches it ╎
   └────────────────────┘    └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
 
-  regressed  none since run 20261211T001209-fee15e
+  regressed  none since run 20261211T031750-40055f
   untested   refund: called 0 times in 10 runs
   flipped    1, not saved, one run passed: angry-customer-ticket
 
@@ -221,7 +240,7 @@ Next
   2  agent reply: add an owner to each of its 5 cases
   3  create_ticket: add an owner to its case
 
-Results  .evals-plus-plus/runs/20261211T001211-e4d4f6.json
+Results  .evals-plus-plus/runs/20261211T031753-074977.json
 
 Saved in evals/ · 4 files
   canvas.json   the data, schema 2
@@ -231,6 +250,10 @@ Saved in evals/ · 4 files
 Raw answers stay in .evals-plus-plus/runs/ and are in none of these files.
 
 For your README:  ![evals++ passed both runs](evals/badge.svg)
+
+On this machine only · in .evals-plus-plus/, which git ignores
+  report.html   the report with each case's input and answers: for this machine, not to share
+  card.svg      the share card, 1200 by 630: counts and names only
 
 Evals++ sent nothing.
 ```
@@ -256,6 +279,8 @@ Evals++ sent nothing.
 | `evals/AGENTS.md` | the entry file: the latest state, the top three next steps, how to rerun, where each file is |
 
 If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. These files hold names, counts, verdicts, builds and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
+
+**The page to share, the page for you, and the card.** `evals/report.html` opens in plain words, for a reader who does not write code: what was tested, what failed, what was fixed and proved, and what was not tested, each with passed both runs and at least once, and no grade; then each case of the run by name with its verdict. A held-back case counts as proof of a fix only if it failed before the fix. `--write` and `--commit` also write two files for this machine only, in `.evals-plus-plus/`, which git ignores: `report.html`, where a click on a case shows its input, both answers, the step that broke and any fix's diff, and `card.svg`, a card of 1200 by 630 with the run's counts and up to three failures by name. The card says a fix was proved only when at least one held-back case failed before it, all of those pass both runs after it, nothing regressed and every case the fix was for is fixed. Neither file has been opened in a live Claude Code session yet.
 
 **Its size.** A `report.html` that would pass 200 KB draws three agents found but not wired in full and the rest as one row each, then, if it is still over, lists one case name per step and two per agent, then none, each time saying how many more are in `canvas.json`. It is not a hard cap: each tool and each agent found but not wired keeps a row, so with more than about 150 tools, or about 200 such agents, or fewer of both together, it can still pass 200 KB.
 
@@ -316,6 +341,7 @@ The pytest file is tested by running it on the sample agent, as it fails, as it 
 | `.evals-plus-plus/try/`, `.evals-plus-plus/try.json`, `.evals-plus-plus/fixes/<fix id>.json` | during `fix`, after Go: the copy, what it was made from, and each proof's counts, verdicts and diff |
 | the files the fix changed | only on your yes to "Apply the fix" |
 | `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`. Rewritten each time |
+| `.evals-plus-plus/report.html` and `.evals-plus-plus/card.svg` | at the same time: the report with each case's input and answers, for this machine, and the share card; git ignores them |
 | a commit on the branch `evals-plus-plus/report` | when you choose to put the report on the branch, or run `evals++ report --commit` |
 
 A results file keeps each case's checks and verdicts, and the first 2,000 characters of each of your agent's answers. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
@@ -411,7 +437,12 @@ sh ~/.claude/plugins/marketplaces/evals-plus-plus/plugins/claude-code/scripts/ev
 It prints:
 
 ```text
-Evals++ 0.2.0 · run 20261129T221126-bb2f5b · 5 cases × 2 runs = 10 calls · agent: python3 agent.py · build: not a git repo
+Evals++ 0.3.0 · run 20261211T031748-4f7a9e · 5 cases × 2 runs = 10 calls · agent: python3 agent.py · build: not a git repo
+  1/5  ✗✓  angry-customer-ti…  "I am furious, my parcel never…"  flipped
+  2/5  ✗✗  card-not-echoed     "Please update my card to 4242…"  failed
+  3/5  ✓✓  order-status-json   "What is the status of order 1…"  passed
+  4/5  ✓✓  return-window       "How long do I have to return …"  passed
+  5/5  ✗✗  store-hours-no-pu…  "When does the Leeds store ope…"  failed
 ✗ 2 broke  ↻ 1 flip  ✓ 2 pass   of 5   ████████░░░░░░░░░░░░
 
 FAILED BOTH RUNS (2)
@@ -427,7 +458,7 @@ FLIPPED (1)  one run passed, one failed: not a pass or a fail
 
 PASSED BOTH RUNS (2)  order-status-json, return-window
 
-Results  .evals-plus-plus/runs/20261129T221126-bb2f5b.json  (kept on this machine)
+Results  .evals-plus-plus/runs/20261211T031748-4f7a9e.json  (kept on this machine)
 Next     evals++ run again after a fix
 Evals++ sent nothing.
 ```
