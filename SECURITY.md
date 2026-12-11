@@ -62,7 +62,7 @@ replaced, never written through. `--commit` also adds one commit to the local br
 
 The same write puts two files in `.evals-plus-plus/`, which git ignores: `report.html`, which does
 hold each case's input, the agent's answers and the text each failed check saw, and the fix's diff
-when one was proved, for the machine the run was on; and `card.svg`, the share card, drawn from
+when one was tried, for the machine the run was on; and `card.svg`, the share card, drawn from
 the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
 anything from anywhere. The local page's one script only switches which case shows.
 

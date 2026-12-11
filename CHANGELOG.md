@@ -96,16 +96,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a file. A draft no keep took, left by a helper that gave up, is removed when the next helper
   reads its brief (that removal is not run in Claude Code yet).
 - **The shared report opens in plain words.** `evals/report.html` now starts with four short
-  parts a reader who does not write code can follow: what was tested, what failed, what was fixed
-  and proved, and what was not tested, each with passed both runs and at least once, and no grade.
+  parts a reader who does not write code can follow: what was tested, what failed, the fixes
+  tried, and what was not tested, each with passed both runs and at least once, and no grade.
   A table then lists each case of the run by name with its verdict, failure mode, step and the
   fix's verdict. It still holds no input, no answer and no text a check saw; the same facts go in
-  `evals/canvas.json` under `summary`. "Fixed and proved" reads the newest `evals++ fix --prove`
+  `evals/canvas.json` under `summary`. "Fixes tried" reads the newest `evals++ fix --prove`
   record made after the run, from `.evals-plus-plus/fixes/`; with none, it says no fix was tried.
 - **A local report with each case opened.** `evals++ report --write` and `--commit` also write
   `.evals-plus-plus/report.html`, which git ignores, for the machine the run was on. Pick a case
   to see its input, the agent's answer in both runs with what each failed check saw, the step that
-  broke on a small step map, and, when a fix was proved, its diff and before and after, held-back
+  broke on a small step map, and, when a fix was tried, its diff and before and after, held-back
   cases included without their inputs. It works with the keyboard (Tab, Enter, the arrow keys,
   Home and End) and fits a 390 px wide screen. With scripts off, every case shows at once.
 - **A share card.** The same write puts `.evals-plus-plus/card.svg` beside it: 1200 by 630, with
@@ -139,7 +139,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the push command; nothing is pushed. In Claude Code the analysis shows the scorecard once an agent
   is wired, a break round ends with its own scorecard, whole in Claude's reply, with one fix line
   for the agent's own code under it in place of each hint, and after that analysis, a break round or
-  a run one question offers to save the report and put it on the branch (not tested live yet).
+  a run one question offers to save the report and put it on the branch (seen in Claude Code after
+  an analysis and a break round; after a run, not tested live yet).
   `evals++ --help` lists `report`.
 - A result file keeps each case's number, input and catalogue entry, so a round's scorecard can
   show its inputs after its drafts file is gone. Result files stay in `.evals-plus-plus/runs/`,
@@ -262,14 +263,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pytest and LangSmith tests in the repo, under its two lines, each with its files and a count of
   its cases. It reads file names, imports and config keys only: it runs none of them, imports no
   code, reads no key and sends nothing. It reads promptfoo configs in YAML, JSON and JS (a JS
-  config's cases are not counted) and a DeepEval script that only calls `evaluate()`. For each it
-  says, in that tool's own words, whether any case checks a tool call and whether anything runs
-  twice, and, from the tools list, which tools no case reaches. Datasets kept in LangSmith or
-  Confident AI are named, not read; an export dropped in under the dataset's name is counted. The
-  skill's `Go?` question ends with at most three of these lines, the answer and what the tests
-  miss, so a small screen shows them above its options. A question that would pass 1,900
-  characters shows each input cut to 40 characters, never these lines. With none found it is one
-  line, and kept breaks go in `evals/cases/` as before.
+  config's cases are not counted) and a DeepEval script that only calls `evaluate()`. A pytest
+  file, by pytest's own file names, counts only when it imports a model client or the agent's
+  module, or names `evals-plus-plus.json`: one that only runs the agent as a command is not found.
+  For each it says, in that tool's own words, whether any case checks a tool call and whether
+  anything runs twice, and, from the tools list, which tools no case reaches. Datasets kept in
+  LangSmith or Confident AI are named, not read; an export dropped in under the dataset's name is
+  counted. The skill's `Go?` question ends with at most three of these lines, the answer and what
+  the tests miss, so a small screen shows them above its options. A question that would pass 1,900
+  characters shows each input cut to 40 characters, never these lines, and cut to 30 when 40 is
+  still too long, as a round over many failure modes can be (the cut to 30 is not tested live
+  yet). With none found it is one line, and kept breaks go in `evals/cases/` as before.
 - **Kept breaks in your own format, and in `evals/cases/`.** `evals++ keep <drafts file> <case>
   ...` prints one diff and writes only with `--write`: a new file of ours beside your tests, and
   the same cases in `evals/cases/`, so `run` and `fix` see them. For pytest, DeepEval or
@@ -308,7 +312,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `source` line naming the public pattern it comes from, such as an OWASP item, a paper, a rule
   or a public incident write-up; `found_by` is the credit line, and the new ones are ours. A
   break round tells the agent's kind from its code and tools and drafts only from the entries
-  for it: still about 20 inputs, now 1 to 3 per entry, never more than 25 (not tested live yet).
+  for it: still about 20 inputs, now 1 to 3 per entry, never more than 25 (seen in Claude Code on
+  the sample, a support agent).
   Seven of the new entries are labelled `leaks`, so for them too one leaking run of two is a
   break. Every entry's true hit and true miss now also run through the engine's own run loop in
   the tests: on a stand-in agent for all 33, and on the sample agent for the 9 it can show.
@@ -363,7 +368,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   counts line as printed, the saved and dismissed counts, the survived line and the result file
   (seen in Claude Code in 2 of 2 break rounds, on the sample and a local test agent). To make
   room for the top failures' title lines, it now leaves out the saved and dismissed counts and
-  the result file, which stay in the reply (not tested live yet). The
+  the result file, which stay in the reply (seen in Claude Code on this build). The
   result of `/evals-plus-plus run` and its `Report` question are unchanged.
 - The analysis is told to print its table, canvas and findings in the reply as soon as the
   `report` call returns, the canvas in a `text` fence, and to ask the `Report` question only
@@ -371,7 +376,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lines this question has on a screen of 80 by 24 (seen in Claude Code in 3 of 3 analyses of the
   sample, with an earlier form; the reply text in none). Its lines are now the scorecard's, each
   as printed: the pass line, each top failure's title line, the `untested` line, then `Next`
-  and its first item when two lines are left (not tested live yet).
+  and its first item when two lines are left (seen in Claude Code in its `not run yet` form, before
+  any run; with a run, not tested live yet).
 - When break drafts `evals-plus-plus.json`, it is told to propose `timeout_s` from what the
   agent is, 120 for an agent run here as a command and at least 600 for one reached over the
   web, and to say why in one line; a break round or a run is told to ask the Bash tool for the

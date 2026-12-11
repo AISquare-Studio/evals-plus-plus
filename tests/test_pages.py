@@ -244,7 +244,7 @@ def pages_save():
 
 def test_the_shared_page_opens_with_the_plain_summary_before_any_number_card(shop_fixed):
     page = report.html_report(built(shop_fixed)[0])
-    heads = ["What was tested", "What failed", "What was fixed and proved", "What was not tested"]
+    heads = ["What was tested", "What failed", "Fixes tried", "What was not tested"]
     where = [page.index(f"<h3>{h}</h3>") for h in heads]
     assert where == sorted(where)
     assert page.index('id="plain"') < page.index('class="summary"') < page.index('id="canvas"')
@@ -256,8 +256,9 @@ def test_the_summary_gives_passed_both_runs_and_at_least_once_and_no_grade(shop_
     plain = page_text(page[page.index('id="plain"') : page.index('class="summary"')])
     plain = re.sub(r"\s+([,.;:)])", r"\1", " ".join(plain.split())).replace("( ", "(")
     assert "Of the 7, passed both runs 1 of 7, at least once 3 of 7." in plain
-    assert "Held-back cases that failed before, which the fix never saw: 1 fixed, 1 can't tell " \
-        "yet; passed both runs 1 of 2, at least once 2 of 2 after the fix." in plain  # fmt: skip
+    assert "Held-back cases that failed before, kept from the fix by a rule: 1 fixed, 1 can't " \
+        "tell yet; passed both runs 1 of 2, at least once 2 of 2 after the " \
+        "fix." in plain  # fmt: skip
     assert "The saved cases, on the copy: 1 fixed, 1 still broken; passed both runs 2 of 3, " \
         "at least once 2 of 3 after the fix." in plain  # fmt: skip
     assert "1 tool the agent can call no case called, so nothing here says whether it works: " \

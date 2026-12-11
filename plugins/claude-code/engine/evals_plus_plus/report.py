@@ -699,7 +699,7 @@ def _fixed_part(s: dict) -> str:
     if not fix:
         return (
             "<p>No fix has been tried on this run yet. <code>/evals++ fix</code> tries one on a "
-            "copy of the repo, then checks it on cases the fix never saw.</p>"
+            "copy of the repo, then checks it on cases kept from the fix by a rule.</p>"
         )
     saved, held = _dict(fix.get("saved")), _dict(fix.get("held_back"))
     files = _names(fix.get("files"))
@@ -710,7 +710,7 @@ def _fixed_part(s: dict) -> str:
     # A held-back case that passed before passes with or without the fix: never counted here.
     for label, part in (
         ("The saved cases, on the copy", saved),
-        ("Held-back cases that failed before, which the fix never saw", held),
+        ("Held-back cases that failed before, kept from the fix by a rule", held),
     ):
         n = _num(part.get("cases")) or 0
         if not n:
@@ -723,7 +723,7 @@ def _fixed_part(s: dict) -> str:
         out.append(f"<p>{label}: {_e(said)}{_both(p, q, n)} after the fix.</p>")
     kept = _num(held.get("kept")) or 0
     if kept and not _num(held.get("cases")):
-        out.append("<p>Held-back cases, which the fix never saw: could not test this fix: ")
+        out.append("<p>Held-back cases, kept from the fix by a rule: could not test this fix: ")
         out.append("none failed before.</p>")
     if isinstance(held.get("not_evidence"), str) and held["not_evidence"]:
         out.append(f"<p>{_e(held['not_evidence'])}.</p>")
@@ -783,7 +783,7 @@ def _summary_section(canvas: dict) -> str:
         parts = (
             ("What was tested", tested),
             ("What failed", _failed_part(s)),
-            ("What was fixed and proved", _fixed_part(s)),
+            ("Fixes tried", _fixed_part(s)),
             ("What was not tested", _untested_part(s)),
         )
     else:

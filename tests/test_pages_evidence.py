@@ -49,8 +49,8 @@ def test_held_back_cases_that_passed_before_and_a_still_broken_target_prove_noth
     assert "2 of 2" not in card
     assert "could not test this fix" in card and "none of them failed before" in card
     said = plain(report.html_report(shared))
-    assert "Held-back cases, which the fix never saw: could not test this fix: none failed " \
-        "before." in said  # fmt: skip
+    assert "Held-back cases, kept from the fix by a rule: could not test this fix: none " \
+        "failed before." in said  # fmt: skip
     assert "2 held back passed before too: not evidence." in said
 
 
@@ -65,8 +65,8 @@ def test_only_held_back_cases_that_failed_before_are_counted_and_the_rest_named_
     assert "1 of 1" in card and "held-back cases that failed before" in card
     assert "3 of 3" not in card and "with 3 cases it had kept back" in card
     said = plain(report.html_report(shared))
-    assert "Held-back cases that failed before, which the fix never saw: 1 fixed; passed both " \
-        "runs 1 of 1, at least once 1 of 1 after the fix." in said  # fmt: skip
+    assert "Held-back cases that failed before, kept from the fix by a rule: 1 fixed; passed " \
+        "both runs 1 of 1, at least once 1 of 1 after the fix." in said  # fmt: skip
     view = view_of(local[pages.LOCAL_PAGE], "furious-no-ticket")
     rows = re.findall(r"<tr><th scope=\"row\">(.*?)</tr>", view, flags=re.S)
     assert len(rows) == 2 and "held back" in rows[1] and ">fixed<" in rows[1]

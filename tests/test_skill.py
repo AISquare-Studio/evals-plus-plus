@@ -1027,8 +1027,7 @@ def test_the_quickstart_shows_the_tools_question_and_the_go_option_as_drawn():
         assert words in body and words in quick, words
     # This build's screen on the sample: create_ticket needs a reason, so no Yes is offered.
     for words in (
-        "create_ticket · opens a support ticket for a person to answer · changes: yes · real: "
-        "no reason yet",
+        "create_ticket · opens a support ticket · changes: yes · real: no reason yet",
         "create_ticket cannot be mocked here:",
         "1. Stop Writes nothing and runs nothing 2. Stop to mock it Writes nothing. Mock it in "
         "your own code, then run break again 3. Type something.",
@@ -1236,12 +1235,12 @@ UNRUN = {
         "`Tools` question (below); on this build the write itself is not tested yet. A "
         "config written by 0.2.0 has none, so Evals++ refuses it before any call (exit 2), "
         "and break asks the same question to add one (not tested yet).",
-        "This is a capture of this build at 80 columns, made at an earlier commit, from a "
-        "test session on the sample with its `evals-plus-plus.json` taken out. None of the "
-        "changes made since touches the words of this screen, and the screen was not "
-        "captured again.",
-        "On the sample, in a test session at 80 columns, on an earlier commit of this build; "
-        "the Go option's words have not changed since:",
+        "This is a capture of this build at 80 columns, from a live session on a copy of the "
+        "sample with its `evals-plus-plus.json` taken out, and no analysis run, so the agent "
+        "takes the script's name.",
+        "On this build, captured at `ad75fe7`, at 80 columns, on a copy of the sample with a "
+        "small pytest suite of its own, the question ends with that suite and what it misses, "
+        "then the options:",
         "Those turns were measured on the build before 0.2.0. On this build, one break round "
         "on the sample took 23 tool calls in one test session, 12 of them writes, and a run "
         "now reads your agent's code for tools before Go, so expect more.",
@@ -1295,12 +1294,12 @@ UNRUN = {
         "(not tested yet); `evals++ run` in a terminal stops only after such a call, with "
         "exit 3.",
         "- In this build: break's two writes and its one test call when it wires an agent, a "
-        "config from 0.2.0 through the `Tools` question, the screen after a typed reason, a "
-        "tool your model provider runs, and `/evals-plus-plus run` in Claude Code. Every "
+        "config from 0.2.0 through the `Tools` question, a tool your model provider runs, and "
+        "`/evals-plus-plus run` in Claude Code. Every "
         "live session of this build ran in Claude Code's manual mode.",
-        "All three screens above are real captures from Claude Code 2.1.331 on 0.2.0, "
-        "redrawn from the terminal's own output; this build's Go option adds the tools line, "
-        "as QUICKSTART shows.",
+        "All three pictures on this page are real captures from Claude Code 2.1.331 on this "
+        "build, at 80 columns, on a copy of the sample with a small pytest suite of its own, "
+        "redrawn from the terminal's text in one colour;",
         "In the test sessions on 0.2.0, in Claude Code's default permission mode, an "
         "analysis, a break round and a run each asked 0 times; on this build a break round "
         "asked 0 times, and a run in Claude Code is not tested yet.",
