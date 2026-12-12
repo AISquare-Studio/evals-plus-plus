@@ -70,12 +70,18 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   change a real file. A link among the files git lists stops `fix` the same way when it points to
   a path given whole (from `/`), out of this folder through `..`, or into a file or folder git
   ignores, since the copy keeps a link as it is. Right after `--copy` makes the copy, it resolves
-  every link in the copy but the virtual environment's own, and when one leads outside the copy,
-  as `notes.py -> .venv/../agent.py` does through the environment's folder, it removes the copy,
-  following no link, and stops in one line. Apart from the virtual environment's link, the paths
-  the command gives whole or with `..`, and a path the agent's own code writes outside the copy
-  (the copy is a folder, not a sandbox), your own files change only on your yes to "Apply the
-  fix", and only if they did not change since the copy was made.
+  each link in the copy that it can, but the virtual environment's own, and when one leads outside
+  the copy, as `notes.py -> .venv/../agent.py` does through the environment's folder, it removes the
+  copy, following no link, and stops in one line. A chain of links whose path in the copy is longer
+  than the system's path limit (1,024 bytes on macOS) is not resolved to its end, so this check does
+  not catch it, and a write through it can change a real file. A link to the folder that holds the
+  virtual environment, such as `current -> app` with `app/.venv` ignored and the command
+  `current/.venv/bin/python agent.py`, makes `--copy` refuse on the link to the environment that
+  `fix` itself made, which is safe but needless: name the folder itself in the command, as in
+  `app/.venv/bin/python agent.py`. Apart from the virtual environment's link, the paths the command
+  gives whole or with `..`, a chain of links longer than the path limit, and a path the agent's own
+  code writes outside the copy (the copy is a folder, not a sandbox), your own files change only on
+  your yes to "Apply the fix", and only if they did not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or

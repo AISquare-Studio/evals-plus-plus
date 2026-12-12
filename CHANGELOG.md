@@ -70,8 +70,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `/`), with `..`, inside `sh -c` or inside a longer word is not checked. A link among the files
   git sees stops it the same way when it points to a path given whole, out of the folder
   through `..`, or into a file or folder git ignores, since the copy keeps a link as it is.
-  Once the copy is made, a link in it that resolves outside it, such as one through the
-  virtual environment's folder, removes the copy and stops `fix` in one line.
+  Once the copy is made, `fix` resolves each link in it that it can, and one that resolves
+  outside it, such as one through the virtual environment's folder, removes the copy and stops
+  `fix` in one line. A chain of links longer than the system's path limit (1,024 bytes on macOS)
+  is not caught.
   Python's compiled files (`.pyc`, and any file in `__pycache__`) are in neither side of the
   fix, so the diff never shows one and `--apply` never changes or removes one. The engine then
   runs the held-back cases twice on the agent as it is and twice on the copy, and the saved

@@ -77,7 +77,7 @@ Take the mock out (leave `"refund": {"changes": true}`) and the round refuses be
 
 All names and numbers below are made up. Claude Code draws the tables, bold and colours itself.
 
-The analysis asks one question, "Is this list right?", on Claude Code's question screen, with every agent and skill it found listed inside the question. Press `1` to save the list. Then:
+The analysis asks one question, "Is this list right?", on Claude Code's question screen, with every agent and skill it found listed inside the question. Press `1` to save the list. On a wired repo whose saved cases have not run yet, test sessions saw nothing more: it went straight to the report question, which shows `not run yet` and the first next step. After a run, it prints rows and findings like these, as a test session saw:
 
 ```
 ⏺ Evals++ · where your evals stand · 4 agents, 1 skill, 41 endpoints
