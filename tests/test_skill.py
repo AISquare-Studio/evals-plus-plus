@@ -1424,7 +1424,8 @@ def test_the_report_question_offers_y_save_and_n_on_its_screen_and_in_text():
     )
     for option in (
         "option 1 `Save and put on the branch`",
-        "option 2 `Save only`, description `Writes the four files in evals/. No commit`",
+        "option 2 `Save only`, description `Writes the four files in evals/, never over one it "
+        "did not write. No commit`",
         "option 3 `Neither`, description `Writes nothing`",
     ):
         assert option in REPORT, option

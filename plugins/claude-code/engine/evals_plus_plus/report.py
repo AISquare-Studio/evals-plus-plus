@@ -296,8 +296,8 @@ def _badge(canvas: dict, standalone: bool) -> str:
 
 def badge_svg(canvas: dict) -> str:
     """`evals/badge.svg`: a flat badge, left "evals++", right "<p>/<n> passed both runs", the
-    latest run's cases that passed in each of their two runs."""
-    return _badge(canvas, standalone=True) + "\n"
+    latest run's cases that passed in each of their two runs. Its first line is MARKER."""
+    return MARKER + "\n" + _badge(canvas, standalone=True) + "\n"
 
 
 # The canvas, drawn as inline SVG: the page's style sheet gives it its fonts and colours.
@@ -924,8 +924,8 @@ def _foot(canvas: dict, local: bool = False) -> str:
 
 
 def html_report(canvas: dict, local: str = "") -> str:
-    """`evals/report.html`: one self-contained page that loads nothing from anywhere. With
-    `local`, the click views, it is the page for .evals-plus-plus/ instead.
+    """`evals/report.html`: one self-contained page that loads nothing from anywhere, its second
+    line MARKER. With `local`, the click views, it is the page for .evals-plus-plus/ instead.
 
     A page that would pass PAGE_LIMIT is drawn again with less in it (see _FITS), each cut
     saying how much it left out; a page under the limit is drawn in full. The click views
@@ -954,7 +954,7 @@ def _page(canvas: dict, fit: _Fit, local: str = "") -> str:
         body += _unwired_rows(rest)
     title = "Evals++ report on this machine" if local else "Evals++ report"
     return (
-        '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+        f'<!doctype html>\n{MARKER}\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<meta name="color-scheme" content="light">'
         f"<title>{title}: {_e(canvas.get('repo'), 'this repo')}</title>"

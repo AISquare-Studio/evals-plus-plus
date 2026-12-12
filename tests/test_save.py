@@ -143,19 +143,90 @@ def test_an_agents_md_evals_plus_plus_wrote_is_rewritten(tmp_path, monkeypatch, 
     assert not (work / "evals" / OWN_ENTRY).exists()
 
 
-def test_a_link_in_evals_is_replaced_never_written_through(tmp_path, monkeypatch, capsys):
+THEIRS = {
+    "canvas.json": b'{"tool": "another-eval-tool", "results": []}\n',
+    "report.html": b"<!doctype html>\n<html><body>Our own report</body></html>\n",
+    "badge.svg": b'<svg xmlns="http://www.w3.org/2000/svg"><text>ours</text></svg>\n',
+}
+
+
+@pytest.mark.parametrize("flag", ["--write", "--commit"])
+@pytest.mark.parametrize("name", sorted(THEIRS))
+def test_someone_elses_report_canvas_or_badge_stops_the_save_untouched(
+    tmp_path, monkeypatch, capsys, name, flag
+):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    (work / "evals" / name).write_bytes(THEIRS[name])
+    before = {p: p.read_bytes() for p in work.rglob("*") if p.is_file() and ".git" not in p.parts}
+    assert run_cli(monkeypatch, "report", flag) == 2
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert out.err == (
+        f"✗ evals/{name} was not written by Evals++. It is left alone and nothing was saved: "
+        "move or rename it, then save again.\n"
+    )
+    after = {p: p.read_bytes() for p in work.rglob("*") if p.is_file() and ".git" not in p.parts}
+    assert after == before
+    assert not git(work, "branch", "--list", gitreport.BRANCH).strip()
+
+
+def test_one_line_names_every_file_that_is_not_evals_plus_plus_s(tmp_path, monkeypatch, capsys):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    for name, data in THEIRS.items():
+        (work / "evals" / name).write_bytes(data)
+    assert run_cli(monkeypatch, "report", "--write") == 2
+    assert capsys.readouterr().err == (
+        "✗ evals/canvas.json, evals/report.html and evals/badge.svg were not written by Evals++. "
+        "They are left alone and nothing was saved: move or rename them, then save again.\n"
+    )
+    assert {n: (work / "evals" / n).read_bytes() for n in THEIRS} == THEIRS
+    assert not (work / "evals" / ENTRY).exists()
+
+
+def test_a_report_canvas_and_badge_evals_plus_plus_wrote_are_rewritten(
+    tmp_path, monkeypatch, capsys
+):
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    evals = work / "evals"
+    assert (evals / "report.html").read_text().splitlines()[1] == report.MARKER
+    assert (evals / "badge.svg").read_text().splitlines()[0] == report.MARKER
+    assert save.theirs(evals) == []
+    (evals / "canvas.json").write_text('{"tool": "evals-plus-plus", "schema": 1}\n')
+    assert run_cli(monkeypatch, "run") == 1
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    assert json.loads((evals / "canvas.json").read_text())["schema"] == 2
+
+
+def test_what_0_2_0_wrote_in_evals_never_stops_a_save(tmp_path, monkeypatch, capsys):
+    # 0.2.0 wrote only cases and a wrapper in evals/, none of the report's names, so an
+    # upgrade saves its first report beside them and leaves them as they were.
+    work = sample_repo(tmp_path, monkeypatch, capsys)
+    evals = work / "evals"
+    (evals / "target.py").write_text("import sys\nprint(sys.stdin.read())\n")
+    kept = {p: p.read_bytes() for p in evals.rglob("*") if p.is_file()}
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    assert {p: p.read_bytes() for p in kept} == kept
+    assert sorted(files_in(evals)) == sorted([*FOUR, "target.py"])
+
+
+def test_a_link_in_evals_is_never_written_through(tmp_path, monkeypatch, capsys):
     work = sample_repo(tmp_path, monkeypatch, capsys)
     outside = tmp_path / "outside.txt"
     outside.write_text("keep me\n")
+    # Evals++ never writes a link, so a linked report.html is someone's own and stops the save.
     (work / "evals" / "report.html").symlink_to(outside)
+    assert run_cli(monkeypatch, "report", "--write") == 2
+    assert "✗ evals/report.html was not written by Evals++." in capsys.readouterr().err
+    assert outside.read_text() == "keep me\n"
+    assert (work / "evals" / "report.html").is_symlink()
+    (work / "evals" / "report.html").unlink()
     # A linked AGENTS.md is someone's own setup, even when what it points at reads as ours.
     linked = tmp_path / "shared-agents.md"
     linked.write_text(report.MARKER + "\nshared\n")
     (work / "evals" / ENTRY).symlink_to(linked)
     assert run_cli(monkeypatch, "report", "--write") == 0
-    assert outside.read_text() == "keep me\n"
     assert linked.read_text() == report.MARKER + "\nshared\n"
-    assert not (work / "evals" / "report.html").is_symlink()
     assert (work / "evals" / ENTRY).is_symlink()
     assert (work / "evals" / OWN_ENTRY).read_text().startswith(report.MARKER)
 

@@ -134,7 +134,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the cases with no owner or left out of the latest run), `evals/report.html` (one page that
   loads nothing), `evals/badge.svg` (`<p>/<n> passed both runs` for the latest run, or `not run
   yet`) and the entry file `evals/AGENTS.md`, or `evals/EVALS_PLUS_PLUS.md` beside an `AGENTS.md`
-  that Evals++ did not write. None of them holds an answer, an input or what a check saw. `--commit`
+  that Evals++ did not write. When `evals/report.html`, `evals/canvas.json` or `evals/badge.svg` is
+  there and Evals++ did not write it, a link included, nothing is saved: one line names it, exit 2,
+  and the file stays as it was. The report and the badge carry a comment line that marks them as
+  Evals++'s; 0.2.0 wrote none of these three names, so an upgrade saves its first report. In
+  Claude Code, the `Report` question's two save options say so (not seen live yet). None of the
+  four holds an answer, an input or what a check saw. `--commit`
   then puts `evals/` on the local branch `evals-plus-plus/report`, as one commit on HEAD, and prints
   the push command; nothing is pushed. In Claude Code the analysis is told to show the scorecard
   once an agent is wired (in its reply, not seen live yet), a break round ends with its own

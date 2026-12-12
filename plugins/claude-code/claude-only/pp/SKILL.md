@@ -563,7 +563,7 @@ One question, asked once: at the end of the analysis when it showed the scorecar
 
 - header `Report`
 - question `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.`, then, after the analysis and after a break round, inside the question, a blank line and the short lines that step names, with the line breaks kept (analysis, step 9; break, step 11)
-- one choice; option 1 `Save and put on the branch`, description `Writes the report, the badge, the data and the entry file in evals/, then commits evals/ on evals-plus-plus/report. Your branch, files and staged changes stay as they are`; option 2 `Save only`, description `Writes the four files in evals/. No commit`; option 3 `Neither`, description `Writes nothing`
+- one choice; option 1 `Save and put on the branch`, description `Writes the report, the badge, the data and the entry file in evals/, never over one it did not write, then commits evals/ on evals-plus-plus/report. Your branch, files and staged changes stay as they are`; option 2 `Save only`, description `Writes the four files in evals/, never over one it did not write. No commit`; option 3 `Neither`, description `Writes nothing`
 
 Text form: `Save the report? y: save to evals/ and put it on the branch evals-plus-plus/report   save: save to evals/ only   n: neither`
 
