@@ -59,7 +59,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`/evals-plus-plus fix`: a fix tried on a copy, proved, and applied only on a yes.** It says
   the call count first and asks. It copies the files git sees into `.evals-plus-plus/try/`
-  (tracked and new, never ignored ones), and Claude writes the fix there only. The engine then
+  (tracked and new, never ignored ones), and Claude writes the fix there only. A program the
+  agent's command runs that git ignores, such as a `.venv`'s python, is linked in, not copied;
+  any other path the command names that git ignores, such as `dist/agent.py`, stops `fix` at
+  the count, before it asks, in one line that says a fix in the copy could not reach it.
+  The engine then
   runs the held-back cases twice on the agent as it is and twice on the copy, and the saved
   cases twice on the copy, their before taken from their newest run, with the agent's command
   in the copy as its working folder and every mock on. Each case gets one verdict: `fixed`,

@@ -171,24 +171,58 @@ def _gitignore_home() -> None:
         (HOME / ".gitignore").write_text("*\n")
 
 
-def _link_command_paths(command: list[str]) -> list[str]:
-    """Link into the copy a path the agent's command names that git ignores, such as a .venv:
-    it is the agent's setting, not its code, and without it the command cannot start there."""
-    linked = []
-    for word in command:
-        if "/" not in word or word.startswith("-") or os.path.isabs(word):
-            continue
-        parts = Path(word).parts
-        if ".." in parts or not Path(word).exists() or (TRY / word).exists():
-            continue
-        for i in range(1, len(parts) + 1):
-            head = Path(*parts[:i])
-            if not (TRY / head).exists() and not (TRY / head).is_symlink():
-                (TRY / head).parent.mkdir(parents=True, exist_ok=True)
-                os.symlink(head.resolve(), TRY / head)
-                linked.append(head.as_posix())
-                break
-    return linked
+def _left_out(word: str, seen: set[str]) -> bool:
+    """Whether `word` names a path on disk that the copy will not hold: neither it nor any file
+    under it is among the files git sees."""
+    if "/" not in word or word.startswith("-") or os.path.isabs(word):
+        return False
+    path = Path(word)
+    if ".." in path.parts or not path.exists():
+        return False
+    rel = path.as_posix()
+    return rel not in seen and not any(p.startswith(rel + "/") for p in seen)
+
+
+def _refuse_left_out_paths(command: list[str], seen: set[str]) -> None:
+    """Stop before the copy when a word after the program names a path the copy will not hold:
+    a link would let an edit in the copy reach it, and without one the agent would run there
+    unfixed or not at all."""
+    for word in command[1:]:
+        if _left_out(word, seen):
+            rel = Path(word).as_posix()
+            why = "git ignores" if rel in _ignored([rel]) else "git does not list"
+            raise Stop(
+                f"The agent's command names {rel}, which {why}, so the copy would not hold it "
+                "and a fix in the copy could not reach it. Nothing was copied.",
+                "Point the command at files git sees, then /evals++ fix again. Exit 2.",
+            )
+
+
+def _agent_command() -> list[str]:
+    """The command evals-plus-plus.json names, or none when it cannot be read."""
+    if CONFIG.is_file():
+        with contextlib.suppress(Stop):
+            return engine.load_agent(CONFIG, program=False)["command"]
+    return []
+
+
+def _link_program(command: list[str]) -> list[str]:
+    """Link into the copy the program the agent's command runs when the copy does not hold it,
+    such as a .venv's python: it is the agent's setting, not its code, and without it the
+    command cannot start there."""
+    word = command[0] if command else ""
+    if "/" not in word or word.startswith("-") or os.path.isabs(word):
+        return []
+    parts = Path(word).parts
+    if ".." in parts or not Path(word).exists() or (TRY / word).exists():
+        return []
+    for i in range(1, len(parts) + 1):
+        head = Path(*parts[:i])
+        if not (TRY / head).exists() and not (TRY / head).is_symlink():
+            (TRY / head).parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(head.resolve(), TRY / head)
+            return [head.as_posix()]
+    return []
 
 
 def make_copy() -> dict:
@@ -206,6 +240,8 @@ def make_copy() -> dict:
             "Make it a plain folder. Exit 2.",
         )
     files = _seen_by_git()
+    command = _agent_command()
+    _refuse_left_out_paths(command, set(files))
     _gitignore_home()
     if TRY.is_dir():
         shutil.rmtree(TRY)
@@ -223,10 +259,7 @@ def make_copy() -> dict:
         else:
             shutil.copy2(src, dst)
         kept[rel] = _sha_path(src)
-    linked = []
-    if CONFIG.is_file():
-        with contextlib.suppress(Stop):
-            linked = _link_command_paths(engine.load_agent(CONFIG, program=False)["command"])
+    linked = _link_program(command)
     manifest = {
         "tool": "evals-plus-plus",
         "version": VERSION,
@@ -495,6 +528,9 @@ def count(no_color: bool = False, target: str | None = None) -> int:
     try:
         _need_git()
         plan = Plan(target)
+        if plan.to_fix():
+            # The Go question is never asked for a copy that --copy would refuse.
+            _refuse_left_out_paths(plan.agent["command"], set(_seen_by_git()))
     except Stop as stop:
         return _halt(err, stop)
     say(count_screen(Look.for_stream(sys.stdout, no_color=no_color), _plan_view(plan, True)))

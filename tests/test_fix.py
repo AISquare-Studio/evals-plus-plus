@@ -220,6 +220,68 @@ def test_the_copy_holds_the_files_git_sees_and_nothing_else(repo, monkeypatch, c
     assert git(repo, "status", "--porcelain") == "?? new_module.py\n"
 
 
+def set_command(repo: Path, command: list[str], ignore: str) -> None:
+    with (repo / ".gitignore").open("a") as f:
+        f.write(ignore + "\n")
+    cfg = json.loads((repo / "evals-plus-plus.json").read_text())
+    cfg["agent"]["command"] = command
+    (repo / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    commit_all(repo)
+
+
+def test_a_path_git_ignores_after_the_program_stops_the_copy_before_anything_is_copied(
+    repo, monkeypatch, capsys
+):
+    # A link to the built agent would let an edit in the copy change the real one, unasked.
+    (repo / "dist").mkdir()
+    shutil.copy2(repo / "agent.py", repo / "dist" / "agent.py")
+    set_command(repo, [sys.executable, "dist/agent.py"], "dist/")
+    before = tree(repo)
+    assert run_cli(monkeypatch, "fix", "--copy") == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err.startswith(
+        "✗ The agent's command names dist/agent.py, which git ignores, so the copy would not "
+        "hold it and a fix in the copy could not reach it. Nothing was copied.\n"
+    )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert not (repo / ".evals-plus-plus" / "try.json").exists()
+    assert run_cli(monkeypatch, "fix", "--prove") == 2
+    assert "No copy to prove yet." in capsys.readouterr().err
+    assert tree(repo) == before
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_the_count_refuses_as_the_copy_would_so_the_go_question_is_never_asked(
+    repo, tmp_path, monkeypatch, capsys
+):
+    (repo / "dist").mkdir()
+    shutil.copy2(repo / "agent.py", repo / "dist" / "agent.py")
+    set_command(repo, [sys.executable, "dist/agent.py"], "dist/")
+    assert run_cli(monkeypatch, "fix", "--count") == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err.startswith(
+        "✗ The agent's command names dist/agent.py, which git ignores, so the copy would not "
+        "hold it and a fix in the copy could not reach it. Nothing was copied.\n"
+    )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert calls(tmp_path) == []
+
+
+def test_the_program_git_ignores_such_as_a_venv_python_is_linked_into_the_copy(
+    repo, monkeypatch, capsys
+):
+    (repo / ".venv" / "bin").mkdir(parents=True)
+    (repo / ".venv" / "bin" / "python").symlink_to(sys.executable)
+    set_command(repo, [".venv/bin/python", "agent.py"], ".venv/")
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+    link = repo / ".evals-plus-plus" / "try" / ".venv"
+    assert link.is_symlink() and link.resolve() == (repo / ".venv").resolve()
+    made = json.loads((repo / ".evals-plus-plus" / "try.json").read_text())
+    assert made["linked"] == [".venv"]
+
+
 def prove(repo: Path, monkeypatch, fixed: bool = True) -> int:
     assert run_cli(monkeypatch, "fix", "--copy") == 0
     if fixed:
