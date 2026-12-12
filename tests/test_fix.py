@@ -202,6 +202,15 @@ def test_outside_a_git_repo_the_count_refuses_before_anything_is_asked(
     assert calls(tmp_path) == []
 
 
+def test_with_no_saved_case_the_count_says_a_fix_is_checked_on_them(repo, monkeypatch, capsys):
+    for case in (repo / "evals" / "cases").glob("*.json"):
+        case.unlink()
+    assert run_cli(monkeypatch, "fix", "--count") == 2
+    assert capsys.readouterr().err.startswith(
+        "✗ No saved cases in evals/cases/ yet: a fix is checked on them. Nothing ran.\n"
+    )
+
+
 def test_the_copy_holds_the_files_git_sees_and_nothing_else(repo, monkeypatch, capsys):
     (repo / "new_module.py").write_text("x = 1\n")
     assert run_cli(monkeypatch, "fix", "--copy") == 0

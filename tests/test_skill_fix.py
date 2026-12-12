@@ -24,6 +24,15 @@ def test_fix_and_fix_n_are_commands_of_both_skills():
     assert "fix [n]" in split_skill(SKILLS[1])[0]["argument-hint"]
 
 
+def test_the_line_printed_before_the_proof_says_the_fix_is_checked_in_both_skills():
+    for skill in SKILLS:
+        body = split_skill(skill)[1]
+        assert "6. Print `Checking it: <N> calls to <agent>.`" in body
+        assert "Proving it" not in body
+    security = (PLUGIN.parent.parent / "SECURITY.md").read_text(encoding="utf-8")
+    assert "for `fix` to check a fix on." in security
+
+
 def test_the_call_count_comes_first_and_the_files_change_only_on_the_apply_yes():
     order = [
         FIX.index("**Evals++** · fix · counting the calls"),

@@ -438,7 +438,7 @@ class Plan:
             )
         if not CASES.is_dir() or not any(CASES.glob("*.json")):
             raise Stop(
-                "No saved cases in evals/cases/ yet: a fix is proved on them. Nothing ran.",
+                "No saved cases in evals/cases/ yet: a fix is checked on them. Nothing ran.",
                 "Open Claude Code here and type /evals-plus-plus break <agent>. Exit 2.",
             )
         self.agent = engine.load_agent(CONFIG, program=False)

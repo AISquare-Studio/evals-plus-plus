@@ -47,7 +47,7 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
   agent that has none.
 - `.evals-plus-plus/held-back/round-<n>.json`: after you keep a break, 2 more inputs for each
-  failure mode kept, for `fix` to prove a fix on. A separate helper drafts them, a plug-in
+  failure mode kept, for `fix` to check a fix on. A separate helper drafts them, a plug-in
   subagent with only the Bash and Write tools, so the conversation that writes a fix never
   holds them. Their inputs are never printed or saved anywhere else; the result files of their
   runs are removed. Keeping them from the fix is a rule, not a sandbox: Claude could read this
