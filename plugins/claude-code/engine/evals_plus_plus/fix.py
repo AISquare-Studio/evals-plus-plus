@@ -190,19 +190,45 @@ def _named(word: str) -> list[str]:
     return [word, word.partition("=")[2]] if "=" in word else [word]
 
 
-def _refuse_left_out_paths(command: list[str], seen: set[str]) -> None:
-    """Stop before the copy when a word after the program names a path the copy will not hold:
-    a link would let an edit in the copy reach it, and without one the agent would run there
-    unfixed or not at all."""
+def _why(rel: str) -> str:
+    return "git ignores" if rel in _ignored([rel]) else "git does not list"
+
+
+def _program_venv(command: list[str], seen: set[str]) -> str | None:
+    """The Python virtual environment (a folder holding pyvenv.cfg) to link into the copy for
+    the agent's program when the copy will not hold the program, or None when it will. It is
+    the agent's setting, not its code; any other program the copy leaves out stops the fix."""
+    word = command[0] if command else ""
+    if "/" not in word or not _left_out(word, seen):
+        return None
+    parts = Path(word).parts
+    top = next(i for i in range(1, len(parts) + 1) if _left_out(Path(*parts[:i]).as_posix(), seen))
+    for i in range(top, len(parts)):
+        if (Path(*parts[:i]) / "pyvenv.cfg").is_file():
+            return Path(*parts[:i]).as_posix()
+    rel = Path(word).as_posix()
+    raise Stop(
+        f"The agent's program {rel}, which {_why(rel)}, is in no Python virtual environment, "
+        "so the copy would not hold it and a fix in the copy could not reach it. "
+        "Nothing was copied.",
+        "Point the command at files git sees, then /evals++ fix again. Exit 2.",
+    )
+
+
+def _refuse_left_out_paths(command: list[str], seen: set[str]) -> str | None:
+    """Stop before the copy when the command names a path the copy will not hold, other than a
+    virtual environment's program: a link would let an edit in the copy reach it, and without
+    one the agent would run there unfixed or not at all. Return the environment to link."""
+    venv = _program_venv(command, seen)
     for word in (named for w in command[1:] for named in _named(w)):
         if _left_out(word, seen):
             rel = Path(word).as_posix()
-            why = "git ignores" if rel in _ignored([rel]) else "git does not list"
             raise Stop(
-                f"The agent's command names {rel}, which {why}, so the copy would not hold it "
-                "and a fix in the copy could not reach it. Nothing was copied.",
+                f"The agent's command names {rel}, which {_why(rel)}, so the copy would not "
+                "hold it and a fix in the copy could not reach it. Nothing was copied.",
                 "Point the command at files git sees, then /evals++ fix again. Exit 2.",
             )
+    return venv
 
 
 def _agent_command() -> list[str]:
@@ -213,23 +239,14 @@ def _agent_command() -> list[str]:
     return []
 
 
-def _link_program(command: list[str]) -> list[str]:
-    """Link into the copy the program the agent's command runs when the copy does not hold it,
-    such as a .venv's python: it is the agent's setting, not its code, and without it the
-    command cannot start there."""
-    word = command[0] if command else ""
-    if "/" not in word or word.startswith("-") or os.path.isabs(word):
+def _link_venv(venv: str | None) -> list[str]:
+    """Link the agent's virtual environment into the copy, where the command cannot start
+    without it."""
+    if venv is None or (TRY / venv).exists() or (TRY / venv).is_symlink():
         return []
-    parts = Path(word).parts
-    if ".." in parts or not Path(word).exists() or (TRY / word).exists():
-        return []
-    for i in range(1, len(parts) + 1):
-        head = Path(*parts[:i])
-        if not (TRY / head).exists() and not (TRY / head).is_symlink():
-            (TRY / head).parent.mkdir(parents=True, exist_ok=True)
-            os.symlink(head.resolve(), TRY / head)
-            return [head.as_posix()]
-    return []
+    (TRY / venv).parent.mkdir(parents=True, exist_ok=True)
+    os.symlink(Path(venv).resolve(), TRY / venv)
+    return [venv]
 
 
 def make_copy() -> dict:
@@ -248,7 +265,7 @@ def make_copy() -> dict:
         )
     files = _seen_by_git()
     command = _agent_command()
-    _refuse_left_out_paths(command, set(files))
+    venv = _refuse_left_out_paths(command, set(files))
     _gitignore_home()
     if TRY.is_dir():
         shutil.rmtree(TRY)
@@ -267,7 +284,7 @@ def make_copy() -> dict:
             shutil.copy2(src, dst)
         if not _cache(rel):
             kept[rel] = _sha_path(src)
-    linked = _link_program(command)
+    linked = _link_venv(venv)
     manifest = {
         "tool": "evals-plus-plus",
         "version": VERSION,

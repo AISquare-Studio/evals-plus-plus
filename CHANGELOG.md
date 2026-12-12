@@ -59,11 +59,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`/evals-plus-plus fix`: a fix tried on a copy, checked, and applied only on a yes.** It says
   the call count first and asks. It copies the files git sees into `.evals-plus-plus/try/`
-  (tracked and new, never ignored ones), and Claude writes the fix there only. A program the
-  agent's command runs that git ignores, such as a `.venv`'s python, is linked in, not copied;
-  any other path the command names that git ignores, as a word of its own or after a word's
-  `=`, such as `built.py`, `dist/agent.py` or `--data=dist/x.json`, stops `fix` at the count,
-  before it asks, in one line that says a fix in the copy could not reach it.
+  (tracked and new, never ignored ones), and Claude writes the fix there only. When the
+  agent's program is in a Python virtual environment that git ignores (a folder that holds
+  `pyvenv.cfg`, such as `.venv`), that folder is linked in, not copied. Any other path the
+  command names that git ignores stops `fix` at the count, before it asks, in one line that
+  says a fix in the copy could not reach it: a program outside a virtual environment, such as
+  `dist/agent`, and any later word, or what follows a word's `=`, such as `built.py`,
+  `dist/agent.py` or `--data=dist/x.json`.
   Python's compiled files (`.pyc`, and any file in `__pycache__`) are in neither side of the
   fix, so the diff never shows one and `--apply` never changes or removes one. The engine then
   runs the held-back cases twice on the agent as it is and twice on the copy, and the saved

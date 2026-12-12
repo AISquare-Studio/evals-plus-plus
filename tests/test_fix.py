@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import venv
 from pathlib import Path
 
 import pytest
@@ -87,7 +88,7 @@ def run_cli(monkeypatch, *args: str) -> int:
 
 
 # A stand-in agent: it answers with the text of answer.txt in its working folder, swaps refund
-# for its mock, and logs each call's input, folder and mocks to a file outside the repo.
+# for its mock, and logs each call's folder, mocks and Python prefix to a file outside the repo.
 AGENT = """\
 import json, os, sys
 if os.environ.get("EVALS_PLUS_PLUS_PROBE") == "mocks":
@@ -95,7 +96,8 @@ if os.environ.get("EVALS_PLUS_PLUS_PROBE") == "mocks":
     sys.exit(0)
 asked = json.load(sys.stdin)
 with open(os.environ["FIX_TEST_LOG"], "a") as log:
-    log.write(json.dumps({"cwd": os.getcwd(), "mocks": sorted(asked.get("mocks") or {})}) + "\\n")
+    mocks = sorted(asked.get("mocks") or {})
+    log.write(json.dumps({"cwd": os.getcwd(), "mocks": mocks, "prefix": sys.prefix}) + "\\n")
 answer = open("answer.txt").read().strip()
 print(json.dumps({"output": answer + " " + asked["input"], "tool_calls": []}))
 """
@@ -305,17 +307,62 @@ def test_words_that_name_no_path_the_copy_leaves_out_do_not_stop_the_fix(repo, m
     assert run_cli(monkeypatch, "fix", "--copy") == 0
 
 
-def test_the_program_git_ignores_such_as_a_venv_python_is_linked_into_the_copy(
-    repo, monkeypatch, capsys
+@pytest.mark.parametrize(("folder", "ignore"), [(".venv", ".venv/"), ("envs/py", "envs/")])
+def test_the_program_in_a_virtual_environment_git_ignores_is_linked_into_the_copy(
+    repo, monkeypatch, folder, ignore
 ):
-    (repo / ".venv" / "bin").mkdir(parents=True)
-    (repo / ".venv" / "bin" / "python").symlink_to(sys.executable)
-    set_command(repo, [".venv/bin/python", "agent.py"], ".venv/")
+    (repo / folder / "bin").mkdir(parents=True)
+    (repo / folder / "bin" / "python").symlink_to(sys.executable)
+    (repo / folder / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    (repo / Path(folder).parts[0] / "other.txt").write_text("not the agent's setting\n")
+    set_command(repo, [f"{folder}/bin/python", "agent.py"], ignore)
     assert run_cli(monkeypatch, "fix", "--copy") == 0
-    link = repo / ".evals-plus-plus" / "try" / ".venv"
-    assert link.is_symlink() and link.resolve() == (repo / ".venv").resolve()
+    link = repo / ".evals-plus-plus" / "try" / folder
+    assert link.is_symlink() and link.resolve() == (repo / folder).resolve()
+    assert not link.parent.is_symlink()
     made = json.loads((repo / ".evals-plus-plus" / "try.json").read_text())
-    assert made["linked"] == [".venv"]
+    assert made["linked"] == [folder]
+    if folder != ".venv":
+        assert not (repo / ".evals-plus-plus" / "try" / "envs" / "other.txt").exists()
+
+
+@pytest.mark.parametrize("step", ["--count", "--copy"])
+def test_a_program_git_ignores_outside_a_virtual_environment_stops_the_fix(
+    repo, tmp_path, monkeypatch, capsys, step
+):
+    # A link to dist/ would let an edit in the copy change the real built agent, unasked.
+    (repo / "dist").mkdir()
+    (repo / "dist" / "agent").write_text("#!/bin/sh\n")
+    (repo / "dist" / "agent").chmod(0o755)
+    set_command(repo, ["dist/agent"], "dist/")
+    before = tree(repo)
+    assert run_cli(monkeypatch, "fix", step) == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err.startswith(
+        "✗ The agent's program dist/agent, which git ignores, is in no Python virtual "
+        "environment, so the copy would not hold it and a fix in the copy could not reach it. "
+        "Nothing was copied.\n"
+    )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert tree(repo) == before
+    assert calls(tmp_path) == []
+
+
+def test_a_real_virtual_environment_runs_the_agent_in_the_copy_end_to_end(
+    repo, tmp_path, monkeypatch, capsys
+):
+    venv.create(repo / ".venv", with_pip=False, symlinks=os.name != "nt")
+    set_command(repo, [".venv/bin/python", "agent.py"], ".venv/")
+    assert prove(repo, monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "       break-drops-a-fact-it-was-given-01     ✗✗      ✓✓      fixed" in out
+    logged = calls(tmp_path)
+    copy = os.path.realpath(repo / ".evals-plus-plus" / "try")
+    assert [c["cwd"] for c in logged][4:] == [copy] * 6
+    assert {os.path.realpath(c["prefix"]) for c in logged} == {os.path.realpath(repo / ".venv")}
+    assert run_cli(monkeypatch, "fix", "--apply") == 0
+    assert git(repo, "status", "--porcelain") == " M answer.txt\n"
 
 
 def prove(repo: Path, monkeypatch, fixed: bool = True) -> int:

@@ -56,13 +56,15 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
 - For `/evals-plus-plus fix`, after its Go: `.evals-plus-plus/try/`, a copy of the files git
   lists (`git ls-files`, tracked and new but not ignored), `.evals-plus-plus/try.json`, each
   copied file's hash, and `.evals-plus-plus/fixes/<fix id>.json`, each proof's counts, verdicts,
-  diff and changed files. When the program the agent's command runs is one git ignores, such as
-  `.venv/bin/python`, its folder is linked into the copy, not copied, so a write inside that link
-  changes your real `.venv`. Any other path the command names that git ignores, as a word of
-  its own or after a word's `=`, such as `built.py`, `dist/agent.py` or `--data=dist/x.json`,
-  stops `fix` at the count, before it asks anything, and `--copy` before anything is copied,
-  since a fix in the copy could not reach it. Apart from that link, your own files change only
-  on your yes to "Apply the fix", and only if they did not change since the copy was made.
+  diff and changed files. When the program the agent's command runs is in a Python virtual
+  environment that git ignores (a folder that holds `pyvenv.cfg`, such as `.venv`), that folder
+  is linked into the copy, not copied, so a write inside that link changes your real one. Any
+  other path the command names that git ignores stops `fix` at the count, before it asks
+  anything, and `--copy` before anything is copied, since a fix in the copy could not reach it:
+  a program outside a virtual environment, such as `dist/agent`, and any later word, or what
+  follows a word's `=`, such as `built.py`, `dist/agent.py` or `--data=dist/x.json`. Apart from
+  that link, your own files change only on your yes to "Apply the fix", and only if they did
+  not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or
