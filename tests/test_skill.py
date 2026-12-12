@@ -1317,7 +1317,9 @@ UNRUN = {
         "sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.",
         "- On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 "
         "and 3.14, and CI runs them on Linux and macOS for each pull request. This build's "
-        "suite passes on the Mac's own 3.9.6 and on 3.13.5; CI has not run it yet.",
+        "suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at "
+        "`b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. The "
+        "commits after `b28625e` have not been through CI yet.",
         "Shows only the inputs that failed both runs, and any leak seen in one run (in "
         "Claude Code, not tested yet).",
         "each leak seen in one run (in Claude Code, not tested yet), and each call in one "
