@@ -272,7 +272,7 @@ In a terminal, the same steps are `evals++ fix --count`, `--copy`, then your own
 
 ## The report
 
-After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question in Claude Code: save the report in `evals/` and put it on the branch `evals-plus-plus/report` (`y` in the text form), save it only (`save`), or neither (`n`). Once an agent is wired, the analysis is also told to show the scorecard right after its table of agents, and a break round ends with its own. In a live Claude Code session on this build, the break round's scorecard showed in Claude's reply, as in the picture at the top of this page. The report question ran after the analysis, with its short lines in their `not run yet` form, before any run, and after the break round, with the round's. The analysis's scorecard in Claude's reply is not seen live yet.
+After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question in Claude Code: save the report in `evals/` and put it on the branch `evals-plus-plus/report` (`y` in the text form), save it only (`save`), or neither (`n`). Once an agent is wired, the analysis is also told to show the scorecard right after its table of agents, and a break round ends with its own. In a live Claude Code session on this build, the break round's scorecard showed in Claude's reply, as in the picture at the top of this page. The report question ran after the analysis, with its short lines in their `not run yet` form, before any run, after the break round, with the round's, and after a run. The analysis's scorecard in Claude's reply is not seen live yet.
 
 In a plain terminal, the report is one command:
 
@@ -608,7 +608,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at `b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. The commits after `b28625e` have not been through CI yet.
 - On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome.
 - On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
-- On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal.
+- On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal; the report question after a run.
 
 - On this build, in Claude Code: the first round, `/evals-plus-plus` with nothing after it, from the bare command to the saved cases and the report, on a fresh copy of the sample and on a wired copy with a small pytest suite; the question to pick an agent; the stop for an agent that needs a wrapper; `Stop` on its one question. See [The first round](#the-first-round).
 
@@ -621,7 +621,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - In this build: break's two writes and its one test call when it wires an agent, a config from 0.2.0 through the `Tools` question, and a tool your model provider runs. Every live session of this build ran in Claude Code's manual mode.
 - Typed answers, for when Claude Code's question screen cannot open.
 - In the first round: a round with one break or none, more than four agents, and a repo with promptfoo, DeepEval or LangSmith tests.
-- In this build: the scorecard in the analysis's reply, and the report question after a run, in Claude Code; the report page in browsers other than Chrome; the report branch with commit signing, Git LFS or clean filters.
+- In this build: the scorecard in the analysis's reply, in Claude Code; the report page in browsers other than Chrome; the report branch with commit signing, Git LFS or clean filters.
 - A pasted complaint on a real agent, or in a repo with tests of its own.
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.

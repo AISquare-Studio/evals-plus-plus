@@ -76,5 +76,5 @@ def test_pasted_text_is_a_complaint_only_after_every_word_and_before_anything_el
 
 def test_the_short_name_hints_every_command_word():
     hint = split_skill(SKILLS[1])[0]["argument-hint"]
-    for word in ("scan", "break", "run", "fix"):
+    for word in WORDS:
         assert word in hint, word

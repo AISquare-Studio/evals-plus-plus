@@ -2,7 +2,7 @@
 name: evals++
 description: Evals++. Shows where this repo's evals stand, breaks one agent with about 20 hard everyday inputs and saves the failures you confirm as cases, or runs the saved cases twice. Only you start it.
 disable-model-invocation: true
-argument-hint: "[scan | break <agent> | run | fix [n]]"
+argument-hint: "[scan | break <agent> | run | fix [n] | complaint <text>]"
 allowed-tools: Bash(sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus *) Write(.evals-plus-plus/agents.json) Edit(.evals-plus-plus/agents.json) Write(.evals-plus-plus/.gitignore) Edit(.evals-plus-plus/.gitignore) Write(.evals-plus-plus/drafts/*) Edit(.evals-plus-plus/drafts/*) Write(evals/cases/break-*) Edit(evals/cases/break-*) Write(.evals-plus-plus/try/**) Edit(.evals-plus-plus/try/**) Skill(evals-plus-plus:held-back) Skill(evals-plus-plus:held-back *) AskUserQuestion
 ---
 
@@ -613,7 +613,12 @@ First line, before any tool call:
 
    Text form: `Apply the fix to <files>? Your files have not changed yet. y: apply   d: show the diff first   n: not now`
 
-   On `Show me the diff first` or `d`, print the `diff` block of step 7 again, then ask again. On `Not now` or `n`, print `The fix was not applied. The copy stays in .evals-plus-plus/try/.` and `Evals++ sent nothing.`, and stop.
+   On `Show me the diff first` or `d`, print the `diff` block of step 7 again, then ask again. On `Not now` or `n`, print this, and nothing else, and stop: no word of your own on what the proof showed, since the question above already showed the engine's.
+
+   ~~~markdown
+   The fix was not applied. The copy stays in .evals-plus-plus/try/.
+   Evals++ sent nothing.
+   ~~~
 9. On `Yes, apply it` or `y`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --apply`. The `Apply` answer covers it. On exit 0, print the template below. On exit 2 the fix was not applied: print the fix's error block (below), with `Next → /evals-plus-plus fix tries it again on your files as they are now.` as its Next line.
 
    ~~~markdown

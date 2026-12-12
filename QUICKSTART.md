@@ -12,6 +12,7 @@ Inside Claude Code every choice is Claude Code's own question screen, answered w
 | `/evals-plus-plus scan` | Shows where your repo's evals stand: each agent and skill it finds, which have evals, and numbered findings with one action each. In 0.3.0 this was `/evals-plus-plus` with nothing after it. | 0 |
 | `/evals-plus-plus break <agent>` | Sends about 20 hard everyday inputs to your agent, each twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them all as cases; you can also choose them one by one, or keep none. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases twice. | 2 per case |
+| `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and checks it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and check it](README.md#fix-it-and-check-it). | 2 per saved case, 4 per held-back case |
 | `/evals-plus-plus <complaint>` | A user's complaint, pasted after the command, becomes one case, and 5 to 8 inputs like it run twice each after one `Go?`. One yes keeps what failed both runs. Needs a wired agent. New, not released yet: see [Paste a complaint](README.md#paste-a-complaint). | 2 per input, about 14 |
 
 `/evals-plus-plus` is the documented command. `/evals++` is the extra one and does the same. In Claude Code's command list, the extra name shows as `evals-plus-plus:evals++`.
@@ -60,6 +61,7 @@ What Evals++ wrote in your repo stays until you delete it: `.evals-plus-plus/`, 
 ```sh
 cp -R ~/.claude/plugins/marketplaces/evals-plus-plus/examples/sample ~/evals-plus-plus-sample
 cd ~/evals-plus-plus-sample
+git init && git add -A
 claude
 ```
 
@@ -332,7 +334,7 @@ Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color
 
 The report is the scorecard: how many cases passed both runs and at least once, the top failures with the step that broke, the step map, what regressed since the run before, the untested steps and the flips. Saved, it is plain files in `evals/`.
 
-In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis is told to show the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. In a live Claude Code session on this build, the scorecard showed at the end of a break round, and this question ran after the analysis, with its short lines in their `not run yet` form before any run, and after the break round. The scorecard in the analysis's reply is not seen live yet, and this question after a run is not tested live yet. At the end of the break round above, at 80 by 24, captured at `ad75fe7`:
+In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis is told to show the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. In a live Claude Code session on this build, the scorecard showed at the end of a break round, and this question ran after the analysis, with its short lines in their `not run yet` form before any run, after the break round, and after a run. The scorecard in the analysis's reply is not seen live yet. At the end of the break round above, at 80 by 24, captured at `ad75fe7`:
 
 ```
 
@@ -546,7 +548,7 @@ In every other failure mode, an input that fails one run of two is a flip, as be
 ## Not built yet
 
 - A step map you can click. The report page in `evals/` is static, and it draws no hand-offs between agents.
-- A fix proved on more than two runs a side. `/evals-plus-plus fix` (new, run live on copies of the sample only) runs two and can say "can't tell yet".
+- A fix tried on more than two runs a side. `/evals-plus-plus fix` (new, run live on copies of the sample only) runs two and can say "can't tell yet".
 - Break on a skill. Break covers agents that a command can call.
 - More than one wired agent per folder.
 - Agents reached only through a web address.

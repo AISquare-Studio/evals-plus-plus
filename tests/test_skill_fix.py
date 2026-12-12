@@ -92,9 +92,19 @@ def test_the_proof_shows_the_engines_verdicts_and_never_its_own():
 
 def test_every_fix_template_ends_with_sent_nothing():
     blocks = [b for b in re.findall(r"~~~markdown\n(.*?)~~~", FIX, re.S) if "sent" in b]
-    assert len(blocks) == 4
+    assert len(blocks) == 5
     for block in blocks:
         assert block.strip().splitlines()[-1].strip() == "Evals++ sent nothing."
+
+
+def test_not_now_prints_its_fixed_lines_and_no_word_on_the_proof():
+    step = FIX[FIX.index("On `Not now` or `n`") : FIX.index("\n9. ")]
+    assert "print this, and nothing else, and stop: no word of your own on what the proof" in step
+    [block] = re.findall(r"~~~markdown\n(.*?)~~~", step, re.S)
+    assert [line.strip() for line in block.strip().splitlines()] == [
+        "The fix was not applied. The copy stays in .evals-plus-plus/try/.",
+        "Evals++ sent nothing.",
+    ]
 
 
 def test_the_fix_never_changes_the_config_or_the_cases():

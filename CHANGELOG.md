@@ -223,8 +223,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   once an agent is wired (in its reply, not seen live yet), a break round ends with its own
   scorecard, whole in Claude's reply, with one fix line for the agent's own code under it in place
   of each hint, and after that analysis, a break round or a run one question offers to save the
-  report and put it on the branch (seen in Claude Code after an analysis and a break round; after a
-  run, not tested live yet).
+  report and put it on the branch (seen in Claude Code after an analysis, a break round and a
+  run).
   `evals++ --help` lists `report`.
 - A result file keeps each case's number, input and catalogue entry, so a round's scorecard can
   show its inputs after its drafts file is gone. Result files stay in `.evals-plus-plus/runs/`,
