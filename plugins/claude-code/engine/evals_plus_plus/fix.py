@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
@@ -171,24 +172,188 @@ def _gitignore_home() -> None:
         (HOME / ".gitignore").write_text("*\n")
 
 
-def _link_command_paths(command: list[str]) -> list[str]:
-    """Link into the copy a path the agent's command names that git ignores, such as a .venv:
-    it is the agent's setting, not its code, and without it the command cannot start there."""
-    linked = []
-    for word in command:
-        if "/" not in word or word.startswith("-") or os.path.isabs(word):
-            continue
-        parts = Path(word).parts
-        if ".." in parts or not Path(word).exists() or (TRY / word).exists():
-            continue
-        for i in range(1, len(parts) + 1):
-            head = Path(*parts[:i])
-            if not (TRY / head).exists() and not (TRY / head).is_symlink():
-                (TRY / head).parent.mkdir(parents=True, exist_ok=True)
-                os.symlink(head.resolve(), TRY / head)
-                linked.append(head.as_posix())
-                break
-    return linked
+def _left_out(word: str, seen: set[str]) -> bool:
+    """Whether `word` names a path on disk that the copy will not hold: neither it nor any file
+    under it is among the files git sees."""
+    if not word or word.startswith("-") or os.path.isabs(word):
+        return False
+    path = Path(word)
+    # os.path.exists, not Path.exists: a long or odd argument must read as no path, not raise.
+    if not path.parts or ".." in path.parts or not os.path.exists(word):
+        return False
+    rel = path.as_posix()
+    if rel in seen or any(p.startswith(rel + "/") for p in seen):
+        return False
+    return not _seen_as_spelled(rel, seen)
+
+
+def _seen_as_spelled(rel: str, seen: set[str]) -> bool:
+    """Whether `rel` is a path git sees, or a folder holding one, spelled another way that the
+    disk reads as the same, as `Agent.py` is `agent.py` on a disk that ignores case."""
+    depth, key = rel.count("/") + 1, _fold(rel)
+    for head in {"/".join(p.split("/")[:depth]) for p in seen}:
+        if _fold(head) == key:
+            with contextlib.suppress(OSError):
+                if os.path.samefile(head, rel):
+                    return True
+    return False
+
+
+def _fold(rel: str) -> str:
+    return unicodedata.normalize("NFC", rel).casefold()
+
+
+def _named(word: str) -> list[str]:
+    """The paths a word of the command may name: the word, and what follows its first `=`, as
+    in `--data=dist/x.json`."""
+    return [word, word.partition("=")[2]] if "=" in word else [word]
+
+
+def _why(rel: str) -> str:
+    return "git ignores" if rel in _ignored([rel]) else "git does not list"
+
+
+def _program_venv(command: list[str], seen: set[str]) -> str | None:
+    """The Python virtual environment (a folder holding pyvenv.cfg) to link into the copy for
+    the agent's program when the copy will not hold the program, or None when it will. It is
+    the agent's setting, not its code; any other program the copy leaves out stops the fix."""
+    word = command[0] if command else ""
+    if "/" not in word or not _left_out(word, seen):
+        return None
+    parts = Path(word).parts
+    top = next(i for i in range(1, len(parts) + 1) if _left_out(Path(*parts[:i]).as_posix(), seen))
+    for i in range(top, len(parts)):
+        if (Path(*parts[:i]) / "pyvenv.cfg").is_file():
+            return Path(*parts[:i]).as_posix()
+    rel = Path(word).as_posix()
+    raise Stop(
+        f"The agent's program {rel}, which {_why(rel)}, is in no Python virtual environment, "
+        "so the copy would not hold it and a fix in the copy could not reach it. "
+        "Nothing was copied.",
+        "Point the command at files git sees, then /evals++ fix again. Exit 2.",
+    )
+
+
+def _refuse_left_out_paths(command: list[str], seen: set[str]) -> str | None:
+    """Stop before the copy when the command names a path the copy will not hold, other than a
+    virtual environment's program: a link would let an edit in the copy reach it, and without
+    one the agent would run there unfixed or not at all. Return the environment to link."""
+    venv = _program_venv(command, seen)
+    for word in (named for w in command[1:] for named in _named(w)):
+        if _left_out(word, seen):
+            rel = Path(word).as_posix()
+            raise Stop(
+                f"The agent's command names {rel}, which {_why(rel)}, so the copy would not "
+                "hold it and a fix in the copy could not reach it. Nothing was copied.",
+                "Point the command at files git sees, then /evals++ fix again. Exit 2.",
+            )
+    return venv
+
+
+def _within(folder: str, path: str) -> bool:
+    try:
+        return os.path.commonpath([folder, path]) == folder
+    except ValueError:  # another drive
+        return False
+
+
+def _link_way_out(rel: str, seen: set[str]) -> str | None:
+    """Why the link `rel`, kept as it is in the copy, would point past the copy, or None.
+
+    A target given whole still points at the real file from the copy; one that leaves this
+    folder points outside the copy; one the copy will not hold is not there to fix."""
+    target = os.readlink(rel)
+    if os.path.isabs(target):
+        return (
+            f"The link {rel} points to {target}, a path given whole, so in the copy it still "
+            "points at the real one and a write through it would change it. Nothing was copied."
+        )
+    here, real = os.path.realpath("."), os.path.realpath(rel)
+    # The written target and the one the disk reaches through other links can differ.
+    joined = Path(os.path.normpath(os.path.join(os.path.dirname(rel), target)))
+    if joined.parts[:1] == ("..",) or not _within(here, real):
+        return (
+            f"The link {rel} points to {target}, outside this folder, so in the copy it points "
+            "outside the copy and a write through it could change a real file. Nothing was copied."
+        )
+    dest = Path(os.path.relpath(real, here)).as_posix()
+    if _left_out(dest, seen):
+        return (
+            f"The link {rel} points to {dest}, which {_why(dest)}, so the copy would not hold it "
+            "and a fix in the copy could not reach it. Nothing was copied."
+        )
+    return None
+
+
+def _refuse_what_the_copy_cannot_hold(command: list[str], files: list[str]) -> str | None:
+    """Stop before the copy as `_refuse_left_out_paths` does, and on any link among the files
+    git sees that would point past the copy. Return the environment to link."""
+    seen = set(files)
+    venv = _refuse_left_out_paths(command, seen)
+    for rel in files:
+        why = _link_way_out(rel, seen) if os.path.islink(rel) else None
+        if why is not None:
+            raise Stop(
+                why,
+                "Point the link at files git sees in this folder, by a relative path, "
+                "then /evals++ fix again. Exit 2.",
+            )
+    return venv
+
+
+def _agent_command() -> list[str]:
+    """The command evals-plus-plus.json names, or none when it cannot be read."""
+    if CONFIG.is_file():
+        with contextlib.suppress(Stop):
+            return engine.load_agent(CONFIG, program=False)["command"]
+    return []
+
+
+def _link_venv(venv: str | None) -> list[str]:
+    """Link the agent's virtual environment into the copy, where the command cannot start
+    without it."""
+    if venv is None or (TRY / venv).exists() or (TRY / venv).is_symlink():
+        return []
+    (TRY / venv).parent.mkdir(parents=True, exist_ok=True)
+    os.symlink(Path(venv).resolve(), TRY / venv)
+    return [venv]
+
+
+def _link_out_of_the_copy(linked: list[str]) -> str | None:
+    """The first link in the copy, other than the agent's environment, that resolves outside
+    the copy. The checks before the copy read each link in the repo, where a link it passes
+    through, such as the environment's, can lead elsewhere than it does here."""
+    root = os.path.realpath(TRY)
+    for top, dirs, files in os.walk(TRY):  # never into a linked folder
+        for name in sorted([*dirs, *files]):
+            path = os.path.join(top, name)
+            rel = Path(path).relative_to(TRY).as_posix()
+            if not os.path.islink(path) or rel in linked:
+                continue
+            try:
+                inside = _within(root, os.path.realpath(path))
+            except (OSError, RecursionError):
+                inside = False
+            if not inside:
+                return rel
+    return None
+
+
+def _refuse_a_link_out_of_the_copy(linked: list[str]) -> None:
+    """Remove the copy, following no link, when a link in it resolves outside it."""
+    rel = _link_out_of_the_copy(linked)
+    if rel is None:
+        return
+    target = os.readlink(TRY / rel)
+    shutil.rmtree(TRY)
+    with contextlib.suppress(FileNotFoundError):
+        MANIFEST.unlink()  # an earlier copy's, now gone
+    raise Stop(
+        f"The link {rel} points to {target}, which from the copy resolves outside it, so a write "
+        "through it could change a real file. The copy was removed.",
+        "Point the link straight at a file git sees in this folder, then /evals++ fix again. "
+        "Exit 2.",
+    )
 
 
 def make_copy() -> dict:
@@ -206,13 +371,14 @@ def make_copy() -> dict:
             "Make it a plain folder. Exit 2.",
         )
     files = _seen_by_git()
+    venv = _refuse_what_the_copy_cannot_hold(_agent_command(), files)
     _gitignore_home()
     if TRY.is_dir():
         shutil.rmtree(TRY)
     elif TRY.exists():
         TRY.unlink()
     TRY.mkdir()
-    kept = {}
+    kept, copied = {}, 0
     for rel in files:
         src, dst = Path(rel), TRY / rel
         if not src.is_symlink() and not src.is_file():
@@ -222,21 +388,29 @@ def make_copy() -> dict:
             os.symlink(os.readlink(src), dst)
         else:
             shutil.copy2(src, dst)
-        kept[rel] = _sha_path(src)
-    linked = []
-    if CONFIG.is_file():
-        with contextlib.suppress(Stop):
-            linked = _link_command_paths(engine.load_agent(CONFIG, program=False)["command"])
+        copied += 1
+        if not _cache(rel):
+            kept[rel] = _sha_path(src)
+    linked = _link_venv(venv)
+    _refuse_a_link_out_of_the_copy(linked)
     manifest = {
         "tool": "evals-plus-plus",
         "version": VERSION,
         "copy_id": time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3),
         "files": kept,
+        "copied": copied,
         "linked": linked,
         "left_by_runs": {},
     }
     _write_json(MANIFEST, manifest)
     return manifest
+
+
+def _cache(rel: str) -> bool:
+    """Python's compiled files: the copy's runs rewrite them, so neither side of the fix holds
+    them, and a fix never changes or removes one."""
+    parts = rel.split("/")
+    return parts[-1].endswith(".pyc") or "__pycache__" in parts[:-1]
 
 
 def _copy_now(linked: list[str]) -> dict[str, str]:
@@ -373,7 +547,7 @@ class Plan:
             )
         if not CASES.is_dir() or not any(CASES.glob("*.json")):
             raise Stop(
-                "No saved cases in evals/cases/ yet: a fix is proved on them. Nothing ran.",
+                "No saved cases in evals/cases/ yet: a fix is checked on them. Nothing ran.",
                 "Open Claude Code here and type /evals-plus-plus break <agent>. Exit 2.",
             )
         self.agent = engine.load_agent(CONFIG, program=False)
@@ -495,6 +669,9 @@ def count(no_color: bool = False, target: str | None = None) -> int:
     try:
         _need_git()
         plan = Plan(target)
+        if plan.to_fix():
+            # The Go question is never asked for a copy that --copy refuses before copying.
+            _refuse_what_the_copy_cannot_hold(plan.agent["command"], _seen_by_git())
     except Stop as stop:
         return _halt(err, stop)
     say(count_screen(Look.for_stream(sys.stdout, no_color=no_color), _plan_view(plan, True)))
@@ -511,7 +688,7 @@ def copy(no_color: bool = False) -> int:
     look = Look.for_stream(sys.stdout, no_color=no_color)
     say(
         look.paint("strong", "copy")
-        + f"  {TRY.as_posix()}/{look.g('sep')}{_noun(len(made['files']), 'file')}"
+        + f"  {TRY.as_posix()}/{look.g('sep')}{_noun(made['copied'], 'file')}"
         + f"{look.g('sep')}your working tree is untouched"
     )
     return 0

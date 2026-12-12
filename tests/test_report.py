@@ -325,7 +325,9 @@ def test_the_three_badge_colours_differ_and_each_holds_white_text():
 @ALL
 def test_the_page_draws_the_same_badge_inline(canvas_dict):
     page = html_report(canvas_dict)
-    assert badge_svg(canvas_dict).replace(f' xmlns="{SVG_NS}"', "").strip() in page
+    # The file's first line, MARKER, marks it as Evals++'s; the drawing is the same.
+    drawn = badge_svg(canvas_dict).removeprefix(MARKER + "\n")
+    assert drawn.replace(f' xmlns="{SVG_NS}"', "").strip() in page
     rate = canvas_dict["pass_rate"]
     if rate:
         said = f"{rate['passed_both']}/{rate['cases']} passed both runs"

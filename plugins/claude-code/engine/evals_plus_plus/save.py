@@ -37,6 +37,54 @@ class Unsaved(Exception):
         self.message = message
 
 
+def _marked(path: Path, at: int) -> bool:
+    """Whether line `at`, counted from 0, of the file at `path` is report.MARKER."""
+    try:
+        with path.open("rb") as f:
+            lines = [f.readline(4096) for _ in range(at + 1)]
+    except OSError:
+        return False
+    return lines[at].decode("utf-8", "replace").rstrip("\r\n") == report.MARKER
+
+
+def _tool_is_ours(path: Path) -> bool:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and data.get("tool") == "evals-plus-plus"
+
+
+# How each file Evals++ rewrites shows it is Evals++'s: a JSON file has no comment to hold MARKER.
+OURS = {
+    "canvas.json": _tool_is_ours,
+    "report.html": lambda path: _marked(path, 1),
+    "badge.svg": lambda path: _marked(path, 0),
+}
+
+
+def theirs(evals: Path) -> list[str]:
+    """The names in OURS that are in `evals` and that Evals++ did not write: a link, or a file
+    without its mark. A folder in their place is left for the write to refuse."""
+    found = []
+    for name, ours in OURS.items():
+        path = evals / name
+        if path.is_symlink() or (path.is_file() and not ours(path)):
+            found.append(name)
+    return found
+
+
+def not_ours_line(names: list[str]) -> str:
+    """The one line that refuses the save, naming each file Evals++ did not write."""
+    paths = [f"{FOLDER}/{name}" for name in names]
+    listed = paths[0] if len(paths) == 1 else ", ".join(paths[:-1]) + " and " + paths[-1]
+    was, it, its = ("was", "It is", "it") if len(paths) == 1 else ("were", "They are", "them")
+    return (
+        f"{listed} {was} not written by Evals++. {it} left alone and nothing was saved: "
+        f"move or rename {its}, then save again."
+    )
+
+
 def entry_name(evals: Path) -> str:
     """AGENTS.md, unless one is there that Evals++ did not write: then EVALS_PLUS_PLUS.md, and
     theirs is left alone."""
@@ -45,13 +93,7 @@ def entry_name(evals: Path) -> str:
         return ENTRY
     if path.is_symlink() or not path.is_file():
         return OWN_ENTRY
-    try:
-        with path.open("rb") as f:
-            first = f.readline(4096)
-    except OSError:
-        return OWN_ENTRY
-    ours = first.decode("utf-8", "replace").rstrip("\r\n") == report.MARKER
-    return ENTRY if ours else OWN_ENTRY
+    return ENTRY if _marked(path, 0) else OWN_ENTRY
 
 
 def _beside(path: Path, data: bytes) -> str:
@@ -91,13 +133,17 @@ def _put_all(folder: Path, files: dict[str, bytes]) -> None:
 
 def write_report(folder: Path, canvas: dict) -> list[str]:
     """Write canvas.json, report.html, badge.svg and the entry file into `<folder>/evals/`, all
-    or none: each is rendered and written beside its place before any is swapped in. Returns
-    their names. Raises Unsaved."""
+    or none: each is rendered and written beside its place before any is swapped in, and none
+    is when one of the first three is there and is not Evals++'s. Returns their names. Raises
+    Unsaved."""
     evals = folder / FOLDER
     if evals.is_symlink():
         raise Unsaved("evals/ here is a link, so the report is not written through it.")
     if evals.exists() and not evals.is_dir():
         raise Unsaved("evals here is a file, not a folder, so the report has nowhere to go.")
+    others = theirs(evals) if evals.is_dir() else []
+    if others:
+        raise Unsaved(not_ours_line(others))
     files = {
         "canvas.json": json.dumps(canvas, indent=2) + "\n",
         "report.html": report.html_report(canvas),

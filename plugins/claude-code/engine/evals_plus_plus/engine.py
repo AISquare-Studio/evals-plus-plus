@@ -1058,16 +1058,20 @@ def run(
     as_json: bool = False,
     no_color: bool = False,
     exit_zero: bool = False,
+    base: str | None = None,
+    max_calls: int | None = None,
 ) -> int:
     """Run every case in case_dir (a folder, or one drafts file) twice; with as_json, print one
     JSON summary on stdout and nothing else. Exit 1 when some input broke (it failed both runs,
     or one run of a leak failure mode, or one run reported a call to a changing tool that a
     tool_not_called check forbids), unless exit_zero: then a run that finished is exit 0,
     whatever it found (the skill reads the counts, and Claude Code draws any other exit code as
-    an error)."""
+    an error). With `base`, the --json output of a run on the base branch, exit 1 only on a
+    case that did not break there and fails both runs here, or on any leak or forbidden call;
+    with `max_calls`, a run that needs more calls is refused before any call."""
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
     try:
-        code = _run(case_dir, as_json, no_color, err_look)
+        code = _run(case_dir, as_json, no_color, err_look, base, max_calls)
         return 0 if exit_zero and code == 1 else code
     except Refused as refused:
         return _halt(err_look, as_json, 2, refused.message, refused.hint)
@@ -1133,7 +1137,14 @@ def keep(
     path.write_text(json.dumps(data, indent=2))
 
 
-def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
+def _run(
+    case_dir: Path,
+    as_json: bool,
+    no_color: bool,
+    err_look: Look,
+    base: str | None = None,
+    max_calls: int | None = None,
+) -> int:
     cfg_path = Path("evals-plus-plus.json")
     missing = []
     if not cfg_path.is_file():
@@ -1153,6 +1164,11 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
     )
     check_checks(cases, fix_hint)
     check_tool_names(cases, agent["tools"], fix_hint)
+    # The gate reads this module's helpers, so it loads after it.
+    from evals_plus_plus import gate
+
+    gated = None if base is None else gate.read_base(base, cases)
+    gate.cap(max_calls, len(cases), drafts)
 
     cmd, timeout = agent["command"], float(agent.get("timeout_s", 30))
     mocks = mocks_of(agent)
@@ -1192,6 +1208,7 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
     lines = None if as_json else CaseLines(out_look, cases, entries, sys.stdout)
 
     rows, verdicts, summary_cases, called, broke_in_one_run = [], {}, [], 0, []
+    unsafe = set()
     try:
         for key, raw, case, number in cases:
             runs, printed = [], []
@@ -1277,6 +1294,8 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                 if one_failure and _leaked(r, printed[i])
             ]
             acted = any(_acted(r, changing) for r in runs)
+            if leaks or acted:
+                unsafe.add(key)
             broke_once = verdict == "FLIP" and (bool(leaks) or acted)
             if broke_once:
                 broke_in_one_run.append(key)
@@ -1340,6 +1359,12 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
         for key, _, case, number in cases
     }
     keep(result_file, run_id, build, verdicts, broke_in_one_run, rows, kept, inputs=inputs)
+    broke = bool(n["FAIL"] or broke_in_one_run)
+    against = None
+    if gated is not None:
+        now = [dict(c, unsafe=c["case_key"] in unsafe) for c in summary_cases]
+        against = gate.compare(gated, now)
+        broke = against["fails"]
     if as_json:
         say(
             json.dumps(
@@ -1353,12 +1378,13 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
                     "survived": len(cases) - n["FAIL"] - len(broke_in_one_run),
                     "broke_in_one_run": len(broke_in_one_run),
                     "cases": summary_cases,
+                    **({} if against is None else {"against_base": against}),
                     "sent": [],
                 },
                 indent=2,
             )
         )
-        return 1 if n["FAIL"] or broke_in_one_run else 0
+        return 1 if broke else 0
     errors = sum(1 for c in report["cases"] if c["error"])
     report["counts"] = {
         "broke": n["FAIL"] - errors + len(broke_in_one_run),
@@ -1370,8 +1396,10 @@ def _run(case_dir: Path, as_json: bool, no_color: bool, err_look: Look) -> int:
     report["result_file"] = result_file.as_posix()
     if not drafts and (n["FAIL"] or n["FLIP"]):
         report["next"] = "evals++ run again after a fix"
+    if against is not None:
+        report["against"] = against
     say(screens.result(out_look, report, with_header=False))
-    return 1 if n["FAIL"] or broke_in_one_run else 0
+    return 1 if broke else 0
 
 
 DRAFTS_NAME = re.compile(r"round-[0-9]+\.json")

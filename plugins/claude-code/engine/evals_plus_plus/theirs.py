@@ -229,8 +229,8 @@ def promptfoo_inputs(text: str) -> dict[str, object]:
 PY_HEAD = '''\
 """{mark}: failures a round confirmed, kept on a yes.
 
-Each test sends its input to the agent as evals-plus-plus.json says, with its mocks, so a tool
-that changes something stays mocked. Each is marked xfail(strict=False, raises=AssertionError):
+Each test sends its input to the agent as evals-plus-plus.json says, with its mocks, so each
+tool with a mock stays mocked. Each is marked xfail(strict=False, raises=AssertionError):
 a failed check shows as xfailed, and a pass, which the agent's varying answers allow now and
 then, as XPASS; neither fails the suite. Any other error does. The same cases are in evals/cases/.
 """
@@ -630,7 +630,7 @@ def known_lines(suite: suites.Suite, rel: str) -> list[str]:
     ]
 
 
-FIX_LINE = "/evals++ fix is what proves a fix, over repeated runs."
+FIX_LINE = "/evals++ fix is what checks a fix, run by run."
 DEFAULT_CONFIGS = (
     "promptfooconfig.yaml",
     "promptfooconfig.yml",

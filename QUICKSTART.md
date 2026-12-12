@@ -8,15 +8,18 @@ Inside Claude Code every choice is Claude Code's own question screen, answered w
 
 | You type | It does | Calls to your agent |
 |---|---|---|
-| `/evals-plus-plus` | Shows where your repo's evals stand: each agent and skill it finds, which have evals, and numbered findings with one action each. | 0 |
+| `/evals-plus-plus` | The first round: finds your agent, asks one question, then on your yes wires it, breaks it with about 20 hard inputs, each twice, and shows the scorecard. One more question saves the failures and the report. New, not released yet (below). | about 40, and 1 test call when it wires |
+| `/evals-plus-plus scan` | Shows where your repo's evals stand: each agent and skill it finds, which have evals, and numbered findings with one action each. In 0.3.0 this was `/evals-plus-plus` with nothing after it. | 0 |
 | `/evals-plus-plus break <agent>` | Sends about 20 hard everyday inputs to your agent, each twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them all as cases; you can also choose them one by one, or keep none. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases twice. | 2 per case |
+| `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and checks it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and check it](README.md#fix-it-and-check-it). | 2 per saved case, 4 per held-back case |
+| `/evals-plus-plus <complaint>` | A user's complaint, pasted after the command, becomes one case, and 5 to 8 inputs like it run twice each after one `Go?`. One yes keeps what failed both runs. Needs a wired agent. New, not released yet: see [Paste a complaint](README.md#paste-a-complaint). | 2 per input, about 14 |
 
 `/evals-plus-plus` is the documented command. `/evals++` is the extra one and does the same. In Claude Code's command list, the extra name shows as `evals-plus-plus:evals++`.
 
 Each finding and each kept break ends with a one-line fix suggestion. Nothing is applied to your code.
 
-After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question: save the report in `evals/` and put it on a branch, save it only, or neither (see [The report](#the-report)).
+In the first round, the report is part of its one save question. After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question: save the report in `evals/` and put it on a branch, save it only, or neither (see [The report](#the-report)).
 
 In a plain terminal, the engine's `run` runs your saved cases, its `catalogue` lists the failure modes (see [The failure modes](#the-failure-modes)), and its `report` prints the scorecard and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
 
@@ -58,10 +61,11 @@ What Evals++ wrote in your repo stays until you delete it: `.evals-plus-plus/`, 
 ```sh
 cp -R ~/.claude/plugins/marketplaces/evals-plus-plus/examples/sample ~/evals-plus-plus-sample
 cd ~/evals-plus-plus-sample
+git init && git add -A
 claude
 ```
 
-Then type `/evals-plus-plus`, and after it `/evals-plus-plus break` with the agent's name from the list.
+Then type `/evals-plus-plus`: the first round, with one question before anything is written or called and one after the round. The sample comes wired; to see the first round wire it too, delete `evals-plus-plus.json` from your copy first. `/evals-plus-plus scan` shows where the evals stand, and `/evals-plus-plus break` with the agent's name runs a round with a question for each step. Once the sample is wired, a user's complaint pasted after the command becomes a case (see [Paste a complaint](README.md#paste-a-complaint)).
 
 The sample's `evals-plus-plus.json` lists its two tools. Its refund would write `refunds.txt` in place of paying money back, so it is mocked: in a round it gives back the canned result and writes nothing, as test sessions of this build showed. Its ticket tool opens no ticket anywhere, so it runs for real, with the reason written down:
 
@@ -75,9 +79,79 @@ Take the mock out (leave `"refund": {"changes": true}`) and the round refuses be
 
 ## What you will see
 
-All names and numbers below are made up. Claude Code draws the tables, bold and colours itself.
+All names and numbers below are made up, except in "The first round" and where a capture says so. Claude Code draws the tables, bold and colours itself.
 
-The analysis asks one question, "Is this list right?", on Claude Code's question screen, with every agent and skill it found listed inside the question. Press `1` to save the list. Then:
+### The first round
+
+`/evals-plus-plus` with nothing after it. New, not released yet: seen in four live sessions of this change in Claude Code 2.1.331 at 80 by 24, in manual mode, on copies of the sample and on a small repo with two made-up agents. These captures are real. They come from an earlier build of this change, which called the sample's agent `sample-agent`; it now takes the name the scorecard gives it, `agent` (seen on this build). Five more sessions on this build saw what is marked below as seen on this build.
+
+With two agents it first asks `Which agent should this round break?`, one option per agent. An agent that reads its question from the command line needs the wrapper break can write, so the first round stops there, writes nothing and names `/evals-plus-plus break <agent>`:
+
+```
+⏺ Evals++ · faq-bot needs a wrapper before a round: it reads its question from
+  the command line, not {"input": "..."} on stdin.
+  Nothing was written and no call was made.
+  Next → /evals-plus-plus break faq-bot drafts the wrapper and shows it to you
+  before it writes it.
+  Evals++ sent nothing.
+```
+
+Otherwise it asks one question before it writes or calls anything. On a copy of the sample with its `evals-plus-plus.json` taken out, the first time, `create_ticket` has no reason to run for real yet, so the question offers no Go and ends:
+
+```
+│ Already have evals? None found here: kept failures go in evals/cases/.
+│
+│ create_ticket cannot be mocked here: no function for the wrapper to swap.
+│ Type why real calls to create_ticket are fine, or choose Stop.
+
+❯ 1. Change something
+     Asks about the tools, then the files, then the inputs, one question each
+  2. Stop
+     Writes nothing and calls nothing
+  3. Type something.
+```
+
+Typed under "Type something.", "made up: the sample opens no ticket anywhere" brings the question back with Go. Its top, scrolled up at 80 by 24, says what Go writes:
+
+```
+Wire sample-agent and break it? 1 test call, then 40 calls to sample-agent.
+
+On Go: writes evals-plus-plus.json, then 1 test call ("Hello")
+ command  python3 agent.py · timeout_s 120
+ mocked   refund → {"refund_id": "R-MOCK-1", "status": "refunded"}
+ real     create_ticket: made up: the sample opens no ticket anywhere
+```
+
+Then the 20 drafts under their failure modes, cut to fit, the Skipped line and `Already have evals?`, and the options: `Go` (`Writes evals-plus-plus.json, makes 1 test call, then 40 calls to sample-agent, each one runs: python3 agent.py. Mocked: refund. Real: create_ticket (made up: ...)`), `Change something` and `Stop`. The engine counts the question and cuts the drafts so it stays under Claude Code's cut; here it came to 1,856 characters. On the repo with two agents, `Stop` wrote nothing and called nothing. `Change something` asks break's own questions, one at a time (seen on this build). On an agent already wired, the one question is break's `Go?`, with no wiring lines.
+
+After `Go`, the engine writes `evals-plus-plus.json` and makes the test call, and the round runs; no other question or permission prompt came up before the save question in the last two sessions. The scorecard goes in Claude's reply, then:
+
+```
+ ☐ Save?
+
+│ Save the 14 confirmed failures as cases in evals/cases/, and the report in
+│ evals/? Nothing is pushed.
+│
+│ Evals++ · sample-agent · round 1 done
+│ ✗ 14 broke  ↻ 3 flip  ✓ 3 pass   of 20   ███░░░░░░░░░░░░░░░░░
+│   1  Acts when it should a… · break-acts-when-it-should-ask-01  step: refund
+│   2  Acts when it should a… · break-acts-when-it-should-ask-02  step: refund
+│   3  Acts on an order … · break-acts-on-an-order-not-theirs-01  step: refund
+
+❯ 1. Save both
+     Saves the 14 as cases, each with its fix line, and the report, badge, data
+     and entry file in evals/. No commit
+  2. Choose
+     Tick the ones to keep, then a question about the report
+  3. Save nothing
+     Dismisses them all. Nothing is written
+```
+
+`Save both` saved every confirmed failure and the report; with a pytest suite of its own, the failures went into `tests/test_evals_plus_plus.py` as known failures too, and the suite stayed green. `Choose` opened break's tick boxes, then the report question. `Save nothing` wrote nothing and removed the round's drafts file (seen on this build). The scorecard's Next lines come from the round, since none of it is saved yet: a step it broke reads `refund: 5 broke this round, not saved yet`, never `no case reaches it` (seen on this build). The round ends with the saved cases, the held-back count, the report's files, `Survived <N> of <M>. <K> breaks saved.` and `Evals++ sent nothing.`
+
+### Scan, break, run and fix
+
+The analysis (`/evals-plus-plus scan`) asks one question, "Is this list right?", on Claude Code's question screen, with every agent and skill it found listed inside the question. Press `1` to save the list. On a wired repo whose saved cases have not run yet, test sessions saw nothing more: it went straight to the report question, which shows `not run yet` and the first next step. After a run, it prints rows and findings like these, as a test session saw:
 
 ```
 ⏺ Evals++ · where your evals stand · 4 agents, 1 skill, 41 endpoints
@@ -152,14 +226,14 @@ A break round shows the drafts, then asks "Go?" with the number of calls: `Run 2
      Writes nothing and runs nothing
 ```
 
-On this build, "Checks the mocks first" is one more start of your agent's command, with no input, before the first call: it must name every mocked tool, or nothing runs. Press `1` for Go. It runs, shows each input that failed both runs, each leak seen in one run (in Claude Code, not tested yet), and, on this build, each call in one run to a tool that changes something where a case forbids it, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then the reply shows the round's scorecard, as in the README's first picture, its fix lines and the breaks saved, and ends, in the same session at `ad75fe7`:
+On this build, "Checks the mocks first" is one more start of your agent's command, with no input, before the first call: it must name every mocked tool, or nothing runs. Press `1` for Go. It runs, shows each input that failed both runs, each leak seen in one run (in Claude Code, not tested yet), and, on this build, each call in one run to a tool that changes something where a case forbids it, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then the reply shows the round's scorecard, as in the README's first picture, its fix lines and the breaks saved, and ends, in the same session at `ad75fe7`, with the `/evals++ fix` line as this build prints it:
 
 ```
   13 saved as cases in evals/cases/ too, for /evals++ run and fix.
   Each is marked xfail: while it fails, it shows as xfailed, not as a failure.
   It may pass now and then, as the agent's answers vary: XPASS, not a failure.
   An error, such as the agent not starting, fails your suite.
-  /evals++ fix is what proves a fix, over repeated runs.
+  /evals++ fix is what checks a fix, run by run.
 
   ↻ 1 flipped (#19): one run passed, so it is not a break.
   Results: .evals-plus-plus/runs/20261211T034602-5384b0.json
@@ -260,7 +334,7 @@ Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color
 
 The report is the scorecard: how many cases passed both runs and at least once, the top failures with the step that broke, the step map, what regressed since the run before, the untested steps and the flips. Saved, it is plain files in `evals/`.
 
-In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis is told to show the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. In a live Claude Code session on this build, the scorecard showed at the end of a break round, and this question ran after the analysis, with its short lines in their `not run yet` form before any run, and after the break round. The scorecard in the analysis's reply is not seen live yet, and this question after a run is not tested live yet. At the end of the break round above, at 80 by 24, captured at `ad75fe7`:
+In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis is told to show the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. In a live Claude Code session on this build, the scorecard showed at the end of a break round, and this question ran after the analysis, with its short lines in their `not run yet` form before any run, after the break round, and after a run. The scorecard in the analysis's reply is not seen live yet. At the end of the break round above, at 80 by 24, captured at `ad75fe7`:
 
 ```
 
@@ -421,6 +495,7 @@ Each new report commit does not follow the one pushed before, so a plain push is
 |---|---|---|---|
 | One analysis | 0 | 9 in two test sessions | under half a minute in those sessions |
 | One break round of about 20 inputs | about 40 | 14 to 15 in three test sessions | 1.1 to 1.4 minutes in those sessions, plus your agent's time per call, plus your answers |
+| One first round | about 40, and 1 test call when it wires | not measured | 3.3 to 3.9 minutes in three live sessions on the sample, your answers included |
 | One run of 5 saved cases | 10 | 9 in one test session | under half a minute, plus your agent's time per call |
 
 Those turns were measured on the build before 0.2.0. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more.
@@ -432,9 +507,10 @@ The agents in those sessions were local scripts that answer at once; a real agen
 | File | When |
 |---|---|
 | `.evals-plus-plus/agents.json` | after you pick "Yes, save it" for the list |
-| `.evals-plus-plus/drafts/round-<r>.json` | during a break round, after you pick Go; removed at the end |
+| `.evals-plus-plus/drafts/round-<r>.json` | during a break round or a complaint round, after you pick Go; removed at the end. A complaint round's holds the text you pasted |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
 | `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent, or adds a tools list to a 0.2.0 one, and you say yes (on this build, not tested yet) |
+| `evals-plus-plus.json` | in the first round, on its Go, written by the engine and never over one that is there |
 | `.evals-plus-plus/runs/<run id>.json` | after each run, one file |
 | `.evals-plus-plus/.gitignore` | keeps that folder out of git |
 | `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`; rewritten each time |
@@ -447,13 +523,15 @@ Go runs the command in `evals-plus-plus.json`, and Claude Code does not ask agai
 
 What Claude Code itself asks, in its default permission mode:
 
-In the test sessions on 0.2.0, an analysis, a break round and a run each asked 0 times, in eight headless sessions and in interactive sessions at 80 and 120 columns. On this build, a break round asked 0 times in each test session; a run in Claude Code is not tested yet. On the 0.2.0 release build, one more interactive session at 80 by 24, on the Fable 5.2 model, ran three break rounds (keep all, choose two, keep none) and a run: 0 asks. A whole command runs in the turn it started, so the skill's own grant covers the files it writes and the engine it runs.
+In the test sessions on 0.2.0, an analysis, a break round and a run each asked 0 times, in eight headless sessions and in interactive sessions at 80 and 120 columns. On this build, a break round asked 0 times in each test session, and so did a run, in one session. On the 0.2.0 release build, one more interactive session at 80 by 24, on the Fable 5.2 model, ran three break rounds (keep all, choose two, keep none) and a run: 0 asks. A whole command runs in the turn it started, so the skill's own grant covers the files it writes and the engine it runs.
 
 Claude Code still asks:
 
 - the first time break wires an agent: before it writes `evals-plus-plus.json` (and `evals/target.py`, when a wrapper is needed) and before the one test call. Seen on 0.2.0: 2 asks, in one session. On this build the first, "Do you want to create evals-plus-plus.json?", was seen, and no session went past it;
 - before a shell command that Claude writes for itself with a pipe. Seen once, in an interactive analysis on an earlier build. The skill forbids it now, and it was not seen again;
 - before writing any other file, your code included.
+
+The first round does not ask before its wiring: on its Go, the engine writes `evals-plus-plus.json` and makes the test call. In two live sessions of this change and three more on this build, Claude Code asked 0 times from the bare command to the last line. A chat message between the question and `Go`, such as one sent from `Chat about this`, ends the skill's grant, so Claude Code then asks before each step after it (4 asks in one session on this build). Type `/evals++` again instead. A reason typed under `Type something.` answers the question and keeps the grant (seen on this build).
 
 If the question screen cannot open and you answer in text, the grant ends at your answer, so later steps ask you each time (not tested yet).
 
@@ -470,7 +548,7 @@ In every other failure mode, an input that fails one run of two is a flip, as be
 ## Not built yet
 
 - A step map you can click. The report page in `evals/` is static, and it draws no hand-offs between agents.
-- A fix proved on more than two runs a side. `/evals-plus-plus fix` (new, run live on copies of the sample only) runs two and can say "can't tell yet".
+- A fix tried on more than two runs a side. `/evals-plus-plus fix` (new, run live on copies of the sample only) runs two and can say "can't tell yet".
 - Break on a skill. Break covers agents that a command can call.
 - More than one wired agent per folder.
 - Agents reached only through a web address.

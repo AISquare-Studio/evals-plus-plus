@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import venv
 from pathlib import Path
 
 import pytest
@@ -87,7 +88,7 @@ def run_cli(monkeypatch, *args: str) -> int:
 
 
 # A stand-in agent: it answers with the text of answer.txt in its working folder, swaps refund
-# for its mock, and logs each call's input, folder and mocks to a file outside the repo.
+# for its mock, and logs each call's folder, mocks and Python prefix to a file outside the repo.
 AGENT = """\
 import json, os, sys
 if os.environ.get("EVALS_PLUS_PLUS_PROBE") == "mocks":
@@ -95,7 +96,8 @@ if os.environ.get("EVALS_PLUS_PLUS_PROBE") == "mocks":
     sys.exit(0)
 asked = json.load(sys.stdin)
 with open(os.environ["FIX_TEST_LOG"], "a") as log:
-    log.write(json.dumps({"cwd": os.getcwd(), "mocks": sorted(asked.get("mocks") or {})}) + "\\n")
+    mocks = sorted(asked.get("mocks") or {})
+    log.write(json.dumps({"cwd": os.getcwd(), "mocks": mocks, "prefix": sys.prefix}) + "\\n")
 answer = open("answer.txt").read().strip()
 print(json.dumps({"output": answer + " " + asked["input"], "tool_calls": []}))
 """
@@ -200,6 +202,15 @@ def test_outside_a_git_repo_the_count_refuses_before_anything_is_asked(
     assert calls(tmp_path) == []
 
 
+def test_with_no_saved_case_the_count_says_a_fix_is_checked_on_them(repo, monkeypatch, capsys):
+    for case in (repo / "evals" / "cases").glob("*.json"):
+        case.unlink()
+    assert run_cli(monkeypatch, "fix", "--count") == 2
+    assert capsys.readouterr().err.startswith(
+        "✗ No saved cases in evals/cases/ yet: a fix is checked on them. Nothing ran.\n"
+    )
+
+
 def test_the_copy_holds_the_files_git_sees_and_nothing_else(repo, monkeypatch, capsys):
     (repo / "new_module.py").write_text("x = 1\n")
     assert run_cli(monkeypatch, "fix", "--copy") == 0
@@ -218,6 +229,326 @@ def test_the_copy_holds_the_files_git_sees_and_nothing_else(repo, monkeypatch, c
         "new_module.py",
     ]
     assert git(repo, "status", "--porcelain") == "?? new_module.py\n"
+
+
+def set_command(repo: Path, command: list[str], ignore: str) -> None:
+    with (repo / ".gitignore").open("a") as f:
+        f.write(ignore + "\n")
+    cfg = json.loads((repo / "evals-plus-plus.json").read_text())
+    cfg["agent"]["command"] = command
+    (repo / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    commit_all(repo)
+
+
+def test_a_path_git_ignores_after_the_program_stops_the_copy_before_anything_is_copied(
+    repo, monkeypatch, capsys
+):
+    # A link to the built agent would let an edit in the copy change the real one, unasked.
+    (repo / "dist").mkdir()
+    shutil.copy2(repo / "agent.py", repo / "dist" / "agent.py")
+    set_command(repo, [sys.executable, "dist/agent.py"], "dist/")
+    before = tree(repo)
+    assert run_cli(monkeypatch, "fix", "--copy") == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err.startswith(
+        "✗ The agent's command names dist/agent.py, which git ignores, so the copy would not "
+        "hold it and a fix in the copy could not reach it. Nothing was copied.\n"
+    )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert not (repo / ".evals-plus-plus" / "try.json").exists()
+    assert run_cli(monkeypatch, "fix", "--prove") == 2
+    assert "No copy to prove yet." in capsys.readouterr().err
+    assert tree(repo) == before
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_the_count_refuses_as_the_copy_would_so_the_go_question_is_never_asked(
+    repo, tmp_path, monkeypatch, capsys
+):
+    (repo / "dist").mkdir()
+    shutil.copy2(repo / "agent.py", repo / "dist" / "agent.py")
+    set_command(repo, [sys.executable, "dist/agent.py"], "dist/")
+    assert run_cli(monkeypatch, "fix", "--count") == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err.startswith(
+        "✗ The agent's command names dist/agent.py, which git ignores, so the copy would not "
+        "hold it and a fix in the copy could not reach it. Nothing was copied.\n"
+    )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert calls(tmp_path) == []
+
+
+@pytest.mark.parametrize("step", ["--count", "--copy"])
+@pytest.mark.parametrize(
+    ("words", "ignore", "named"),
+    [
+        (["built.py"], "built.py", "built.py"),
+        (["agent.py", "--data=dist/x.json"], "dist/", "dist/x.json"),
+        (["agent.py", "--data", "dist/x.json"], "dist/", "dist/x.json"),
+    ],
+)
+def test_a_bare_file_name_or_a_flag_value_git_ignores_stops_the_fix_too(
+    repo, tmp_path, monkeypatch, capsys, step, words, ignore, named
+):
+    shutil.copy2(repo / "agent.py", repo / "built.py")
+    (repo / "dist").mkdir()
+    (repo / "dist" / "x.json").write_text("{}\n")
+    set_command(repo, [sys.executable, *words], ignore)
+    before = tree(repo)
+    assert run_cli(monkeypatch, "fix", step) == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err.startswith(
+        f"✗ The agent's command names {named}, which git ignores, so the copy would not "
+        "hold it and a fix in the copy could not reach it. Nothing was copied.\n"
+    )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert tree(repo) == before
+    assert calls(tmp_path) == []
+
+
+def test_words_that_name_no_path_the_copy_leaves_out_do_not_stop_the_fix(repo, monkeypatch):
+    words = ["agent.py", "answer.txt", ".", "./", "--mode=fast", "-v", "x" * 4000, "a\0b"]
+    set_command(repo, [sys.executable, *words], "")
+    assert run_cli(monkeypatch, "fix", "--count") == 0
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+
+
+CAFE = "café.txt"  # git lists names in this form; macOS also reads the decomposed one
+
+
+@pytest.mark.parametrize("step", ["--count", "--copy"])
+@pytest.mark.parametrize("words", [["Agent.py"], ["agent.py", "café.txt"]])
+def test_a_word_the_disk_reads_as_a_file_git_sees_does_not_stop_the_fix(
+    repo, monkeypatch, step, words
+):
+    # Where the disk tells the spellings apart, the word names no file, and that passes too.
+    (repo / CAFE).write_text("tracked\n")
+    set_command(repo, [sys.executable, *words], "")
+    assert run_cli(monkeypatch, "fix", step) == 0
+
+
+def test_another_file_spelled_like_a_tracked_one_but_for_case_still_stops_the_fix(
+    repo, monkeypatch, capsys
+):
+    if (repo / "AGENT.PY").exists():
+        pytest.skip("this disk ignores case, so Agent.py cannot be another file beside agent.py")
+    shutil.copy2(repo / "agent.py", repo / "Agent.py")
+    set_command(repo, [sys.executable, "Agent.py"], "Agent.py")
+    for step in ("--count", "--copy"):
+        assert run_cli(monkeypatch, "fix", step) == 2
+        assert capsys.readouterr().err.startswith(
+            "✗ The agent's command names Agent.py, which git ignores, so the copy would not "
+            "hold it and a fix in the copy could not reach it. Nothing was copied.\n"
+        )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+
+
+@pytest.mark.parametrize(("folder", "ignore"), [(".venv", ".venv/"), ("envs/py", "envs/")])
+def test_the_program_in_a_virtual_environment_git_ignores_is_linked_into_the_copy(
+    repo, monkeypatch, folder, ignore
+):
+    (repo / folder / "bin").mkdir(parents=True)
+    (repo / folder / "bin" / "python").symlink_to(sys.executable)
+    (repo / folder / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    (repo / Path(folder).parts[0] / "other.txt").write_text("not the agent's setting\n")
+    set_command(repo, [f"{folder}/bin/python", "agent.py"], ignore)
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+    link = repo / ".evals-plus-plus" / "try" / folder
+    assert link.is_symlink() and link.resolve() == (repo / folder).resolve()
+    assert not link.parent.is_symlink()
+    made = json.loads((repo / ".evals-plus-plus" / "try.json").read_text())
+    assert made["linked"] == [folder]
+    if folder != ".venv":
+        assert not (repo / ".evals-plus-plus" / "try" / "envs" / "other.txt").exists()
+
+
+@pytest.mark.parametrize("step", ["--count", "--copy"])
+def test_a_program_git_ignores_outside_a_virtual_environment_stops_the_fix(
+    repo, tmp_path, monkeypatch, capsys, step
+):
+    # A link to dist/ would let an edit in the copy change the real built agent, unasked.
+    (repo / "dist").mkdir()
+    (repo / "dist" / "agent").write_text("#!/bin/sh\n")
+    (repo / "dist" / "agent").chmod(0o755)
+    set_command(repo, ["dist/agent"], "dist/")
+    before = tree(repo)
+    assert run_cli(monkeypatch, "fix", step) == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err.startswith(
+        "✗ The agent's program dist/agent, which git ignores, is in no Python virtual "
+        "environment, so the copy would not hold it and a fix in the copy could not reach it. "
+        "Nothing was copied.\n"
+    )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert tree(repo) == before
+    assert calls(tmp_path) == []
+
+
+WHOLE = (
+    "a path given whole, so in the copy it still points at the real one and a write through it "
+    "would change it."
+)
+LEAVES = (
+    "outside this folder, so in the copy it points outside the copy and a write through it could "
+    "change a real file."
+)
+
+
+@pytest.mark.parametrize("step", ["--count", "--copy"])
+@pytest.mark.parametrize(
+    ("links", "said"),
+    [
+        ([("data", "{repo}/dist")], "data points to {repo}/dist, " + WHOLE),
+        ([("mine.txt", "{repo}/answer.txt")], "mine.txt points to {repo}/answer.txt, " + WHOLE),
+        ([("up", "../outside")], "up points to ../outside, " + LEAVES),
+        ([("back", "../repo/answer.txt")], "back points to ../repo/answer.txt, " + LEAVES),
+        ([("here", "."), ("up", "here/..")], "up points to here/.., " + LEAVES),
+        (
+            [("data", "dist")],
+            "data points to dist, which git ignores, so the copy would not hold it and a fix in "
+            "the copy could not reach it.",
+        ),
+    ],
+)
+def test_a_committed_link_that_points_past_the_copy_stops_the_fix_before_anything_is_copied(
+    repo, tmp_path, monkeypatch, capsys, step, links, said
+):
+    # Kept as it is in the copy, such a link lets a write in the copy change a real file.
+    (repo / "dist").mkdir()
+    (repo / "dist" / "x.json").write_text("{}\n")
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "x.json").write_text("{}\n")
+    for name, target in links:
+        os.symlink(target.format(repo=repo), repo / name)
+    set_command(repo, [sys.executable, "agent.py", links[-1][0]], "dist/")
+    before, outside = tree(repo), (tmp_path / "outside" / "x.json").read_bytes()
+    assert run_cli(monkeypatch, "fix", step) == 2
+    err = capsys.readouterr().err
+    assert err.startswith(f"✗ The link {said.format(repo=repo)} Nothing was copied.\n")
+    assert len(err.splitlines()) == 2
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert tree(repo) == before
+    assert (tmp_path / "outside" / "x.json").read_bytes() == outside
+    assert calls(tmp_path) == []
+
+
+def test_a_link_to_files_git_sees_in_this_folder_is_copied_as_it_is(repo, monkeypatch):
+    (repo / "sub").mkdir()
+    for name, target in [
+        ("alias.txt", "answer.txt"),
+        ("here", "."),
+        ("sub/back.txt", "../answer.txt"),
+        ("later.txt", "not-made-yet.txt"),
+    ]:
+        os.symlink(target, repo / name)
+    commit_all(repo)
+    assert run_cli(monkeypatch, "fix", "--count") == 0
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+    copy = repo / ".evals-plus-plus" / "try"
+    assert os.readlink(copy / "alias.txt") == "answer.txt"
+    assert os.readlink(copy / "sub" / "back.txt") == "../answer.txt"
+    assert (copy / "sub" / "back.txt").resolve() == (copy / "answer.txt").resolve()
+
+
+def a_real_venv(repo: Path) -> None:
+    venv.create(repo / ".venv", with_pip=False, symlinks=os.name != "nt")
+    set_command(repo, [".venv/bin/python", "agent.py"], ".venv/")
+
+
+@pytest.mark.parametrize(
+    ("with_venv", "links", "named"),
+    [
+        (True, [("notes.py", ".venv/../agent.py")], "notes.py"),
+        (True, [("notes.py", ".venv/bin/../../agent.py")], "notes.py"),
+        (False, [("a/b/c/top", "../../.."), ("w", "a/b/c/top/../../{up}/repo/agent.py")], "w"),
+        (False, [("up", "sub/.."), ("back", "up/../repo/agent.py")], "back"),
+    ],
+)
+def test_a_link_that_resolves_outside_the_copy_once_copied_removes_the_copy(
+    repo, tmp_path, monkeypatch, capsys, with_venv, links, named
+):
+    # In the repo each resolves to a file git sees; in the copy another link leads it out.
+    up = tmp_path.name
+    (repo / up / "repo").mkdir(parents=True)
+    (repo / up / "repo" / "agent.py").write_text("a real file the copy leaves out\n")
+    (repo / "sub").mkdir()
+    (repo / "sub" / "k.txt").write_text("x\n")
+    (repo / "a" / "b" / "c").mkdir(parents=True)
+    (repo / "a" / "b" / "c" / "k.txt").write_text("x\n")
+    set_command(repo, [sys.executable, "agent.py"], f"{up}/")
+    if with_venv:
+        a_real_venv(repo)
+    assert run_cli(monkeypatch, "fix", "--copy") == 0  # an earlier copy, gone with this one
+    for name, target in links:
+        os.symlink(target.format(up=up), repo / name)
+    commit_all(repo)
+    before = tree(repo)
+    capsys.readouterr()
+    assert run_cli(monkeypatch, "fix", "--copy") == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    target = dict(links)[named].format(up=up)
+    assert said.err.startswith(
+        f"✗ The link {named} points to {target}, which from the copy resolves outside it, so a "
+        "write through it could change a real file. The copy was removed.\n"
+    )
+    assert len(said.err.splitlines()) == 2
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert not (repo / ".evals-plus-plus" / "try.json").exists()
+    assert run_cli(monkeypatch, "fix", "--prove") == 2
+    assert "No copy to prove yet." in capsys.readouterr().err
+    assert tree(repo) == before
+    assert git(repo, "status", "--porcelain") == ""
+    assert (repo / ".venv" / "pyvenv.cfg").is_file() == with_venv
+    assert calls(tmp_path) == []
+
+
+def test_the_copy_keeps_the_environment_and_links_among_your_files_that_stay_inside_it(
+    repo, monkeypatch
+):
+    a_real_venv(repo)
+    (repo / "sub").mkdir()
+    for name, target in [
+        ("alias.txt", "answer.txt"),
+        ("chain.txt", "alias.txt"),
+        ("here", "."),
+        ("sub/root", ".."),
+        ("sub/back.txt", "../answer.txt"),
+        ("up", "sub/.."),
+        ("gone.txt", "missing.txt"),
+        ("loop", "loop"),
+    ]:
+        os.symlink(target, repo / name)
+    commit_all(repo)
+    before = tree(repo)
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+    copy = repo / ".evals-plus-plus" / "try"
+    assert (copy / ".venv").is_symlink()
+    for name in ("chain.txt", "sub/root/answer.txt", "up/sub/back.txt"):
+        with (copy / name).open("a") as f:
+            f.write("written in the copy\n")
+    assert (copy / "answer.txt").read_text() == "bad\n" + "written in the copy\n" * 3
+    assert tree(repo) == before
+
+
+def test_a_real_virtual_environment_runs_the_agent_in_the_copy_end_to_end(
+    repo, tmp_path, monkeypatch, capsys
+):
+    venv.create(repo / ".venv", with_pip=False, symlinks=os.name != "nt")
+    set_command(repo, [".venv/bin/python", "agent.py"], ".venv/")
+    assert prove(repo, monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "       break-drops-a-fact-it-was-given-01     ✗✗      ✓✓      fixed" in out
+    logged = calls(tmp_path)
+    copy = os.path.realpath(repo / ".evals-plus-plus" / "try")
+    assert [c["cwd"] for c in logged][4:] == [copy] * 6
+    assert {os.path.realpath(c["prefix"]) for c in logged} == {os.path.realpath(repo / ".venv")}
+    assert run_cli(monkeypatch, "fix", "--apply") == 0
+    assert git(repo, "status", "--porcelain") == " M answer.txt\n"
 
 
 def prove(repo: Path, monkeypatch, fixed: bool = True) -> int:
@@ -321,6 +652,39 @@ def test_apply_writes_the_fix_unstaged(repo, monkeypatch, capsys):
     assert git(repo, "diff", "--cached") == ""
     assert run_cli(monkeypatch, "fix", "--apply") == 0
     assert "The fix is already in answer.txt. Nothing changed." in capsys.readouterr().out
+
+
+def test_a_committed_compiled_file_is_in_neither_side_of_the_fix(repo, monkeypatch, capsys):
+    (repo / "vendor" / "__pycache__").mkdir(parents=True)
+    (repo / "vendor" / "helper.pyc").write_bytes(b"\x00compiled")
+    (repo / "vendor" / "__pycache__" / "helper.cpython-313.pyc").write_bytes(b"\x00cached")
+    git(repo, "add", "-f", "vendor")
+    commit_all(repo)
+    assert git(repo, "ls-files", "vendor").split() == [
+        "vendor/__pycache__/helper.cpython-313.pyc",
+        "vendor/helper.pyc",
+    ]
+    assert prove(repo, monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "The fix · answer.txt · 1 addition, 1 removal" in out, out
+    assert "helper" not in out
+    assert run_cli(monkeypatch, "fix", "--apply") == 0
+    assert capsys.readouterr().out.startswith(
+        "Applied the fix to answer.txt: 1 addition, 1 removal."
+    )
+    assert git(repo, "status", "--porcelain") == " M answer.txt\n"
+
+
+def test_the_copy_line_counts_every_file_copied_compiled_ones_too(repo, monkeypatch, capsys):
+    (repo / "vendor" / "__pycache__").mkdir(parents=True)
+    (repo / "vendor" / "helper.pyc").write_bytes(b"\x00compiled")
+    (repo / "vendor" / "__pycache__" / "helper.cpython-313.pyc").write_bytes(b"\x00cached")
+    git(repo, "add", "-f", "vendor")
+    commit_all(repo)
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+    assert capsys.readouterr().out.startswith("copy  .evals-plus-plus/try/ · 7 files")
+    copy = repo / ".evals-plus-plus" / "try"
+    assert sum(p.is_file() for p in copy.rglob("*")) == 7
 
 
 def test_apply_refuses_when_the_file_changed_since_the_copy(repo, monkeypatch, capsys):
@@ -478,7 +842,7 @@ def question_rows(count_text: str, agent: str = "shoe-shop-support") -> list[str
             break
         block.append(line)
     return [
-        f"Try a fix on a copy of your repo, then prove it: {calls_} calls to {agent}?",
+        f"Try a fix on a copy of your repo, then check it: {calls_} calls to {agent}?",
         "",
         *block,
     ]
@@ -509,7 +873,7 @@ def test_the_fix_question_shows_its_count_at_80_by_24(target):
     question = question_rows(plain(fix.count_screen(Look(), view)))
     assert (
         question[0]
-        == "Try a fix on a copy of your repo, then prove it: 106 calls to shoe-shop-support?"
+        == "Try a fix on a copy of your repo, then check it: 106 calls to shoe-shop-support?"
     )
     assert rows_at(question, 78) <= 10, question
     assert not [line for line in question if "TO FIX" in line]

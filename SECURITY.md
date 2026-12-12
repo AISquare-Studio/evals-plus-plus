@@ -36,10 +36,18 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   removed at the end of the round.
 - `evals/cases/break-<entry>-<nn>.json`: each break you keep. These sit outside
   `.evals-plus-plus/`, so git sees them: they are your evals now, to commit or not.
+- `test_evals_plus_plus.py`, `test_evals_plus_plus_deepeval.py` or
+  `test_evals_plus_plus_langsmith.py` in the folder of your first pytest, DeepEval or LangSmith
+  test file, or `evals-plus-plus.tests.yaml` beside your promptfoo config: the breaks you keep,
+  when a break round found those tests (`evals++ keep --write` writes the same file). From then
+  on each run of your suite calls your agent once for each kept case, as `evals-plus-plus.json`
+  says, outside any round: a tool with a mock gets its mock, a tool with none runs for real, and
+  nothing checks the mocks first or stops on a tool the list does not hold. promptfoo runs its
+  file only once you add it to your config.
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
   agent that has none.
 - `.evals-plus-plus/held-back/round-<n>.json`: after you keep a break, 2 more inputs for each
-  failure mode kept, for `fix` to prove a fix on. A separate helper drafts them, a plug-in
+  failure mode kept, for `fix` to check a fix on. A separate helper drafts them, a plug-in
   subagent with only the Bash and Write tools, so the conversation that writes a fix never
   holds them. Their inputs are never printed or saved anywhere else; the result files of their
   runs are removed. Keeping them from the fix is a rule, not a sandbox: Claude could read this
@@ -48,17 +56,43 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
 - For `/evals-plus-plus fix`, after its Go: `.evals-plus-plus/try/`, a copy of the files git
   lists (`git ls-files`, tracked and new but not ignored), `.evals-plus-plus/try.json`, each
   copied file's hash, and `.evals-plus-plus/fixes/<fix id>.json`, each proof's counts, verdicts,
-  diff and changed files. A path the agent's command names that git ignores, such as `.venv`, is
-  linked into the copy, not copied. Your own files change only on your yes to "Apply the fix",
-  and only if they did not change since the copy was made.
+  diff and changed files. When the program the agent's command runs is in a Python virtual
+  environment that git ignores (a folder that holds `pyvenv.cfg`, such as `.venv`), that folder
+  is linked into the copy, not copied, so a write inside that link changes your real one. `fix`
+  checks the paths inside this folder that the command names, each word by itself and what follows
+  a word's first `=`: any such path that git ignores, other than the environment's program, stops
+  `fix` at the count, before it asks anything, and `--copy` before anything is copied, since a fix
+  in the copy could not reach it: a program outside a virtual environment, such as `dist/agent`,
+  or a later word, such as `built.py`, `dist/agent.py` or `--data=dist/x.json`. A path given whole
+  (from `/`), one with `..`, one inside `sh -c`, and one inside a longer word, such as
+  `-ddist/x.json`, are not checked; the agent in the copy reaches a path given whole just as it
+  does in your repo, and one with `..` from `.evals-plus-plus/try/`, so a write through either can
+  change a real file. A link among the files git lists stops `fix` the same way when it points to
+  a path given whole (from `/`), out of this folder through `..`, or into a file or folder git
+  ignores, since the copy keeps a link as it is. Right after `--copy` makes the copy, it resolves
+  each link in the copy that it can, but the virtual environment's own, and when one leads outside
+  the copy, as `notes.py -> .venv/../agent.py` does through the environment's folder, it removes the
+  copy, following no link, and stops in one line. A chain of links whose path in the copy is longer
+  than the system's path limit (1,024 bytes on macOS) is not resolved to its end, so this check does
+  not catch it, and a write through it can change a real file. A link to the folder that holds the
+  virtual environment, such as `current -> app` with `app/.venv` ignored and the command
+  `current/.venv/bin/python agent.py`, makes `--copy` refuse on the link to the environment that
+  `fix` itself made, which is safe but needless: name the folder itself in the command, as in
+  `app/.venv/bin/python agent.py`. Apart from the virtual environment's link, the paths the command
+  gives whole or with `..`, a chain of links longer than the path limit, and a path the agent's own
+  code writes outside the copy (the copy is a folder, not a sandbox), your own files change only on
+  your yes to "Apply the fix", and only if they did not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or
 `evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names, counts,
 verdicts, builds, tool names, each step's pass counts and next steps: no answer, no input and no
-text a check saw. Each is written beside the old one and then swapped in, so a link in its place is
-replaced, never written through. `--commit` also adds one commit to the local branch
-`evals-plus-plus/report`.
+text a check saw. Evals++ knows its own files by a comment line in `report.html`, `badge.svg` and
+`AGENTS.md`, and by `"tool": "evals-plus-plus"` in `canvas.json`. When `canvas.json`,
+`report.html` or `badge.svg` is there and is not Evals++'s, a link included, none of the four is
+written: one line names it, and the command exits 2. Each is written beside the old one and then
+swapped in, so a write never goes through a link. `--commit` also adds one commit to the local
+branch `evals-plus-plus/report`.
 
 The same write puts two files in `.evals-plus-plus/`, which git ignores: `report.html`, which does
 hold each case's input, the agent's answers and the text each failed check saw, and the fix's diff

@@ -20,8 +20,17 @@ def test_fix_and_fix_n_are_commands_of_both_skills():
         assert (
             "- `fix`, or `fix` and a number: try a fix on a copy of the repo and prove it." in body
         )
-        assert "/evals-plus-plus fix [n]         tries a fix on a copy and proves it." in body
+        assert "/evals-plus-plus fix [n]         tries a fix on a copy and checks it." in body
     assert "fix [n]" in split_skill(SKILLS[1])[0]["argument-hint"]
+
+
+def test_the_line_printed_before_the_proof_says_the_fix_is_checked_in_both_skills():
+    for skill in SKILLS:
+        body = split_skill(skill)[1]
+        assert "6. Print `Checking it: <N> calls to <agent>.`" in body
+        assert "Proving it" not in body
+    security = (PLUGIN.parent.parent / "SECURITY.md").read_text(encoding="utf-8")
+    assert "for `fix` to check a fix on." in security
 
 
 def test_the_call_count_comes_first_and_the_files_change_only_on_the_apply_yes():
@@ -29,7 +38,7 @@ def test_the_call_count_comes_first_and_the_files_change_only_on_the_apply_yes()
         FIX.index("**Evals++** · fix · counting the calls"),
         FIX.index("scripts/evals-plus-plus fix --count`. It runs nothing."),
         FIX.index("header `Fix?`"),
-        FIX.index("question: the line `Try a fix on a copy of your repo, then prove it: <N> calls"),
+        FIX.index("question: the line `Try a fix on a copy of your repo, then check it: <N> calls"),
         FIX.index("scripts/evals-plus-plus fix --copy`"),
         FIX.index("Change files under `.evals-plus-plus/try/` only"),
         FIX.index("scripts/evals-plus-plus fix --prove`"),
@@ -83,9 +92,19 @@ def test_the_proof_shows_the_engines_verdicts_and_never_its_own():
 
 def test_every_fix_template_ends_with_sent_nothing():
     blocks = [b for b in re.findall(r"~~~markdown\n(.*?)~~~", FIX, re.S) if "sent" in b]
-    assert len(blocks) == 4
+    assert len(blocks) == 5
     for block in blocks:
         assert block.strip().splitlines()[-1].strip() == "Evals++ sent nothing."
+
+
+def test_not_now_prints_its_fixed_lines_and_no_word_on_the_proof():
+    step = FIX[FIX.index("On `Not now` or `n`") : FIX.index("\n9. ")]
+    assert "print this, and nothing else, and stop: no word of your own on what the proof" in step
+    [block] = re.findall(r"~~~markdown\n(.*?)~~~", step, re.S)
+    assert [line.strip() for line in block.strip().splitlines()] == [
+        "The fix was not applied. The copy stays in .evals-plus-plus/try/.",
+        "Evals++ sent nothing.",
+    ]
 
 
 def test_the_fix_never_changes_the_config_or_the_cases():
@@ -188,3 +207,10 @@ def test_the_helper_drafts_held_back_inputs_like_the_breaks_that_broke():
     )
     assert body.count(line) == 1
     assert body.index(line) < body.index("one Write call to `write_to`")
+
+
+def test_the_readme_says_a_fix_is_checked_and_each_link_reaches_its_section():
+    readme = (PLUGIN.parent.parent / "README.md").read_text()
+    assert "\n## Fix it, and check it\n" in readme
+    assert "and prove it" not in readme and "#fix-it-and-prove-it" not in readme
+    assert readme.count("](#fix-it-and-check-it)") == 3

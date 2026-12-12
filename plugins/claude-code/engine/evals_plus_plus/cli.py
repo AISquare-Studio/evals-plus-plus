@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run,
 from evals_plus_plus.look import Look
 
 FLAGS = {
-    "run": {"--cases", "--json", "--no-color", "--exit-zero"},
+    "run": {"--cases", "--json", "--no-color", "--exit-zero", "--base", "--max-calls"},
     "catalogue": {"--json", "--no-color"},
     "report": {"--json", "--no-color", "--write", "--commit", "--run"},
 }
@@ -93,6 +94,26 @@ def _main() -> int:
         if [a for a in rest if a != "--no-color"]:
             return _refuse("evals++ agent takes nothing after it.", no_color)
         return agent_command(no_color)
+    if command == "first":
+        # The first round's one question, so it is not on the help screen.
+        from evals_plus_plus.first import first
+
+        return first([a for a in rest if a != "--no-color"], no_color)
+    if command == "wire":
+        # The first round's write of evals-plus-plus.json, on its one Go.
+        from evals_plus_plus.first import wire
+
+        return wire([a for a in rest if a != "--no-color"], no_color)
+    if command == "test-call":
+        # The first round's one call before its round, on the same Go.
+        from evals_plus_plus.first import test_call
+
+        return test_call([a for a in rest if a != "--no-color"], no_color)
+    if command == "round-card":
+        # The first round's scorecard, before its save question.
+        from evals_plus_plus.first import round_card
+
+        return round_card([a for a in rest if a != "--no-color"], no_color)
     if command == "keep":
         # The skill's save step for a repo with evals of its own, so not on the help screen.
         return _keep([a for a in rest if a != "--no-color"], no_color)
@@ -101,11 +122,15 @@ def _main() -> int:
     if command == "hold-back":
         # The break round's helper's own step, so it is not on the help screen.
         return _hold_back(rest, no_color)
+    if command == "complaint":
+        # The skill's complaint round's own steps, so not on the help screen.
+        return _complaint(rest, no_color)
     if command not in FLAGS:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
     write = commit = False
     run_file = None
+    base, max_calls = None, None
     while rest:
         flag = rest.pop(0)
         if flag not in FLAGS[command]:
@@ -126,6 +151,17 @@ def _main() -> int:
             if not rest or rest[0].startswith("--"):
                 return _refuse("--run needs a result file after it.", no_color)
             run_file = rest.pop(0)
+        elif flag == "--base":
+            if not rest or not rest[0] or rest[0].startswith("--"):
+                said = (
+                    "--base needs a file after it: the --json output of a run on the base branch."
+                )
+                return _refuse(said, no_color)
+            base = rest.pop(0)
+        elif flag == "--max-calls":
+            if not rest or not re.fullmatch("[0-9]+", rest[0]):
+                return _refuse("--max-calls needs a whole number of calls after it.", no_color)
+            max_calls = int(rest.pop(0))
     if command == "catalogue":
         return catalogue(as_json, no_color)
     if command == "report":
@@ -137,7 +173,7 @@ def _main() -> int:
             said = "evals++ report --run goes alone: it only prints. Nothing ran."
             return save.refuse(said, no_color)
         return report(as_json, no_color, write, commit, run_file)
-    return run(case_dir, as_json, no_color, exit_zero)
+    return run(case_dir, as_json, no_color, exit_zero, base, max_calls)
 
 
 # `evals++ fix` takes one step at a time: the skill runs them in this order, around its questions.
@@ -174,3 +210,30 @@ def _hold_back(rest: list[str], no_color: bool) -> int:
     if len(words) != 2 or words[0] not in HOLD_BACK_STEPS:
         return _refuse("evals++ hold-back takes --brief or --keep, then a round number.", no_color)
     return HOLD_BACK_STEPS[words[0]](words[1])
+
+
+COMPLAINT_STEPS = {"--check": "check", "--result": "result"}
+
+
+def _complaint(rest: list[str], no_color: bool) -> int:
+    from evals_plus_plus import complaint
+
+    words = [a for a in rest if a != "--no-color"]
+    # The reads before Go, so they write nothing.
+    if words == ["--agent"]:
+        return complaint.agent_name(no_color)
+    if words == ["--modes"]:
+        return complaint.modes(no_color)
+    if len(words) == 2 and words[0] == "--mode" and not words[1].startswith("-"):
+        return complaint.mode(words[1], no_color)
+    # Before anything can refuse, so a user's words never sit in a folder git sees.
+    complaint.ignore_home()
+    if words == ["--home"]:
+        return complaint.home(no_color)
+    if len(words) != 2 or words[0] not in COMPLAINT_STEPS or words[1].startswith("-"):
+        said = (
+            "evals++ complaint takes --agent, --modes, --mode and a key, --home, --check and a "
+            "drafts file, or --result and a result file."
+        )
+        return _refuse(said, no_color)
+    return getattr(complaint, COMPLAINT_STEPS[words[0]])(words[1], no_color)

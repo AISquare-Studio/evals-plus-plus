@@ -6,6 +6,68 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **`/evals-plus-plus` with nothing after it runs the whole first round.** It finds the agent
+  (and asks which one when there are several), then asks one question before it writes or calls
+  anything: what Go writes to wire the agent, the command each call runs, the tools it mocks and
+  the ones it runs for real with their reason, the repo's own evals, the drafted inputs by
+  failure mode and the call count. `Go` is the one yes for the wiring, its test call and the
+  round; `Change something` asks break's own questions one at a time; `Stop` writes and calls
+  nothing. After the round, the scorecard, then one question: `Save both` saves the confirmed
+  failures (in your suite's format too, as break does) and the report, `Choose` opens break's tick
+  boxes and then the report question, and `Save nothing` writes nothing. The scorecard's Next
+  lines come from the round: a step it broke reads `<step>: <n> broke this round, not saved
+  yet`. The agent takes the name the scorecard gives it. Seen in live sessions on copies of the
+  sample, `Change something`, Esc and `Save nothing` included. A chat message between the
+  question and `Go` ends the skill's grant, so Claude Code asks before each step after it: type
+  the command again instead.
+- **The analysis is `/evals-plus-plus scan`.** It is the same analysis, word for word.
+
+### Added
+
+- `evals++ first`, the first round's question. It reads the config break would write, given as
+  an argument, or `evals-plus-plus.json` once the agent is wired, writes nothing and calls
+  nothing, and cuts the drafts so the question stays under 1,900 characters and inside 80
+  columns with up to 25 drafts. A round too big for one question is refused before it is asked,
+  with how many inputs fit.
+- `evals++ wire`, which writes `evals-plus-plus.json` on the first round's Go, never over one
+  that is there, and `evals++ test-call`, the one call that checks the wiring, with the mock check
+  first. Both run through the plug-in's launcher, so Claude Code does not ask again after Go.
+  `first` and `wire` refuse a link named `evals-plus-plus.json`, a dangling one included.
+- `evals++ round-card <result file>`, the first round's scorecard before its save question:
+  `report --run`'s, with its Next lines drawn from what the round found.
+- An agent that needs the wrapper break can write is not wired by the first round: it writes
+  nothing and names `/evals-plus-plus break <agent>`.
+- **`evals++ run --base FILE`: a run as a gate against the base branch.** FILE is the `--json`
+  output of a run on the base branch. The run exits 1 only when a case that did not break there
+  fails both runs now, or when any case leaks or makes a forbidden call, as before. A case still
+  failing, a flip, a case the base did not have and one this run did not run are named with
+  counts, above the results file and under `against_base` in `--json`, and do not fail it. A
+  base file that cannot be read, is not that output, or shares no case with this run is exit 2,
+  before any call. README, "Use it as a gate". Not tested in CI yet.
+- **`evals++ run --max-calls N`.** A run that needs more than N calls to your agent is exit 2,
+  before any call, and says how many it needs.
+- **Paste a complaint.** `/evals++` followed by a user's complaint or conversation, or
+  `/evals++ complaint <text>`, makes it one case: the input, what the agent should have done,
+  and the failure mode it fits, or a check of its own when none fits. When the text cannot be
+  tested as it is, one question asks for what is missing. Then 5 to 8 inputs like it, with
+  made-up details, run twice each after one `Go?` question with the call count. The end says
+  first what happened to the complaint's case (`did not fail in 2 runs` is not saved, and a flip
+  is named and not saved), keeps the failures on one yes as a break round does, and offers `fix`
+  with its call count. The pasted text stays in `.evals-plus-plus/`, which git ignores, until
+  you keep a case: its ignore file is made after `Go` and before the drafts, so a round that
+  stops leaves nothing git sees. The `Go?` question ends with the case and the call count, so
+  they show at 80 by 24, and names the agent as `evals-plus-plus.json` wires it. Seen live on
+  copies of the sample; not tested yet on a real agent or in a repo with tests of its own.
+- `evals++ complaint --check <drafts file>` and `evals++ complaint --result <result file>`, the
+  skill's own steps, so not on the help screen, with `--agent` (the wired agent's name),
+  `--modes` and `--mode <key>` (the failure library in short reads), and `--home` (the drafts
+  folder, which git ignores, made before anything is written there). `--check` refuses, before any call, a round out
+  of shape: the complaint's case not first or with no `should`, fewer than 5 or more than 8
+  inputs like it, one from another failure mode, or a drafts file outside
+  `.evals-plus-plus/drafts/`. `--result` reads the run's result file and calls nothing.
+
 ## [0.3.0]
 
 ### Changed
@@ -57,9 +119,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **`/evals-plus-plus fix`: a fix tried on a copy, proved, and applied only on a yes.** It says
+- **`/evals-plus-plus fix`: a fix tried on a copy, checked, and applied only on a yes.** It says
   the call count first and asks. It copies the files git sees into `.evals-plus-plus/try/`
-  (tracked and new, never ignored ones), and Claude writes the fix there only. The engine then
+  (tracked and new, never ignored ones), and Claude writes the fix there only. When the
+  agent's program is in a Python virtual environment that git ignores (a folder that holds
+  `pyvenv.cfg`, such as `.venv`), that folder is linked in, not copied. `fix` checks the paths
+  inside the folder that the command names, each word by itself and what follows a word's
+  first `=`: any such path that git ignores, other than the environment's program, stops `fix`
+  at the count, before it asks, in one line that says a fix in the copy could not reach it: a
+  program outside a virtual environment, such as `dist/agent`, or a later word, such as
+  `built.py`, `dist/agent.py` or `--data=dist/x.json`. A path the command gives whole (from
+  `/`), with `..`, inside `sh -c` or inside a longer word is not checked. A link among the files
+  git sees stops it the same way when it points to a path given whole, out of the folder
+  through `..`, or into a file or folder git ignores, since the copy keeps a link as it is.
+  Once the copy is made, `fix` resolves each link in it that it can, and one that resolves
+  outside it, such as one through the virtual environment's folder, removes the copy and stops
+  `fix` in one line. A chain of links longer than the system's path limit (1,024 bytes on macOS)
+  is not caught.
+  Python's compiled files (`.pyc`, and any file in `__pycache__`) are in neither side of the
+  fix, so the diff never shows one and `--apply` never changes or removes one. The engine then
   runs the held-back cases twice on the agent as it is and twice on the copy, and the saved
   cases twice on the copy, their before taken from their newest run, with the agent's command
   in the copy as its working folder and every mock on. Each case gets one verdict: `fixed`,
@@ -134,14 +212,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the cases with no owner or left out of the latest run), `evals/report.html` (one page that
   loads nothing), `evals/badge.svg` (`<p>/<n> passed both runs` for the latest run, or `not run
   yet`) and the entry file `evals/AGENTS.md`, or `evals/EVALS_PLUS_PLUS.md` beside an `AGENTS.md`
-  that Evals++ did not write. None of them holds an answer, an input or what a check saw. `--commit`
+  that Evals++ did not write. When `evals/report.html`, `evals/canvas.json` or `evals/badge.svg` is
+  there and Evals++ did not write it, a link included, nothing is saved: one line names it, exit 2,
+  and the file stays as it was. The report and the badge carry a comment line that marks them as
+  Evals++'s; 0.2.0 wrote none of these three names, so an upgrade saves its first report. In
+  Claude Code, the `Report` question's two save options say so (not seen live yet). None of the
+  four holds an answer, an input or what a check saw. `--commit`
   then puts `evals/` on the local branch `evals-plus-plus/report`, as one commit on HEAD, and prints
   the push command; nothing is pushed. In Claude Code the analysis is told to show the scorecard
   once an agent is wired (in its reply, not seen live yet), a break round ends with its own
   scorecard, whole in Claude's reply, with one fix line for the agent's own code under it in place
   of each hint, and after that analysis, a break round or a run one question offers to save the
-  report and put it on the branch (seen in Claude Code after an analysis and a break round; after a
-  run, not tested live yet).
+  report and put it on the branch (seen in Claude Code after an analysis, a break round and a
+  run).
   `evals++ --help` lists `report`.
 - A result file keeps each case's number, input and catalogue entry, so a round's scorecard can
   show its inputs after its drafts file is gone. Result files stay in `.evals-plus-plus/runs/`,
@@ -277,15 +360,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   yet). With none found it is one line, and kept breaks go in `evals/cases/` as before.
 - **Kept breaks in your own format, and in `evals/cases/`.** `evals++ keep <drafts file> <case>
   ...` prints one diff and writes only with `--write`: a new file of ours beside your tests, and
-  the same cases in `evals/cases/`, so `run` and `fix` see them. For pytest, DeepEval or
+  the same cases in `evals/cases/`, so `run` and `fix` see them. Once that file is there, each
+  run of your suite calls your agent once for each kept case, outside any round: a tool with a
+  mock gets its mock, and a tool with none runs for real, as the file's own docstring, README and
+  SECURITY say. For pytest, DeepEval or
   LangSmith's pytest plugin it is a Python test file, each test marked
   `xfail(strict=False, raises=AssertionError)` with a one-line reason: while a case fails it shows
   as xfailed; it may pass now and then, since the agent's answers vary, and that shows as XPASS
   without failing your suite; any other error, such as the agent not starting, fails it. A pass
-  there does not prove a fix: `/evals++ fix` does, over repeated runs. For promptfoo, which has no
-  such mark, it is a YAML list of test cases that stays out of your config until you add the line
-  it names, fitted to your config's shape; then each shows red while it fails. It writes only
-  cases the round's result file confirms, changes none of your files, and gives a later round's
+  there does not prove a fix: `/evals++ fix` is what checks one, run by run. For promptfoo, which
+  has no such mark, it is a YAML list of test cases that stays out of your config until you add
+  the line it names, fitted to your config's shape; then each shows red while it fails. It writes
+  only cases the round's result file confirms, changes none of your files, and gives a later round's
   case the next number when its name already holds another input. The pytest file was run on the
   sample; promptfoo, DeepEval and LangSmith were not installed or run, so their files are checked
   against the documented shape only.

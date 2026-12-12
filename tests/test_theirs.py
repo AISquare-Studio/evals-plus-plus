@@ -192,7 +192,7 @@ def test_on_the_yes_pytest_gets_a_file_of_known_failures_that_keeps_its_suite_gr
         "Each is marked xfail: while it fails, it shows as xfailed, not as a failure.",
         "It may pass now and then, as the agent's answers vary: XPASS, not a failure.",
         "An error, such as the agent not starting, fails your suite.",
-        "/evals++ fix is what proves a fix, over repeated runs.",
+        "/evals++ fix is what checks a fix, run by run.",
         "Run them in your suite: pytest tests/test_evals_plus_plus.py",
         "Evals++ sent nothing.",
     ]
@@ -352,7 +352,7 @@ def test_promptfoo_gets_a_yaml_list_in_its_own_var_name_and_its_config_is_left_a
         "To run them, add this line under tests: in promptfooconfig.yaml:",
         "  - file://evals-plus-plus.tests.yaml",
         "Then each shows red while it fails. It may pass now and then: answers vary.",
-        "/evals++ fix is what proves a fix, over repeated runs.",
+        "/evals++ fix is what checks a fix, run by run.",
         "Run them in your suite: npx promptfoo eval",
         "Evals++ sent nothing.",
     ]
@@ -686,3 +686,26 @@ def test_the_line_to_add_fits_the_shape_of_their_promptfoo_config(
             "file://tests.yaml",
             "file://evals-plus-plus.tests.yaml",
         ]
+
+
+def test_the_kept_file_says_only_a_tool_with_a_mock_stays_mocked():
+    head = " ".join(theirs.PY_HEAD.split())
+    assert "with its mocks, so each tool with a mock stays mocked." in head
+    assert "a tool that changes something stays mocked" not in head
+
+
+@pytest.mark.parametrize(
+    ("doc", "title"),
+    [
+        ("README.md", "What it does to your code and your data"),
+        ("SECURITY.md", "What Evals++ keeps, runs and sends"),
+    ],
+)
+def test_each_inventory_lists_the_file_keep_writes_beside_their_tests(doc, title):
+    text = (Path(__file__).resolve().parent.parent / doc).read_text()
+    part = text.split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
+    part = " ".join(part.split())
+    for name in suites.OURS.values():
+        assert f"`{name}`" in part, name
+    assert "each run of your suite calls your agent once for each kept case" in part
+    assert "a tool with a mock gets its mock" in part and "a tool with none runs for real" in part
