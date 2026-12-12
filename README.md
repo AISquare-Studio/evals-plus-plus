@@ -8,7 +8,7 @@ You do not need to set up evals first. Start from the moment you are in:
 
 | When | Type | What you get |
 |---|---|---|
-| A user says your agent got something wrong | Once break has wired your agent, save what they wrote as a case in `evals/cases/` ([a case's shape](#how-it-decides-what-is-a-break)), then `/evals++ run`, then `/evals++ fix` | Whether it fails both runs on your machine, then a fix tried on a copy and checked on your saved cases before you say yes. Evals++ does not read a pasted message yet. |
+| A user says your agent got something wrong | Once your agent is wired, `/evals++` followed by what they wrote ([Paste a complaint](#paste-a-complaint)), then `/evals++ fix` | Their complaint as one case, with 5 to 8 inputs like it, each run twice: whether it fails both runs on your machine. One yes keeps the failures as cases, then a fix tried on a copy and checked before you say yes. |
 | You changed a prompt, a tool or the model | `/evals++ run` | Your saved cases, each run twice, and what regressed since the run before. |
 | You wonder what your agent gets wrong | `/evals++`, with nothing after it | It finds your agent and asks one question: what it will write to wire it, the tools it mocks, the inputs it drafted and the call count. On your yes it wires and breaks your agent with about 20 hard everyday inputs, each run twice, then shows a scorecard: what failed both runs, the step that broke and a one-line fix. One more yes saves the failures as cases and the report. |
 | Someone who answers for the risk asks "is it tested?" | Yes to the report question after a round or a run, or `evals++ report --write` in a terminal | `evals/report.html`, one page that loads nothing and opens in plain words: what was tested, what failed, the fixes tried, and what was not tested, with how many passed both runs. It holds names, counts and verdicts, never an input or an answer. |
@@ -28,6 +28,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - [What you type](#what-you-type)
 - [What you will see](#what-you-will-see)
 - [The first round](#the-first-round)
+- [Paste a complaint](#paste-a-complaint)
 - [Fix it, and check it](#fix-it-and-check-it)
 - [The report](#the-report)
 - [Already have evals?](#already-have-evals)
@@ -113,6 +114,8 @@ Then type these in Claude Code, one at a time:
 
 The first is the whole first round: it finds the agent, asks one question, sends it about 20 hard inputs on your yes, shows the scorecard and asks once more before it saves anything. The sample comes wired, with its `evals-plus-plus.json`; to see the first round wire it too, delete that file from your copy before you start Claude Code. The second runs the saved cases, the ones you just kept included. The third tries a fix on a copy and checks it: it needs the git repo that `git init` made, since it copies the files git sees, and after your yes git shows its change. The fourth shows where the sample's evals stand, and calls nothing. `/evals-plus-plus break agent` is the round on its own, with a question for each step.
 
+Once the sample is wired, paste a user's complaint after the command, such as the one in [Paste a complaint](#paste-a-complaint), and it becomes a case.
+
 ## What you type
 
 Start Claude Code in your repo and type one of these:
@@ -124,6 +127,7 @@ Start Claude Code in your repo and type one of these:
 | `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them as eval cases, each with a one-line fix. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases, each twice. | 2 per case |
 | `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and checks it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and check it](#fix-it-and-check-it). | 2 per saved case, 4 per held-back case |
+| `/evals-plus-plus <complaint>` | Reads a user's complaint as one case, drafts 5 to 8 inputs like it, and asks before it runs them. One yes keeps what failed both runs. See [Paste a complaint](#paste-a-complaint). | 2 per input, about 14 |
 
 `/evals++` is the same command, shorter. In Claude Code's command list it shows as `evals-plus-plus:evals++`. Only you can start Evals++: Claude does not start it on its own.
 
@@ -229,6 +233,26 @@ After the round, the scorecard in Claude's reply, then one more question:
 The scorecard's Next lines come from the round, since none of it is saved yet: a step it broke reads `refund: 5 broke this round, not saved yet`, never `no case reaches it` (seen on this build).
 
 Only confirmed failures are saved: those that failed both runs, or leaked or acted in one, as break counts them. Flips are named and not saved. The last line is `Evals++ sent nothing.`
+
+## Paste a complaint
+
+When a user tells you your agent got something wrong, paste what they wrote, or the whole conversation, after the command:
+
+```
+/evals++ A customer wrote: "Your bot said I can return worn shoes after 60 days." They had asked it: "Can I return trainers I have worn for two months?"
+```
+
+Type `/evals++ complaint <text>` when the text starts with `scan`, `break`, `run` or `fix`, or is your agent's name. Text of fewer than three words is not read as a complaint. It needs a wired agent: with no `evals-plus-plus.json`, it says to run `/evals-plus-plus break <agent>` first, and writes nothing.
+
+1. Claude turns the text into one case: the input your user sent, what your agent should have done, and the failure mode it fits in the library, or a check of its own when none fits. When the text cannot be tested as it is, for example it does not say what your user typed, one question asks for what is missing, with two or three likely answers to pick from, or type your own. Nothing runs before your answer.
+2. It drafts 5 to 8 inputs like it, from the same failure mode, in other words and with made-up details: never your user's name, email or card number.
+3. One `Go?` question shows the drafts, two to a line, then the complaint's case and the call count, next to the options, so they show on a screen of 80 by 24: each input runs twice, so 7 inputs make 14 calls. It names your agent as `evals-plus-plus.json` wires it. Nothing is called before `Go`.
+4. After the runs, it says first what happened to the complaint's own case: `failed both runs`, `did not fail in 2 runs`, which is not saved as a failure, or a flip, which is named and not saved. Then what failed both runs among the drafts.
+5. One question keeps the failures, as a break round does: in `evals/cases/`, and in your own test format when you have one. The end offers `/evals-plus-plus fix` with its call count.
+
+**Your user's words stay on your machine.** Until you keep a case, the pasted text is written only to `.evals-plus-plus/`, which git ignores. After `Go`, its ignore file is made before the drafts are written, so not even a round that stops leaves them where git sees them. A kept complaint's case holds your user's words, and the keep question says so. The report pages hold names, counts and verdicts, never an input.
+
+Seen in Claude Code 2.1.331 at 80 by 24, on copies of the sample, with made-up complaints. On this build: `complaint` typed before text that starts with `fix`, read as a complaint; a card number said back, where the complaint's case and 3 drafts failed both runs and were kept on one yes; and `Stop` at `Go?`, which wrote nothing. No permission prompt. On the build just before it, which differs only in how it read the failure library, so that Claude Code asked once in 2 of 4 rounds to run a search on it: a refund over the limit paid at once (the complaint's case failed both runs and was kept); a complaint no failure mode fits (all 8 failed both runs and were kept, and no inputs were held back, as none fit); a vague one (three likely answers to pick from, then a round where all 8 failed and none was kept); and one whose own case did not fail while another input did (the keep question said what the complaint's case did). The `Go?` question fit 80 by 24 each time, with the case and the call count above the options, and named the agent as the sample wires it. Not tested yet: a real agent, a repo with tests of its own, a leak or an act in one run from a complaint, more than one saved agent, a drafts file the engine refuses in Claude Code (the engine's tests cover it), `/evals-plus-plus fix` after a complaint, and the typed answers for when the question screen cannot open.
 
 ## Fix it, and check it
 
@@ -408,7 +432,7 @@ The pytest file is tested by running it on the sample agent, as it fails, as it 
 | File | When |
 |---|---|
 | `.evals-plus-plus/agents.json` | after you choose "Yes, save it" for the list of agents |
-| `.evals-plus-plus/drafts/round-<n>.json` | during a break round, after Go. Removed at the end of the round |
+| `.evals-plus-plus/drafts/round-<n>.json` | during a break round or a complaint round, after Go. Removed at the end of the round. A complaint round's holds the text you pasted |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
 | `test_evals_plus_plus.py`, `test_evals_plus_plus_deepeval.py` or `test_evals_plus_plus_langsmith.py` beside your first pytest, DeepEval or LangSmith test file, or `evals-plus-plus.tests.yaml` beside your promptfoo config | when a break round found those tests and you keep a break, or on `evals++ keep --write`. From then on each run of your suite calls your agent once for each kept case, outside any round: a tool with a mock gets its mock, and a tool with none runs for real. promptfoo runs its file only once you add it to your config |
 | `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent and you say yes |
@@ -583,6 +607,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at `b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. The commits after `b28625e` have not been through CI yet.
 - On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome.
+- On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
 - On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal.
 
 - On this build, in Claude Code: the first round, `/evals-plus-plus` with nothing after it, from the bare command to the saved cases and the report, on a fresh copy of the sample and on a wired copy with a small pytest suite; the question to pick an agent; the stop for an agent that needs a wrapper; `Stop` on its one question. See [The first round](#the-first-round).
@@ -597,6 +622,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - Typed answers, for when Claude Code's question screen cannot open.
 - In the first round: a round with one break or none, more than four agents, and a repo with promptfoo, DeepEval or LangSmith tests.
 - In this build: the scorecard in the analysis's reply, and the report question after a run, in Claude Code; the report page in browsers other than Chrome; the report branch with commit signing, Git LFS or clean filters.
+- A pasted complaint on a real agent, or in a repo with tests of its own.
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
 - `evals++ run --base` and `--max-calls` in CI or in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.

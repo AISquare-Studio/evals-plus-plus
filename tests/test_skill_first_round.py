@@ -33,11 +33,12 @@ def test_nothing_typed_runs_the_first_round_and_scan_is_the_analysis():
     assert "scan" in split_skill(SKILLS[1])[0]["argument-hint"]
 
 
-def test_a_pasted_complaint_has_its_own_place_in_the_routing_and_is_not_read_yet():
+def test_a_pasted_complaint_is_read_in_the_place_the_first_round_left_for_it():
     routing = BODY[: BODY.index("```")]
-    [line] = [x for x in routing.splitlines() if x.startswith("- Anything else")]
-    assert "a user's complaint pasted after the command" in line
-    assert "which this version does not read yet: print these lines and stop." in line
+    lines = [x for x in routing.splitlines() if x.startswith("- ")]
+    assert lines[0].startswith('- Nothing typed: do the first round (see "First round")')
+    assert [x for x in lines if x.startswith("- Other text") and "as a complaint too" in x]
+    assert lines[-1] == "- Anything else: print these lines and stop."
 
 
 # The analysis as it was before the bare command moved to the first round: it is `scan` now,

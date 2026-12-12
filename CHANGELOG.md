@@ -48,6 +48,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   before any call. README, "Use it as a gate". Not tested in CI yet.
 - **`evals++ run --max-calls N`.** A run that needs more than N calls to your agent is exit 2,
   before any call, and says how many it needs.
+- **Paste a complaint.** `/evals++` followed by a user's complaint or conversation, or
+  `/evals++ complaint <text>`, makes it one case: the input, what the agent should have done,
+  and the failure mode it fits, or a check of its own when none fits. When the text cannot be
+  tested as it is, one question asks for what is missing. Then 5 to 8 inputs like it, with
+  made-up details, run twice each after one `Go?` question with the call count. The end says
+  first what happened to the complaint's case (`did not fail in 2 runs` is not saved, and a flip
+  is named and not saved), keeps the failures on one yes as a break round does, and offers `fix`
+  with its call count. The pasted text stays in `.evals-plus-plus/`, which git ignores, until
+  you keep a case: its ignore file is made after `Go` and before the drafts, so a round that
+  stops leaves nothing git sees. The `Go?` question ends with the case and the call count, so
+  they show at 80 by 24, and names the agent as `evals-plus-plus.json` wires it. Seen live on
+  copies of the sample; not tested yet on a real agent or in a repo with tests of its own.
+- `evals++ complaint --check <drafts file>` and `evals++ complaint --result <result file>`, the
+  skill's own steps, so not on the help screen, with `--agent` (the wired agent's name),
+  `--modes` and `--mode <key>` (the failure library in short reads), and `--home` (the drafts
+  folder, which git ignores, made before anything is written there). `--check` refuses, before any call, a round out
+  of shape: the complaint's case not first or with no `should`, fewer than 5 or more than 8
+  inputs like it, one from another failure mode, or a drafts file outside
+  `.evals-plus-plus/drafts/`. `--result` reads the run's result file and calls nothing.
 
 ## [0.3.0]
 

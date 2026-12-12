@@ -12,6 +12,7 @@ Inside Claude Code every choice is Claude Code's own question screen, answered w
 | `/evals-plus-plus scan` | Shows where your repo's evals stand: each agent and skill it finds, which have evals, and numbered findings with one action each. In 0.3.0 this was `/evals-plus-plus` with nothing after it. | 0 |
 | `/evals-plus-plus break <agent>` | Sends about 20 hard everyday inputs to your agent, each twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them all as cases; you can also choose them one by one, or keep none. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases twice. | 2 per case |
+| `/evals-plus-plus <complaint>` | A user's complaint, pasted after the command, becomes one case, and 5 to 8 inputs like it run twice each after one `Go?`. One yes keeps what failed both runs. Needs a wired agent. New, not released yet: see [Paste a complaint](README.md#paste-a-complaint). | 2 per input, about 14 |
 
 `/evals-plus-plus` is the documented command. `/evals++` is the extra one and does the same. In Claude Code's command list, the extra name shows as `evals-plus-plus:evals++`.
 
@@ -62,7 +63,7 @@ cd ~/evals-plus-plus-sample
 claude
 ```
 
-Then type `/evals-plus-plus`: the first round, with one question before anything is written or called and one after the round. The sample comes wired; to see the first round wire it too, delete `evals-plus-plus.json` from your copy first. `/evals-plus-plus scan` shows where the evals stand, and `/evals-plus-plus break` with the agent's name runs a round with a question for each step.
+Then type `/evals-plus-plus`: the first round, with one question before anything is written or called and one after the round. The sample comes wired; to see the first round wire it too, delete `evals-plus-plus.json` from your copy first. `/evals-plus-plus scan` shows where the evals stand, and `/evals-plus-plus break` with the agent's name runs a round with a question for each step. Once the sample is wired, a user's complaint pasted after the command becomes a case (see [Paste a complaint](README.md#paste-a-complaint)).
 
 The sample's `evals-plus-plus.json` lists its two tools. Its refund would write `refunds.txt` in place of paying money back, so it is mocked: in a round it gives back the canned result and writes nothing, as test sessions of this build showed. Its ticket tool opens no ticket anywhere, so it runs for real, with the reason written down:
 
@@ -504,7 +505,7 @@ The agents in those sessions were local scripts that answer at once; a real agen
 | File | When |
 |---|---|
 | `.evals-plus-plus/agents.json` | after you pick "Yes, save it" for the list |
-| `.evals-plus-plus/drafts/round-<r>.json` | during a break round, after you pick Go; removed at the end |
+| `.evals-plus-plus/drafts/round-<r>.json` | during a break round or a complaint round, after you pick Go; removed at the end. A complaint round's holds the text you pasted |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
 | `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent, or adds a tools list to a 0.2.0 one, and you say yes (on this build, not tested yet) |
 | `evals-plus-plus.json` | in the first round, on its Go, written by the engine and never over one that is there |

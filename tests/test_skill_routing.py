@@ -1,4 +1,5 @@
-"""Each word typed after the command reaches its own part of the skill, in both skills."""
+"""Each word typed after the command, or pasted text, reaches its own part of the skill, in
+both skills."""
 
 import re
 
@@ -32,7 +33,19 @@ ROUTES = {
         "/evals-plus-plus fix [n]         tries a fix on a copy and checks it.",
         "Fix",
     ),
+    "complaint": (
+        '- `complaint` and text: read the text as a user\'s complaint (see "Complaint").',
+        "/evals-plus-plus <complaint>     a user's complaint becomes a case.",
+        "Complaint",
+    ),
+    "<pasted text>": (
+        "- Other text of three words or more, which does not start with a word above and is not "
+        'an agent\'s name: read it as a complaint too (see "Complaint").',
+        "/evals-plus-plus <complaint>     a user's complaint becomes a case.",
+        "Complaint",
+    ),
 }
+WORDS = ("scan", "break", "run", "fix", "complaint")
 
 
 def routing(body: str) -> tuple[list[str], list[str]]:
@@ -54,8 +67,14 @@ def test_each_word_after_the_command_has_one_route_one_usage_line_and_its_sectio
         assert usage[-1] == "/evals++ does the same."
 
 
-def test_the_short_name_hints_every_word_but_the_bare_command():
+def test_pasted_text_is_a_complaint_only_after_every_word_and_before_anything_else():
+    for skill in SKILLS:
+        lines = routing(split_skill(skill)[1])[0]
+        at = {w: next(i for i, x in enumerate(lines) if x.startswith(ROUTES[w][0])) for w in ROUTES}
+        assert max(at[w] for w in WORDS) < at["<pasted text>"] < len(lines) - 1, skill.name
+
+
+def test_the_short_name_hints_every_command_word():
     hint = split_skill(SKILLS[1])[0]["argument-hint"]
-    for word in ROUTES:
-        if word:
-            assert word in hint, word
+    for word in ("scan", "break", "run", "fix"):
+        assert word in hint, word

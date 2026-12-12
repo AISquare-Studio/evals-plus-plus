@@ -122,6 +122,9 @@ def _main() -> int:
     if command == "hold-back":
         # The break round's helper's own step, so it is not on the help screen.
         return _hold_back(rest, no_color)
+    if command == "complaint":
+        # The skill's complaint round's own steps, so not on the help screen.
+        return _complaint(rest, no_color)
     if command not in FLAGS:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
@@ -207,3 +210,30 @@ def _hold_back(rest: list[str], no_color: bool) -> int:
     if len(words) != 2 or words[0] not in HOLD_BACK_STEPS:
         return _refuse("evals++ hold-back takes --brief or --keep, then a round number.", no_color)
     return HOLD_BACK_STEPS[words[0]](words[1])
+
+
+COMPLAINT_STEPS = {"--check": "check", "--result": "result"}
+
+
+def _complaint(rest: list[str], no_color: bool) -> int:
+    from evals_plus_plus import complaint
+
+    words = [a for a in rest if a != "--no-color"]
+    # The reads before Go, so they write nothing.
+    if words == ["--agent"]:
+        return complaint.agent_name(no_color)
+    if words == ["--modes"]:
+        return complaint.modes(no_color)
+    if len(words) == 2 and words[0] == "--mode" and not words[1].startswith("-"):
+        return complaint.mode(words[1], no_color)
+    # Before anything can refuse, so a user's words never sit in a folder git sees.
+    complaint.ignore_home()
+    if words == ["--home"]:
+        return complaint.home(no_color)
+    if len(words) != 2 or words[0] not in COMPLAINT_STEPS or words[1].startswith("-"):
+        said = (
+            "evals++ complaint takes --agent, --modes, --mode and a key, --home, --check and a "
+            "drafts file, or --result and a result file."
+        )
+        return _refuse(said, no_color)
+    return getattr(complaint, COMPLAINT_STEPS[words[0]])(words[1], no_color)
