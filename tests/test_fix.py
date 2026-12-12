@@ -269,6 +269,42 @@ def test_the_count_refuses_as_the_copy_would_so_the_go_question_is_never_asked(
     assert calls(tmp_path) == []
 
 
+@pytest.mark.parametrize("step", ["--count", "--copy"])
+@pytest.mark.parametrize(
+    ("words", "ignore", "named"),
+    [
+        (["built.py"], "built.py", "built.py"),
+        (["agent.py", "--data=dist/x.json"], "dist/", "dist/x.json"),
+        (["agent.py", "--data", "dist/x.json"], "dist/", "dist/x.json"),
+    ],
+)
+def test_a_bare_file_name_or_a_flag_value_git_ignores_stops_the_fix_too(
+    repo, tmp_path, monkeypatch, capsys, step, words, ignore, named
+):
+    shutil.copy2(repo / "agent.py", repo / "built.py")
+    (repo / "dist").mkdir()
+    (repo / "dist" / "x.json").write_text("{}\n")
+    set_command(repo, [sys.executable, *words], ignore)
+    before = tree(repo)
+    assert run_cli(monkeypatch, "fix", step) == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err.startswith(
+        f"✗ The agent's command names {named}, which git ignores, so the copy would not "
+        "hold it and a fix in the copy could not reach it. Nothing was copied.\n"
+    )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert tree(repo) == before
+    assert calls(tmp_path) == []
+
+
+def test_words_that_name_no_path_the_copy_leaves_out_do_not_stop_the_fix(repo, monkeypatch):
+    words = ["agent.py", "answer.txt", ".", "./", "--mode=fast", "-v", "x" * 4000, "a\0b"]
+    set_command(repo, [sys.executable, *words], "")
+    assert run_cli(monkeypatch, "fix", "--count") == 0
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+
+
 def test_the_program_git_ignores_such_as_a_venv_python_is_linked_into_the_copy(
     repo, monkeypatch, capsys
 ):

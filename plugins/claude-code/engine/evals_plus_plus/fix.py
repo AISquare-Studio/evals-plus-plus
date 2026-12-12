@@ -174,20 +174,27 @@ def _gitignore_home() -> None:
 def _left_out(word: str, seen: set[str]) -> bool:
     """Whether `word` names a path on disk that the copy will not hold: neither it nor any file
     under it is among the files git sees."""
-    if "/" not in word or word.startswith("-") or os.path.isabs(word):
+    if not word or word.startswith("-") or os.path.isabs(word):
         return False
     path = Path(word)
-    if ".." in path.parts or not path.exists():
+    # os.path.exists, not Path.exists: a long or odd argument must read as no path, not raise.
+    if not path.parts or ".." in path.parts or not os.path.exists(word):
         return False
     rel = path.as_posix()
     return rel not in seen and not any(p.startswith(rel + "/") for p in seen)
+
+
+def _named(word: str) -> list[str]:
+    """The paths a word of the command may name: the word, and what follows its first `=`, as
+    in `--data=dist/x.json`."""
+    return [word, word.partition("=")[2]] if "=" in word else [word]
 
 
 def _refuse_left_out_paths(command: list[str], seen: set[str]) -> None:
     """Stop before the copy when a word after the program names a path the copy will not hold:
     a link would let an edit in the copy reach it, and without one the agent would run there
     unfixed or not at all."""
-    for word in command[1:]:
+    for word in (named for w in command[1:] for named in _named(w)):
         if _left_out(word, seen):
             rel = Path(word).as_posix()
             why = "git ignores" if rel in _ignored([rel]) else "git does not list"
