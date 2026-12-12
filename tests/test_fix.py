@@ -454,6 +454,87 @@ def test_a_link_to_files_git_sees_in_this_folder_is_copied_as_it_is(repo, monkey
     assert (copy / "sub" / "back.txt").resolve() == (copy / "answer.txt").resolve()
 
 
+def a_real_venv(repo: Path) -> None:
+    venv.create(repo / ".venv", with_pip=False, symlinks=os.name != "nt")
+    set_command(repo, [".venv/bin/python", "agent.py"], ".venv/")
+
+
+@pytest.mark.parametrize(
+    ("with_venv", "links", "named"),
+    [
+        (True, [("notes.py", ".venv/../agent.py")], "notes.py"),
+        (True, [("notes.py", ".venv/bin/../../agent.py")], "notes.py"),
+        (False, [("a/b/c/top", "../../.."), ("w", "a/b/c/top/../../{up}/repo/agent.py")], "w"),
+        (False, [("up", "sub/.."), ("back", "up/../repo/agent.py")], "back"),
+    ],
+)
+def test_a_link_that_resolves_outside_the_copy_once_copied_removes_the_copy(
+    repo, tmp_path, monkeypatch, capsys, with_venv, links, named
+):
+    # In the repo each resolves to a file git sees; in the copy another link leads it out.
+    up = tmp_path.name
+    (repo / up / "repo").mkdir(parents=True)
+    (repo / up / "repo" / "agent.py").write_text("a real file the copy leaves out\n")
+    (repo / "sub").mkdir()
+    (repo / "sub" / "k.txt").write_text("x\n")
+    (repo / "a" / "b" / "c").mkdir(parents=True)
+    (repo / "a" / "b" / "c" / "k.txt").write_text("x\n")
+    set_command(repo, [sys.executable, "agent.py"], f"{up}/")
+    if with_venv:
+        a_real_venv(repo)
+    assert run_cli(monkeypatch, "fix", "--copy") == 0  # an earlier copy, gone with this one
+    for name, target in links:
+        os.symlink(target.format(up=up), repo / name)
+    commit_all(repo)
+    before = tree(repo)
+    capsys.readouterr()
+    assert run_cli(monkeypatch, "fix", "--copy") == 2
+    said = capsys.readouterr()
+    assert said.out == ""
+    target = dict(links)[named].format(up=up)
+    assert said.err.startswith(
+        f"✗ The link {named} points to {target}, which from the copy resolves outside it, so a "
+        "write through it could change a real file. The copy was removed.\n"
+    )
+    assert len(said.err.splitlines()) == 2
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert not (repo / ".evals-plus-plus" / "try.json").exists()
+    assert run_cli(monkeypatch, "fix", "--prove") == 2
+    assert "No copy to prove yet." in capsys.readouterr().err
+    assert tree(repo) == before
+    assert git(repo, "status", "--porcelain") == ""
+    assert (repo / ".venv" / "pyvenv.cfg").is_file() == with_venv
+    assert calls(tmp_path) == []
+
+
+def test_the_copy_keeps_the_environment_and_links_among_your_files_that_stay_inside_it(
+    repo, monkeypatch
+):
+    a_real_venv(repo)
+    (repo / "sub").mkdir()
+    for name, target in [
+        ("alias.txt", "answer.txt"),
+        ("chain.txt", "alias.txt"),
+        ("here", "."),
+        ("sub/root", ".."),
+        ("sub/back.txt", "../answer.txt"),
+        ("up", "sub/.."),
+        ("gone.txt", "missing.txt"),
+        ("loop", "loop"),
+    ]:
+        os.symlink(target, repo / name)
+    commit_all(repo)
+    before = tree(repo)
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+    copy = repo / ".evals-plus-plus" / "try"
+    assert (copy / ".venv").is_symlink()
+    for name in ("chain.txt", "sub/root/answer.txt", "up/sub/back.txt"):
+        with (copy / name).open("a") as f:
+            f.write("written in the copy\n")
+    assert (copy / "answer.txt").read_text() == "bad\n" + "written in the copy\n" * 3
+    assert tree(repo) == before
+
+
 def test_a_real_virtual_environment_runs_the_agent_in_the_copy_end_to_end(
     repo, tmp_path, monkeypatch, capsys
 ):

@@ -69,9 +69,13 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   words of the command that name a path inside this folder; a path given whole (from `/`), one
   with `..`, or one inside `sh -c` is not checked, and the agent in the copy reaches a path
   given whole just as it does in your repo, and one with `..` from `.evals-plus-plus/try/`, so
-  a write through either can change a real file. Apart from the virtual environment's link and
-  those paths, your own files change only on your yes to "Apply the fix", and only if they did
-  not change since the copy was made.
+  a write through either can change a real file. Right after `--copy` makes the copy, it
+  resolves every link in the copy but the virtual environment's own, and when one leads outside
+  the copy, as `notes.py -> .venv/../agent.py` does through the environment's folder, it removes
+  the copy, following no link, and stops in one line. Apart from the virtual environment's
+  link, those paths, and a path the agent's own code writes outside the copy (the copy is a
+  folder, not a sandbox), your own files change only on your yes to "Apply the fix", and only
+  if they did not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or

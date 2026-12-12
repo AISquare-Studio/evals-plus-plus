@@ -319,6 +319,43 @@ def _link_venv(venv: str | None) -> list[str]:
     return [venv]
 
 
+def _link_out_of_the_copy(linked: list[str]) -> str | None:
+    """The first link in the copy, other than the agent's environment, that resolves outside
+    the copy. The checks before the copy read each link in the repo, where a link it passes
+    through, such as the environment's, can lead elsewhere than it does here."""
+    root = os.path.realpath(TRY)
+    for top, dirs, files in os.walk(TRY):  # never into a linked folder
+        for name in sorted([*dirs, *files]):
+            path = os.path.join(top, name)
+            rel = Path(path).relative_to(TRY).as_posix()
+            if not os.path.islink(path) or rel in linked:
+                continue
+            try:
+                inside = _within(root, os.path.realpath(path))
+            except (OSError, RecursionError):
+                inside = False
+            if not inside:
+                return rel
+    return None
+
+
+def _refuse_a_link_out_of_the_copy(linked: list[str]) -> None:
+    """Remove the copy, following no link, when a link in it resolves outside it."""
+    rel = _link_out_of_the_copy(linked)
+    if rel is None:
+        return
+    target = os.readlink(TRY / rel)
+    shutil.rmtree(TRY)
+    with contextlib.suppress(FileNotFoundError):
+        MANIFEST.unlink()  # an earlier copy's, now gone
+    raise Stop(
+        f"The link {rel} points to {target}, which from the copy resolves outside it, so a write "
+        "through it could change a real file. The copy was removed.",
+        "Point the link straight at a file git sees in this folder, then /evals++ fix again. "
+        "Exit 2.",
+    )
+
+
 def make_copy() -> dict:
     """Copy the files git sees into .evals-plus-plus/try/, a fresh copy each time, and keep each
     one's hash as it was, so `--apply` can tell when the developer's file changed since."""
@@ -355,6 +392,7 @@ def make_copy() -> dict:
         if not _cache(rel):
             kept[rel] = _sha_path(src)
     linked = _link_venv(venv)
+    _refuse_a_link_out_of_the_copy(linked)
     manifest = {
         "tool": "evals-plus-plus",
         "version": VERSION,
@@ -632,7 +670,7 @@ def count(no_color: bool = False, target: str | None = None) -> int:
         _need_git()
         plan = Plan(target)
         if plan.to_fix():
-            # The Go question is never asked for a copy that --copy would refuse.
+            # The Go question is never asked for a copy that --copy refuses before copying.
             _refuse_what_the_copy_cannot_hold(plan.agent["command"], _seen_by_git())
     except Stop as stop:
         return _halt(err, stop)
