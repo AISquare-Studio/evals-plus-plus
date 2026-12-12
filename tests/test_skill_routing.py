@@ -1,0 +1,61 @@
+"""Each word typed after the command reaches its own part of the skill, in both skills."""
+
+import re
+
+from test_plugin import SKILLS, section, split_skill
+
+# For each word after the command: its routing line's start, its usage line's start, and the
+# skill section that word runs.
+ROUTES = {
+    "": (
+        '- Nothing typed: do the first round (see "First round")',
+        "/evals-plus-plus                 finds your agent, breaks it",
+        "First round",
+    ),
+    "scan": (
+        "- `scan`: do the analysis.",
+        "/evals-plus-plus scan            where this repo's evals stand.",
+        "Analysis",
+    ),
+    "break": (
+        "- `break` and an agent name: do a break round on that agent.",
+        "/evals-plus-plus break <agent>   about 20 hard inputs, each run twice.",
+        "Break",
+    ),
+    "run": (
+        "- `run`: run the saved cases.",
+        "/evals-plus-plus run             runs the saved cases twice.",
+        "Run",
+    ),
+    "fix": (
+        "- `fix`, or `fix` and a number: try a fix on a copy of the repo",
+        "/evals-plus-plus fix [n]         tries a fix on a copy and checks it.",
+        "Fix",
+    ),
+}
+
+
+def routing(body: str) -> tuple[list[str], list[str]]:
+    head = body[: body.index("## Rules that never change")]
+    lines = [x for x in head.splitlines() if x.startswith("- ")]
+    usage = re.search(r"```\n(/evals.*?)```", head, re.S).group(1).splitlines()
+    return lines, usage
+
+
+def test_each_word_after_the_command_has_one_route_one_usage_line_and_its_section():
+    for skill in SKILLS:
+        body = split_skill(skill)[1]
+        lines, usage = routing(body)
+        for word, (route, use, title) in ROUTES.items():
+            assert [x for x in lines if x.startswith(route)], (skill.name, word)
+            assert [x for x in usage if x.startswith(use)], (skill.name, word)
+            assert section(body, title).strip(), (skill.name, word)
+        assert lines[-1].startswith("- Anything else"), skill.name
+        assert usage[-1] == "/evals++ does the same."
+
+
+def test_the_short_name_hints_every_word_but_the_bare_command():
+    hint = split_skill(SKILLS[1])[0]["argument-hint"]
+    for word in ROUTES:
+        if word:
+            assert word in hint, word
