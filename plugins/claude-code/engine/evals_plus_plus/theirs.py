@@ -630,7 +630,7 @@ def known_lines(suite: suites.Suite, rel: str) -> list[str]:
     ]
 
 
-FIX_LINE = "/evals++ fix is what proves a fix, over repeated runs."
+FIX_LINE = "/evals++ fix is what checks a fix, run by run."
 DEFAULT_CONFIGS = (
     "promptfooconfig.yaml",
     "promptfooconfig.yml",

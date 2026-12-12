@@ -192,7 +192,7 @@ def test_on_the_yes_pytest_gets_a_file_of_known_failures_that_keeps_its_suite_gr
         "Each is marked xfail: while it fails, it shows as xfailed, not as a failure.",
         "It may pass now and then, as the agent's answers vary: XPASS, not a failure.",
         "An error, such as the agent not starting, fails your suite.",
-        "/evals++ fix is what proves a fix, over repeated runs.",
+        "/evals++ fix is what checks a fix, run by run.",
         "Run them in your suite: pytest tests/test_evals_plus_plus.py",
         "Evals++ sent nothing.",
     ]
@@ -352,7 +352,7 @@ def test_promptfoo_gets_a_yaml_list_in_its_own_var_name_and_its_config_is_left_a
         "To run them, add this line under tests: in promptfooconfig.yaml:",
         "  - file://evals-plus-plus.tests.yaml",
         "Then each shows red while it fails. It may pass now and then: answers vary.",
-        "/evals++ fix is what proves a fix, over repeated runs.",
+        "/evals++ fix is what checks a fix, run by run.",
         "Run them in your suite: npx promptfoo eval",
         "Evals++ sent nothing.",
     ]

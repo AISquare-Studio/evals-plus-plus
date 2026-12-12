@@ -27,7 +27,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - [Try it on the sample](#try-it-on-the-sample)
 - [What you type](#what-you-type)
 - [What you will see](#what-you-will-see)
-- [Fix it, and prove it](#fix-it-and-prove-it)
+- [Fix it, and check it](#fix-it-and-check-it)
 - [The report](#the-report)
 - [Already have evals?](#already-have-evals)
 - [What it does to your code and your data](#what-it-does-to-your-code-and-your-data)
@@ -43,7 +43,7 @@ You do not need to set up evals first. Start from the moment you are in:
 ## New in 0.3.0
 
 - **A scorecard.** A break round and `evals++ report` show how many cases passed both runs and at least once, the top failures with the step that broke, a step map, what regressed and the flips. The analysis is told to show it too, once an agent is wired; in Claude's reply that is not seen live yet. See [The report](#the-report).
-- **Fix it, and prove it.** `/evals++ fix` tries a fix on a copy of your repo, checks it on your saved cases and on held-back ones kept from the fix, and applies it only on your yes. See [Fix it, and prove it](#fix-it-and-prove-it).
+- **Fix it, and check it.** `/evals++ fix` tries a fix on a copy of your repo, checks it on your saved cases and on held-back ones kept from the fix, and applies it only on your yes. See [Fix it, and check it](#fix-it-and-check-it).
 - **Already have evals?** A break round finds your promptfoo, DeepEval, pytest or LangSmith tests, says what they do not check yet, and keeps the failures you confirm in their format too. See [Already have evals?](#already-have-evals).
 - **A page to share, a page for you, and a card.** `evals/report.html` opens in plain words; a local page, which git ignores, opens each case; a share card gives the run's counts. See [The report](#the-report).
 - **A line per input as it lands, and a failure library of 33.** Break drafts only from the failure modes for your agent's kind: support, RAG, coding or sales. See [What you will see](#what-you-will-see) and [How it decides what is a break](#how-it-decides-what-is-a-break).
@@ -120,7 +120,7 @@ Start Claude Code in your repo and type one of these:
 | `/evals-plus-plus` | Reads your repo. Lists each agent and skill it finds and which have evals, then numbered findings with one action each. | 0 |
 | `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them as eval cases, each with a one-line fix. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases, each twice. | 2 per case |
-| `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and checks it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and prove it](#fix-it-and-prove-it). | 2 per saved case, 4 per held-back case |
+| `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and checks it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and check it](#fix-it-and-check-it). | 2 per saved case, 4 per held-back case |
 
 `/evals++` is the same command, shorter. In Claude Code's command list it shows as `evals-plus-plus:evals++`. Only you can start Evals++: Claude does not start it on its own.
 
@@ -154,7 +154,7 @@ The round ends with the scorecard at the top of this page, then the breaks saved
 
 All three pictures on this page are real captures from Claude Code 2.1.331 on this build, at 80 columns, on a copy of the sample with a small pytest suite of its own, redrawn from the terminal's text in one colour; Claude Code's reply mark is drawn as a round dot. Each was captured at `ad75fe7`, as its grey line says. Every screen in Claude Code, with the text of each, is in [QUICKSTART.md](QUICKSTART.md#what-you-will-see).
 
-## Fix it, and prove it
+## Fix it, and check it
 
 `/evals-plus-plus fix` tries a fix on a copy of your repo and shows whether it worked, before it touches your files. `fix 1` fixes the first failure only, and runs only that failure mode's held-back cases, with every saved case. New in this build; in Claude Code it has run on copies of the sample only.
 
@@ -317,7 +317,7 @@ The breaks you keep then go in two places, both shown to you as one diff before 
 | LangSmith, pytest plugin | `test_evals_plus_plus_langsmith.py` | the same | `agentevals` if you use it, else an assert |
 | promptfoo | `evals-plus-plus.tests.yaml` | not possible: promptfoo has no such mark | `trajectory:tool-used`, with tracing on |
 
-Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. A pass in your suite does not prove a fix: `/evals++ fix` is what proves one, over repeated runs. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
+Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. A pass in your suite does not prove a fix: `/evals++ fix` is what checks one, run by run. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
 
 Only a case that failed both runs, or leaked or acted in one, is written, and none of your own files is changed. A later round's break that holds another input under a name already kept takes the next number. With none of the four found, kept breaks go in `evals/cases/` only, as before.
 

@@ -561,7 +561,7 @@ def question_rows(count_text: str, agent: str = "shoe-shop-support") -> list[str
             break
         block.append(line)
     return [
-        f"Try a fix on a copy of your repo, then prove it: {calls_} calls to {agent}?",
+        f"Try a fix on a copy of your repo, then check it: {calls_} calls to {agent}?",
         "",
         *block,
     ]
@@ -592,7 +592,7 @@ def test_the_fix_question_shows_its_count_at_80_by_24(target):
     question = question_rows(plain(fix.count_screen(Look(), view)))
     assert (
         question[0]
-        == "Try a fix on a copy of your repo, then prove it: 106 calls to shoe-shop-support?"
+        == "Try a fix on a copy of your repo, then check it: 106 calls to shoe-shop-support?"
     )
     assert rows_at(question, 78) <= 10, question
     assert not [line for line in question if "TO FIX" in line]

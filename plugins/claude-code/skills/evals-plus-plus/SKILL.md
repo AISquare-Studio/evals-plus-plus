@@ -25,7 +25,7 @@ Typed after the command: [$ARGUMENTS]
 /evals-plus-plus                 where this repo's evals stand. Runs nothing.
 /evals-plus-plus break <agent>   about 20 hard inputs, each run twice. Asks first.
 /evals-plus-plus run             runs the saved cases twice. Asks first.
-/evals-plus-plus fix [n]         tries a fix on a copy and proves it. Asks first.
+/evals-plus-plus fix [n]         tries a fix on a copy and checks it. Asks first.
 /evals++ does the same.
 ```
 
@@ -460,10 +460,10 @@ First line, before any tool call:
 2. Choose what to fix. `fix` alone: every case under `TO FIX`. `fix <n>`: one case. When this conversation showed a scorecard, it is the scorecard's failure n, found under `TO FIX` by its case name; else it is line n of `TO FIX`. With no such case, print the `TO FIX` lines and stop. For one case, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --count <case>`: it counts that case's proof, with the held-back cases of its failure mode only and every saved case, for regressions. From here on, use its lines and its `<N>`.
 3. Ask on the question screen. Write nothing and run nothing before its answer.
    - header `Fix?`
-   - question: the line `Try a fix on a copy of your repo, then prove it: <N> calls to <agent>?`, a blank line, then the engine's lines under its first line, down to its first blank line, as printed, with the line breaks kept, and for a long round a blank line and its line (see "A long round" above). `<N>` is the number on the engine's first line. Add nothing else, not the `TO FIX` list: the question is short so its count shows at 80 by 24.
+   - question: the line `Try a fix on a copy of your repo, then check it: <N> calls to <agent>?`, a blank line, then the engine's lines under its first line, down to its first blank line, as printed, with the line breaks kept, and for a long round a blank line and its line (see "A long round" above). `<N>` is the number on the engine's first line. Add nothing else, not the `TO FIX` list: the question is short so its count shows at 80 by 24.
    - one choice; option 1 `Go`, description `Copies your files to .evals-plus-plus/try/, fixes the copy, then makes <N> calls to <agent>. Your files do not change`; option 2 `Stop`, description `Writes nothing and runs nothing`
 
-   Text form: print the same lines as the question, then `Try a fix on a copy and prove it with <N> calls to your agent? Your files do not change. Go? [y / n]`. On `Stop`, stop.
+   Text form: print the same lines as the question, then `Try a fix on a copy and check it with <N> calls to your agent? Your files do not change. Go? [y / n]`. On `Stop`, stop.
 4. After `Go`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --copy`. It copies the files git sees, and leaves out every file git ignores. On any exit but 0, print the fix's error block (below) and stop.
 5. Write the fix in the copy. Read each case to fix in `evals/cases/`, what its newest run saw, in the newest result file in `.evals-plus-plus/runs/` that holds it, and the agent's code in `.evals-plus-plus/try/`. Change files under `.evals-plus-plus/try/` only, with Edit or Write: never a file of the developer's, never the copy's `evals-plus-plus.json` or a case, which the engine refuses. Make one small change for each failure, in the agent's own code, where its fix line points. Never write code that names a case's input or checks for it word for word: the held-back cases are other inputs of the same failure mode. Never read `.evals-plus-plus/held-back/`.
 6. Print `Proving it: <N> calls to <agent>.` Then run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/evals-plus-plus fix --prove`, with ` <case>` after it for `fix <n>`, the same case as step 2. Ask the Bash tool for a timeout as "A long round" says, for <N> calls and 3 more: the engine checks the mocks before each of its rounds. On any exit but 0, print the fix's error block (below) and stop.

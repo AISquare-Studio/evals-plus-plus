@@ -57,7 +57,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **`/evals-plus-plus fix`: a fix tried on a copy, proved, and applied only on a yes.** It says
+- **`/evals-plus-plus fix`: a fix tried on a copy, checked, and applied only on a yes.** It says
   the call count first and asks. It copies the files git sees into `.evals-plus-plus/try/`
   (tracked and new, never ignored ones), and Claude writes the fix there only. A program the
   agent's command runs that git ignores, such as a `.venv`'s python, is linked in, not copied;
@@ -295,10 +295,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `xfail(strict=False, raises=AssertionError)` with a one-line reason: while a case fails it shows
   as xfailed; it may pass now and then, since the agent's answers vary, and that shows as XPASS
   without failing your suite; any other error, such as the agent not starting, fails it. A pass
-  there does not prove a fix: `/evals++ fix` does, over repeated runs. For promptfoo, which has no
-  such mark, it is a YAML list of test cases that stays out of your config until you add the line
-  it names, fitted to your config's shape; then each shows red while it fails. It writes only
-  cases the round's result file confirms, changes none of your files, and gives a later round's
+  there does not prove a fix: `/evals++ fix` is what checks one, run by run. For promptfoo, which
+  has no such mark, it is a YAML list of test cases that stays out of your config until you add
+  the line it names, fitted to your config's shape; then each shows red while it fails. It writes
+  only cases the round's result file confirms, changes none of your files, and gives a later round's
   case the next number when its name already holds another input. The pytest file was run on the
   sample; promptfoo, DeepEval and LangSmith were not installed or run, so their files are checked
   against the documented shape only.

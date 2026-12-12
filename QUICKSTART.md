@@ -152,14 +152,14 @@ A break round shows the drafts, then asks "Go?" with the number of calls: `Run 2
      Writes nothing and runs nothing
 ```
 
-On this build, "Checks the mocks first" is one more start of your agent's command, with no input, before the first call: it must name every mocked tool, or nothing runs. Press `1` for Go. It runs, shows each input that failed both runs, each leak seen in one run (in Claude Code, not tested yet), and, on this build, each call in one run to a tool that changes something where a case forbids it, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then the reply shows the round's scorecard, as in the README's first picture, its fix lines and the breaks saved, and ends, in the same session at `ad75fe7`:
+On this build, "Checks the mocks first" is one more start of your agent's command, with no input, before the first call: it must name every mocked tool, or nothing runs. Press `1` for Go. It runs, shows each input that failed both runs, each leak seen in one run (in Claude Code, not tested yet), and, on this build, each call in one run to a tool that changes something where a case forbids it, with what it said and its fix, then asks one question, "Keep?": `Keep all <N>` saves every break shown as a case, `Choose` opens tick boxes (one screen of up to 16, a second one for the rest) where ticked ones are saved and the rest dismissed, and `Keep none` dismisses them all. With one break the choices are `Keep it` and `Dismiss`. Nothing is saved without your answer. Esc stops the round and keeps the drafts file. "Chat about this" keeps the round open while you talk; after a chat, Claude Code asks before the round's last steps, since the skill's grant holds only for the turn it started. Then the reply shows the round's scorecard, as in the README's first picture, its fix lines and the breaks saved, and ends, in the same session at `ad75fe7`, with the `/evals++ fix` line as this build prints it:
 
 ```
   13 saved as cases in evals/cases/ too, for /evals++ run and fix.
   Each is marked xfail: while it fails, it shows as xfailed, not as a failure.
   It may pass now and then, as the agent's answers vary: XPASS, not a failure.
   An error, such as the agent not starting, fails your suite.
-  /evals++ fix is what proves a fix, over repeated runs.
+  /evals++ fix is what checks a fix, run by run.
 
   ↻ 1 flipped (#19): one run passed, so it is not a break.
   Results: .evals-plus-plus/runs/20261211T034602-5384b0.json
