@@ -686,3 +686,26 @@ def test_the_line_to_add_fits_the_shape_of_their_promptfoo_config(
             "file://tests.yaml",
             "file://evals-plus-plus.tests.yaml",
         ]
+
+
+def test_the_kept_file_says_only_a_tool_with_a_mock_stays_mocked():
+    head = " ".join(theirs.PY_HEAD.split())
+    assert "with its mocks, so each tool with a mock stays mocked." in head
+    assert "a tool that changes something stays mocked" not in head
+
+
+@pytest.mark.parametrize(
+    ("doc", "title"),
+    [
+        ("README.md", "What it does to your code and your data"),
+        ("SECURITY.md", "What Evals++ keeps, runs and sends"),
+    ],
+)
+def test_each_inventory_lists_the_file_keep_writes_beside_their_tests(doc, title):
+    text = (Path(__file__).resolve().parent.parent / doc).read_text()
+    part = text.split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
+    part = " ".join(part.split())
+    for name in suites.OURS.values():
+        assert f"`{name}`" in part, name
+    assert "each run of your suite calls your agent once for each kept case" in part
+    assert "a tool with a mock gets its mock" in part and "a tool with none runs for real" in part

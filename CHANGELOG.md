@@ -287,7 +287,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   yet). With none found it is one line, and kept breaks go in `evals/cases/` as before.
 - **Kept breaks in your own format, and in `evals/cases/`.** `evals++ keep <drafts file> <case>
   ...` prints one diff and writes only with `--write`: a new file of ours beside your tests, and
-  the same cases in `evals/cases/`, so `run` and `fix` see them. For pytest, DeepEval or
+  the same cases in `evals/cases/`, so `run` and `fix` see them. Once that file is there, each
+  run of your suite calls your agent once for each kept case, outside any round: a tool with a
+  mock gets its mock, and a tool with none runs for real, as the file's own docstring, README and
+  SECURITY say. For pytest, DeepEval or
   LangSmith's pytest plugin it is a Python test file, each test marked
   `xfail(strict=False, raises=AssertionError)` with a one-line reason: while a case fails it shows
   as xfailed; it may pass now and then, since the agent's answers vary, and that shows as XPASS

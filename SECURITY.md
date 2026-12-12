@@ -36,6 +36,14 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   removed at the end of the round.
 - `evals/cases/break-<entry>-<nn>.json`: each break you keep. These sit outside
   `.evals-plus-plus/`, so git sees them: they are your evals now, to commit or not.
+- `test_evals_plus_plus.py`, `test_evals_plus_plus_deepeval.py` or
+  `test_evals_plus_plus_langsmith.py` in the folder of your first pytest, DeepEval or LangSmith
+  test file, or `evals-plus-plus.tests.yaml` beside your promptfoo config: the breaks you keep,
+  when a break round found those tests (`evals++ keep --write` writes the same file). From then
+  on each run of your suite calls your agent once for each kept case, as `evals-plus-plus.json`
+  says, outside any round: a tool with a mock gets its mock, a tool with none runs for real, and
+  nothing checks the mocks first or stops on a tool the list does not hold. promptfoo runs its
+  file only once you add it to your config.
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
   agent that has none.
 - `.evals-plus-plus/held-back/round-<n>.json`: after you keep a break, 2 more inputs for each

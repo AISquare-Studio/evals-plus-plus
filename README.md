@@ -334,6 +334,7 @@ The pytest file is tested by running it on the sample agent, as it fails, as it 
 | `.evals-plus-plus/agents.json` | after you choose "Yes, save it" for the list of agents |
 | `.evals-plus-plus/drafts/round-<n>.json` | during a break round, after Go. Removed at the end of the round |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
+| `test_evals_plus_plus.py`, `test_evals_plus_plus_deepeval.py` or `test_evals_plus_plus_langsmith.py` beside your first pytest, DeepEval or LangSmith test file, or `evals-plus-plus.tests.yaml` beside your promptfoo config | when a break round found those tests and you keep a break, or on `evals++ keep --write`. From then on each run of your suite calls your agent once for each kept case, outside any round: a tool with a mock gets its mock, and a tool with none runs for real. promptfoo runs its file only once you add it to your config |
 | `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent and you say yes |
 | `.evals-plus-plus/runs/<run id>.json` | one after each run |
 | `.evals-plus-plus/.gitignore` | keeps that folder out of git |
