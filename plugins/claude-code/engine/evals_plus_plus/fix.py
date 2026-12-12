@@ -272,7 +272,7 @@ def make_copy() -> dict:
     elif TRY.exists():
         TRY.unlink()
     TRY.mkdir()
-    kept = {}
+    kept, copied = {}, 0
     for rel in files:
         src, dst = Path(rel), TRY / rel
         if not src.is_symlink() and not src.is_file():
@@ -282,6 +282,7 @@ def make_copy() -> dict:
             os.symlink(os.readlink(src), dst)
         else:
             shutil.copy2(src, dst)
+        copied += 1
         if not _cache(rel):
             kept[rel] = _sha_path(src)
     linked = _link_venv(venv)
@@ -290,6 +291,7 @@ def make_copy() -> dict:
         "version": VERSION,
         "copy_id": time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3),
         "files": kept,
+        "copied": copied,
         "linked": linked,
         "left_by_runs": {},
     }
@@ -579,7 +581,7 @@ def copy(no_color: bool = False) -> int:
     look = Look.for_stream(sys.stdout, no_color=no_color)
     say(
         look.paint("strong", "copy")
-        + f"  {TRY.as_posix()}/{look.g('sep')}{_noun(len(made['files']), 'file')}"
+        + f"  {TRY.as_posix()}/{look.g('sep')}{_noun(made['copied'], 'file')}"
         + f"{look.g('sep')}your working tree is untouched"
     )
     return 0

@@ -498,6 +498,18 @@ def test_a_committed_compiled_file_is_in_neither_side_of_the_fix(repo, monkeypat
     assert git(repo, "status", "--porcelain") == " M answer.txt\n"
 
 
+def test_the_copy_line_counts_every_file_copied_compiled_ones_too(repo, monkeypatch, capsys):
+    (repo / "vendor" / "__pycache__").mkdir(parents=True)
+    (repo / "vendor" / "helper.pyc").write_bytes(b"\x00compiled")
+    (repo / "vendor" / "__pycache__" / "helper.cpython-313.pyc").write_bytes(b"\x00cached")
+    git(repo, "add", "-f", "vendor")
+    commit_all(repo)
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+    assert capsys.readouterr().out.startswith("copy  .evals-plus-plus/try/ · 7 files")
+    copy = repo / ".evals-plus-plus" / "try"
+    assert sum(p.is_file() for p in copy.rglob("*")) == 7
+
+
 def test_apply_refuses_when_the_file_changed_since_the_copy(repo, monkeypatch, capsys):
     assert prove(repo, monkeypatch) == 0
     (repo / "answer.txt").write_text("my own edit\n")
