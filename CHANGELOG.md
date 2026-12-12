@@ -65,7 +65,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   command names that git ignores stops `fix` at the count, before it asks, in one line that
   says a fix in the copy could not reach it: a program outside a virtual environment, such as
   `dist/agent`, and any later word, or what follows a word's `=`, such as `built.py`,
-  `dist/agent.py` or `--data=dist/x.json`.
+  `dist/agent.py` or `--data=dist/x.json`. A link among the files git sees stops it the same
+  way when it points to a path given whole, out of the folder through `..`, or into a folder
+  git ignores, since the copy keeps a link as it is.
   Python's compiled files (`.pyc`, and any file in `__pycache__`) are in neither side of the
   fix, so the diff never shows one and `--apply` never changes or removes one. The engine then
   runs the held-back cases twice on the agent as it is and twice on the copy, and the saved

@@ -62,9 +62,12 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   other path the command names that git ignores stops `fix` at the count, before it asks
   anything, and `--copy` before anything is copied, since a fix in the copy could not reach it:
   a program outside a virtual environment, such as `dist/agent`, and any later word, or what
-  follows a word's `=`, such as `built.py`, `dist/agent.py` or `--data=dist/x.json`. Apart from
-  that link, your own files change only on your yes to "Apply the fix", and only if they did
-  not change since the copy was made.
+  follows a word's `=`, such as `built.py`, `dist/agent.py` or `--data=dist/x.json`. A link
+  among the files git lists stops `fix` the same way when it points to a path given whole
+  (from `/`) or out of this folder through `..`, since the copy keeps a link as it is and a
+  write through it would reach a real file, or into a folder git ignores. Apart from the
+  virtual environment's link, your own files change only on your yes to "Apply the fix", and
+  only if they did not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or

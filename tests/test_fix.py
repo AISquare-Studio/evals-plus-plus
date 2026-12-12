@@ -358,6 +358,72 @@ def test_a_program_git_ignores_outside_a_virtual_environment_stops_the_fix(
     assert calls(tmp_path) == []
 
 
+WHOLE = (
+    "a path given whole, so in the copy it still points at the real one and a write through it "
+    "would change it."
+)
+LEAVES = (
+    "outside this folder, so in the copy it points outside the copy and a write through it could "
+    "change a real file."
+)
+
+
+@pytest.mark.parametrize("step", ["--count", "--copy"])
+@pytest.mark.parametrize(
+    ("links", "said"),
+    [
+        ([("data", "{repo}/dist")], "data points to {repo}/dist, " + WHOLE),
+        ([("mine.txt", "{repo}/answer.txt")], "mine.txt points to {repo}/answer.txt, " + WHOLE),
+        ([("up", "../outside")], "up points to ../outside, " + LEAVES),
+        ([("back", "../repo/answer.txt")], "back points to ../repo/answer.txt, " + LEAVES),
+        ([("here", "."), ("up", "here/..")], "up points to here/.., " + LEAVES),
+        (
+            [("data", "dist")],
+            "data points to dist, which git ignores, so the copy would not hold it and a fix in "
+            "the copy could not reach it.",
+        ),
+    ],
+)
+def test_a_committed_link_that_points_past_the_copy_stops_the_fix_before_anything_is_copied(
+    repo, tmp_path, monkeypatch, capsys, step, links, said
+):
+    # Kept as it is in the copy, such a link lets a write in the copy change a real file.
+    (repo / "dist").mkdir()
+    (repo / "dist" / "x.json").write_text("{}\n")
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "x.json").write_text("{}\n")
+    for name, target in links:
+        os.symlink(target.format(repo=repo), repo / name)
+    set_command(repo, [sys.executable, "agent.py", links[-1][0]], "dist/")
+    before, outside = tree(repo), (tmp_path / "outside" / "x.json").read_bytes()
+    assert run_cli(monkeypatch, "fix", step) == 2
+    err = capsys.readouterr().err
+    assert err.startswith(f"✗ The link {said.format(repo=repo)} Nothing was copied.\n")
+    assert len(err.splitlines()) == 2
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+    assert tree(repo) == before
+    assert (tmp_path / "outside" / "x.json").read_bytes() == outside
+    assert calls(tmp_path) == []
+
+
+def test_a_link_to_files_git_sees_in_this_folder_is_copied_as_it_is(repo, monkeypatch):
+    (repo / "sub").mkdir()
+    for name, target in [
+        ("alias.txt", "answer.txt"),
+        ("here", "."),
+        ("sub/back.txt", "../answer.txt"),
+        ("later.txt", "not-made-yet.txt"),
+    ]:
+        os.symlink(target, repo / name)
+    commit_all(repo)
+    assert run_cli(monkeypatch, "fix", "--count") == 0
+    assert run_cli(monkeypatch, "fix", "--copy") == 0
+    copy = repo / ".evals-plus-plus" / "try"
+    assert os.readlink(copy / "alias.txt") == "answer.txt"
+    assert os.readlink(copy / "sub" / "back.txt") == "../answer.txt"
+    assert (copy / "sub" / "back.txt").resolve() == (copy / "answer.txt").resolve()
+
+
 def test_a_real_virtual_environment_runs_the_agent_in_the_copy_end_to_end(
     repo, tmp_path, monkeypatch, capsys
 ):

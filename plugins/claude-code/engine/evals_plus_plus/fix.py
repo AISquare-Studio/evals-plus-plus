@@ -231,6 +231,57 @@ def _refuse_left_out_paths(command: list[str], seen: set[str]) -> str | None:
     return venv
 
 
+def _within(folder: str, path: str) -> bool:
+    try:
+        return os.path.commonpath([folder, path]) == folder
+    except ValueError:  # another drive
+        return False
+
+
+def _link_way_out(rel: str, seen: set[str]) -> str | None:
+    """Why the link `rel`, kept as it is in the copy, would point past the copy, or None.
+
+    A target given whole still points at the real file from the copy; one that leaves this
+    folder points outside the copy; one the copy will not hold is not there to fix."""
+    target = os.readlink(rel)
+    if os.path.isabs(target):
+        return (
+            f"The link {rel} points to {target}, a path given whole, so in the copy it still "
+            "points at the real one and a write through it would change it. Nothing was copied."
+        )
+    here, real = os.path.realpath("."), os.path.realpath(rel)
+    # The written target and the one the disk reaches through other links can differ.
+    joined = Path(os.path.normpath(os.path.join(os.path.dirname(rel), target)))
+    if joined.parts[:1] == ("..",) or not _within(here, real):
+        return (
+            f"The link {rel} points to {target}, outside this folder, so in the copy it points "
+            "outside the copy and a write through it could change a real file. Nothing was copied."
+        )
+    dest = Path(os.path.relpath(real, here)).as_posix()
+    if _left_out(dest, seen):
+        return (
+            f"The link {rel} points to {dest}, which {_why(dest)}, so the copy would not hold it "
+            "and a fix in the copy could not reach it. Nothing was copied."
+        )
+    return None
+
+
+def _refuse_what_the_copy_cannot_hold(command: list[str], files: list[str]) -> str | None:
+    """Stop before the copy as `_refuse_left_out_paths` does, and on any link among the files
+    git sees that would point past the copy. Return the environment to link."""
+    seen = set(files)
+    venv = _refuse_left_out_paths(command, seen)
+    for rel in files:
+        why = _link_way_out(rel, seen) if os.path.islink(rel) else None
+        if why is not None:
+            raise Stop(
+                why,
+                "Point the link at files git sees in this folder, by a relative path, "
+                "then /evals++ fix again. Exit 2.",
+            )
+    return venv
+
+
 def _agent_command() -> list[str]:
     """The command evals-plus-plus.json names, or none when it cannot be read."""
     if CONFIG.is_file():
@@ -264,8 +315,7 @@ def make_copy() -> dict:
             "Make it a plain folder. Exit 2.",
         )
     files = _seen_by_git()
-    command = _agent_command()
-    venv = _refuse_left_out_paths(command, set(files))
+    venv = _refuse_what_the_copy_cannot_hold(_agent_command(), files)
     _gitignore_home()
     if TRY.is_dir():
         shutil.rmtree(TRY)
@@ -564,7 +614,7 @@ def count(no_color: bool = False, target: str | None = None) -> int:
         plan = Plan(target)
         if plan.to_fix():
             # The Go question is never asked for a copy that --copy would refuse.
-            _refuse_left_out_paths(plan.agent["command"], set(_seen_by_git()))
+            _refuse_what_the_copy_cannot_hold(plan.agent["command"], _seen_by_git())
     except Stop as stop:
         return _halt(err, stop)
     say(count_screen(Look.for_stream(sys.stdout, no_color=no_color), _plan_view(plan, True)))
