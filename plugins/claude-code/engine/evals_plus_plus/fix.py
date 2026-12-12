@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
@@ -181,7 +182,25 @@ def _left_out(word: str, seen: set[str]) -> bool:
     if not path.parts or ".." in path.parts or not os.path.exists(word):
         return False
     rel = path.as_posix()
-    return rel not in seen and not any(p.startswith(rel + "/") for p in seen)
+    if rel in seen or any(p.startswith(rel + "/") for p in seen):
+        return False
+    return not _seen_as_spelled(rel, seen)
+
+
+def _seen_as_spelled(rel: str, seen: set[str]) -> bool:
+    """Whether `rel` is a path git sees, or a folder holding one, spelled another way that the
+    disk reads as the same, as `Agent.py` is `agent.py` on a disk that ignores case."""
+    depth, key = rel.count("/") + 1, _fold(rel)
+    for head in {"/".join(p.split("/")[:depth]) for p in seen}:
+        if _fold(head) == key:
+            with contextlib.suppress(OSError):
+                if os.path.samefile(head, rel):
+                    return True
+    return False
+
+
+def _fold(rel: str) -> str:
+    return unicodedata.normalize("NFC", rel).casefold()
 
 
 def _named(word: str) -> list[str]:

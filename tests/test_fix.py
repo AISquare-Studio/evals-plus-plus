@@ -316,6 +316,36 @@ def test_words_that_name_no_path_the_copy_leaves_out_do_not_stop_the_fix(repo, m
     assert run_cli(monkeypatch, "fix", "--copy") == 0
 
 
+CAFE = "café.txt"  # git lists names in this form; macOS also reads the decomposed one
+
+
+@pytest.mark.parametrize("step", ["--count", "--copy"])
+@pytest.mark.parametrize("words", [["Agent.py"], ["agent.py", "café.txt"]])
+def test_a_word_the_disk_reads_as_a_file_git_sees_does_not_stop_the_fix(
+    repo, monkeypatch, step, words
+):
+    # Where the disk tells the spellings apart, the word names no file, and that passes too.
+    (repo / CAFE).write_text("tracked\n")
+    set_command(repo, [sys.executable, *words], "")
+    assert run_cli(monkeypatch, "fix", step) == 0
+
+
+def test_another_file_spelled_like_a_tracked_one_but_for_case_still_stops_the_fix(
+    repo, monkeypatch, capsys
+):
+    if (repo / "AGENT.PY").exists():
+        pytest.skip("this disk ignores case, so Agent.py cannot be another file beside agent.py")
+    shutil.copy2(repo / "agent.py", repo / "Agent.py")
+    set_command(repo, [sys.executable, "Agent.py"], "Agent.py")
+    for step in ("--count", "--copy"):
+        assert run_cli(monkeypatch, "fix", step) == 2
+        assert capsys.readouterr().err.startswith(
+            "✗ The agent's command names Agent.py, which git ignores, so the copy would not "
+            "hold it and a fix in the copy could not reach it. Nothing was copied.\n"
+        )
+    assert not (repo / ".evals-plus-plus" / "try").exists()
+
+
 @pytest.mark.parametrize(("folder", "ignore"), [(".venv", ".venv/"), ("envs/py", "envs/")])
 def test_the_program_in_a_virtual_environment_git_ignores_is_linked_into_the_copy(
     repo, monkeypatch, folder, ignore
