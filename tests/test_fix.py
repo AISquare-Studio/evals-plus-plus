@@ -385,6 +385,27 @@ def test_apply_writes_the_fix_unstaged(repo, monkeypatch, capsys):
     assert "The fix is already in answer.txt. Nothing changed." in capsys.readouterr().out
 
 
+def test_a_committed_compiled_file_is_in_neither_side_of_the_fix(repo, monkeypatch, capsys):
+    (repo / "vendor" / "__pycache__").mkdir(parents=True)
+    (repo / "vendor" / "helper.pyc").write_bytes(b"\x00compiled")
+    (repo / "vendor" / "__pycache__" / "helper.cpython-313.pyc").write_bytes(b"\x00cached")
+    git(repo, "add", "-f", "vendor")
+    commit_all(repo)
+    assert git(repo, "ls-files", "vendor").split() == [
+        "vendor/__pycache__/helper.cpython-313.pyc",
+        "vendor/helper.pyc",
+    ]
+    assert prove(repo, monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "The fix · answer.txt · 1 addition, 1 removal" in out, out
+    assert "helper" not in out
+    assert run_cli(monkeypatch, "fix", "--apply") == 0
+    assert capsys.readouterr().out.startswith(
+        "Applied the fix to answer.txt: 1 addition, 1 removal."
+    )
+    assert git(repo, "status", "--porcelain") == " M answer.txt\n"
+
+
 def test_apply_refuses_when_the_file_changed_since_the_copy(repo, monkeypatch, capsys):
     assert prove(repo, monkeypatch) == 0
     (repo / "answer.txt").write_text("my own edit\n")

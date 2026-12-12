@@ -258,7 +258,8 @@ def make_copy() -> dict:
             os.symlink(os.readlink(src), dst)
         else:
             shutil.copy2(src, dst)
-        kept[rel] = _sha_path(src)
+        if not _cache(rel):
+            kept[rel] = _sha_path(src)
     linked = _link_program(command)
     manifest = {
         "tool": "evals-plus-plus",
@@ -270,6 +271,13 @@ def make_copy() -> dict:
     }
     _write_json(MANIFEST, manifest)
     return manifest
+
+
+def _cache(rel: str) -> bool:
+    """Python's compiled files: the copy's runs rewrite them, so neither side of the fix holds
+    them, and a fix never changes or removes one."""
+    parts = rel.split("/")
+    return parts[-1].endswith(".pyc") or "__pycache__" in parts[:-1]
 
 
 def _copy_now(linked: list[str]) -> dict[str, str]:

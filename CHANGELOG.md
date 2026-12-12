@@ -63,7 +63,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   agent's command runs that git ignores, such as a `.venv`'s python, is linked in, not copied;
   any other path the command names that git ignores, such as `dist/agent.py`, stops `fix` at
   the count, before it asks, in one line that says a fix in the copy could not reach it.
-  The engine then
+  Python's compiled files (`.pyc`, and any file in `__pycache__`) are in neither side of the
+  fix, so the diff never shows one and `--apply` never changes or removes one. The engine then
   runs the held-back cases twice on the agent as it is and twice on the copy, and the saved
   cases twice on the copy, their before taken from their newest run, with the agent's command
   in the copy as its working folder and every mock on. Each case gets one verdict: `fixed`,
