@@ -6,6 +6,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **`/evals-plus-plus` with nothing after it runs the whole first round.** It finds the agent
+  (and asks which one when there are several), then asks one question before it writes or calls
+  anything: what Go writes to wire the agent, the command each call runs, the tools it mocks and
+  the ones it runs for real with their reason, the repo's own evals, the drafted inputs by
+  failure mode and the call count. `Go` is the one yes for the wiring, its test call and the
+  round; `Change something` asks break's own questions one at a time; `Stop` writes and calls
+  nothing. After the round, the scorecard, then one question: `Save both` saves the confirmed
+  failures (in your suite's format too, as break does) and the report, `Choose` opens break's tick
+  boxes and then the report question, and `Save nothing` writes nothing. The scorecard's Next
+  lines come from the round: a step it broke reads `<step>: <n> broke this round, not saved
+  yet`. The agent takes the name the scorecard gives it. Seen in live sessions on copies of the
+  sample, `Change something`, Esc and `Save nothing` included. A chat message between the
+  question and `Go` ends the skill's grant, so Claude Code asks before each step after it: type
+  the command again instead.
+- **The analysis is `/evals-plus-plus scan`.** It is the same analysis, word for word.
+
+### Added
+
+- `evals++ first`, the first round's question. It reads the config break would write, given as
+  an argument, or `evals-plus-plus.json` once the agent is wired, writes nothing and calls
+  nothing, and cuts the drafts so the question stays under 1,900 characters and inside 80
+  columns with up to 25 drafts. A round too big for one question is refused before it is asked,
+  with how many inputs fit.
+- `evals++ wire`, which writes `evals-plus-plus.json` on the first round's Go, never over one
+  that is there, and `evals++ test-call`, the one call that checks the wiring, with the mock check
+  first. Both run through the plug-in's launcher, so Claude Code does not ask again after Go.
+  `first` and `wire` refuse a link named `evals-plus-plus.json`, a dangling one included.
+- `evals++ round-card <result file>`, the first round's scorecard before its save question:
+  `report --run`'s, with its Next lines drawn from what the round found.
+- An agent that needs the wrapper break can write is not wired by the first round: it writes
+  nothing and names `/evals-plus-plus break <agent>`.
+
 ## [0.3.0]
 
 ### Changed

@@ -1247,8 +1247,8 @@ UNRUN = {
         "Every claim here was seen in a test session on Claude Code 2.1.331 on macOS: on "
         "0.2.0 where a sentence names no build, and on this build where it says so, except "
         'where it says "not tested yet".',
-        "On this build, a break round asked 0 times in each test session; a run in Claude "
-        "Code is not tested yet.",
+        "On this build, a break round asked 0 times in each test session, and so did a run, "
+        "in one session.",
         'Seen on 0.2.0: 2 asks, in one session. On this build the first, "Do you want to '
         'create evals-plus-plus.json?", was seen, and no session went past it;',
         'inside its "Wire it" question (a wrapper there is not tested yet), and Claude Code '
@@ -1294,15 +1294,14 @@ UNRUN = {
         "(not tested yet); `evals++ run` in a terminal stops only after such a call, with "
         "exit 3.",
         "- In this build: break's two writes and its one test call when it wires an agent, a "
-        "config from 0.2.0 through the `Tools` question, a tool your model provider runs, and "
-        "`/evals-plus-plus run` in Claude Code. Every "
-        "live session of this build ran in Claude Code's manual mode.",
+        "config from 0.2.0 through the `Tools` question, and a tool your model provider runs. "
+        "Every live session of this build ran in Claude Code's manual mode.",
         "All three pictures on this page are real captures from Claude Code 2.1.331 on this "
         "build, at 80 columns, on a copy of the sample with a small pytest suite of its own, "
         "redrawn from the terminal's text in one colour;",
         "In the test sessions on 0.2.0, in Claude Code's default permission mode, an "
         "analysis, a break round and a run each asked 0 times; on this build a break round "
-        "asked 0 times, and a run in Claude Code is not tested yet.",
+        "asked 0 times, and so did a run, in one session.",
         "Break writes the tools list when it wires your agent (on this build, not tested "
         "yet), after you confirm each tool on its `Tools` question,",
         "or that your model provider runs (not tested yet), needs a reason to run for real,",

@@ -93,6 +93,26 @@ def _main() -> int:
         if [a for a in rest if a != "--no-color"]:
             return _refuse("evals++ agent takes nothing after it.", no_color)
         return agent_command(no_color)
+    if command == "first":
+        # The first round's one question, so it is not on the help screen.
+        from evals_plus_plus.first import first
+
+        return first([a for a in rest if a != "--no-color"], no_color)
+    if command == "wire":
+        # The first round's write of evals-plus-plus.json, on its one Go.
+        from evals_plus_plus.first import wire
+
+        return wire([a for a in rest if a != "--no-color"], no_color)
+    if command == "test-call":
+        # The first round's one call before its round, on the same Go.
+        from evals_plus_plus.first import test_call
+
+        return test_call([a for a in rest if a != "--no-color"], no_color)
+    if command == "round-card":
+        # The first round's scorecard, before its save question.
+        from evals_plus_plus.first import round_card
+
+        return round_card([a for a in rest if a != "--no-color"], no_color)
     if command == "keep":
         # The skill's save step for a repo with evals of its own, so not on the help screen.
         return _keep([a for a in rest if a != "--no-color"], no_color)
