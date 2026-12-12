@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run,
 from evals_plus_plus.look import Look
 
 FLAGS = {
-    "run": {"--cases", "--json", "--no-color", "--exit-zero"},
+    "run": {"--cases", "--json", "--no-color", "--exit-zero", "--base", "--max-calls"},
     "catalogue": {"--json", "--no-color"},
     "report": {"--json", "--no-color", "--write", "--commit", "--run"},
 }
@@ -126,6 +127,7 @@ def _main() -> int:
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
     write = commit = False
     run_file = None
+    base, max_calls = None, None
     while rest:
         flag = rest.pop(0)
         if flag not in FLAGS[command]:
@@ -146,6 +148,17 @@ def _main() -> int:
             if not rest or rest[0].startswith("--"):
                 return _refuse("--run needs a result file after it.", no_color)
             run_file = rest.pop(0)
+        elif flag == "--base":
+            if not rest or not rest[0] or rest[0].startswith("--"):
+                said = (
+                    "--base needs a file after it: the --json output of a run on the base branch."
+                )
+                return _refuse(said, no_color)
+            base = rest.pop(0)
+        elif flag == "--max-calls":
+            if not rest or not re.fullmatch("[0-9]+", rest[0]):
+                return _refuse("--max-calls needs a whole number of calls after it.", no_color)
+            max_calls = int(rest.pop(0))
     if command == "catalogue":
         return catalogue(as_json, no_color)
     if command == "report":
@@ -157,7 +170,7 @@ def _main() -> int:
             said = "evals++ report --run goes alone: it only prints. Nothing ran."
             return save.refuse(said, no_color)
         return report(as_json, no_color, write, commit, run_file)
-    return run(case_dir, as_json, no_color, exit_zero)
+    return run(case_dir, as_json, no_color, exit_zero, base, max_calls)
 
 
 # `evals++ fix` takes one step at a time: the skill runs them in this order, around its questions.

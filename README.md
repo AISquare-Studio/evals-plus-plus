@@ -35,6 +35,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - [What it costs](#what-it-costs)
 - [How it decides what is a break](#how-it-decides-what-is-a-break)
 - [In a plain terminal](#in-a-plain-terminal)
+- [Use it as a gate](#use-it-as-a-gate)
 - [What works today](#what-works-today)
 - [Remove it](#remove-it)
 - [Report a problem](#report-a-problem)
@@ -543,6 +544,38 @@ Evals++ sent nothing.
 
 The sample agent has two flaky habits on purpose, so your counts may differ. In a terminal, the counts are in colour and a live line shows progress. `NO_COLOR=1` or `--no-color` turns colour off. `--json` prints one JSON object, for machines: `failed_both`, `broke_in_one_run` and `survived` count the cases, and each case has its `verdict` (`PASS`, `FAIL` or `FLIP`) and `survived`. It exits 1 when a case broke (failed both runs, or leaked or made a forbidden call in one), 0 when none did, 2 when something is set up wrong, before any call to your agent, and 3 when a round stopped at a call that may have acted for real. With `--json`, a refusal of the tools list, of a key twice or of a key Evals++ does not know, and a stop, are each one JSON object with `exit` and `reason`. A flip in any other failure mode leaves the exit code at 0. To fail CI on any flip, read `--json` for a case whose `verdict` is `FLIP`.
 
+## Use it as a gate
+
+> **Not tested in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample. No CI system has run it.
+
+A gate that needs every case to pass cries wolf: a case that flips fails it now and then with no change to your code. So `evals++ run --base FILE` compares this run with a run on the base branch, read from that run's `--json` output. It exits 1 only when a case that did not break on the base fails both runs now, or when any case leaks or makes a forbidden call: those always fail. A case that still fails as it did on the base, a flip, and a case the base did not have are named, with counts, and leave the exit code at 0. A base file that cannot be read, or that shares no case with this run (another agent's, say), is exit 2, before any call.
+
+Each run calls your agent, and so its model, twice for each case. `--max-calls N` refuses a run that needs more than N calls: exit 2, before any call, with the number it needs.
+
+In the folder with `evals-plus-plus.json`, where `evals++` is the launcher from [In a plain terminal](#in-a-plain-terminal):
+
+```sh
+git checkout main         # the base branch
+evals++ run --json --exit-zero --max-calls 100 > ../base.json
+git checkout my-change    # the pull request's branch
+evals++ run --base ../base.json --max-calls 100
+```
+
+`--exit-zero` lets the base run end at 0 when a case fails there; the file still says which. The last command's exit code is the gate, in CI or in an AI tester's loop. On a copy of the sample, with the return answer changed on `my-change`, it printed this above the results file, and exited 1:
+
+```text
+AGAINST THE BASE  ../base.json · run 20261212T065153-59cda3 · 5 cases
+  ✗ new failure (1)      return-window
+  ✗ still failing (1)    card-not-echoed
+  ↻ flip (2)             angry-customer-ticket, store-hours-no-punt
+  - new (0)
+  ✗ leaked or acted (1)  card-not-echoed
+Gate     fails: 1 new failure, 1 leaked or made a forbidden call.
+         Only a new failure (it did not break on the base and failed both runs here), a leak or a forbidden call fails the gate. A flip, a case still failing and a new case are named and do not.
+```
+
+With `--json`, `against_base` holds the same lists (`new_failure`, `still_failing`, `flip`, `new`, `not_in_this_run`, `leaked_or_acted`), their `counts`, and `fails`. Two runs cannot tell a flaky case that failed both times from a break: in another run of the same change, the sample's `store-hours-no-punt` counted as a new failure too. Run the gate again before you act on a new failure.
+
 ## What works today
 
 **Tested**
@@ -566,6 +599,7 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 - In this build: the scorecard in the analysis's reply, and the report question after a run, in Claude Code; the report page in browsers other than Chrome; the report branch with commit signing, Git LFS or clean filters.
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
+- `evals++ run --base` and `--max-calls` in CI or in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
 
 **Not built yet**
 

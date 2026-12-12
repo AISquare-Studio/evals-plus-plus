@@ -39,6 +39,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `report --run`'s, with its Next lines drawn from what the round found.
 - An agent that needs the wrapper break can write is not wired by the first round: it writes
   nothing and names `/evals-plus-plus break <agent>`.
+- **`evals++ run --base FILE`: a run as a gate against the base branch.** FILE is the `--json`
+  output of a run on the base branch. The run exits 1 only when a case that did not break there
+  fails both runs now, or when any case leaks or makes a forbidden call, as before. A case still
+  failing, a flip, a case the base did not have and one this run did not run are named with
+  counts, above the results file and under `against_base` in `--json`, and do not fail it. A
+  base file that cannot be read, is not that output, or shares no case with this run is exit 2,
+  before any call. README, "Use it as a gate". Not tested in CI yet.
+- **`evals++ run --max-calls N`.** A run that needs more than N calls to your agent is exit 2,
+  before any call, and says how many it needs.
 
 ## [0.3.0]
 

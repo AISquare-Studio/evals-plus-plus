@@ -192,6 +192,8 @@ def result(look: Look, r: dict, with_header: bool = True) -> str:
             look.paint("strong", lead.rstrip()) + "  " + look.paint("dim", look.cut(names, room))
         )
         out.append("")
+    if r.get("against"):
+        out += [*against_base(look, r["against"]), ""]
     res = look.paint("dim", "Results ") + " " + r["result_file"]
     if not look.fit or 9 + cells(r["result_file"]) + 24 <= look.width:
         res += look.paint("dim", "  (kept on this machine)")
@@ -264,3 +266,64 @@ def catalogue(look: Look, entries: list[dict]) -> str:
             out.append("     " + look.paint("dim", look.cut(fix, look.width - 5)))
     out += ["", look.paint("dim", "Full entries: evals++ catalogue --json")]
     return "\n".join(out)
+
+
+# `evals++ run --base FILE`: this run against the base branch's, above the results file.
+# Each row: its key in the comparison, its glyph and colour when it has cases, and its label.
+AGAINST = (
+    ("new_failure", "bad", "bad", "new failure"),
+    ("still_failing", "bad", "bad", "still failing"),
+    ("flip", "flip", "flip", "flip"),
+    ("new", "none", "dim", "new"),
+    ("not_in_this_run", "none", "dim", "not in this run"),
+    ("leaked_or_acted", "bad", "bad", "leaked or acted"),
+)
+AGAINST_RULE = (
+    "Only a new failure (it did not break on the base and failed both runs here), a leak or a "
+    "forbidden call fails the gate. A flip, a case still failing and a new case are named and "
+    "do not."
+)
+GATE = "Gate     "
+
+
+def _many(n: int, noun: str) -> str:
+    return f"{n} {noun}" + ("" if n == 1 else "s")
+
+
+def against_base(look: Look, a: dict) -> list[str]:
+    """Each kind of case the gate names, with its count and names, then whether it fails. The
+    first four show even at 0, so a reader sees what was compared."""
+    n = a["counts"]
+    facts = [a["file"]] + (["run " + a["run_id"]] if a["run_id"] else [])
+    facts.append(_many(a["total"], "case"))
+    head, why = "AGAINST THE BASE", look.g("sep").join(facts)
+    out = _head(look, head, why)
+    if len(out) > 1:
+        out[1:] = [look.paint("dim", line) for line in look.prose("  ", why, 2)]
+    rows = [(k, g, t, f"{label} ({n[k]})") for k, g, t, label in AGAINST]
+    rows = [row for i, row in enumerate(rows) if i < 4 or n[row[0]]]
+    w = max(cells(label) for *_, label in rows) + 2
+    for key, glyph, token, label in rows:
+        if not n[key]:
+            glyph, token = "none", "dim"
+        lead = f"  {look.paint(token, look.g(glyph))} {look.paint('strong', label)}"
+        names = ", ".join(a[key])
+        room = look.width - 4 - w
+        if not names:
+            out.append(lead)
+        elif look.fit and room < 20:
+            out += [lead, PAD + look.cut(names, look.width - len(PAD))]
+        else:
+            out.append(lead + " " * (w - cells(label)) + look.cut(names, room))
+    why = [_many(n["new_failure"], "new failure")] if n["new_failure"] else []
+    if n["leaked_or_acted"]:
+        why.append(f"{n['leaked_or_acted']} leaked or made a forbidden call")
+    word, token = ("fails", "bad") if why else ("passes", "ok")
+    said = ", ".join(why) if why else "no new failure, and nothing leaked or made a forbidden call"
+    lines = look.prose(GATE, f"{word}: {said}.", len(GATE))
+    rest = lines[0][len(GATE) + len(word) :]
+    lines[0] = look.paint("dim", GATE[:-1]) + " " + look.paint(token, word) + rest
+    out += lines
+    rule = look.prose(" " * len(GATE), AGAINST_RULE, len(GATE))
+    out += [look.paint("dim", line) for line in rule]
+    return out
