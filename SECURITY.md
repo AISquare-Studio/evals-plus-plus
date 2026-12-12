@@ -58,24 +58,24 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   copied file's hash, and `.evals-plus-plus/fixes/<fix id>.json`, each proof's counts, verdicts,
   diff and changed files. When the program the agent's command runs is in a Python virtual
   environment that git ignores (a folder that holds `pyvenv.cfg`, such as `.venv`), that folder
-  is linked into the copy, not copied, so a write inside that link changes your real one. Any
-  other path the command names that git ignores stops `fix` at the count, before it asks
-  anything, and `--copy` before anything is copied, since a fix in the copy could not reach it:
-  a program outside a virtual environment, such as `dist/agent`, and any later word, or what
-  follows a word's `=`, such as `built.py`, `dist/agent.py` or `--data=dist/x.json`. A link
-  among the files git lists stops `fix` the same way when it points to a path given whole
-  (from `/`) or out of this folder through `..`, since the copy keeps a link as it is and a
-  write through it would reach a real file, or into a folder git ignores. `fix` checks the
-  words of the command that name a path inside this folder; a path given whole (from `/`), one
-  with `..`, or one inside `sh -c` is not checked, and the agent in the copy reaches a path
-  given whole just as it does in your repo, and one with `..` from `.evals-plus-plus/try/`, so
-  a write through either can change a real file. Right after `--copy` makes the copy, it
-  resolves every link in the copy but the virtual environment's own, and when one leads outside
-  the copy, as `notes.py -> .venv/../agent.py` does through the environment's folder, it removes
-  the copy, following no link, and stops in one line. Apart from the virtual environment's
-  link, those paths, and a path the agent's own code writes outside the copy (the copy is a
-  folder, not a sandbox), your own files change only on your yes to "Apply the fix", and only
-  if they did not change since the copy was made.
+  is linked into the copy, not copied, so a write inside that link changes your real one. `fix`
+  checks the paths inside this folder that the command names, each word by itself and what follows
+  a word's first `=`: any such path that git ignores, other than the environment's program, stops
+  `fix` at the count, before it asks anything, and `--copy` before anything is copied, since a fix
+  in the copy could not reach it: a program outside a virtual environment, such as `dist/agent`,
+  or a later word, such as `built.py`, `dist/agent.py` or `--data=dist/x.json`. A path given whole
+  (from `/`), one with `..`, one inside `sh -c`, and one inside a longer word, such as
+  `-ddist/x.json`, are not checked; the agent in the copy reaches a path given whole just as it
+  does in your repo, and one with `..` from `.evals-plus-plus/try/`, so a write through either can
+  change a real file. A link among the files git lists stops `fix` the same way when it points to
+  a path given whole (from `/`), out of this folder through `..`, or into a file or folder git
+  ignores, since the copy keeps a link as it is. Right after `--copy` makes the copy, it resolves
+  every link in the copy but the virtual environment's own, and when one leads outside the copy,
+  as `notes.py -> .venv/../agent.py` does through the environment's folder, it removes the copy,
+  following no link, and stops in one line. Apart from the virtual environment's link, the paths
+  the command gives whole or with `..`, and a path the agent's own code writes outside the copy
+  (the copy is a folder, not a sandbox), your own files change only on your yes to "Apply the
+  fix", and only if they did not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or

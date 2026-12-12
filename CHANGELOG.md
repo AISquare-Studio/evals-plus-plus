@@ -61,16 +61,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the call count first and asks. It copies the files git sees into `.evals-plus-plus/try/`
   (tracked and new, never ignored ones), and Claude writes the fix there only. When the
   agent's program is in a Python virtual environment that git ignores (a folder that holds
-  `pyvenv.cfg`, such as `.venv`), that folder is linked in, not copied. Any other path the
-  command names that git ignores stops `fix` at the count, before it asks, in one line that
-  says a fix in the copy could not reach it: a program outside a virtual environment, such as
-  `dist/agent`, and any later word, or what follows a word's `=`, such as `built.py`,
-  `dist/agent.py` or `--data=dist/x.json`. A link among the files git sees stops it the same
-  way when it points to a path given whole, out of the folder through `..`, or into a folder
-  git ignores, since the copy keeps a link as it is. Once the copy is made, a link in it that
-  resolves outside it, such as one through the virtual environment's folder, removes the copy
-  and stops `fix` in one line. A path the command gives whole (from `/`), with `..` or inside
-  `sh -c` is not checked.
+  `pyvenv.cfg`, such as `.venv`), that folder is linked in, not copied. `fix` checks the paths
+  inside the folder that the command names, each word by itself and what follows a word's
+  first `=`: any such path that git ignores, other than the environment's program, stops `fix`
+  at the count, before it asks, in one line that says a fix in the copy could not reach it: a
+  program outside a virtual environment, such as `dist/agent`, or a later word, such as
+  `built.py`, `dist/agent.py` or `--data=dist/x.json`. A path the command gives whole (from
+  `/`), with `..`, inside `sh -c` or inside a longer word is not checked. A link among the files
+  git sees stops it the same way when it points to a path given whole, out of the folder
+  through `..`, or into a file or folder git ignores, since the copy keeps a link as it is.
+  Once the copy is made, a link in it that resolves outside it, such as one through the
+  virtual environment's folder, removes the copy and stops `fix` in one line.
   Python's compiled files (`.pyc`, and any file in `__pycache__`) are in neither side of the
   fix, so the diff never shows one and `--apply` never changes or removes one. The engine then
   runs the held-back cases twice on the agent as it is and twice on the copy, and the saved
