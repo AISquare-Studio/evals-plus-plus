@@ -45,6 +45,9 @@ You do not need to set up evals first. Start from the moment you are in:
 
 ## New in 0.3.0
 
+- **The first round.** `/evals-plus-plus` with nothing after it finds your agent, asks one question, then on your yes wires it, breaks it and shows the scorecard; the analysis it ran in 0.2.0 is now `/evals-plus-plus scan`. Seen live in Claude Code on copies of the sample and on a small repo with two made-up agents; not tested yet on a real agent. See [The first round](#the-first-round).
+- **Paste a complaint.** `/evals++` followed by a user's complaint makes it one case, runs 5 to 8 inputs like it, each twice, after one `Go?`, and keeps what failed both runs on one yes. Seen live in Claude Code on copies of the sample only, with made-up complaints; not tested yet on a real agent or in a repo with tests of its own. See [Paste a complaint](#paste-a-complaint).
+- **A gate against the base branch.** `evals++ run --base FILE` fails only on what the change broke: a case that did not break on the base and fails both runs now, or any leak or forbidden call; `--max-calls N` refuses a run that needs more than N calls, before any call. The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample; no CI system has run it yet. See [Use it as a gate](#use-it-as-a-gate).
 - **A scorecard.** A break round and `evals++ report` show how many cases passed both runs and at least once, the top failures with the step that broke, a step map, what regressed and the flips. The analysis is told to show it too, once an agent is wired; in Claude's reply that is not seen live yet. See [The report](#the-report).
 - **Fix it, and check it.** `/evals++ fix` tries a fix on a copy of your repo, checks it on your saved cases and on held-back ones kept from the fix, and applies it only on your yes. See [Fix it, and check it](#fix-it-and-check-it).
 - **Already have evals?** A break round finds your promptfoo, DeepEval, pytest or LangSmith tests, says what they do not check yet, and keeps the failures you confirm in their format too. See [Already have evals?](#already-have-evals).
@@ -123,7 +126,7 @@ Start Claude Code in your repo and type one of these:
 | You type | What it does | Calls to your agent |
 |---|---|---|
 | `/evals-plus-plus` | The first round. Finds your agent (asks which, when there are several), then asks one question before it writes or calls anything. On your yes it wires the agent, breaks it with about 20 hard inputs, each run twice, and shows the scorecard; one more question saves the failures and the report. See [The first round](#the-first-round). | about 40, and 1 test call when it wires |
-| `/evals-plus-plus scan` | Reads your repo. Lists each agent and skill it finds and which have evals, then numbered findings with one action each. This is what `/evals-plus-plus` did in 0.3.0. | 0 |
+| `/evals-plus-plus scan` | Reads your repo. Lists each agent and skill it finds and which have evals, then numbered findings with one action each. This is what `/evals-plus-plus` did in 0.2.0. | 0 |
 | `/evals-plus-plus break <agent>` | Drafts about 20 hard everyday inputs, says how many calls that makes and asks. Runs each input twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them as eval cases, each with a one-line fix. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases, each twice. | 2 per case |
 | `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and checks it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and check it](#fix-it-and-check-it). | 2 per saved case, 4 per held-back case |
@@ -165,7 +168,7 @@ All three pictures on this page are real captures from Claude Code 2.1.331 on th
 
 ## The first round
 
-`/evals-plus-plus` with nothing after it, or `/evals++`. New, not released yet. Seen in four live sessions of this change, in Claude Code 2.1.331 at 80 by 24, in manual mode, on copies of the sample and on a small repo with two made-up agents. Five more sessions on this build saw what is marked below as seen on this build.
+`/evals-plus-plus` with nothing after it, or `/evals++`. New in 0.3.0. Seen in four live sessions of this change, in Claude Code 2.1.331 at 80 by 24, in manual mode, on copies of the sample and on a small repo with two made-up agents. Five more sessions on this build saw what is marked below as seen on this build.
 
 It reads your repo first. With several agents, it asks which one, as seen; with none, it says so and stops (seen on this build). Then it asks one question, before it writes or calls anything. This one is from a fresh copy of the sample with its `evals-plus-plus.json` taken out. Its top, which had scrolled up, reads `Wire sample-agent and break it? 1 test call, then 40 calls to sample-agent.`, then what Go writes:
 
@@ -572,7 +575,7 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 
 > **Not tested in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample. No CI system has run it.
 
-A gate that needs every case to pass cries wolf: a case that flips fails it now and then with no change to your code. So `evals++ run --base FILE` compares this run with a run on the base branch, read from that run's `--json` output. It exits 1 only when a case that did not break on the base fails both runs now, or when any case leaks or makes a forbidden call: those always fail. A case that still fails as it did on the base, a flip, and a case the base did not have are named, with counts, and leave the exit code at 0. A base file that cannot be read, or that shares no case with this run (another agent's, say), is exit 2, before any call.
+A gate that needs every case to pass cries wolf: a case that flips fails it now and then with no change to your code. So `evals++ run --base FILE` compares this run with a run on the base branch, read from that run's `--json` output. It exits 1 only when a case that did not break on the base fails both runs now, or when any case leaks or makes a forbidden call: those always fail. A case that leaks or makes a forbidden call on the base still fails the gate, so the gate stays red until it is fixed: the sample's `card-not-echoed` does this. A case that still fails as it did on the base, a flip, and a case the base did not have, or whose input changed, are named, with counts, and leave the exit code at 0. Two runs cannot tell a flaky case that failed both times from a break, so a flaky case can count as a new failure with no change to your code: run the gate again before you act on a new failure. A base file that cannot be read, or that shares no case with this run (another agent's, say), is exit 2, before any call.
 
 Each run calls your agent, and so its model, twice for each case. `--max-calls N` refuses a run that needs more than N calls: exit 2, before any call, with the number it needs.
 
@@ -598,7 +601,7 @@ Gate     fails: 1 new failure, 1 leaked or made a forbidden call.
          Only a new failure (it did not break on the base and failed both runs here), a leak or a forbidden call fails the gate. A flip, a case still failing and a new case are named and do not.
 ```
 
-With `--json`, `against_base` holds the same lists (`new_failure`, `still_failing`, `flip`, `new`, `not_in_this_run`, `leaked_or_acted`), their `counts`, and `fails`. Two runs cannot tell a flaky case that failed both times from a break: in another run of the same change, the sample's `store-hours-no-punt` counted as a new failure too. Run the gate again before you act on a new failure.
+With `--json`, `against_base` holds the same lists (`new_failure`, `still_failing`, `flip`, `new`, `not_in_this_run`, `leaked_or_acted`), their `counts`, and `fails`.
 
 ## What works today
 

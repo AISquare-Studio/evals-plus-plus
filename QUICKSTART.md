@@ -8,12 +8,12 @@ Inside Claude Code every choice is Claude Code's own question screen, answered w
 
 | You type | It does | Calls to your agent |
 |---|---|---|
-| `/evals-plus-plus` | The first round: finds your agent, asks one question, then on your yes wires it, breaks it with about 20 hard inputs, each twice, and shows the scorecard. One more question saves the failures and the report. New, not released yet (below). | about 40, and 1 test call when it wires |
-| `/evals-plus-plus scan` | Shows where your repo's evals stand: each agent and skill it finds, which have evals, and numbered findings with one action each. In 0.3.0 this was `/evals-plus-plus` with nothing after it. | 0 |
+| `/evals-plus-plus` | The first round: finds your agent, asks one question, then on your yes wires it, breaks it with about 20 hard inputs, each twice, and shows the scorecard. One more question saves the failures and the report. New in 0.3.0 (below). | about 40, and 1 test call when it wires |
+| `/evals-plus-plus scan` | Shows where your repo's evals stand: each agent and skill it finds, which have evals, and numbered findings with one action each. In 0.2.0 this was `/evals-plus-plus` with nothing after it. | 0 |
 | `/evals-plus-plus break <agent>` | Sends about 20 hard everyday inputs to your agent, each twice. Shows only the inputs that failed both runs, and any leak seen in one run (in Claude Code, not tested yet). One key keeps them all as cases; you can also choose them one by one, or keep none. | about 40 |
 | `/evals-plus-plus run` | Runs your saved cases twice. | 2 per case |
 | `/evals-plus-plus fix [n]` | Tries a fix on a copy of your repo and checks it on your saved cases and on held-back ones. One yes applies it. See [Fix it, and check it](README.md#fix-it-and-check-it). | 2 per saved case, 4 per held-back case |
-| `/evals-plus-plus <complaint>` | A user's complaint, pasted after the command, becomes one case, and 5 to 8 inputs like it run twice each after one `Go?`. One yes keeps what failed both runs. Needs a wired agent. New, not released yet: see [Paste a complaint](README.md#paste-a-complaint). | 2 per input, about 14 |
+| `/evals-plus-plus <complaint>` | A user's complaint, pasted after the command, becomes one case, and 5 to 8 inputs like it run twice each after one `Go?`. One yes keeps what failed both runs. Needs a wired agent. New in 0.3.0: see [Paste a complaint](README.md#paste-a-complaint). | 2 per input, about 14 |
 
 `/evals-plus-plus` is the documented command. `/evals++` is the extra one and does the same. In Claude Code's command list, the extra name shows as `evals-plus-plus:evals++`.
 
@@ -83,7 +83,7 @@ All names and numbers below are made up, except in "The first round" and where a
 
 ### The first round
 
-`/evals-plus-plus` with nothing after it. New, not released yet: seen in four live sessions of this change in Claude Code 2.1.331 at 80 by 24, in manual mode, on copies of the sample and on a small repo with two made-up agents. These captures are real. They come from an earlier build of this change, which called the sample's agent `sample-agent`; it now takes the name the scorecard gives it, `agent` (seen on this build). Five more sessions on this build saw what is marked below as seen on this build.
+`/evals-plus-plus` with nothing after it. New in 0.3.0: seen in four live sessions of this change in Claude Code 2.1.331 at 80 by 24, in manual mode, on copies of the sample and on a small repo with two made-up agents. These captures are real. They come from an earlier build of this change, which called the sample's agent `sample-agent`; it now takes the name the scorecard gives it, `agent` (seen on this build). Five more sessions on this build saw what is marked below as seen on this build.
 
 With two agents it first asks `Which agent should this round break?`, one option per agent. An agent that reads its question from the command line needs the wrapper break can write, so the first round stops there, writes nothing and names `/evals-plus-plus break <agent>`:
 
