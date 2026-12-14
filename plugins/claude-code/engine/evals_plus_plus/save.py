@@ -113,6 +113,11 @@ def _beside(path: Path, data: bytes) -> str:
     return tmp
 
 
+def _utf8(text: str) -> bytes:
+    # An answer cut mid-emoji holds a lone surrogate, which strict UTF-8 refuses: it goes in as "?".
+    return text.encode("utf-8", "replace")
+
+
 def _put_all(folder: Path, files: dict[str, bytes]) -> None:
     """Write every file beside its place, then swap them all in: a link is replaced, never
     written through, and a write that fails or stops before the swap leaves the last set whole."""
@@ -152,7 +157,7 @@ def write_report(folder: Path, canvas: dict) -> list[str]:
     try:
         evals.mkdir(exist_ok=True)
         files[entry_name(evals)] = report.entry_file(canvas)
-        _put_all(evals, {name: text.encode("utf-8") for name, text in files.items()})
+        _put_all(evals, {name: _utf8(text) for name, text in files.items()})
     except OSError as e:
         raise Unsaved(f"The report could not be written in evals/: {e.strerror or e}.") from None
     return list(files)
@@ -171,7 +176,7 @@ def write_local(folder: Path, files: dict[str, str]) -> list[str]:
         ignore = home / ".gitignore"
         if not ignore.exists() and not ignore.is_symlink():
             ignore.write_text("*\n")
-        _put_all(home, {name: text.encode("utf-8") for name, text in files.items()})
+        _put_all(home, {name: _utf8(text) for name, text in files.items()})
     except OSError as e:
         said = f"The local report could not be written in .evals-plus-plus/: {e.strerror or e}."
         raise Unsaved(said) from None

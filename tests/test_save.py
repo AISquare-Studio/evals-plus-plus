@@ -262,6 +262,43 @@ def test_a_write_that_fails_part_way_leaves_the_last_report_whole(
     assert sorted(p.name for p in evals.iterdir()) == names
 
 
+# What JSON.stringify prints for a string cut in the middle of an emoji: half a surrogate pair.
+CUT_EMOJI_AGENT = r"""import json, os, sys
+if os.environ.get("EVALS_PLUS_PLUS_PROBE") == "mocks":
+    print(json.dumps({"mocked": ["refund"]}))
+    sys.exit(0)
+json.load(sys.stdin)
+sys.stdout.write('{"output": "Sure \\ud83d", "tool_calls": []}\n')
+"""
+
+
+def test_an_answer_cut_mid_emoji_is_saved_with_a_question_mark(tmp_path, monkeypatch, capsys):
+    work = seeded_sample(tmp_path, monkeypatch)
+    (work / "agent.py").write_text(CUT_EMOJI_AGENT)
+    assert run_cli(monkeypatch, "run") == 1
+    capsys.readouterr()
+
+    assert run_cli(monkeypatch, "report", "--write") == 0
+
+    out = capsys.readouterr()
+    assert out.err == "" and "Saved in evals/ · 4 files" in out.out
+    assert sorted(files_in(work / "evals")) == sorted(FOUR)
+    local = (work / ".evals-plus-plus" / "report.html").read_bytes().decode("utf-8")
+    assert "Sure ?" in local and "Sure \ud83d" not in local
+
+
+def test_a_lone_surrogate_in_the_canvas_is_saved_with_a_question_mark(tmp_path):
+    from canvas_fixtures import wide
+
+    canvas = wide(1, 0)
+    canvas["repo"] = "shop \udcff"
+
+    assert save.write_report(tmp_path, canvas) == FOUR
+
+    page = (tmp_path / "evals" / "report.html").read_bytes().decode("utf-8")
+    assert "Evals++ report: shop ?</title>" in page
+
+
 @pytest.mark.parametrize("kind", ["file", "link"])
 def test_an_evals_that_is_not_a_folder_is_refused_in_one_line(tmp_path, monkeypatch, capsys, kind):
     work = sample_repo(tmp_path, monkeypatch, capsys)

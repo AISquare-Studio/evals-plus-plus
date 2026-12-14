@@ -480,6 +480,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to finish is counted as an error and the round goes on, where a cut at `timeout_s` stops a
   round whose agent has tools (drafted in Claude Code for a local test agent, and checked on
   copies of those wrappers; not yet seen inside a round).
+- `evals++ report --write` saves when a stored answer holds half of an emoji (a lone surrogate,
+  as `JSON.stringify` writes for a string cut in the middle of one): that character is written as
+  `?`. The save stopped with a traceback and wrote nothing.
 
 ## [0.2.0] - 2026-11-29
 

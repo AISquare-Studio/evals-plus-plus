@@ -931,10 +931,11 @@ def html_report(canvas: dict, local: str = "") -> str:
     saying how much it left out; a page under the limit is drawn in full. The click views
     are not counted: that page is never shared.
     """
-    extra = len(local.encode("utf-8"))
+    # Measured as the save writes it: a lone surrogate (an answer cut mid-emoji) counts as "?".
+    extra = len(local.encode("utf-8", "replace"))
     for fit in _FITS:
         page = _page(canvas, fit, local)
-        if len(page.encode("utf-8")) - extra < PAGE_LIMIT:
+        if len(page.encode("utf-8", "replace")) - extra < PAGE_LIMIT:
             break
     return page
 
