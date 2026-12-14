@@ -24,7 +24,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sample, `Change something`, Esc and `Save nothing` included. A chat message between the
   question and `Go` ends the skill's grant, so Claude Code asks before each step after it: type
   the command again instead.
-- **The analysis is `/evals-plus-plus scan`.** It is the same analysis, word for word.
+- **The analysis is `/evals-plus-plus scan`.** In 0.2.0 it was `/evals-plus-plus` with nothing after it.
 
 - **Breaking: `evals-plus-plus.json` must list the agent's tools.** A config written by 0.2.0 has
   no tools list, so `evals++ run` and `evals++ agent` now refuse it before any call, exit 2. Add
