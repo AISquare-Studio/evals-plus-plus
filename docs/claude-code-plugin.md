@@ -72,8 +72,9 @@ round's drafts file in `.evals-plus-plus/drafts/`.
 In the v0.2 live sessions, in the default permission mode, an analysis, a break round and a run
 asked 0 times. Any other write, your code included, and break's first wiring of an agent (its
 config file and one test call) still ask. The first round's `Go` is the yes for its own config and
-test call, which the engine makes through the launcher. If the question screen cannot open, the skill asks in text and
-ends its reply; the grant then ends at your typed answer and later steps ask you each time.
+test call, which the engine makes through the launcher. If the question screen cannot open, the
+skill asks in text and ends its reply; the grant then ends at your typed answer and later steps ask
+you each time.
 
 The catalogue sits outside your repo. A `Read(${CLAUDE_PLUGIN_ROOT}/...)` grant does not cover it,
 so the skill reads it through the launcher: `evals++ catalogue --json`.

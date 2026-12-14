@@ -484,8 +484,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as `JSON.stringify` writes for a string cut in the middle of one): that character is written as
   `?`. The save stopped with a traceback and wrote nothing.
 - An absolute `file://` ref in a promptfoo config, such as `file:///tmp/shared/*.yaml`, is left
-  unread, as a file outside the repo always was. Such a glob stopped `evals++ agent`, the first
-  round's question and `evals++ keep` with a traceback.
+  unread, even one that names a file inside the repo, and the count is then a floor. Such a glob
+  stopped `evals++ agent`, the first round's question and `evals++ keep` with a traceback.
 - SECURITY.md and the README say where a pasted complaint is kept (the round's drafts file and the
   run's results file, both in `.evals-plus-plus/`), that a finished run's results file keeps each
   case's input, where held-back inputs are written for a while, and that the first round's `Go`
