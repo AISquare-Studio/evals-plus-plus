@@ -596,6 +596,10 @@ class _Finder:
     def referenced(self, suite: Suite, ref: str, base: Path, depth: int) -> None:
         # A generator is named as `file://make_tests.py:create_tests`: the file is before the colon.
         ref = re.sub(r"\.(py|js|ts|mjs|cjs):\w+\Z", r".\1", ref)
+        if Path(ref).anchor:
+            # Only files inside the repo are read, and Path.glob raises on an absolute pattern.
+            suite.exact = False
+            return
         matches = sorted(base.glob(ref)) if any(c in ref for c in "*?[") else [base / ref]
         for p in matches:
             try:

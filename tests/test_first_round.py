@@ -169,6 +169,22 @@ def test_a_wired_agent_gets_todays_go_question_with_no_wiring_lines(tmp_path, mo
     assert (work / "evals-plus-plus.json").read_bytes() == before
 
 
+def test_an_absolute_file_glob_in_their_promptfoo_config_never_stops_the_question(
+    tmp_path, monkeypatch, capsys
+):
+    from test_suites import outside_refs
+
+    work = seeded_sample(tmp_path, monkeypatch)
+    build(work, outside_refs(tmp_path))
+    code, out, err = first(
+        monkeypatch, capsys, "--agent", "agent", "--inputs", "21", "--modes", ",".join(SUPPORT[:11])
+    )
+
+    assert (code, err) == (0, "")
+    q = question_of(out)
+    assert "Already have evals? Yes: promptfoo (at least 1 test), read here, not run." in q
+
+
 def test_a_config_is_never_proposed_over_one_that_is_there(tmp_path, monkeypatch, capsys):
     work = seeded_sample(tmp_path, monkeypatch)
     before = (work / "evals-plus-plus.json").read_bytes()

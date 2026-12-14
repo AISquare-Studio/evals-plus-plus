@@ -483,6 +483,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `evals++ report --write` saves when a stored answer holds half of an emoji (a lone surrogate,
   as `JSON.stringify` writes for a string cut in the middle of one): that character is written as
   `?`. The save stopped with a traceback and wrote nothing.
+- An absolute `file://` ref in a promptfoo config, such as `file:///tmp/shared/*.yaml`, is left
+  unread, as a file outside the repo always was. Such a glob stopped `evals++ agent`, the first
+  round's question and `evals++ keep` with a traceback.
 
 ## [0.2.0] - 2026-11-29
 

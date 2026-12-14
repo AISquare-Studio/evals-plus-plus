@@ -372,6 +372,25 @@ def test_promptfoo_gets_a_yaml_list_in_its_own_var_name_and_its_config_is_left_a
     assert s.cases == 5 and "evals-plus-plus.tests.yaml" in s.files
 
 
+def test_an_absolute_file_glob_in_their_promptfoo_config_never_stops_keep(
+    rounded, tmp_path, monkeypatch, capsys
+):
+    from test_suites import outside_refs
+
+    work, path = rounded(outside_refs(tmp_path))
+    shared = tmp_path / "shared-evals"
+    outside = {p.name: p.read_bytes() for p in shared.iterdir()}
+    capsys.readouterr()
+
+    assert run_cli(monkeypatch, "keep", path, *BROKE, "--write") == 0
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "Evals++ · keep · saved 4 tests in evals-plus-plus.tests.yaml"
+    tests = loads_as_yaml((work / "evals-plus-plus.tests.yaml").read_text())
+    assert [t["metadata"]["evals_plus_plus"] for t in tests] == BROKE
+    assert {p.name: p.read_bytes() for p in shared.iterdir()} == outside
+
+
 def loads_as_yaml(text: str) -> object:
     """The YAML as this engine reads it, and as PyYAML reads it where it is installed."""
     data = yamlish.load(text)

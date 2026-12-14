@@ -189,6 +189,40 @@ def test_promptfoo_files_named_by_tests_are_followed_and_counted(tmp_path):
     assert suites.ours(s) == "evals/evals-plus-plus.tests.yaml"
 
 
+def outside_refs(tmp_path) -> dict:
+    """A promptfoo config with one test of its own and two absolute refs to a folder outside the
+    repo, one of them a glob."""
+    shared = tmp_path / "shared-evals"
+    shared.mkdir()
+    (shared / "a.yaml").write_text("- vars: {question: never}\n")
+    return {
+        "promptfooconfig.yaml": (
+            "providers: [openai:gpt-4.1-mini]\n"
+            "tests:\n"
+            "  - vars: {question: one}\n"
+            f"  - file://{shared.as_posix()}/*.yaml\n"
+            f"  - file://{shared.as_posix()}/a.yaml\n"
+        )
+    }
+
+
+def test_an_absolute_file_ref_or_glob_is_left_unread_and_makes_the_count_a_floor(tmp_path):
+    (s,) = suites.find(build(tmp_path / "repo", outside_refs(tmp_path)), TOOLS, [])
+
+    assert s.kind == "promptfoo" and s.cases == 1 and s.files == ["promptfooconfig.yaml"]
+    assert not s.exact and suites.count(s) == "at least 1 test"
+
+
+def test_an_absolute_file_glob_never_stops_the_agent_step(tmp_path, monkeypatch, capsys):
+    work = seeded_sample(tmp_path, monkeypatch)
+    build(work, outside_refs(tmp_path))
+
+    assert run_cli(monkeypatch, "agent") == 0
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[2] == "Already have evals? Yes: promptfoo (at least 1 test), read here, not run."
+
+
 def test_a_promptfoo_config_with_its_own_name_is_found_by_its_keys(tmp_path):
     files = {
         "evals/support.yaml": "prompts: [p]\nproviders: [x]\ntests:\n  - vars: {q: a}\n",
