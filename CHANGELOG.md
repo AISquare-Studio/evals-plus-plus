@@ -495,6 +495,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The plug-in page and QUICKSTART say what 0.3.0 does: the bare command is the first round, `fix`
   changes your code on your yes, and the skill's grant is the one it has.
 
+### Known, to fix next
+
+- A `regex` check kept into a promptfoo file uses Python's inline flags, such as `(?is)`, which
+  promptfoo cannot read, so that test reports `Invalid regex pattern` on every run. Every regex
+  check in the failure library has them.
+
 ## [0.2.0] - 2026-11-29
 
 The first release. An earlier build, 0.1, was tried from a folder and never published. The

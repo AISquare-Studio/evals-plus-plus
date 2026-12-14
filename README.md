@@ -426,6 +426,8 @@ Only a case that failed both runs, or leaked or acted in one, is written, and no
 
 The pytest file is tested by running it on the sample agent, as it fails, as it passes now and then, and with the agent broken. The promptfoo, DeepEval and LangSmith files are checked against each tool's documented shape only: none of the three is installed or run here.
 
+Known limit: a `regex` check kept into the promptfoo file uses Python's inline flags, such as `(?is)`, which promptfoo cannot read, so that test reports `Invalid regex pattern` on every run. Every regex check in the failure library has them.
+
 ## What it does to your code and your data
 
 **Your code.** Evals++ changes it only when you answer yes to "Apply the fix" after `/evals-plus-plus fix`. A fix line is a suggestion for you to apply, or not.
