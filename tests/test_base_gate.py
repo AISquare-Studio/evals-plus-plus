@@ -142,6 +142,41 @@ def test_a_case_whose_input_changed_is_new_not_a_new_failure(tmp_path, monkeypat
     assert (against["new"], against["new_failure"]) == (["a"], [])
 
 
+def test_a_case_whose_input_changed_fails_both_runs_and_counts_with_the_new_cases(
+    tmp_path, monkeypatch, capsys
+):
+    work = gate_folder(tmp_path, monkeypatch, {})
+    base = base_of(work, monkeypatch, capsys, {"a": PASS, "b": PASS})
+    changed = {"a": {"input": "ask a again", "checks": [GOOD]}}
+    set_answers(work, {"a": FAIL, "b": PASS, "c": FAIL}, changed)
+
+    # Without the base, the same run breaks: a and c fail both runs.
+    assert run_cli(monkeypatch, "run", "--json") == 1
+    capsys.readouterr()
+    assert run_cli(monkeypatch, "run", "--json", "--base", base) == 0
+
+    out = json.loads(capsys.readouterr().out)
+    assert {c["case_key"]: c["verdict"] for c in out["cases"]} == {
+        "a": "FAIL",
+        "b": "PASS",
+        "c": "FAIL",
+    }
+    against = out["against_base"]
+    # "a" was in the base with another input; "c" was not in it at all: both are new.
+    assert against["new"] == ["a", "c"] and against["counts"]["new"] == 2
+    assert against["new_failure"] == [] and against["still_failing"] == []
+    assert against["fails"] is False
+
+
+def test_the_readme_and_changelog_say_a_case_whose_input_changed_counts_as_new():
+    root = Path(__file__).resolve().parent.parent
+    said = "a case the base did not have, or whose input changed,"
+    readme = " ".join((root / "README.md").read_text().split())
+    assert said in readme[readme.index("## Use it as a gate") : readme.index("## What works today")]
+    changelog = " ".join((root / "CHANGELOG.md").read_text().split())
+    assert said in changelog[changelog.index("## [0.3.0] ") : changelog.index("## [0.2.0]")]
+
+
 @pytest.mark.parametrize(
     ("then", "now", "case"),
     [
@@ -315,6 +350,49 @@ def test_a_run_at_the_cap_runs(tmp_path, monkeypatch):
 
     assert run_cli(monkeypatch, "run", "--max-calls", "6") == 0
     assert calls(work) == 6
+
+
+# The stand-in with a mocked tool: the no-input mock check starts it, and it logs a line then.
+PROBE_LOGGED = (
+    "import json, os, sys\n"
+    "if os.environ.get('EVALS_PLUS_PLUS_PROBE') == 'mocks':\n"
+    "    open('probe.log', 'a').write('probe\\n')\n"
+    "    print(json.dumps({'mocked': ['refund']}))\n"
+    "    sys.exit()\n"
+)
+REFUSED_FIRST = [
+    (["--base", "{tmp}/none.json"], None, "cannot be read"),
+    (["--base", "{tmp}/base.json"], '{"tool": "other", "cases": []}', "is not the --json output"),
+    (["--base", "{tmp}/base.json"], summary([dict(ONE, input="ask else")]), "is from another"),
+    (["--max-calls", "1"], None, "This run needs 2 calls"),
+]
+
+
+@pytest.mark.parametrize(
+    ("args", "text", "said"), REFUSED_FIRST, ids=["unread", "not-a-run", "no-shared", "cap"]
+)
+def test_a_gate_refused_before_any_call_never_starts_an_agent_that_mocks(
+    tmp_path, monkeypatch, capsys, args, text, said
+):
+    work = gate_folder(tmp_path, monkeypatch, {"a": PASS})
+    cfg = json.loads((work / "evals-plus-plus.json").read_text())
+    cfg["agent"]["tools"] = {"refund": {"changes": True, "mock": {"status": "refunded"}}}
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    (work / "agent.py").write_text(PROBE_LOGGED + STAND_IN)
+    if text is not None:
+        (tmp_path / "base.json").write_text(text)
+    args = [a.replace("{tmp}", tmp_path.as_posix()) for a in args]
+    probe = work / "probe.log"
+
+    for mode in ([], ["--json"]):
+        assert run_cli(monkeypatch, "run", *mode, *args) == 2
+        out, err = capsys.readouterr()
+        assert said in (out if mode else err) and "Nothing ran." in (out if mode else err)
+        assert not probe.exists() and calls(work) == 0
+
+    # The same agent, once a run starts: the mock check logs its line before the first call.
+    assert run_cli(monkeypatch, "run", "--max-calls", "2") == 0
+    assert probe.read_text() == "probe\n" and calls(work) == 2
 
 
 def test_the_cap_counts_a_drafts_file_in_inputs(tmp_path, monkeypatch, capsys):
