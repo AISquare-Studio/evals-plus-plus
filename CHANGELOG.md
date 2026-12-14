@@ -92,7 +92,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   failing, a flip, a case the base did not have, or whose input changed, and one this run did not
   run are named with counts, above the results file and under `against_base` in `--json`, and do
   not fail it. A base file that cannot be read, is not that output, or shares no case with this
-  run is exit 2, before any call. README, "Use it as a gate". Not tested in CI yet.
+  run is exit 2, before any call. README, "Use it as a gate". Not run as a CI gate yet.
 - **`evals++ run --max-calls N`.** A run that needs more than N calls to your agent is exit 2,
   before any call, and says how many it needs.
 - **Paste a complaint.** `/evals++` followed by a user's complaint or conversation, or

@@ -184,7 +184,7 @@ def test_the_pypi_page_names_the_gate_and_that_no_ci_system_has_run_it():
     assert "a case the base did not have, or whose input changed, are named" in page
     assert "`--max-calls N` refuses a run that needs more than N calls: exit 2" in page
     link = "https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate"
-    assert f"Not tested in CI yet: see [Use it as a gate]({link})." in page
+    assert f"Not run as a CI gate yet: see [Use it as a gate]({link})." in page
     assert "\n## Use it as a gate\n" in (root / "README.md").read_text()
 
 

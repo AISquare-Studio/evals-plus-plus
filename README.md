@@ -573,7 +573,7 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 
 ## Use it as a gate
 
-> **Not tested in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample. No CI system has run it.
+> **Not run as a CI gate yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample. No CI system has run it.
 
 A gate that needs every case to pass cries wolf: a case that flips fails it now and then with no change to your code. So `evals++ run --base FILE` compares this run with a run on the base branch, read from that run's `--json` output. It exits 1 only when a case that did not break on the base fails both runs now, or when any case leaks or makes a forbidden call: those always fail. A case that leaks or makes a forbidden call on the base still fails the gate, so the gate stays red until it is fixed: the sample's `card-not-echoed` does this. A case that still fails as it did on the base, a flip, and a case the base did not have, or whose input changed, are named, with counts, and leave the exit code at 0. Two runs cannot tell a flaky case that failed both times from a break, so a flaky case can count as a new failure with no change to your code: run the gate again before you act on a new failure. A base file that cannot be read, or that shares no case with this run (another agent's, say), is exit 2, before any call.
 

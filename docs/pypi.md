@@ -59,7 +59,7 @@ no model.
   a flip, and a case the base did not have, or whose input changed, are named, with counts, and
   leave the exit code at 0. A base file that cannot be read, or that shares no case with this run,
   is exit 2, before any call. `--max-calls N` refuses a run that needs more than N calls: exit 2,
-  before any call, with the number it needs. Not tested in CI yet: see
+  before any call, with the number it needs. Not run as a CI gate yet: see
   [Use it as a gate](https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate).
 - `evals++ catalogue` lists the 33 failure modes of the failure library; `--json` prints them whole.
 - It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode
