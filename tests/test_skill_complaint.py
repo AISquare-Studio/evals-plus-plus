@@ -540,7 +540,7 @@ def test_the_readme_and_changelog_say_what_was_seen_and_what_was_not():
     assert "with two or three likely answers to pick from, or type your own" in part
     assert "its ignore file is made before the drafts are written" in part
     changelog = (root / "CHANGELOG.md").read_text()
-    release = changelog[changelog.index("## [0.3.0]\n") : changelog.index("## [0.2.0]")]
+    release = changelog[changelog.index("## [0.3.0]") : changelog.index("## [0.2.0]")]
     assert "- **Paste a complaint.**" in release
     for step in ("--agent", "--modes", "--mode <key>", "--home"):
         assert f"`{step}`" in release, step
