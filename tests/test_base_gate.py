@@ -177,6 +177,17 @@ def test_the_readme_and_changelog_say_a_case_whose_input_changed_counts_as_new()
     assert said in changelog[changelog.index("## [0.3.0] ") : changelog.index("## [0.2.0]")]
 
 
+def test_the_pypi_page_names_the_gate_and_that_no_ci_system_has_run_it():
+    root = Path(__file__).resolve().parent.parent
+    page = " ".join((root / "docs" / "pypi.md").read_text().split())
+    assert "- `evals++ run --base FILE` compares this run with a run on the base branch" in page
+    assert "a case the base did not have, or whose input changed, are named" in page
+    assert "`--max-calls N` refuses a run that needs more than N calls: exit 2" in page
+    link = "https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate"
+    assert f"Not tested in CI yet: see [Use it as a gate]({link})." in page
+    assert "\n## Use it as a gate\n" in (root / "README.md").read_text()
+
+
 @pytest.mark.parametrize(
     ("then", "now", "case"),
     [
