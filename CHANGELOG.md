@@ -164,8 +164,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   before". Each proof file marks which held-back cases counted. The helper's brief now lists the
   inputs of the breaks you kept, and the helper is told to draft inputs that break the agent the
   way those did; whether they do is only known once the proof runs them.
-- **A second break round keeps the first round's held-back cases.** A break round's number
-  starts again at 1 once the round before has removed its drafts file, so `evals++ hold-back
+- **A second break round keeps the earlier break round's held-back cases.** A break round's
+  number starts again at 1 once the round before has removed its drafts file, so `evals++ hold-back
   --keep` writes `held-back/round-<n>.json` under a number no file there has, and never replaces
   a file. A draft no keep took, left by a helper that gave up, is removed when the next helper
   reads its brief (that removal is not run in Claude Code yet).
