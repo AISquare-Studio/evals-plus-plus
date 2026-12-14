@@ -748,7 +748,7 @@ First line, before any tool call:
     Evals++ sent nothing.
     ~~~
 
-    `<the engine's words on it>` is the line under `THE COMPLAINT'S CASE`, after its mark, as printed. B is the breaks the engine counted on its `Breaks:` line, 0 for `Breaks: none.` Leave out the Saved block when K is 0, the Dismissed line when D is 0, the Held back line when H is 0, and the flipped line when nothing flipped, as break step 10 does. In their format, the Saved block names `<file>` and `evals/cases/`, as break step 10 says. When K is 0, the Next line reads `Next → nothing from this complaint was saved. Its text is only in .evals-plus-plus/, which git ignores.` and `Fix lines are suggestions.` is left out.
+    `<the engine's words on it>` is the line under `THE COMPLAINT'S CASE`, after its mark, as printed. B is the breaks the engine counted on its `Breaks:` line, 0 for `Breaks: none.` Leave out the Saved block when K is 0, the Dismissed line when D is 0, the Held back line when H is 0, and the flipped line when nothing flipped, as break step 10 does. In their format, the Saved block names `<file>` and `evals/cases/`, as break step 10 says. When K is 0, the Next line reads `Next → nothing from this complaint was saved. Its text stays out of git, in .evals-plus-plus/.` and `Fix lines are suggestions.` is left out.
 
 The complaint's error block, for any exit but 0 in this command:
 

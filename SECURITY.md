@@ -25,15 +25,20 @@ An inventory, to help you judge the surface.
 **Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
 holding each case's checks, verdicts and ids, the cases that broke in one run, each tool listed
 as mocked or run for real with its reason, each tool call your agent reported with its arguments,
-and the first 2,000 characters of each of your agent's answers. A round that stopped early keeps
-what ran before the stop, and why it stopped. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
+and the first 2,000 characters of each of your agent's answers. A run that finishes also keeps each
+case's input, with its number and failure mode, so a complaint round's file holds your user's words
+after its drafts file is gone. A round that stopped early keeps what ran before the stop, and why it
+stopped, but no inputs. It writes `.evals-plus-plus/.gitignore` so git does not pick them up.
 
 In Claude Code, the plug-in's skill also writes, each only after you say yes:
 
 - `.evals-plus-plus/agents.json`: the list of agents and skills you confirmed, with paths and
   an endpoint count.
-- `.evals-plus-plus/drafts/round-<n>.json`: a break round's draft cases, all in one file,
-  removed at the end of the round.
+- `.evals-plus-plus/drafts/round-<n>.json`: a break round's or a complaint round's draft cases,
+  all in one file, removed at the end of the round. A complaint round's file holds the case made
+  from the complaint you pasted: your user's input, word for word where the paste quotes it, and
+  what the agent should have done. Before it is written, the engine checks that git ignores the
+  folder, and stops if it does not.
 - `evals/cases/break-<entry>-<nn>.json`: each break you keep. These sit outside
   `.evals-plus-plus/`, so git sees them: they are your evals now, to commit or not.
 - `test_evals_plus_plus.py`, `test_evals_plus_plus_deepeval.py` or
@@ -45,14 +50,18 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   nothing checks the mocks first or stops on a tool the list does not hold. promptfoo runs its
   file only once you add it to your config.
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
-  agent that has none.
+  agent that has none. In the first round, `evals-plus-plus.json` alone, written by the engine on
+  your `Go`, never over one that is there.
 - `.evals-plus-plus/held-back/round-<n>.json`: after you keep a break, 2 more inputs for each
   failure mode kept, for `fix` to check a fix on. A separate helper drafts them, a plug-in
   subagent with only the Bash and Write tools, so the conversation that writes a fix never
-  holds them. Their inputs are never printed or saved anywhere else; the result files of their
-  runs are removed. Keeping them from the fix is a rule, not a sandbox: Claude could read this
-  file if it broke the rule, and Claude Code keeps the helper's own transcript on your
-  machine.
+  holds them. Their inputs are never printed. They are saved in two other places for a while: the
+  helper's draft, `.evals-plus-plus/held-back/draft-<n>.json`, which the engine removes once it
+  keeps it in this file (a draft it refused stays until the helper's next draft for that round),
+  and, during a `fix` proof, one file per case in a new folder in your system's temp folder,
+  removed when that run ends. The result files of their runs are removed. Keeping them from the
+  fix is a rule, not a sandbox: Claude could read this file if it broke the rule, and Claude Code
+  keeps the helper's own transcript on your machine.
 - For `/evals-plus-plus fix`, after its Go: `.evals-plus-plus/try/`, a copy of the files git
   lists (`git ls-files`, tracked and new but not ignored), `.evals-plus-plus/try.json`, each
   copied file's hash, and `.evals-plus-plus/fixes/<fix id>.json`, each proof's counts, verdicts,
@@ -138,9 +147,11 @@ other path). Its `allowed-tools` grant names the launcher, Evals++'s own files i
 no shell `rm`, and holds only for the turn that starts the skill. A whole command runs in that turn,
 and every write follows your answer on a question screen in it. Any other command or write, your
 code included, follows your own Claude Code permission settings, which by default ask you: so does
-the first wiring of an agent (its config file and one test call). In the test sessions on 0.2.0 an
+break's first wiring of an agent (its config file and one test call). The first round does not ask
+there: on its `Go`, the engine writes `evals-plus-plus.json` and makes the test call through the
+launcher, so the grant covers both, and `Go` is their only yes. In the test sessions on 0.2.0 an
 analysis, a break round and a run asked 0 times in the default permission mode; on this build a
-break round asked 0 times, and a run in Claude Code is not tested yet. That makes the skill's own
+break round asked 0 times, and so did a run, in one session. That makes the skill's own
 `Go?` question the only gate before Evals++ calls your agent: once you choose Go, the launcher's
 grant lets the engine make every call of the round, about 40, with no further ask from Claude Code.
 If a model you pay for sits behind your agent, that is the moment the round's calls are spent.
@@ -157,9 +168,10 @@ The engine as a Python package (the `evals++` command) runs the same agent comma
 `git` commands, and keeps the same results files.
 
 **Sends**: nothing. Evals++ itself makes no network call and has no telemetry. Your
-agent calls whatever it calls, and in a break round it gets the drafted inputs. In Claude
-Code, the plug-in's skill is a model call on your Claude plan, and what Claude reads goes
-to Anthropic: your repo's files it reads, the catalogue, and your agent's answers. The
+agent calls whatever it calls, and in a break round it gets the drafted inputs; in a complaint
+round it gets the complaint's case too, twice, like every input. In Claude Code, the plug-in's
+skill is a model call on your Claude plan, and what Claude reads goes to Anthropic: your repo's
+files it reads, the catalogue, a complaint you paste, and your agent's answers. The
 plug-in downloads and installs nothing: with no Python 3.9 or later, it says so and stops.
 
 ## Mock mode: what it stops and what it cannot

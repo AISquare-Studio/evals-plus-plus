@@ -486,6 +486,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An absolute `file://` ref in a promptfoo config, such as `file:///tmp/shared/*.yaml`, is left
   unread, as a file outside the repo always was. Such a glob stopped `evals++ agent`, the first
   round's question and `evals++ keep` with a traceback.
+- SECURITY.md and the README say where a pasted complaint is kept (the round's drafts file and the
+  run's results file, both in `.evals-plus-plus/`), that a finished run's results file keeps each
+  case's input, where held-back inputs are written for a while, and that the first round's `Go`
+  writes the config and makes the test call with no ask of its own. The README says your user's
+  words stay out of git, where it said they stay on your machine, and SECURITY.md says a run asked
+  0 times in one session on this build, as the README does.
 
 ## [0.2.0] - 2026-11-29
 

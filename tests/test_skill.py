@@ -1223,8 +1223,8 @@ UNRUN = {
         "When break wires a new agent, it makes one test call after you say yes, with the "
         "mocks a round sends; no session of this build has run it yet.",
         "In the test sessions on 0.2.0 an analysis, a break round and a run asked 0 times in "
-        "the default permission mode; on this build a break round asked 0 times, and a run "
-        "in Claude Code is not tested yet.",
+        "the default permission mode; on this build a break round asked 0 times, and so did a "
+        "run, in one session.",
         "those your model provider runs included when the agent's request names them (no "
         "session has had one yet), on one question screen:",
         "and so does a tool whose code it cannot read (not tested yet).",
