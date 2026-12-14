@@ -151,9 +151,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   plug-in subagent with only the Bash and Write tools, which drafts 2 more inputs for each
   failure mode kept and keeps them in `.evals-plus-plus/held-back/` through `evals++ hold-back`.
   The main conversation, which writes a fix later, gets back only their count, and the write
-  asks no permission. Only their count and verdicts are ever printed or saved; the result files
-  of their runs are removed. Keeping them from the fix is a rule the skill gives, not a sandbox:
-  they sit on your disk, and Claude Code keeps the helper's own transcript on your machine.
+  asks no permission. Only their count and verdicts are ever printed, never their inputs; the
+  result files of their runs are removed. Keeping them from the fix is a rule the skill gives,
+  not a sandbox: they sit on your disk, and Claude Code keeps the helper's own transcript on
+  your machine.
   Seen in Claude Code on a copy of the sample only.
 - **A held-back case counts for a fix only if it failed before.** One that passed on the agent as
   it is passes with or without the fix, so the proof counts only the held-back cases that failed
@@ -484,8 +485,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as `JSON.stringify` writes for a string cut in the middle of one): that character is written as
   `?`. The save stopped with a traceback and wrote nothing.
 - An absolute `file://` ref in a promptfoo config, such as `file:///tmp/shared/*.yaml`, is left
-  unread, even one that names a file inside the repo, and the count is then a floor. Such a glob
-  stopped `evals++ agent`, the first round's question and `evals++ keep` with a traceback.
+  unread, even one that names a file inside the repo, and the count then reads `at least`, or
+  `cases not counted`. Such a glob stopped `evals++ agent`, the first round's question and
+  `evals++ keep` with a traceback.
 - SECURITY.md and the README say where a pasted complaint is kept (the round's drafts file and the
   run's results file, both in `.evals-plus-plus/`), that a finished run's results file keeps each
   case's input, where held-back inputs are written for a while, and that the first round's `Go`
