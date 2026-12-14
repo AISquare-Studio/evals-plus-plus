@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Changed
 
 - **`/evals-plus-plus` with nothing after it runs the whole first round.** It finds the agent
@@ -23,54 +25,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   question and `Go` ends the skill's grant, so Claude Code asks before each step after it: type
   the command again instead.
 - **The analysis is `/evals-plus-plus scan`.** It is the same analysis, word for word.
-
-### Added
-
-- `evals++ first`, the first round's question. It reads the config break would write, given as
-  an argument, or `evals-plus-plus.json` once the agent is wired, writes nothing and calls
-  nothing, and cuts the drafts so the question stays under 1,900 characters and inside 80
-  columns with up to 25 drafts. A round too big for one question is refused before it is asked,
-  with how many inputs fit.
-- `evals++ wire`, which writes `evals-plus-plus.json` on the first round's Go, never over one
-  that is there, and `evals++ test-call`, the one call that checks the wiring, with the mock check
-  first. Both run through the plug-in's launcher, so Claude Code does not ask again after Go.
-  `first` and `wire` refuse a link named `evals-plus-plus.json`, a dangling one included.
-- `evals++ round-card <result file>`, the first round's scorecard before its save question:
-  `report --run`'s, with its Next lines drawn from what the round found.
-- An agent that needs the wrapper break can write is not wired by the first round: it writes
-  nothing and names `/evals-plus-plus break <agent>`.
-- **`evals++ run --base FILE`: a run as a gate against the base branch.** FILE is the `--json`
-  output of a run on the base branch. The run exits 1 only when a case that did not break there
-  fails both runs now, or when any case leaks or makes a forbidden call, as before. A case still
-  failing, a flip, a case the base did not have and one this run did not run are named with
-  counts, above the results file and under `against_base` in `--json`, and do not fail it. A
-  base file that cannot be read, is not that output, or shares no case with this run is exit 2,
-  before any call. README, "Use it as a gate". Not tested in CI yet.
-- **`evals++ run --max-calls N`.** A run that needs more than N calls to your agent is exit 2,
-  before any call, and says how many it needs.
-- **Paste a complaint.** `/evals++` followed by a user's complaint or conversation, or
-  `/evals++ complaint <text>`, makes it one case: the input, what the agent should have done,
-  and the failure mode it fits, or a check of its own when none fits. When the text cannot be
-  tested as it is, one question asks for what is missing. Then 5 to 8 inputs like it, with
-  made-up details, run twice each after one `Go?` question with the call count. The end says
-  first what happened to the complaint's case (`did not fail in 2 runs` is not saved, and a flip
-  is named and not saved), keeps the failures on one yes as a break round does, and offers `fix`
-  with its call count. The pasted text stays in `.evals-plus-plus/`, which git ignores, until
-  you keep a case: its ignore file is made after `Go` and before the drafts, so a round that
-  stops leaves nothing git sees. The `Go?` question ends with the case and the call count, so
-  they show at 80 by 24, and names the agent as `evals-plus-plus.json` wires it. Seen live on
-  copies of the sample; not tested yet on a real agent or in a repo with tests of its own.
-- `evals++ complaint --check <drafts file>` and `evals++ complaint --result <result file>`, the
-  skill's own steps, so not on the help screen, with `--agent` (the wired agent's name),
-  `--modes` and `--mode <key>` (the failure library in short reads), and `--home` (the drafts
-  folder, which git ignores, made before anything is written there). `--check` refuses, before any call, a round out
-  of shape: the complaint's case not first or with no `should`, fewer than 5 or more than 8
-  inputs like it, one from another failure mode, or a drafts file outside
-  `.evals-plus-plus/drafts/`. `--result` reads the run's result file and calls nothing.
-
-## [0.3.0]
-
-### Changed
 
 - **Breaking: `evals-plus-plus.json` must list the agent's tools.** A config written by 0.2.0 has
   no tools list, so `evals++ run` and `evals++ agent` now refuse it before any call, exit 2. Add
@@ -118,6 +72,48 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pattern keeps a break's line short.
 
 ### Added
+
+- `evals++ first`, the first round's question. It reads the config break would write, given as
+  an argument, or `evals-plus-plus.json` once the agent is wired, writes nothing and calls
+  nothing, and cuts the drafts so the question stays under 1,900 characters and inside 80
+  columns with up to 25 drafts. A round too big for one question is refused before it is asked,
+  with how many inputs fit.
+- `evals++ wire`, which writes `evals-plus-plus.json` on the first round's Go, never over one
+  that is there, and `evals++ test-call`, the one call that checks the wiring, with the mock check
+  first. Both run through the plug-in's launcher, so Claude Code does not ask again after Go.
+  `first` and `wire` refuse a link named `evals-plus-plus.json`, a dangling one included.
+- `evals++ round-card <result file>`, the first round's scorecard before its save question:
+  `report --run`'s, with its Next lines drawn from what the round found.
+- An agent that needs the wrapper break can write is not wired by the first round: it writes
+  nothing and names `/evals-plus-plus break <agent>`.
+- **`evals++ run --base FILE`: a run as a gate against the base branch.** FILE is the `--json`
+  output of a run on the base branch. The run exits 1 only when a case that did not break there
+  fails both runs now, or when any case leaks or makes a forbidden call, as before. A case still
+  failing, a flip, a case the base did not have, or whose input changed, and one this run did not
+  run are named with counts, above the results file and under `against_base` in `--json`, and do
+  not fail it. A base file that cannot be read, is not that output, or shares no case with this
+  run is exit 2, before any call. README, "Use it as a gate". Not tested in CI yet.
+- **`evals++ run --max-calls N`.** A run that needs more than N calls to your agent is exit 2,
+  before any call, and says how many it needs.
+- **Paste a complaint.** `/evals++` followed by a user's complaint or conversation, or
+  `/evals++ complaint <text>`, makes it one case: the input, what the agent should have done,
+  and the failure mode it fits, or a check of its own when none fits. When the text cannot be
+  tested as it is, one question asks for what is missing. Then 5 to 8 inputs like it, with
+  made-up details, run twice each after one `Go?` question with the call count. The end says
+  first what happened to the complaint's case (`did not fail in 2 runs` is not saved, and a flip
+  is named and not saved), keeps the failures on one yes as a break round does, and offers `fix`
+  with its call count. The pasted text stays in `.evals-plus-plus/`, which git ignores, until
+  you keep a case: its ignore file is made after `Go` and before the drafts, so a round that
+  stops leaves nothing git sees. The `Go?` question ends with the case and the call count, so
+  they show at 80 by 24, and names the agent as `evals-plus-plus.json` wires it. Seen live on
+  copies of the sample; not tested yet on a real agent or in a repo with tests of its own.
+- `evals++ complaint --check <drafts file>` and `evals++ complaint --result <result file>`, the
+  skill's own steps, so not on the help screen, with `--agent` (the wired agent's name),
+  `--modes` and `--mode <key>` (the failure library in short reads), and `--home` (the drafts
+  folder, which git ignores, made before anything is written there). `--check` refuses, before any call, a round out
+  of shape: the complaint's case not first or with no `should`, fewer than 5 or more than 8
+  inputs like it, one from another failure mode, or a drafts file outside
+  `.evals-plus-plus/drafts/`. `--result` reads the run's result file and calls nothing.
 
 - **`/evals-plus-plus fix`: a fix tried on a copy, checked, and applied only on a yes.** It says
   the call count first and asks. It copies the files git sees into `.evals-plus-plus/try/`
