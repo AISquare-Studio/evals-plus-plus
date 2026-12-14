@@ -17,7 +17,7 @@ Inside Claude Code every choice is Claude Code's own question screen, answered w
 
 `/evals-plus-plus` is the documented command. `/evals++` is the extra one and does the same. In Claude Code's command list, the extra name shows as `evals-plus-plus:evals++`.
 
-Each finding and each kept break ends with a one-line fix suggestion. Nothing is applied to your code.
+Each finding and each kept break ends with a one-line fix suggestion. Evals++ changes your code only when you answer yes to "Apply the fix" after `/evals-plus-plus fix`.
 
 In the first round, the report is part of its one save question. After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question: save the report in `evals/` and put it on a branch, save it only, or neither (see [The report](#the-report)).
 

@@ -492,6 +492,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   writes the config and makes the test call with no ask of its own. The README says your user's
   words stay out of git, where it said they stay on your machine, and SECURITY.md says a run asked
   0 times in one session on this build, as the README does.
+- The plug-in page and QUICKSTART say what 0.3.0 does: the bare command is the first round, `fix`
+  changes your code on your yes, and the skill's grant is the one it has.
 
 ## [0.2.0] - 2026-11-29
 
