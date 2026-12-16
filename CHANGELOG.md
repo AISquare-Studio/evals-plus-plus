@@ -213,11 +213,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   there and Evals++ did not write it, a link included, nothing is saved: one line names it, exit 2,
   and the file stays as it was. The report and the badge carry a comment line that marks them as
   Evals++'s; 0.2.0 wrote none of these three names, so an upgrade saves its first report. In
-  Claude Code, the `Report` question's two save options say so (seen once live, on a copy of the
+  Claude Code, the `Report` question's two save options say so (seen live, on copies of the
   sample). None of the four holds an answer, an input or what a check saw. `--commit`
   then puts `evals/` on the local branch `evals-plus-plus/report`, as one commit on HEAD, and prints
   the push command; nothing is pushed. In Claude Code the analysis is told to show the scorecard
-  once an agent is wired (in its reply, seen once live, on a copy of the sample), a break round
+  once an agent is wired (in its reply, seen live, on copies of the sample), a break round
   ends with its own scorecard, whole in Claude's reply, with one fix line for the agent's own code
   under it in place of each hint, and after that analysis, a break round or a run one question
   offers to save the report and put it on the branch (seen in Claude Code after an analysis, a

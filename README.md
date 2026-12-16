@@ -472,7 +472,7 @@ Evals++ is free and open source. What you spend is your Claude plan and your age
 |---|---|---|---|
 | One analysis | 0 | about 9 | under half a minute |
 | One break round of about 20 inputs | about 40, never more than 50 | 14 to 15 | 1.1 to 1.4 minutes, plus your agent's time per call |
-| One first round, `/evals-plus-plus` | about 40, and 1 test call when it wires | not measured | 1.5 to 3.9 minutes of Claude Code's own turn time, which leaves out your answers, and 2.3 to 5.1 minutes from the bare command to the last line, time spent answering included, in 12 live sessions on the sample |
+| One first round, `/evals-plus-plus` | about 40, and 1 test call when it wires | not measured | 1.8 to 3.9 minutes of Claude Code's own turn time, which leaves out the time it waits for your answers and at any permission prompt, and 2.5 to 5.1 minutes from the bare command to the last line, that waiting included, in 11 live sessions on the sample, on builds of 0.3.0 before its release |
 | One run of 5 saved cases | 10 | about 9 | under half a minute, plus your agent's time per call |
 
 0.2.0 added one step before each `Go` (it reads the agent's command), and each kept break is one more write. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more. The test agents were local scripts that answer at once. A real agent adds its own time to every call. If a model you pay for sits behind your agent, each call costs what it costs you, times the calls above. The `Go` question says the number of calls before any are made.
@@ -615,7 +615,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
 - On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal; the report question after a run; once, at `ff01e73`, the analysis's scorecard in Claude's reply, with the report question after it.
 
-- On this build, in Claude Code: the first round, `/evals-plus-plus` with nothing after it, from the bare command to the saved cases and the report, on a fresh copy of the sample and on a wired copy with a small pytest suite, and once, at `ff01e73`, to the saved cases on a copy with a promptfoo config of one test; the question to pick an agent; the stop for an agent that needs a wrapper; `Stop` on its one question. See [The first round](#the-first-round).
+- On this build, in Claude Code: the first round, `/evals-plus-plus` with nothing after it, from the bare command to the saved cases and the report, on a fresh copy of the sample and on a wired copy with a small pytest suite, and once, at `ff01e73`, to the saved cases on a copy whose promptfoo config held one test of its own and two absolute `file://` refs outside the repo, which the round left unread; the question to pick an agent; the stop for an agent that needs a wrapper; `Stop` on its one question. See [The first round](#the-first-round).
 
 **Not tested yet**
 
