@@ -495,7 +495,7 @@ Each new report commit does not follow the one pushed before, so a plain push is
 |---|---|---|---|
 | One analysis | 0 | 9 in two test sessions | under half a minute in those sessions |
 | One break round of about 20 inputs | about 40 | 14 to 15 in three test sessions | 1.1 to 1.4 minutes in those sessions, plus your agent's time per call, plus your answers |
-| One first round | about 40, and 1 test call when it wires | not measured | 1.8 to 3.9 minutes of Claude Code's own turn time, its waits for your answers and at any permission prompt left out, and 2.5 to 5.1 minutes by the clock, those waits included, in 11 live sessions on the sample, on builds of 0.3.0 before its release |
+| One first round | about 40, and 1 test call when it wires | not measured | 2.4 to 3.9 minutes of Claude Code's own turn time, its waits for your answers and at any permission prompt left out, and 2.7 to 5.1 minutes by the clock, those waits included, in 10 live sessions on the sample, on builds of 0.3.0 before its release |
 | One run of 5 saved cases | 10 | 9 in one test session | under half a minute, plus your agent's time per call |
 
 Those turns were measured on the build before 0.2.0. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more.

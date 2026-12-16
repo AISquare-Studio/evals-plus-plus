@@ -472,7 +472,7 @@ Evals++ is free and open source. What you spend is your Claude plan and your age
 |---|---|---|---|
 | One analysis | 0 | about 9 | under half a minute |
 | One break round of about 20 inputs | about 40, never more than 50 | 14 to 15 | 1.1 to 1.4 minutes, plus your agent's time per call |
-| One first round, `/evals-plus-plus` | about 40, and 1 test call when it wires | not measured | 1.8 to 3.9 minutes of Claude Code's own turn time, which leaves out the time it waits for your answers and at any permission prompt, and 2.5 to 5.1 minutes from the bare command to the last line, that waiting included, in 11 live sessions on the sample, on builds of 0.3.0 before its release |
+| One first round, `/evals-plus-plus` | about 40, and 1 test call when it wires | not measured | 2.4 to 3.9 minutes of Claude Code's own turn time, which leaves out the time it waits for your answers and at any permission prompt, and 2.7 to 5.1 minutes from the bare command to the last line, that waiting included, in 10 live sessions on the sample, on builds of 0.3.0 before its release |
 | One run of 5 saved cases | 10 | about 9 | under half a minute, plus your agent's time per call |
 
 0.2.0 added one step before each `Go` (it reads the agent's command), and each kept break is one more write. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more. The test agents were local scripts that answer at once. A real agent adds its own time to every call. If a model you pay for sits behind your agent, each call costs what it costs you, times the calls above. The `Go` question says the number of calls before any are made.

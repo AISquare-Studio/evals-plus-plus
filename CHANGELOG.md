@@ -217,7 +217,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sample). None of the four holds an answer, an input or what a check saw. `--commit`
   then puts `evals/` on the local branch `evals-plus-plus/report`, as one commit on HEAD, and prints
   the push command; nothing is pushed. In Claude Code the analysis is told to show the scorecard
-  once an agent is wired (in its reply, seen live, on copies of the sample), a break round
+  once an agent is wired (in its reply, seen live once, on a copy of the sample), a break round
   ends with its own scorecard, whole in Claude's reply, with one fix line for the agent's own code
   under it in place of each hint, and after that analysis, a break round or a run one question
   offers to save the report and put it on the branch (seen in Claude Code after an analysis, a
