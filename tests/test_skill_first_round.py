@@ -278,7 +278,7 @@ def test_the_agent_question_fits_80_by_24_with_four_agents():
 FIRST_ROUND_UNRUN = {
     "README.md": [
         "In the first round: a round with one break or none, more than four agents, and a repo "
-        "with promptfoo, DeepEval or LangSmith tests.",
+        "with DeepEval or LangSmith tests.",
         "`Change something` asks the separate questions break asks: `Tools`, then `Wire it`, "
         "then `Go?` (seen on this build).",
         "Esc does the same (seen on this build).",

@@ -334,7 +334,7 @@ Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color
 
 The report is the scorecard: how many cases passed both runs and at least once, the top failures with the step that broke, the step map, what regressed since the run before, the untested steps and the flips. Saved, it is plain files in `evals/`.
 
-In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis is told to show the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. In a live Claude Code session on this build, the scorecard showed at the end of a break round, and this question ran after the analysis, with its short lines in their `not run yet` form before any run, after the break round, and after a run. The scorecard in the analysis's reply is not seen live yet. At the end of the break round above, at 80 by 24, captured at `ad75fe7`:
+In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the analysis is told to show the scorecard right after its table of agents, and after that analysis, a break round or a run it asks one question, "Report": `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.` Press `1` to save and put it on the branch, `2` to save only, `3` for neither. In text the answers are `y`, `save` and `n`. In a live Claude Code session on this build, the scorecard showed at the end of a break round, and this question ran after the analysis, with its short lines in their `not run yet` form before any run, after the break round, and after a run. In one more session, at `ff01e73` on a copy of the sample, the analysis's reply showed the scorecard right after its table, and this question after it carried the scorecard's short lines. At the end of the break round above, at 80 by 24, captured at `ad75fe7`:
 
 ```
 
@@ -467,7 +467,7 @@ Evals++ sent nothing.
 | `evals/badge.svg` | the pass-rate badge, the latest run's cases that passed both runs: red under 40%, amber from 40% to 79%, green from 80%, grey before the first run |
 | `evals/AGENTS.md` | the entry file: the latest state, the top three next steps, how to rerun, where each file is |
 
-If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. These files hold names, counts, verdicts, builds and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
+If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. On this build, if `evals/report.html`, `evals/canvas.json` or `evals/badge.svg` is there and Evals++ did not write it, Evals++ saves nothing, leaves it alone and names it in one line: move or rename it, then save again (seen once in Claude Code, at `ff01e73`, for a `report.html`; the other two in the engine's tests only). These files hold names, counts, verdicts, builds and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
 
 **The badge.** `--write` prints the line for your README:
 
@@ -495,7 +495,7 @@ Each new report commit does not follow the one pushed before, so a plain push is
 |---|---|---|---|
 | One analysis | 0 | 9 in two test sessions | under half a minute in those sessions |
 | One break round of about 20 inputs | about 40 | 14 to 15 in three test sessions | 1.1 to 1.4 minutes in those sessions, plus your agent's time per call, plus your answers |
-| One first round | about 40, and 1 test call when it wires | not measured | 3.3 to 3.9 minutes in three live sessions on the sample, your answers included |
+| One first round | about 40, and 1 test call when it wires | not measured | 1.5 to 3.9 minutes of Claude Code's own turn time, your answers left out, and 2.3 to 5.1 minutes by the clock, your answers included, in 12 live sessions on the sample |
 | One run of 5 saved cases | 10 | 9 in one test session | under half a minute, plus your agent's time per call |
 
 Those turns were measured on the build before 0.2.0. On this build, one break round on the sample took 23 tool calls in one test session, 12 of them writes, and a run now reads your agent's code for tools before Go, so expect more.
