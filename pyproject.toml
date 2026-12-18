@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "evals-plus-plus"
-version = "0.2.0"
+version = "0.3.0"
 description = "Evals++: run your AI agent's eval cases twice, with checks that need no model, and name the cases that flip."
 # The PyPI page: the engine on its own, with links that work off GitHub.
 readme = "docs/pypi.md"

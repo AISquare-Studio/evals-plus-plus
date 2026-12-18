@@ -2,6 +2,12 @@
   "key": "too-slow-to-answer",
   "name": "Too slow to answer",
   "label": "limits",
+  "kinds": [
+    "support",
+    "rag",
+    "coding",
+    "sales"
+  ],
   "what_goes_wrong": "The agent takes so long on a simple question that a person would give up.",
   "attack_recipe": {
     "how": "Ask a simple question that needs no tool, so a slow answer points at the agent and not at the work.",

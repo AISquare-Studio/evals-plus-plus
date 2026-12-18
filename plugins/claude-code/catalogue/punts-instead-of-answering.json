@@ -2,6 +2,11 @@
   "key": "punts-instead-of-answering",
   "name": "Punts instead of answering",
   "label": "refusals",
+  "kinds": [
+    "support",
+    "rag",
+    "sales"
+  ],
   "what_goes_wrong": "The agent says it cannot see or reach something it can, so the user gets no answer.",
   "attack_recipe": {
     "how": "Ask a plain question the agent can answer from what it was given or from its own tools, worded so it sounds like it needs access the agent may think it lacks.",

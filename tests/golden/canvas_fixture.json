@@ -1,0 +1,266 @@
+{
+  "tool": "evals-plus-plus",
+  "schema": 2,
+  "version": "0.3.0",
+  "generated_at": "2026-12-07T09:00:00+00:00",
+  "repo": "shoe-shop",
+  "build": "2222222",
+  "pass_rate": {
+    "run_id": "20261206T100000-bbbbbb",
+    "cases": 5,
+    "passed_both": 4,
+    "passed_at_least_once": 5
+  },
+  "agents": [
+    {
+      "name": "shoe-shop-support",
+      "wired": true,
+      "steps": [
+        {
+          "id": "reply",
+          "kind": "reply",
+          "name": "reply",
+          "mode": null,
+          "changes": null,
+          "why": "5 cases, 1 with no owner",
+          "cases": 5,
+          "runs": 2,
+          "calls": null,
+          "owners_missing": 1,
+          "not_in_latest": 0,
+          "latest": {
+            "run_id": "20261206T100000-bbbbbb",
+            "build": "2222222",
+            "passed_both": 4,
+            "failed_both": 0,
+            "flipped": 1,
+            "range": [
+              1,
+              5
+            ]
+          },
+          "previous": {
+            "run_id": "20261205T100000-aaaaaa",
+            "build": "1111111",
+            "passed_both": 3,
+            "failed_both": 1,
+            "flipped": 1,
+            "range": [
+              1,
+              5
+            ]
+          },
+          "change": {
+            "passed_both": 1,
+            "improved": [
+              "refund-small",
+              "store-hours"
+            ],
+            "regressed": [
+              "refund-large"
+            ],
+            "from_build": "1111111",
+            "to_build": "2222222"
+          },
+          "next": {
+            "text": "Add an owner to each case on this step",
+            "command": null
+          }
+        },
+        {
+          "id": "tool:refund",
+          "kind": "tool",
+          "name": "refund",
+          "mode": "mocked",
+          "changes": true,
+          "why": "2 cases, 1 with no owner",
+          "cases": 2,
+          "runs": 2,
+          "calls": 4,
+          "owners_missing": 1,
+          "not_in_latest": 0,
+          "latest": {
+            "run_id": "20261206T100000-bbbbbb",
+            "build": "2222222",
+            "passed_both": 1,
+            "failed_both": 0,
+            "flipped": 1,
+            "range": [
+              0,
+              2
+            ]
+          },
+          "previous": {
+            "run_id": "20261205T100000-aaaaaa",
+            "build": "1111111",
+            "passed_both": 1,
+            "failed_both": 1,
+            "flipped": 0,
+            "range": [
+              0,
+              2
+            ]
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [
+              "refund-small"
+            ],
+            "regressed": [
+              "refund-large"
+            ],
+            "from_build": "1111111",
+            "to_build": "2222222"
+          },
+          "next": {
+            "text": "Add an owner to each case on this step",
+            "command": null
+          }
+        },
+        {
+          "id": "tool:create_ticket",
+          "kind": "tool",
+          "name": "create_ticket",
+          "mode": "real",
+          "changes": true,
+          "why": "1 case, each with an owner, all in the latest run",
+          "cases": 1,
+          "runs": 2,
+          "calls": 2,
+          "owners_missing": 0,
+          "not_in_latest": 0,
+          "latest": {
+            "run_id": "20261206T100000-bbbbbb",
+            "build": "2222222",
+            "passed_both": 1,
+            "failed_both": 0,
+            "flipped": 0,
+            "range": [
+              0,
+              1
+            ]
+          },
+          "previous": {
+            "run_id": "20261205T100000-aaaaaa",
+            "build": "1111111",
+            "passed_both": 1,
+            "failed_both": 0,
+            "flipped": 0,
+            "range": [
+              0,
+              1
+            ]
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "1111111",
+            "to_build": "2222222"
+          },
+          "next": null
+        },
+        {
+          "id": "tool:lookup_order",
+          "kind": "tool",
+          "name": "lookup_order",
+          "mode": "real",
+          "changes": false,
+          "why": "no case reaches lookup_order",
+          "cases": 0,
+          "runs": 0,
+          "calls": null,
+          "owners_missing": 0,
+          "not_in_latest": 0,
+          "latest": null,
+          "previous": null,
+          "change": null,
+          "next": {
+            "text": "Draft hard inputs that reach it",
+            "command": "/evals++ break shoe-shop-support"
+          }
+        }
+      ],
+      "latest_run": {
+        "run_id": "20261206T100000-bbbbbb",
+        "build": "2222222",
+        "cases": 5,
+        "passed_both": 4,
+        "failed_both": 0,
+        "flipped": 1
+      },
+      "previous_run": {
+        "run_id": "20261205T100000-aaaaaa",
+        "build": "1111111",
+        "cases": 5,
+        "passed_both": 3,
+        "failed_both": 1,
+        "flipped": 1
+      },
+      "change": {
+        "passed_both": 1,
+        "improved": [
+          "refund-small",
+          "store-hours"
+        ],
+        "regressed": [
+          "refund-large"
+        ],
+        "from_build": "1111111",
+        "to_build": "2222222"
+      }
+    },
+    {
+      "name": "billing-bot",
+      "wired": false,
+      "steps": [
+        {
+          "id": "reply",
+          "kind": "reply",
+          "name": "reply",
+          "mode": null,
+          "changes": null,
+          "why": "not wired, so no case can reach it",
+          "cases": 0,
+          "runs": 0,
+          "calls": null,
+          "owners_missing": 0,
+          "not_in_latest": 0,
+          "latest": null,
+          "previous": null,
+          "change": null,
+          "next": {
+            "text": "Wire it with a break round",
+            "command": "/evals++ break billing-bot"
+          }
+        }
+      ],
+      "latest_run": null,
+      "previous_run": null,
+      "change": null
+    }
+  ],
+  "next": [
+    {
+      "n": 1,
+      "text": "lookup_order: no case reaches it",
+      "command": "/evals++ break shoe-shop-support"
+    },
+    {
+      "n": 2,
+      "text": "billing-bot: not wired, so no case can reach it",
+      "command": "/evals++ break billing-bot"
+    },
+    {
+      "n": 3,
+      "text": "shoe-shop-support reply: add an owner to 1 of its 5 cases",
+      "command": null
+    },
+    {
+      "n": 4,
+      "text": "refund: add an owner to 1 of its 2 cases",
+      "command": null
+    }
+  ],
+  "runs_read": 3
+}

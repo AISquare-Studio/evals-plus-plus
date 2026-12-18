@@ -1,1 +1,3 @@
-{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30}}
+{"agent": {"command": ["python3", "agent.py"], "timeout_s": 30,
+           "tools": {"create_ticket": {"changes": true, "real": "made up: the sample opens no ticket anywhere"},
+                     "refund": {"changes": true, "mock": {"refund_id": "R-MOCK-1", "status": "refunded"}}}}}

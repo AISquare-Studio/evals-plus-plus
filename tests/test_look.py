@@ -5,7 +5,15 @@ import io
 import pytest
 
 from evals_plus_plus import theme
-from evals_plus_plus.look import Look, ascii_only, cells, clean, colour_on, progress_on
+from evals_plus_plus.look import (
+    Look,
+    ascii_only,
+    cells,
+    clean,
+    colour_on,
+    progress_on,
+    shown,
+)
 
 
 class Stream(io.StringIO):
@@ -126,3 +134,12 @@ def test_wrap_never_splits_a_path():
     path = ".evals-plus-plus/drafts/round-1-with-a-very-long-name.json"
     lines = lk.wrap(f"The file {path} is not valid JSON.", 30)
     assert path in lines
+
+
+def test_shown_cleans_a_dicts_keys_as_well_as_its_values():
+    @shown
+    def echo(value):
+        return value
+
+    given = {"bad\x1b[31mtool": {"ok\x07": ["a\x1b"]}, 2: "b\x7f"}
+    assert echo(given) == {"bad [31mtool": {"ok ": ["a "]}, 2: "b "}

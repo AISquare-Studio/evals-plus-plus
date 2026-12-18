@@ -41,7 +41,7 @@ def _scrub(value):
     if isinstance(value, str):
         return clean(value)
     if isinstance(value, dict):
-        return {k: _scrub(v) for k, v in value.items()}
+        return {_scrub(k): _scrub(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return type(value)(_scrub(v) for v in value)
     return value
@@ -49,8 +49,9 @@ def _scrub(value):
 
 def shown(draw):
     """The one place data is cleaned before it is drawn: a case name, a check type, a path, an
-    agent's answer. Every string, list and dict `draw` is given has its control characters
-    printed as spaces, so only Evals++'s own colour codes reach the terminal."""
+    agent's answer. Every string, list and dict `draw` is given, a dict's keys too (a tool's
+    name is one), has its control characters printed as spaces, so only Evals++'s own colour
+    codes reach the terminal."""
 
     @functools.wraps(draw)
     def drawn(*args, **kwargs):

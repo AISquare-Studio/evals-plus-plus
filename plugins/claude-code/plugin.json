@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "evals-plus-plus",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "See where your repo's evals stand, break an agent with hard everyday inputs, and keep the failures you confirm as evals.",
   "author": {
     "name": "AISquare"

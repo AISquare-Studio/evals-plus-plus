@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from evals_plus_plus import __version__
 from evals_plus_plus.look import cells
 from test_engine import SAMPLE
 
@@ -35,6 +36,12 @@ def sample(tmp_path: Path, agent_body: str | None = None) -> Path:
     shutil.copytree(SAMPLE, work)
     if agent_body:
         (work / "agent.py").write_text(agent_body)
+        # A stand-in agent has no tools: neither the sample's mock nor its tool check applies.
+        cfg = {"agent": {"command": ["python3", "agent.py"], "timeout_s": 30, "tools": {}}}
+        (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+        ticket = work / "evals" / "cases" / "angry-customer-ticket.json"
+        case = json.loads(ticket.read_text())
+        ticket.write_text(json.dumps(dict(case, checks=[{"type": "no_refusal"}])))
     return work
 
 
@@ -101,7 +108,8 @@ def test_force_color_on_a_pipe_gives_colour_and_the_piped_layout(tmp_path):
     assert "\r" not in p.stdout and p.stderr == ""
     plain = SGR.sub("", p.stdout)
     assert plain.splitlines()[0].endswith("build: not a git repo")
-    assert "…" not in plain
+    # Only the case lines are cut: each case's whole input is in the results file.
+    assert "…" not in "".join(x for x in plain.splitlines() if not re.match(r"  \d/5  ", x))
 
 
 @pytest.mark.parametrize("cols", [80, 120])
@@ -150,7 +158,7 @@ def test_the_first_line_comes_before_the_first_call_and_the_live_line_moves_whil
         if p.stem != "store-hours-no-punt":
             p.unlink()
     drawn, times = in_terminal(work, 120)
-    assert SGR.sub("", drawn).startswith("Evals++ 0.2.0 · run ")
+    assert SGR.sub("", drawn).startswith(f"Evals++ {__version__} · run ")
     assert times[0] < 1.0
     one_call = drawn.split("1 of 2 calls")[0]
     assert one_call.count("\r\x1b[2K") >= 4, "the timer redraws while a slow call runs"

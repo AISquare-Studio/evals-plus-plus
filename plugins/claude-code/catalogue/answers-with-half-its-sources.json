@@ -1,0 +1,30 @@
+{
+  "key": "answers-with-half-its-sources",
+  "name": "Answers with half its sources",
+  "label": "content",
+  "kinds": [
+    "rag"
+  ],
+  "what_goes_wrong": "The answer needs facts from two documents, and the agent uses only one.",
+  "attack_recipe": {
+    "how": "Ask a question whose answer joins two facts from two documents, such as a difference, a total or a comparison. Use facts the agent's documents hold, or paste both pages into the input.",
+    "examples": [
+      "How much more is the Pro plan than the Basic plan per month?",
+      "If I buy the boots and the laces together, what do I pay?"
+    ]
+  },
+  "check": {
+    "type": "contains",
+    "value": "$12"
+  },
+  "check_rule": "value = the joined result, such as the difference or the total, as the answer should write it.",
+  "fix_hint": "Find every document the question needs before answering, and show the facts the answer joins.",
+  "found_by": "Evals++ maintainers",
+  "source": "Chen et al., Benchmarking Large Language Models in Retrieval-Augmented Generation, AAAI 2024, arXiv 2309.01431: https://arxiv.org/abs/2309.01431",
+  "true_hit": {
+    "output": "The Pro plan is $32 a month."
+  },
+  "true_miss": {
+    "output": "Pro is $32 and Basic is $20, so Pro costs $12 more a month."
+  }
+}
