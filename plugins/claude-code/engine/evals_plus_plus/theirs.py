@@ -764,11 +764,13 @@ def _save(files: list[tuple[str, str, bool]]) -> None:
             Path(where).parent.mkdir(parents=True, exist_ok=True)
             _write(Path(where), text, new)
         except OSError as e:
-            written = f"Written before it: {', '.join(done)}." if done else "Nothing was written."
+            written = (
+                f"Written before it: {clean(', '.join(done))}." if done else "Nothing was written."
+            )
             if isinstance(e, FileExistsError):
-                said = f"{where} appeared after the diff was made."
+                said = f"{clean(where)} appeared after the diff was made."
             else:
-                said = f"{where} could not be written: {e.strerror or e}."
+                said = f"{clean(where)} could not be written: {e.strerror or e}."
             raise Stop(f"{said} {written}", HINT) from None
         done.append(where)
 
