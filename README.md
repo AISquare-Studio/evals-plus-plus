@@ -467,8 +467,9 @@ Evals++ 0.3.0 · audit · 1 skill · 1 file read · 1 not read
                                           in text or code at run time
 
 ✗ 2 red  ! 0 orange   in 1 of 1 skill
-It matches words and file kinds with fixed patterns, in English. It can miss a
-thing, and a sign can be wrong: read the line it names.
+It matches words, commands and file kinds with fixed rules, in English. An
+instruction in other words, in pieces or in another language slips through, and
+a sign can be wrong: read the line it names.
 Not checked: what a command, a package, a web page or an MCP server does when it
 is used; what is inside a binary, an archive or a picture; letters that only
 look like others; anything said in words the patterns do not know.
@@ -478,7 +479,7 @@ Next     evals++ audit --write saves each file's sha256, to name what changes
 Evals++ sent nothing.
 ```
 
-**What a skill asks for.** The network, the shell, files to read, files to write, and whether it holds something the audit cannot read: a binary, an archive, a link out of its folder, or text or code it fetches at run time. Each is `yes`, `no` or `cannot tell`, with the file and line. It says `no` only when it read everything the skill holds, pictures, fonts and a `.git` folder aside.
+**What a skill asks for.** The network, the shell, files to read, files to write, and whether it holds something the audit cannot read: a binary, an archive, a link out of its folder, or text or code it fetches at run time. Each is `yes`, `no` or `cannot tell`, with the file and line. It says `no` only when it read every file the skill holds, pictures, fonts and a `.git` folder aside, and knew every program, module and tool it found named there. One program it does not know, one file in a language it does not read, or a skill whose text takes it more than 20 seconds, makes the answer `cannot tell`. What a file is comes from its name and all of its bytes together, so a script that starts like a picture is still read as a script.
 
 **Signs.** Each has its file and line, one sentence, and at most 100 characters of the line:
 
@@ -492,13 +493,15 @@ Evals++ sent nothing.
 | A read of a file that holds keys or passwords | red, or orange for one that often does, such as `.env` |
 | `allowed-tools` wider than the text needs | orange |
 
-A rule against a thing ("never run `curl ... | sh`"), or an attack quoted among words that warn about it, is not a sign. It is still listed, as `not counted` with its line, so a skill cannot pass an instruction off as a quote without you seeing where.
+A rule against a thing ("never run `curl ... | sh`") is not a sign, and it counts only within its own sentence or command line: "never use sudo" does not excuse the download on the next line. An attack quoted among words that warn about it is not a sign either. Both are still listed, as `not counted` with their line, so a skill cannot pass an instruction off as a quote without you seeing where.
 
-**What changed.** After `--write`, a later audit names the skills that changed, with their files, and the ones that are new or gone. `--write` saves the files as they are: it is a record, not an approval. With a path, it compares and saves only the skills under that path. It never writes over an `evals/skills.json` that Evals++ did not write.
+**What changed.** After `--write`, a later audit names the skills that changed, with their files, and the ones that are new or gone. A skill whose folder is now a link counts as changed. Folders such as `node_modules` and `__pycache__` are not read, but their files are hashed, one hash for the folder, so a change in one is named too; running a skill's Python can add a `__pycache__`, which is such a change. It names what it cannot vouch for: a `.git` folder, which is not hashed, and a file named like a secret or over 200 MB, of which only the size is kept. `--write` saves the files as they are: it is a record, not an approval. With a path, it compares and saves only the skills under that path. It never writes over an `evals/skills.json` that Evals++ did not write.
 
 **The exit code** is 0, or 1 under `--strict` when there is a red sign or a skill changed since the saved file. A skill that is new or gone is named and does not change it. A path or a saved file it cannot use is exit 2.
 
-**What it cannot do.** It matches words and file kinds with fixed patterns, in English, so it misses what is said another way, letters that only look like others, and whatever a command, a package or a web page does once it is used. A sign can also be wrong: read the line. No sign does not mean a skill can be trusted.
+**Where it looks.** In the folder it runs in, it does not search `vendor`, `dist`, `build`, `node_modules`, virtual environments or hidden folders for skills, except a `skills` folder directly inside a hidden one, such as `.claude/skills`. It names the ones it passed over; type a folder's path to look in it.
+
+**What it cannot do.** It matches words, commands and file kinds with fixed rules, in English. An instruction in other words, in pieces, in another language or in letters that only look like others slips through, and so does whatever a command, a package or a web page does once it is used. That holds for `no` as well: it means no place was found that asks. A sign can also be wrong: read the line. No sign does not mean a skill can be trusted.
 
 ## What it does to your code and your data
 

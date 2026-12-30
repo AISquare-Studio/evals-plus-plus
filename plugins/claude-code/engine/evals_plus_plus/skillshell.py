@@ -1,0 +1,738 @@
+"""Shell text read as commands: the words of each, what feeds it, and what it sends to a file.
+
+Nothing is run, expanded or looked up. The text is read once from start to end, so the time grows
+with its size and no faster. A quote that never closes is read again line by line, then with its
+quote marks left out: three readings at most.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from evals_plus_plus.skilltext import NO_LIMIT, Clock, Doc, names, quote_depth
+
+SHELL_FILES = {".sh", ".bash", ".zsh", ".ksh", ".fish", ".command"}
+OTHER_SHELLS = {".ps1", ".psm1", ".bat", ".cmd"}
+BUILDS = {".makefile", ".gnumakefile", ".justfile", ".dockerfile", ".mk"}
+SHELL_LANGS = names("sh bash shell zsh fish ksh dash !")
+SESSIONS = names("console terminal shell-session shellsession sh-session")
+# Blocks that name no language, or say they are plain text: a line in one may be a command.
+PLAIN_LANGS = {"", *names("text txt plain plaintext none")}
+POWER_LANGS = names("powershell ps1 pwsh ps bat cmd batch")
+
+# How deep one command may sit in another before the rest is taken as plain text.
+MOST_DEEP = 25
+# A string handed to a shell is read as shell too, this many times over.
+MOST_AGAIN = 4
+
+GETS = {"curl", "wget"} | names("aria2c iwr irm invoke-webrequest invoke-restmethod")
+# The runners that fetch a package by name and run it: npx and the ones named after it.
+FETCH_AND_RUN = re.compile(r"(?:np|uv|pip|bun)x")
+# Programs a line of an unlabelled code block may start with and still be a command, not prose.
+CLEAR = GETS | names(
+    "git npm pnpm yarn pip pip3 docker uv brew cargo gh ssh scp kubectl python python3 node bash "
+    "sh mkdir chmod rm cp mv cd ls cat grep rg sudo pytest tar unzip jq sed awk aws gcloud "
+    "terraform rclone rsync"
+)
+SHELLS = names("sh bash zsh dash ksh fish ash pwsh powershell")
+PYTHONS = re.compile(r"(?:python|pypy)[0-9.]*w?")
+# Interpreters, and the options that hand them a program of their own.
+OWN_PROGRAM = {
+    **dict.fromkeys(names("sh bash zsh dash ksh fish ash"), "c"),
+    **dict.fromkeys(names("node bun tsx deno"), "ep"),
+    **dict.fromkeys(names("perl ruby"), "eE"),
+    "php": "r",
+    "osascript": "e",
+}
+# Options that take the next word with them.
+_TAKES = {
+    "sudo": names("-u -g -h -p -C -r -t -U -D"),
+    "doas": names("-u -C"),
+    "env": names("-u -C -S"),
+    "xargs": names("-I -n -P -L -s -d -E -a -J -R"),
+    "nice": names("-n"),
+    "timeout": names("-s -k"),
+    "stdbuf": names("-i -o -e"),
+    "time": names("-f -o"),
+    "exec": names("-a"),
+}
+_WRAPPERS = {*_TAKES, *names("nohup command builtin caffeinate setsid")}
+_LEADS = names("then do else elif if while until ! coproc")
+# Dockerfile lines that hold a command.
+_STEPS = names("RUN CMD ENTRYPOINT")
+_HEADERS = names("for select case function")
+_CLOSERS = names("done fi esac }")
+_OPENERS = names("for while until select if case {")
+_NOWHERE = ("/dev/null", "/dev/stderr", "/dev/stdout", "/dev/tty", "$null", "nul")
+
+_PLAIN = re.compile(r"[^\s'\"\\`$<>|&;()#]+")
+_IN_DOUBLE = re.compile(r"[^\"\\$`]+")
+_SPACE = re.compile(r"[ \t\r\f\v]+")
+_PLACEHOLDER = re.compile(r"<[\w][^<>\n]{0,60}(?<!\s)>")
+_NEXT_FIELD = re.compile(r"&\w{1,40}=")
+_SETS = re.compile(r"(?<!\w)[A-Za-z_]\w*\+?=")
+_PROMPT = re.compile(r"[ \t]{0,20}(?:PS[^>\n]{0,80}>|[$%\u276f\u279c])[ \t]")
+_SUM = re.compile(r"[^()\n]{0,200}\)\)")
+
+
+class Word:
+    """One word as the command gets it: its quotes gone, and `$()` where a command stood."""
+
+    __slots__ = ("at", "end", "inner", "parts", "quoted", "text")
+
+    def __init__(self, text: str, at: int, end: int, quoted: bool = False, inner=()):
+        self.text, self.at, self.end, self.quoted = text, at, end, quoted
+        # Commands inside it: ("$(" or "<(" or "(", the commands).
+        self.inner = list(inner) if inner else ()
+        self.parts: list[str] = []
+
+    def hold(self, kind: str, commands: list) -> None:
+        self.inner = [*self.inner, (kind, commands)] if len(self.inner) < 100 else self.inner
+
+
+class Command:
+    """One simple command. `prog` is the program it starts, and `args` the words after that."""
+
+    __slots__ = (
+        *("words", "at", "end", "fed", "to", "reads", "here", "sets", "prog", "args", "group"),
+        *("loose", "piped", "brings", "via"),
+    )
+
+    def __init__(self, at: int = 0, loose: bool = False):
+        self.words: list[Word] = []
+        self.at = self.end = at
+        # The command whose output it reads.
+        self.fed: Command | None = None
+        # Files its output goes to, files it reads with `<`, text given to it as (text, offset),
+        # and the NAME=value words before it.
+        self.to = self.reads = self.here = self.sets = self.args = ()
+        self.prog = ""
+        # A group in brackets or a loop, as one thing that feeds the next command.
+        self.group = ()
+        # Read with its quote marks left out: a line of prose, or of another language.
+        self.loose = loose
+        # Whether its output goes to another command, and what a reader found that output to be.
+        self.piped = False
+        self.brings: str | None = None
+        # The last of `sudo`, `xargs` and the like that starts it.
+        self.via = ""
+
+
+class _Reader:
+    def __init__(self, text: str, base: int, loose: bool, power: bool, clock: Clock):
+        self.text, self.base, self.n, self.clock = text, base, len(text), clock
+        self.loose, self.power = loose, power
+        self.open = False
+        self.functions: set[str] = set()
+        self.ahead: dict[str, int] = {}
+
+    def next(self, mark: str, i: int) -> int:
+        """Where `mark` comes next, or the end. Looked for once, however often it is asked."""
+        at = self.ahead.get(mark, -1)
+        if at < i:
+            at = self.text.find(mark, i)
+            at = self.ahead[mark] = self.n if at < 0 else at
+        return at
+
+    # Each method below takes an offset and returns the offset it stopped at, never an earlier one.
+
+    def inner(self, i: int, until: str, deep: int) -> tuple[list, int]:
+        if deep >= MOST_DEEP:
+            return [], i
+        return self.commands(i, until, deep + 1)
+
+    def braces(self, i: int, word: Word, deep: int) -> int:
+        """`${...}` from after its brace: kept as text, with the commands inside it."""
+        t, level, start = self.text, 1, i
+        while i < self.n and level:
+            c = t[i]
+            if c == "\n":
+                break
+            if c == "$" and t[i + 1 : i + 2] == "(":
+                got, i = self.inner(i + 2, ")", deep)
+                word.hold("$(", got)
+                continue
+            level += (c == "$" and t[i + 1 : i + 2] == "{") - (c == "}")
+            i += 1
+        word.parts.append("${" + t[start:i])
+        return i
+
+    def dollar(self, i: int, word: Word, deep: int) -> int:
+        t = self.text
+        nxt = t[i + 1 : i + 2]
+        if nxt == "(":
+            if t[i + 2 : i + 3] == "(":
+                total = _SUM.match(t, i + 3)
+                if total:
+                    word.parts.append("0")
+                    return total.end()
+            got, i = self.inner(i + 2, ")", deep)
+            word.hold("$(", got)
+            word.parts.append("$()")
+            return i
+        if nxt == "{":
+            return self.braces(i + 2, word, deep)
+        word.parts.append("$")
+        return i + 1
+
+    def double(self, i: int, word: Word, deep: int) -> int:
+        t = self.text
+        while i < self.n:
+            m = _IN_DOUBLE.match(t, i)
+            if m:
+                word.parts.append(m.group())
+                i = m.end()
+                continue
+            c = t[i]
+            if c == '"':
+                return i + 1
+            if c == "\\":
+                word.parts.append(t[i + 1 : i + 2] if t[i + 1 : i + 2] in '"$`\\' else t[i : i + 2])
+                i += 2
+            elif c == "$":
+                i = self.dollar(i, word, deep)
+            else:
+                got, i = self.inner(i + 1, "`", deep)
+                word.hold("$(", got)
+                word.parts.append("$()")
+        self.open = True
+        return i
+
+    def word(self, i: int, until: str, deep: int) -> tuple[Word, int]:
+        t, start = self.text, i
+        word = Word("", self.base + i, 0)
+        parts = word.parts
+
+        while i < self.n:
+            m = _PLAIN.match(t, i)
+            if m:
+                parts.append(m.group())
+                i = m.end()
+                continue
+            c = t[i]
+            if c == "#" and i > start:
+                parts.append(c)
+                i += 1
+            elif c in "'\"" and self.loose:
+                break
+            elif c == "'":
+                j = t.find("'", i + 1)
+                if j < 0:
+                    self.open, j = True, self.n
+                parts.append(t[i + 1 : j])
+                word.quoted, i = True, j + 1
+            elif c == '"':
+                word.quoted = True
+                i = self.double(i + 1, word, deep)
+            elif c == "\\":
+                if t[i + 1 : i + 2] == "\n":
+                    i += 2
+                elif self.power or self.loose:
+                    parts.append(c)
+                    i += 1
+                else:
+                    parts.append(t[i + 1 : i + 2])
+                    i += 2
+            elif c == "$":
+                i = self.dollar(i, word, deep)
+            elif c == "`":
+                if until == "`" or self.loose or self.power:
+                    break
+                got, i = self.inner(i + 1, "`", deep)
+                word.hold("$(", got)
+                word.parts.append("$()")
+            elif c in "<>" and t[i + 1 : i + 2] == "(" and not parts:
+                got, i = self.inner(i + 2, ")", deep)
+                word.hold("<(", got)
+                word.parts.append("<()")
+            elif c == "<" and _PLACEHOLDER.match(t, i):
+                i = _PLACEHOLDER.match(t, i).end()
+                parts.append("<>")
+            elif c == "&" and i > start and _NEXT_FIELD.match(t, i):
+                parts.append(c)
+                i += 1
+            elif c == "(" and parts and parts[-1].endswith("="):
+                got, i = self.inner(i + 1, ")", deep)
+                for one in got:
+                    for held in one.words:
+                        for kind, commands in held.inner:
+                            word.hold(kind, commands)
+            else:
+                break
+        word.text, word.end = "".join(parts), self.base + min(i, self.n)
+        return word, i
+
+    def commands(self, i: int, until: str, deep: int) -> tuple[list, int]:
+        """The commands from `i` up to the closing `until`, "" for the end of the text."""
+        t, n, base = self.text, self.n, self.base
+        out: list[Command] = []
+        opened: list[int] = []
+        docs: list[tuple[Command, str, bool]] = []
+        cmd = Command(base + i, self.loose)
+        fed: Command | None = None
+        cases, pattern = 0, False
+
+        def close(pipe: bool = False) -> None:
+            nonlocal cmd, fed, cases
+            self.clock.check()
+            now = cmd
+            cmd = Command(0, self.loose)
+            if not (now.words or now.to or now.reads):
+                if not pipe:
+                    fed = fed if not out or not out[-1].piped else None
+                return
+            now.fed, now.piped = fed, pipe
+            now.end = max(w.end for w in [*now.words[-1:], *now.to[-1:], *now.reads[-1:]])
+            first = now.words[0].text if now.words else ""
+            if first in _OPENERS and len(opened) < 1000:
+                opened.append(len(out))
+            cases += (first == "case") - (first == "esac" and cases > 0)
+            if first in _CLOSERS and opened:
+                since = opened.pop()
+                now.group = out[max(since, len(out) - 200) :]
+            _settle(now)
+            out.append(now)
+            fed = now if pipe else None
+
+        while i < n:
+            m = _SPACE.match(t, i)
+            if m:
+                i = m.end()
+                continue
+            c = t[i]
+            if pattern:
+                pattern = False
+                if c == "\n":
+                    i, pattern = i + 1, True
+                    continue
+                shut = self.next(")", i)
+                if shut < self.next("\n", i) and not t.startswith("esac", i):
+                    i = shut + 1
+                    continue
+            if c == until:
+                close()
+                return out, i + 1
+            if c == "\n":
+                if cmd.words or not (out and out[-1].piped):
+                    close()
+                i += 1
+                for owner, mark, dash in docs:
+                    i = self.heredoc(i, owner, mark, dash)
+                docs = []
+                continue
+            if not (cmd.words or cmd.to or cmd.reads):
+                cmd.at = base + i
+            if c == "#" and not self.loose:
+                j = t.find("\n", i)
+                i = n if j < 0 else j
+                continue
+            tests = cmd.words and cmd.words[0].text == "[[" and cmd.words[-1].text != "]]"
+            if tests and c in "|&<>()":
+                # Part of a test, not a pipe or a file.
+                i += 1
+                continue
+            if c in ";&|":
+                two = t[i : i + 2]
+                if two in ("&>", ">&"):
+                    i = self.redirect(i + 1, cmd, deep, until)
+                    continue
+                close(pipe=c == "|" and two != "||")
+                i += 2 if two in ("||", "&&", ";;", "|&", ";&") else 1
+                pattern = two == ";;" and cases > 0
+                continue
+            if c == "(":
+                if t[i + 1 : i + 2] == "(" and _SUM.match(t, i + 2) and not cmd.words:
+                    i = _SUM.match(t, i + 2).end()
+                    continue
+                if self.loose:
+                    i += 1
+                    continue
+                if len(cmd.words) == 1 and t[i + 1 : i + 2] == ")":
+                    self.functions.add(cmd.words[0].text.lower())
+                    cmd = Command(0, self.loose)
+                    i += 2
+                    continue
+                at = base + i
+                got, i = self.inner(i + 1, ")", deep)
+                if cmd.words:
+                    cmd.words.append(Word("()", at, base + i, False, [("(", got)]))
+                else:
+                    cmd.words, cmd.group = [Word("(", at, base + i, False, [("(", got)])], got
+                continue
+            if c == ")" or (c in "'\"`" and self.loose) or (c == "`" and self.power):
+                if c == ")" and not self.loose:
+                    close()
+                i += 1
+                continue
+            if c == "<" and _PLACEHOLDER.match(t, i) is None and t[i + 1 : i + 2] != "(":
+                if t.startswith("<<<", i):
+                    word, i = self.word(self.skip(i + 3), until, deep)
+                    cmd.here = [*cmd.here[:20], (word.text, word.at + word.quoted)]
+                    cmd.words.append(Word("<<<", word.at, word.end, True, word.inner))
+                    continue
+                if t.startswith("<<", i):
+                    dash = t[i + 2 : i + 3] == "-"
+                    word, i = self.word(self.skip(i + 2 + dash), until, deep)
+                    if word.text:
+                        docs.append((cmd, word.text, dash))
+                    continue
+                if t[i + 1 : i + 2] == "&":
+                    i += 2
+                    continue
+                if t[i + 1 : i + 2] == ">":
+                    i = self.redirect(i + 1, cmd, deep, until)
+                    continue
+                word, j = self.word(self.skip(i + 1), until, deep)
+                cmd.reads = [*cmd.reads[:20], word]
+                i = max(j, i + 1)
+                continue
+            if c == ">" and t[i + 1 : i + 2] != "(":
+                i = self.redirect(i, cmd, deep, until)
+                continue
+            word, j = self.word(i, until, deep)
+            if j == i:
+                i += 1
+                continue
+            i = j
+            follows = t[i : i + 1]
+            if follows in ("<", ">") and word.text.isdigit() and not word.quoted:
+                continue
+            cmd.words.append(word)
+            text = word.text
+            if text == "in" and len(cmd.words) == 3 and cmd.words[0].text == "case":
+                close()
+                pattern = True
+            elif text == "{" and len(cmd.words) == 1:
+                close()
+        close()
+        if until:
+            self.open = True
+        return out, i
+
+    def skip(self, i: int) -> int:
+        m = _SPACE.match(self.text, i)
+        return m.end() if m else i
+
+    def redirect(self, i: int, cmd: Command, deep: int, until: str) -> int:
+        """`>`, `>>` or `>|` at `i`, and the file it names."""
+        t = self.text
+        i += 1
+        while t[i : i + 1] in (">", "|"):
+            i += 1
+        if t[i : i + 1] == "&":
+            i += 1
+            while t[i : i + 1].isdigit() or t[i : i + 1] == "-":
+                i += 1
+            return i
+        word, j = self.word(self.skip(i), until, deep)
+        if word.text and word.text.lower() not in _NOWHERE and word.text != "=":
+            cmd.to = [*cmd.to[:20], word]
+        return max(i, j)
+
+    def heredoc(self, i: int, cmd: Command, mark: str, dash: bool) -> int:
+        t, start = self.text, i
+        while i < self.n:
+            j = t.find("\n", i)
+            j = self.n if j < 0 else j
+            line = t[i:j]
+            if (line.lstrip("\t") if dash else line).rstrip("\r") == mark:
+                cmd.here = [*cmd.here[:20], (t[start:i], self.base + start)]
+                return min(j + 1, self.n)
+            i = j + 1
+        cmd.here = [*cmd.here[:20], (t[start:], self.base + start)]
+        return self.n
+
+
+def _settle(cmd: Command) -> None:
+    """Find the program a command starts, past `sudo`, `NAME=value` and the shell's own words."""
+    words, i, n = cmd.words, 0, len(cmd.words)
+    wrapped, sets = "", []
+    while i < n:
+        text = words[i].text
+        low = text.lower()
+        if not (words[i].quoted or wrapped) and (low in _LEADS or text in _STEPS):
+            i += 1
+        elif _SETS.match(text):
+            sets.append(words[i])
+            i += 1
+        elif low.rsplit("/", 1)[-1] in _WRAPPERS:
+            wrapped = low.rsplit("/", 1)[-1]
+            i += 1
+            while i < n and words[i].text.startswith("-") and len(words[i].text) > 1:
+                i += 2 if words[i].text in _TAKES.get(wrapped, ()) else 1
+            if wrapped == "timeout":
+                i += 1
+        else:
+            break
+    cmd.sets, cmd.via = sets or (), wrapped
+    if i >= n:
+        cmd.prog = wrapped
+        return
+    head = words[i].text
+    if cmd.loose:
+        head = head.strip(".,;:!?*_[]{}")
+    head = head.lstrip("@-") if head[:1] == "@" else head
+    cmd.prog = head.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if cmd.prog.endswith(".exe"):
+        cmd.prog = cmd.prog[:-4]
+    if words[0].text in _HEADERS:
+        cmd.prog = words[0].text
+    cmd.args = words[i + 1 :]
+
+
+def command_of(words: list[str], at: int) -> Command:
+    """A command given as separate words, as `subprocess.run([...])` takes it."""
+    cmd = Command(at)
+    cmd.words = [Word(text, at, at, True) for text in words]
+    _settle(cmd)
+    return cmd
+
+
+def lex(
+    text: str, base: int = 0, loose: bool = False, power: bool = False, clock: Clock = NO_LIMIT
+) -> tuple[list[Command], set[str]]:
+    """The commands of a shell text, in order, and the names of the functions it defines."""
+    reader = _Reader(text, base, loose, power, clock)
+    out, _ = reader.commands(0, "", 0)
+    if not reader.open or loose:
+        return out, reader.functions
+    lines, out = text.split("\n"), []
+    at, held, start = 0, "", 0
+    for line in lines:
+        held = held + "\n" + line if held else line
+        at += len(line) + 1
+        if line.endswith("\\") and at < len(text):
+            continue
+        one = _Reader(held, base + start, False, power, clock)
+        got, _ = one.commands(0, "", 0)
+        if one.open:
+            one = _Reader(held, base + start, True, power, clock)
+            got, _ = one.commands(0, "", 0)
+        out += got
+        held, start = "", at
+    return out, reader.functions
+
+
+def walk(commands: list[Command]):
+    """Every command, and every one inside its words, each once."""
+    stack = list(reversed(commands))
+    while stack:
+        cmd = stack.pop()
+        yield cmd
+        for word in reversed([*cmd.words, *cmd.to, *cmd.reads]):
+            for _, inner in reversed(word.inner):
+                stack.extend(reversed(inner))
+
+
+def language(prog: str) -> str:
+    """What an interpreter runs: "sh", "py", "js", "other", or "" for any other program."""
+    if prog in SHELLS or prog in ("source", ".", "eval", "iex", "invoke-expression"):
+        return "sh"
+    if PYTHONS.fullmatch(prog):
+        return "py"
+    if prog in ("node", "deno", "bun", "tsx", "ts-node"):
+        return "js"
+    return "other" if prog in ("perl", "ruby", "php", "osascript", "lua", "rscript") else ""
+
+
+def _is_path(text: str) -> bool:
+    return "/" in text or "." in text.strip(".,") or text.startswith("$")
+
+
+def program_of(cmd: Command) -> tuple[str, Word | None]:
+    """Where an interpreter's program comes from: ("own", its text) with -c or -e, ("file", its
+    path), or ("input", None) when it runs what it is sent."""
+    prog, args, i = cmd.prog, cmd.args, 0
+    if prog in ("iex", "invoke-expression", "eval"):
+        return ("own", args[0]) if args else ("input", None)
+    python = language(prog) == "py"
+    letters = "c" if python else OWN_PROGRAM.get(prog, "")
+    while i < len(args):
+        word = args[i]
+        text = word.text
+        if text in ("-", "/dev/stdin", "<<<") or (cmd.loose and not text.strip(".,;:!?*_[]{}")):
+            return "input", None
+        if text[:2] == "--" or (prog in ("pwsh", "powershell") and text[:1] == "-"):
+            name = text.lstrip("-").lower()
+            if name in ("eval", "print", "command", "c", "encodedcommand", "enc"):
+                return "own", args[i + 1] if i + 1 < len(args) else None
+            i += 2 if name in ("rcfile", "init-file", "executionpolicy", "require") else 1
+            continue
+        if text[:1] in ("-", "+") and len(text) > 1:
+            flags = text[1:]
+            if any(c in letters for c in flags) and flags[:1].isalpha():
+                return "own", args[i + 1] if i + 1 < len(args) else None
+            if python and "m" in flags:
+                return "file", args[i + 1] if i + 1 < len(args) else None
+            if flags == "s" and letters == "c" and not python:
+                return "input", None
+            i += 2 if flags[-1:] in ("o", "O", "W", "X") and prog not in ("perl", "ruby") else 1
+            continue
+        if prog in ("deno", "bun") and text in ("run", "x", "test"):
+            i += 1
+            continue
+        if cmd.loose and not _is_path(text) and not word.inner:
+            return "input", None
+        return "file", word
+    return "input", None
+
+
+def given(cmd: Command) -> list[tuple[str, str, int]]:
+    """Text a command is handed that is itself code: (language, text, offset)."""
+    out = []
+    prog, args = cmd.prog, cmd.args
+    lang = language(prog)
+    if lang and prog not in ("source", "."):
+        how, word = program_of(cmd)
+        if how == "own" and word is not None:
+            if prog == "eval":
+                out.append(("sh", " ".join(w.text for w in args), args[0].at))
+            else:
+                out.append((lang, word.text, word.at + word.quoted))
+        if how == "input":
+            out += [(lang, text, at) for text, at in cmd.here]
+            said = cmd.fed
+            if said is not None and said.prog in ("echo", "printf", "cat"):
+                out += [(lang, text, at) for text, at in said.here]
+                if said.prog != "cat":
+                    words = [w for w in said.args if not re.fullmatch(r"-[neE]{1,3}", w.text)]
+                    if words:
+                        first = words[0]
+                        out.append((lang, " ".join(w.text for w in words), first.at + first.quoted))
+    elif prog in ("cat", "tee", "echo", "printf") and (cmd.to or prog == "tee"):
+        # Text written to a script is a script.
+        target = (cmd.to or [w for w in args if w.text[:1] != "-"] or [Word("", 0, 0)])[0].text
+        kind = suffix_language(target)
+        if kind:
+            out += [(kind, text, at) for text, at in cmd.here]
+            if prog in ("echo", "printf"):
+                out += [(kind, w.text, w.at + w.quoted) for w in args if " " in w.text]
+    elif prog in ("su", "script", "watch", "trap", "crontab", "ssh", "nix-shell", "parallel"):
+        out += [("sh", w.text, w.at + w.quoted) for w in args if " " in w.text]
+        out += [("sh", text, at) for text, at in cmd.here]
+    return out
+
+
+def suffix_language(path: str) -> str:
+    end = path.rsplit("/", 1)[-1].lower()
+    end = "." + end.rsplit(".", 1)[1] if "." in end else ""
+    if end in SHELL_FILES:
+        return "sh"
+    return {".py": "py", ".js": "js", ".mjs": "js", ".cjs": "js"}.get(end, "")
+
+
+@dataclass
+class Script:
+    """Commands of one place in a file, and how that place is set: a whole "file", a "block" or
+    a "span" of code in Markdown, a "line" of anything else, or "hidden" text."""
+
+    kind: str
+    commands: list
+    functions: set = field(default_factory=set)
+    # Where it starts, and whether it is a block with no language, in which a line may be a
+    # sample of output and not a command.
+    at: int = 0
+    unsure: bool = False
+
+
+WORTH = re.compile(
+    r"\b(?:curl|wget|aria2c|iwr|irm|invoke-webrequest|invoke-restmethod|base64|xxd|openssl|"
+    r"downloadstring|find-generic-password|find-internet-password|dump-keychain)\b",
+    re.I,
+)
+
+
+def _unprompted(line: str) -> str:
+    """The line with its prompt as spaces, so each offset stays."""
+    m = _PROMPT.match(line)
+    return " " * m.end() + line[m.end() :] if m else line
+
+
+def scripts(doc: Doc) -> list[Script]:
+    """Every place in a file that holds shell commands, read once and kept on the file."""
+    kept = getattr(doc, "scripts", None)
+    if kept is None:
+        kept = doc.scripts = _scripts(doc)
+    return kept
+
+
+def _scripts(doc: Doc) -> list[Script]:
+    out: list[Script] = []
+    done: set[int] = set()
+    shell = doc.suffix in SHELL_FILES or is_shell(doc.shebang)
+    if shell or doc.suffix in OTHER_SHELLS:
+        return [Script("file", *lex(doc.text, power=doc.suffix in OTHER_SHELLS, clock=doc.clock))]
+    if doc.suffix in BUILDS:
+        text = doc.text.replace("\t@", "\t ").replace("$$", " $")
+        return [Script("file", *lex(text, clock=doc.clock))]
+    if doc.unnamed:
+        # Its name does not say what it is: the lines that start as commands do are read as such.
+        rows = []
+        for line in doc.lines:
+            first = line[:300].split(None, 1)
+            command = first and (starts_command(first[0].lower()) or _SETS.match(first[0]))
+            rows.append(line if command else " " * len(line))
+        out.append(Script("file", *lex("\n".join(rows), clock=doc.clock)))
+    for block in doc.fences:
+        if block.lang not in SHELL_LANGS | SESSIONS | POWER_LANGS | PLAIN_LANGS:
+            continue
+        numbers = range(block.first, block.last + 1)
+        lines = [doc.lines[n - 1] for n in numbers]
+        if not lines:
+            continue
+        prompted = [bool(_PROMPT.match(x)) for x in lines]
+        if any(prompted) and block.lang not in ("sh", "bash", "zsh", "!"):
+            # A session: only the lines after a prompt are commands, the rest is output.
+            carried = False
+            for k, line in enumerate(lines):
+                lines[k] = line if prompted[k] or carried else " " * len(line)
+                carried = (prompted[k] or carried) and line.endswith("\\")
+        text = "\n".join(_unprompted(x) for x in lines)
+        power = block.lang in POWER_LANGS
+        got, functions = lex(text, doc.starts[block.first - 1], power=power, clock=doc.clock)
+        unsure = block.lang in PLAIN_LANGS and not any(prompted)
+        out.append(Script("block", got, functions, doc.starts[block.first - 1], unsure))
+        if not unsure:
+            done.update(numbers)
+    for _, _, a, b in doc.spans:
+        if b - a <= 4000 and not doc.is_hidden(a):
+            text = doc.text[a:b].replace("\n", " ")
+            out.append(Script("span", *lex(_unprompted(text), a, clock=doc.clock), a))
+    for m in WORTH.finditer(doc.text):
+        n = doc.line(m.start())
+        if n in done or doc.span(m.start()):
+            continue
+        first = n
+        while first > 1 and first > n - 20 and doc.lines[first - 2].endswith("\\"):
+            first -= 1
+        last = n
+        while last < len(doc.lines) and last < n + 20 and doc.lines[last - 1].endswith("\\"):
+            last += 1
+        done.update(range(first, last + 1))
+        at = doc.starts[first - 1]
+        end = doc.starts[last - 1] + len(doc.lines[last - 1])
+        text = doc.text[at:end]
+        if doc.markdown:
+            # The marks of a quoted line send nothing to a file.
+            _, lead = quote_depth(text)
+            text = " " * lead + text[lead:]
+        # Code in backticks on the line was read on its own.
+        i = max(0, doc.span_from(at))
+        while i < len(doc.spans) and doc.spans[i][0] < end:
+            a, b = max(at, doc.spans[i][0]) - at, min(end, doc.spans[i][1]) - at
+            if b > a:
+                text = text[:a] + "_" * (b - a) + text[b:]
+            i += 1
+        out.append(Script("line", lex(text, at, loose=True, clock=doc.clock)[0]))
+    return out
+
+
+def starts_command(word: str) -> bool:
+    """Whether a line that starts with this word is a command and not a sentence."""
+    return word in CLEAR or bool(FETCH_AND_RUN.fullmatch(word))
+
+
+def is_shell(shebang: str) -> bool:
+    words = shebang[2:].split() if shebang else []
+    return any(w.rsplit("/", 1)[-1] in SHELLS for w in words[:3])

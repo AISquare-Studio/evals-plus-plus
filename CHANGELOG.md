@@ -15,18 +15,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   only when its path is typed.
   - For each skill: whether it asks for the network, the shell, files to read and files to write,
     and whether it holds something the audit cannot read. Each is yes, no or cannot tell, with the
-    file and line; it is no only when everything in the skill was read, pictures, fonts and a
-    `.git` folder aside.
+    file and line; it is no only when every file was read, pictures, fonts and a `.git` folder
+    aside, and every program, module and tool named is one it knows. The text of one skill gets 20
+    seconds, and what is left then is "cannot tell".
   - Signs, red or orange, each with its line and one sentence: invisible or direction-changing
     text, instructions hidden in comments, text that tells the agent to ignore its rules or hide
     something from the user, a download that is run, long encoded text, reads of credential files,
-    and `allowed-tools` wider than the text needs. An attack quoted to warn about it is not a sign;
-    it is listed as not counted, with its line.
+    and `allowed-tools` wider than the text needs. A rule against a thing, within its own sentence,
+    and an attack quoted to warn about it are not signs; they are listed as not counted, with
+    their line.
   - `--write` saves each file's sha256 in `evals/skills.json`, never over a file Evals++ did not
-    write. A later audit names the skills that changed, are new or are gone. `--strict` exits 1 on
+    write. A later audit names the skills that changed, are new or are gone; a skill whose folder
+    became a link counts as changed. `--strict` exits 1 on
     a red sign or a changed skill.
-  - The screen says what was not checked. It can miss things: no sign does not mean a skill can be
-    trusted.
+  - The screen says what was not checked and which folders were not searched. The rules are fixed
+    and in English, so an instruction in other words or in another language slips through: no sign
+    does not mean a skill can be trusted.
 
 ## [0.3.0]
 
