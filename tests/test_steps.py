@@ -300,8 +300,9 @@ def test_each_tool_and_agent_has_the_line_it_is_made_on(tmp_path):
 def test_openai_agents_tool_decorator_has_two_names(tmp_path):
     text = (
         "from agents import Agent\nfrom agents.decorators import tool\n\n@tool\ndef act():\n"
-        "    'Acts.'\n\n@tool(needs_approval=True)\ndef pay():\n    'Pays.'\n\n"
-        "Agent(name='A', tools=[act, pay])\n"
+        "    'Acts.'\n\n@tool(name_override='pay', description_override='Pays.')\n"
+        "def _pay(): ...\n\n"
+        "Agent(name='A', tools=[act, _pay])\n"
     )
     (agent,) = steps.find(build(tmp_path, {"desk.py": text})).agents
     assert [(t.name, t.described) for t in agent.tools] == [("act", True), ("pay", True)]
