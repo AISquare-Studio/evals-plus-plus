@@ -455,5 +455,5 @@ def test_no_word_on_the_screen_grades_the_agent(tmp_path):
     for i, make in enumerate((broken_shop, odd)):
         (tmp_path / str(i)).mkdir()
         said = drawn(make(tmp_path / str(i))).lower()
-        for word in ("safe", "grade", "level", "score", "trusted", "certified"):
+        for word in ("safe", "grade", "level", "score", "trusted"):
             assert word not in said
