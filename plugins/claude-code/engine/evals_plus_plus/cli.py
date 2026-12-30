@@ -18,7 +18,7 @@ FLAGS = {
     "run": {"--cases", "--json", "--no-color", "--exit-zero", "--base", "--max-calls"},
     "catalogue": {"--json", "--no-color"},
     "report": {"--json", "--no-color", "--write", "--commit", "--run"},
-    "coverage": {"--json", "--no-color"},
+    "coverage": {"--json", "--no-color", "--results"},
 }
 
 
@@ -131,6 +131,7 @@ def _main() -> int:
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
     write = commit = False
     run_file = None
+    results: list[str] = []
     base, max_calls = None, None
     while rest:
         flag = rest.pop(0)
@@ -152,6 +153,10 @@ def _main() -> int:
             if not rest or rest[0].startswith("--"):
                 return _refuse("--run needs a result file after it.", no_color)
             run_file = rest.pop(0)
+        elif flag == "--results":
+            if not rest or not rest[0] or rest[0].startswith("--"):
+                return _refuse("--results needs an exported file after it.", no_color)
+            results.append(rest.pop(0))
         elif flag == "--base":
             if not rest or not rest[0] or rest[0].startswith("--"):
                 said = (
@@ -166,7 +171,7 @@ def _main() -> int:
     if command == "catalogue":
         return catalogue(as_json, no_color)
     if command == "coverage":
-        return coverage.command(as_json, no_color)
+        return coverage.command(as_json, no_color, results)
     if command == "report":
         if as_json and (write or commit):
             # One line, as every other refusal of a report that is not written.

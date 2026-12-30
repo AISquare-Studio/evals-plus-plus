@@ -532,3 +532,47 @@ def test_a_deepeval_script_that_only_calls_evaluate_is_found(tmp_path):
     )
     (t,) = suites.find(build(tmp_path / "built", {"run_evals.py": built}), TOOLS, [])
     assert (t.cases, t.exact, suites.count(t)) == (2, False, "at least 2 tests")
+
+
+# ----- evals tools found and not read ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "found"),
+    [
+        ("a.py", "import phoenix as px\n", "Phoenix/Arize"),
+        ("a.py", "from phoenix.evals import llm_classify\n", "Phoenix/Arize"),
+        ("a.py", "from arize.otel import register\n", "Phoenix/Arize"),
+        ("a.ts", 'import { register } from "@arizeai/phoenix-otel";\n', "Phoenix/Arize"),
+        ("a.py", "    from ragas import evaluate\n", "ragas"),
+        ("a.py", "from inspect_ai import Task, task\n", "inspect_ai"),
+        ("a.py", "from braintrust import Eval\n", "braintrust"),
+        ("a.js", "const { Eval } = require('braintrust');\n", "braintrust"),
+        ("a.py", "from phoenix.models import Bird\n", None),
+        ("a.py", "import ragas_like\n# import ragas\n", None),
+        ("a.js", 'say("braintrust");\n', None),
+    ],
+)
+def test_four_more_tools_are_found_by_their_imports(tmp_path, name, text, found):
+    (tmp_path / name).write_text(text)
+    assert suites.look(tmp_path) == ([], [found] if found else [])
+
+
+def test_the_first_screen_says_they_are_found_not_read(tmp_path):
+    others = list(suites.OTHERS)
+    said = " Also found, not read: Phoenix/Arize, ragas, inspect_ai and braintrust."
+    alone = suites.lines([], TOOLS, others)
+    assert alone[:2] == suites.question([], TOOLS, others) == [suites.ONLY_OTHERS, said]
+    assert alone[2] == "" and alone[-1].endswith("kept failures go in evals/cases/.")
+    assert all(cells(line) <= suites.QWIDTH for line in alone)
+    found = suites.find(build(tmp_path, REPOS["pytest"]), TOOLS, ["python3", "agent.py"])
+    # Beside a suite it does read, one line under the question's own, and no other word changes.
+    with_, without = suites.lines(found, TOOLS, others), suites.lines(found, TOOLS)
+    assert [line for line in with_ if line not in without] == [said]
+    assert with_[-1] == without[-1]
+
+
+def test_the_agent_step_names_them(tmp_path, monkeypatch, capsys):
+    (seeded_sample(tmp_path, monkeypatch) / "score.py").write_text("import ragas\n")
+    assert run_cli(monkeypatch, "agent") == 0
+    assert " Also found, not read: ragas." in capsys.readouterr().out.splitlines()

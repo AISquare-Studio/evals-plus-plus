@@ -14,10 +14,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the next command for the largest gap. A step is not covered, covered, or broken: a case that
   reached it failed both runs, leaked or acted in the latest run that reached it. Covered does not
   mean it passes, so a broken step counts as covered. The percentage rounds down, and before a
-  saved case has run there is none: it says `not tested yet`. `--json` prints the same as one
+  saved case has run, with no tool your own evals reach, there is none: it says `not tested yet`. `--json` prints the same as one
   object. It reads files only: it calls no agent and writes nothing.
 - `evals/canvas.json` and `evals++ report --json` add one `coverage` block; every other key keeps
   its name and value, and the schema stays 2. The scorecard adds one line with the same figure.
+- **Coverage from the evals a repo already has, with nothing run again.** A tool your promptfoo,
+  DeepEval, pytest or LangSmith tests name counts as covered, under the source `your tests`.
+  `evals++ coverage --results <file>`, which can be repeated, counts the tool calls in an exported
+  file under `your results`: promptfoo's output JSON, LangSmith runs, OpenInference spans (Phoenix,
+  Arize) and OpenTelemetry GenAI spans, as JSON or JSON Lines. Both stand apart from `evals++` on
+  the screen and in `--json`, and never as passing or broken, since Evals++ ran neither. A tool
+  that is not on the agent's list is named, not counted, and a file in no such format is one line,
+  exit 2. Only tool names and counts are taken from a file, and nothing of it is kept. The formats
+  were checked against each tool's documented shape only, not against a real export.
+- `Already have evals?` also names Phoenix/Arize, ragas, inspect_ai and braintrust when the repo
+  imports one, as found, not read. Its other lines are unchanged.
 
 ## [0.3.0]
 
