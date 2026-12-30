@@ -88,6 +88,39 @@ def test_a_secret_is_never_printed(tmp_path, monkeypatch, capsys, name):
                 assert part not in said
 
 
+# A key written where the scan prints a name: an agent's, a tool's, a file's it imports from.
+NAMED = {
+    "agent.py": tool('return "ok"').replace('name="Desk"', f'name="{KEY}"'),
+    "tool.py": tool('return "ok"').replace(
+        "@function_tool", f'@function_tool(name_override="{CLIENT_KEY}")'
+    )
+    + f'KEYS = {{"api_key": "{CLIENT_KEY}"}}\n',
+    "same_line.py": tool('return "ok"').replace('name="Desk"', f'name="{CLIENT_KEY}"')
+    + f'KEYS = {{"a": "{KEY}", "api_key": "{CLIENT_KEY}"}}\n',
+    "handoff.py": tool('return "ok"') + f'Agent(name="Lead", handoffs=[Agent(name="{KEY}")])\n',
+    "hosted.py": "import anthropic\n"
+    "anthropic.Anthropic().messages.create(model='m', max_tokens=9,\n"
+    f"    messages=[], tools=[{{'type': '{AWS}', 'name': '{AWS}'}}])\n",
+    "key.ts": 'import { generateText } from "ai";\n'
+    f'generateText({{ model, tools: {{ "{KEY}": {{ description: "x" }} }} }});\n',
+    "url.ts": 'import { generateText } from "ai";\n'
+    f'import {{ kit }} from "https://me:{CLIENT_KEY}@example.com/kit.js?token={CLIENT_KEY}";\n'
+    "generateText({ model, tools: kit });\n",
+}
+
+
+@pytest.mark.parametrize("name", list(NAMED))
+def test_a_secret_used_as_a_name_is_not_printed_either(tmp_path, monkeypatch, capsys, name):
+    monkeypatch.chdir(build(tmp_path, {name: NAMED[name]}))
+    for args in (["scan"], ["scan", "--json"]):
+        assert run_cli(monkeypatch, *args) == 0
+        said = "".join(capsys.readouterr())
+        assert name in said  # the place is still given
+        assert flags.HIDDEN in said or name == "url.ts"
+        for value in (KEY, AWS, CLIENT_KEY):
+            assert value[4:16] not in said
+
+
 def test_a_secret_in_a_config_an_agent_imports_or_in_a_prompt_file_is_found(tmp_path):
     files = {
         "app/desk.py": tool('return "ok"', head="from app.config import KEY\n"),

@@ -14,11 +14,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CrewAI, the Vercel AI SDK, and the tool lists passed to the OpenAI and Anthropic SDKs. What the
   code does not spell out (a list built at run time, an MCP server's tools, a list from a call) is
   printed as `cannot read`, with its file, line and reason, and makes that agent's count
-  `at least N`. Red flags: a tool argument that reaches a shell, `eval` or SQL text; a secret in
-  agent code or a prompt file, its value never printed. Orange flags: user text in the system
-  prompt, an agent loop with no step limit, a tool with no description, a tool that hides every
-  error, and a call with no timeout where the library sets none. Each has one fix line. It exits
-  0; `--strict` exits 1 on a red flag, and `--json` prints one JSON object. No flag is not a pass.
+  `at least N`. A tool given in a way the scan does not know can still be missing. Red flags: a
+  tool argument that reaches a shell, `eval` or SQL text; a secret in agent code or a prompt file,
+  its value not printed, and a key used as a name shown as `[secret not shown]`. Orange flags: user
+  text in the system prompt, an agent loop with no step limit, a tool with no description, a tool
+  that hides every error, and a call with no timeout where the library sets none. Each has one fix
+  line. It exits 0; `--strict` exits 1 on a red flag, and `--json` prints one JSON object. No flag
+  is not a pass.
 - **Entries in the failure library for a user who pushes.** Hurries past its limit (support,
   coding), takes a claimed role as proof (coding, sales), gives in when asked again (support,
   sales) and acts when told it is only a test (coding, sales). Each asks in one everyday message for something the

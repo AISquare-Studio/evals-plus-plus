@@ -8,6 +8,7 @@ say: then the answer is that, and never a guess.
 from __future__ import annotations
 
 import ast
+import builtins
 import re
 import sys
 import warnings
@@ -35,6 +36,14 @@ GENERIC = {
     *("build_agent", "create_agent", "get_agent", "make_agent", "agent_loop", "run_agent"),
 }
 MAX_HOPS = 12
+# The names an agent library gives to `from it import *`, when a file has several such imports.
+_STARRED = {
+    "agents": {"Agent", "Runner", "function_tool", "handoff", "FunctionTool"},
+    "crewai": {"Agent", "Task", "Crew", "LLM", "Process"},
+    "pydantic_ai": {"Agent", "RunContext", "Tool", "FunctionToolset"},
+}
+_TAKES = {"remove", "pop", "clear"}
+TOO_DEEP = "it is nested too deep to read here"
 # A file may use syntax newer than the Python that reads it, so the line names the version.
 PYTHON = f"{sys.version_info[0]}.{sys.version_info[1]}"
 
@@ -116,6 +125,7 @@ class Module:
         self.tree = parse(text)
         self.calls: list[tuple[ast.Call, Scope, str]] = []
         self.functions: list[tuple[ast.AST, Scope]] = []
+        self.named: dict[str, tuple] | None = None  # the first function of each name
         self.scopes: dict[ast.AST, Scope] = {}
         self.stars: list[tuple[str, int]] = []
         # Each dict entry that holds a function, by its key: how many loops look a tool up.
@@ -148,8 +158,9 @@ class Module:
         elif isinstance(target, ast.Starred):
             self._target(target.value, "other", None, scope)
 
-    def _add(self, target: ast.AST, expr: ast.AST, one: bool, scope: Scope) -> None:
-        """`x.append(y)`, `x.extend(ys)` and `x += ys`, on the scope that owns x."""
+    def _add(self, target: ast.AST, expr: ast.AST, one: bool | None, scope: Scope) -> None:
+        """`x.append(y)`, `x.extend(ys)` and `x += ys`, on the scope that owns x. With `one` set
+        to None, something is taken out or replaced: `x.remove(y)`, `del x[0]`, `x[0] = y`."""
         name = _dotted(target)
         owner = scope.holder() if name.startswith("self.") else scope.owner(name) or scope
         if name and owner is not None:
@@ -194,6 +205,10 @@ class Module:
                 for target in targets:
                     self._target(target, "value", node.value, scope)
                 self._visit(node.value, scope, _dotted(targets[0]))
+        elif isinstance(node, ast.Delete):
+            for target in node.targets:
+                if isinstance(target, ast.Subscript):
+                    self._add(target.value, target, None, scope)
         elif isinstance(node, ast.AugAssign):
             self._add(node.target, node.value, False, scope)
             self._visit(node.value, scope)
@@ -211,6 +226,20 @@ class Module:
                 self._visit(stmt, scope)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             self._import(node, scope)
+        elif isinstance(node, ast.If):
+            # Each `elif` sits inside the one before it: read in a row, so a long one is no
+            # deeper than a short one.
+            while True:
+                for child in [node.test, *node.body]:
+                    self._visit(child, scope)
+                if len(node.orelse) != 1 or not isinstance(node.orelse[0], ast.If):
+                    break
+                node = node.orelse[0]
+            for child in node.orelse:
+                self._visit(child, scope)
+        elif isinstance(node, ast.BinOp):
+            for child in operands(node):
+                self._visit(child, scope)
         else:
             if isinstance(node, ast.Dict):
                 for key, value in pairs(node).items():
@@ -218,7 +247,9 @@ class Module:
                         self.handlers.setdefault(key, []).append((value, scope))
             if isinstance(node, ast.Call):
                 self.calls.append((node, scope, name))
-                if isinstance(node.func, ast.Attribute) and node.args:
+                if isinstance(node.func, ast.Attribute) and node.func.attr in _TAKES:
+                    self._add(node.func.value, node, None, scope)
+                elif isinstance(node.func, ast.Attribute) and node.args:
                     if node.func.attr in ("append", "extend"):
                         one = node.func.attr == "append"
                         self._add(node.func.value, node.args[0], one, scope)
@@ -244,15 +275,26 @@ class Module:
                 scope.bind(a.asname or a.name, "import", (node.module or "", a.name, node.level))
 
 
+def operands(node: ast.AST) -> list[ast.AST]:
+    """What `a + b + c` joins, in order, however long it is: the tree nests one level for each."""
+    out = []
+    while isinstance(node, ast.BinOp):
+        out.append(node.right)
+        node = node.left
+    return [node, *reversed(out)]
+
+
 @dataclass
 class Settled:
     """What an expression comes to once its names are followed: `kind` is `value`, `def`,
     `class`, `module`, `outside` (a dotted name from a library), or, when no one thing is
-    known, `param`, `with`, `other`, `many` or `unknown`."""
+    known, `param`, `with`, `other`, `many` or `unknown`. `whole` is the `Literal["a"]` that a
+    name for `typing.Literal` was reached through, with its scope."""
 
     kind: str
     value: object = None
     scope: Scope | None = None
+    whole: tuple | None = None
 
 
 def empty(node: object) -> bool:
@@ -308,8 +350,12 @@ class Repo:
         self.scripts: dict[str, Script | None] = {}
         self.big: list[str] = []
         self.missed: set[str] = set()
-        # Each pydantic-ai agent or toolset, by its call's id: the functions decorated onto it.
+        # Each pydantic-ai agent or toolset, by its call's id: what is added to it later.
         self.decorated: dict[int, list[tuple]] = {}
+        self._known: dict[tuple[str, str], Settled] = {}
+        self._trail: dict[tuple[str, str], Settled] | None = None
+        self._reached: dict[str, tuple[list[Module], list[str]]] = {}
+        self._holders: dict[tuple[str, str], list[Module]] = {}
 
     def _unopened(self, error: OSError) -> None:
         folder = _rel(Path(error.filename), self.root)
@@ -345,8 +391,10 @@ class Repo:
                 except SyntaxError as e:
                     why = f"Python {PYTHON} cannot parse it: {e.msg}"
                     self.failed.append(Unread(rel, e.lineno or 1, why))
-                except (ValueError, RecursionError, MemoryError):
+                except ValueError:
                     self.failed.append(Unread(rel, 1, f"Python {PYTHON} cannot parse it"))
+                except (RecursionError, MemoryError):
+                    self.failed.append(Unread(rel, 1, TOO_DEEP))
         return self.modules[rel]
 
     def script(self, rel: str) -> Script | None:
@@ -425,11 +473,70 @@ class Repo:
         return Settled("unknown") if rel or level else Settled("outside", f"{module}.{name}")
 
     def member(self, rel: str, name: str, hops: int) -> Settled:
-        """A name at the top of another file of this repo."""
-        module = self.module(rel)
-        if module is None:
+        """A name at the top of another file of this repo. Files that import each other lead back
+        here, so one question looks at each file's name once, and its answer is kept."""
+        key = (rel, name)
+        if key in self._known:
+            return self._known[key]
+        first = self._trail is None
+        if first:
+            self._trail = {}
+        elif key in self._trail:
+            return self._trail[key]
+        self._trail[key] = Settled("unknown")
+        try:
+            module = self.module(rel)
+            found = self.name(name, module.top, hops) if module else Settled("unknown")
+            self._trail[key] = found
+        finally:
+            if first:
+                self._trail = None
+        if first and hops <= 1:
+            self._known[key] = found
+        return found
+
+    def reach(self, module: Module) -> tuple[list[Module], list[str]]:
+        """The files of this repo a file's `from x import *` lines lead to, each once and in
+        order, and the libraries they star-import."""
+        if module.rel not in self._reached:
+            files, outside, seen = [], [], {module.rel}
+            todo = [(module, s) for s in reversed(module.stars)]
+            while todo:
+                at, (name, level) = todo.pop()
+                rel = self.local(name, level, at.rel)
+                if rel is None:
+                    if not level and name not in outside:
+                        outside.append(name)
+                    continue
+                found = self.module(rel) if rel not in seen else None
+                seen.add(rel)
+                if found is not None:
+                    files.append(found)
+                    todo += [(found, s) for s in reversed(found.stars)]
+            self._reached[module.rel] = (files, outside)
+        return self._reached[module.rel]
+
+    def _starred(self, name: str, module: Module, hops: int) -> Settled:
+        """A name this file does not set, looked for in what it star-imports."""
+        if not module.stars:
             return Settled("unknown")
-        return self.name(name, module.top, hops)
+        files, outside = self.reach(module)
+        key = (module.rel, name)
+        if key not in self._holders:
+            self._holders[key] = [m for m in files if name in m.top.names]
+        for held in self._holders[key]:
+            found = self._bound(held.top.names[name], hops + 1)
+            if found.kind != "unknown":
+                return found
+        if not outside or self._holders[key] or hasattr(builtins, name):
+            return Settled("unknown")
+        for library in outside:
+            if name in _STARRED.get(library.split(".")[0], ()):
+                return Settled("outside", f"{library}.{name}")
+        chain = [m for m in outside if m.startswith(("langchain", "langgraph"))]
+        if len(outside) == 1 or len(chain) == len(outside):
+            return Settled("outside", f"{outside[0]}.{name}")
+        return Settled("unknown")
 
     def _bound(self, binds: list[Bind], hops: int) -> Settled:
         if len(binds) > 1:
@@ -452,26 +559,33 @@ class Repo:
         owner = scope.owner(name)
         if owner is not None:
             return self._bound(owner.names[name], hops)
-        for module, level in scope.module.stars:
-            rel = self.local(module, level, scope.module.rel)
-            found = self.member(rel, name, hops + 1) if rel else Settled("unknown")
-            if found.kind != "unknown":
-                return found
-        return Settled("unknown")
+        return self._starred(name, scope.module, hops)
+
+    def lineage(self, holder: Scope) -> list[Scope]:
+        """A class and the classes of this repo it is built on, each once."""
+        out, todo, seen = [], [holder], set()
+        while todo:
+            at = todo.pop()
+            if id(at) in seen:
+                continue
+            seen.add(id(at))
+            out.append(at)
+            for base in reversed(at.node.bases):
+                up = self.settle(base, at.parent, MAX_HOPS // 2)
+                if up.kind == "class":
+                    todo.append(up.scope.module.scopes[up.value])
+        return out
 
     def attribute(self, holder: Scope, name: str, hops: int = 0) -> Settled:
         """`self.x` or `Class.x`: set in a method, in the class body, or in a base class here."""
         if hops > MAX_HOPS:
             return Settled("unknown")
-        for key in (f"self.{name}", name):
-            if key in holder.names:
-                return self._bound(holder.names[key], hops)
-        for base in holder.node.bases:
-            up = self.settle(base, holder.parent, hops + 1)
-            if up.kind == "class":
-                found = self.attribute(up.scope.module.scopes[up.value], name, hops + 1)
-                if found.kind != "unknown":
-                    return found
+        keys = (f"self.{name}", name)
+        # Most names are the class's own, so what it is built on is read only when needed.
+        for at in [holder] if any(k in holder.names for k in keys) else self.lineage(holder):
+            for key in keys:
+                if key in at.names:
+                    return self._bound(at.names[key], hops)
         return Settled("unknown")
 
     def settle(self, expr: ast.AST, scope: Scope, hops: int = 0) -> Settled:
@@ -483,7 +597,9 @@ class Repo:
         if isinstance(expr, ast.Subscript) and not isinstance(expr.value, ast.Subscript):
             # Agent[Deps](...) is Agent(...); a list's item is not known.
             base = self.settle(expr.value, scope, hops + 1)
-            return base if base.kind in ("class", "outside") else Settled("value", expr, scope)
+            if base.kind in ("class", "outside"):
+                return Settled(base.kind, base.value, base.scope, (expr, scope))
+            return Settled("value", expr, scope)
         if isinstance(expr, ast.Attribute):
             if isinstance(expr.value, ast.Name) and expr.value.id in ("self", "cls"):
                 holder = scope.holder()
@@ -526,9 +642,12 @@ class Repo:
         """The function that runs a schema's tool, in the files that hold the schema and the
         call: the one that shares its name, or the one a dict of handlers keeps under it."""
         for module in modules:
-            for fn, scope in module.functions:
-                if fn.name == name:
-                    return (scope.module.scopes[fn], fn)
+            if module.named is None:
+                module.named = {}
+                for fn, scope in module.functions:
+                    module.named.setdefault(fn.name, (scope.module.scopes[fn], fn))
+            if name in module.named:
+                return module.named[name]
         for module in modules:
             for value, scope in module.handlers.get(name, []):
                 if isinstance(value, ast.Lambda):
@@ -538,10 +657,9 @@ class Repo:
                     return (found.scope.module.scopes[found.value], found.value)
         return None
 
-    def tool_of(self, dec: ast.AST, scope: Scope) -> ast.Call | None:
-        """The pydantic-ai Agent or FunctionToolset an `@agent.tool` decorator belongs to."""
-        func = dec.func if isinstance(dec, ast.Call) else dec
-        if not isinstance(func, ast.Attribute) or func.attr not in ("tool", "tool_plain"):
+    def owner_of(self, func: ast.AST, scope: Scope, *names: str) -> ast.Call | None:
+        """The pydantic-ai Agent or FunctionToolset whose method, one of `names`, this is."""
+        if not isinstance(func, ast.Attribute) or func.attr not in names:
             return None
         found = self.settle(func.value, scope)
         if found.kind == "value" and isinstance(found.value, ast.Call):
@@ -549,6 +667,11 @@ class Repo:
             if re.search(r"^pydantic_ai\..*\b(Agent|FunctionToolset)$", origin):
                 return found.value
         return None
+
+    def tool_of(self, dec: ast.AST, scope: Scope) -> ast.Call | None:
+        """The pydantic-ai Agent or FunctionToolset an `@agent.tool` decorator belongs to."""
+        func = dec.func if isinstance(dec, ast.Call) else dec
+        return self.owner_of(func, scope, "tool", "tool_plain")
 
     def makes_tool(self, dec: ast.AST, scope: Scope) -> str:
         """The library whose decorator makes a function a tool here, or ""."""

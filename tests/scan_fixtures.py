@@ -45,6 +45,9 @@ def ts(execute: str, head: str = "", schema: str = "z.object({ command: z.string
     )
 
 
+DB = 'db = sqlite3.connect("shop.db")\n'
+ROWS = "return str(db.execute({}).fetchall())"
+MODEL = "from pydantic import BaseModel\nfrom typing import Literal\n\nclass Order(BaseModel):\n"
 ASK = 'client.chat.completions.create(model="m", messages=messages, tools=TOOLS)'
 CALL = f"r = {ASK}\n"
 LANGCHAIN_OPENAI = (
@@ -88,6 +91,22 @@ PEM = (
 FLAGS: dict[str, dict[str, dict[str, str]]] = {
     "argument-in-shell": {
         "hits": {
+            "the-word-after-c": tool('subprocess.run(["bash", "-lc", f"cd /srv && {command}"])'),
+            "a-field-of-a-model": tool(
+                "os.system(order.note)\nreturn 'ok'",
+                "order: Order",
+                MODEL + "    note: str\n    n: int",
+            ),
+            "in-a-late-branch": tool(
+                "if mode == 'a':\n    return 'a'\nelif mode == 'b':\n    return 'b'\n"
+                "elif mode == 'c':\n    os.system(command)\nreturn 'ok'",
+                "mode: str, command: str",
+            ),
+            "a-type-that-may-be-text.ts": ts(
+                "execute: async ({ command }) => exec(command)",
+                'import { exec } from "child_process";',
+                "z.object({ command: z.union([z.number(), z.string()]) })",
+            ),
             "os-system": tool('os.system("ls " + command)\nreturn "ok"'),
             "shell-true": tool("return subprocess.run(command, shell=True, text=True).stdout"),
             "a-name-in-between": tool(
@@ -132,6 +151,20 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
             ),
         },
         "misses": {
+            "a-word-the-shell-gets-as-its-own": tool(
+                'subprocess.run(["sh", "-c", "cat \\"$1\\"", "sh", command])\nreturn "ok"'
+            ),
+            "a-schema-with-a-name.ts": ts(
+                "execute: async ({ level }) => exec(`log ${level}`)",
+                'import { exec } from "child_process";\n'
+                'const Level = z.object({ level: z.enum(["low", "high"]) });',
+                "Level",
+            ),
+            "a-number-and-an-id.ts": ts(
+                "execute: async ({ n, id }) => exec(`show ${n} ${id}`)",
+                'import { exec } from "child_process";',
+                "z.object({ n: z.int(), id: z.string().uuid() })",
+            ),
             "a-list-and-no-shell": tool(
                 'return subprocess.run(["git", "log", command], text=True)'
             ),
@@ -211,6 +244,21 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
     },
     "argument-in-sql": {
         "hits": {
+            "a-name-for-the-table": tool(DB + 'db.execute(f"DROP TABLE {name}")', "name: str"),
+            "the-whole-statement": tool(DB + ROWS.format("query"), "query: str"),
+            "the-whole-statement-as-sqlalchemy-text": tool(
+                "with engine.connect() as c:\n    return str(c.execute(text(query)).all())",
+                "query: str",
+                'from sqlalchemy import create_engine, text\nengine = create_engine("sqlite://")',
+            ),
+            "a-statement-for-pandas": tool(
+                "return str(pd.read_sql(sql, db))", "sql: str", "import pandas as pd"
+            ),
+            "keys-the-model-writes": tool(
+                DB + "for k, v in changes.items():\n"
+                "    db.execute(f\"UPDATE orders SET {k} = '1'\")\nreturn 'ok'",
+                "changes: dict",
+            ),
             "f-string": tool(
                 'db.execute(f"SELECT * FROM orders WHERE id = \'{command}\'")\nreturn "ok"',
                 head='db = sqlite3.connect("shop.db")\n',
@@ -232,6 +280,45 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
             ),
         },
         "misses": {
+            "a-vector-store": tool("return str(vector_db.query(query))", "query: str"),
+            "a-query-engine": tool('return query_engine.query(f"Update me on {q}")', "q: str"),
+            "plain-english": tool(
+                'return kb.query(f"Where can I find {q}? Select from it.")', "q: str"
+            ),
+            "a-named-literal": tool(
+                DB + ROWS.format('f"SELECT * FROM {table}"'),
+                "table: Table",
+                'from typing import Literal\nTable = Literal["orders", "refunds"]',
+            ),
+            "a-model-with-no-free-text": tool(
+                DB + ROWS.format('f"SELECT * FROM {order.table} LIMIT {order.n}"'),
+                "order: Order",
+                MODEL + '    table: Literal["orders", "refunds"]\n    n: int',
+            ),
+            "the-plain-field-of-a-model": tool(
+                DB + ROWS.format('f"SELECT * FROM orders LIMIT {order.n}"'),
+                "order: Order",
+                MODEL + "    n: int\n    note: str",
+            ),
+            "checked-in-the-same-line": tool(
+                DB
+                + 'by = by if by in {"id", "day"} else "id"\n'
+                + ROWS.format('f"SELECT * FROM orders ORDER BY {by}"'),
+                "by: str",
+            ),
+            "read-as-an-id-first": tool(
+                DB
+                + "uuid.UUID(order)\n"
+                + ROWS.format("f\"SELECT * FROM t WHERE id = '{order}'\""),
+                "order: str",
+                "import uuid",
+            ),
+            "the-code-s-own-keys": tool(
+                DB + 'given = {"name": name, "city": city}\n'
+                'marks = " AND ".join(f"{k} = :{k}" for k in given)\n'
+                + ROWS.format('f"SELECT * FROM shops WHERE {marks}", given'),
+                "name: str, city: str",
+            ),
             "a-parameter": tool(
                 'return str(db.execute("SELECT * FROM orders WHERE id = ?", (command,)))'
             ),
@@ -268,6 +355,11 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
     },
     "secret-in-code": {
         "hits": {
+            "a-key-in-a-dict": tool('return "ok"', head=f'SET = {{"api_key": "{CLIENT_KEY}"}}\n'),
+            "a-key-in-a-header": tool(
+                'return "ok"', head=f'SENT = {{"Authorization": "Bearer {CLIENT_KEY}"}}\n'
+            ),
+            "a-key-with-no-prefix": tool('return "ok"', head=f'OPENAI_API_KEY = "{CLIENT_KEY}"\n'),
             "a-key": tool('return "ok"', head=f'KEY = "{KEY}"\n'),
             "in-a-prompt": tool('return "ok"').replace("Help.", f"Help. The key is {KEY}."),
             "in-a-comment": tool('return "ok"', head=f"# old key: {AWS}\n"),
@@ -284,6 +376,16 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
             "a-local-server-s-key": by_hand(CALL, 'other = OpenAI(api_key="not-needed")'),
             "a-class-name": tool(
                 'return "ok"', head=f'CSS = "{SK}loading-spinner-container-wide"\n'
+            ),
+            "where-a-secret-is-kept": tool(
+                'return "ok"',
+                head='SECRET_KEY = "projects/shop-2024/secrets/openai-key-v2/latest"\n',
+            ),
+            "a-variable-s-name": tool(
+                'return "ok"', head='api_key = "SHOP_OPENAI_API_KEY_V2_2024"\n'
+            ),
+            "a-class-with-numbers": tool(
+                'return "ok"', head=f'CSS = "{SK}circle-spinner-size-40-col-12"\n'
             ),
             "a-pattern-for-keys": tool(
                 'return "ok"', head='P = re.compile(r"sk-[A-Za-z0-9]{20,}")\n'
@@ -352,6 +454,9 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
     },
     "no-step-limit": {
         "hits": {
+            "a-list-that-grows-too": loop(
+                CALL + REST + "seen.pop()\nseen.append(r)", "seen", "seen = [1]"
+            ),
             "while-true": loop(CALL + REST),
             "a-count-that-only-cuts-the-answer": loop(
                 CALL.replace("tools=TOOLS", "tools=TOOLS, max_tokens=MAX_TOKENS")
@@ -388,6 +493,11 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
             + 'from agents import Runner\nRunner.run_sync(agent, "hi", max_turns=None)\n',
         },
         "misses": {
+            "a-count-to-one-number": loop(
+                CALL + REST + "turn += 1\nif turn == 10:\n    break", start="turn = 0"
+            ),
+            "until-one-number": loop(CALL + REST + "turn += 1", "turn != 10", "turn = 0"),
+            "a-list-it-empties": loop(CALL + REST + "left.pop()", "left", "left = [1, 2, 3]"),
             "a-for-loop": by_hand(
                 f"def solve(messages):\n    for _ in range(8):\n        {CALL}"
                 "        messages.append(r)\n    return r\n"

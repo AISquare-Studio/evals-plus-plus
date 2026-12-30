@@ -333,6 +333,16 @@ CANNOT = {
         "ts is set in 2 places",
     ),
     "not found": ("Agent(name='A', tools=[act] + missing)", 1, "where missing is set"),
+    "one taken out": (
+        "ts = [act]\nts.remove(act)\nAgent(name='A', tools=ts)",
+        1,
+        "the list has a tool taken out or replaced at run time",
+    ),
+    "one deleted": (
+        "ts = [act]\ndel ts[0]\nAgent(name='A', tools=ts)",
+        1,
+        "the list has a tool taken out or replaced at run time",
+    ),
     "from another library": (
         "from kit import ready\nAgent(name='A', tools=ready)",
         0,
@@ -454,6 +464,298 @@ def test_what_cannot_be_read_in_typescript_is_said(tmp_path, name):
     assert [t.name for t in agent.tools] == ["act"]
     (unread,) = agent.unread
     assert why in unread.why and 1 <= unread.line <= text.count("\n")
+
+
+PYDANTIC_AI = (
+    "from pydantic_ai import Agent, FunctionToolset, RunContext, Tool\n"
+    "def look(q: str) -> str:\n    'Looks.'\n    return q\n"
+)
+CREWAI = "from crewai import Agent, Crew, Task\nfrom crewai_tools import RagTool\n"
+SCHEMA = "{'name': 'look', 'description': 'd', 'parameters': {}}"
+MODEL = "from openai import OpenAI\nimport functools\nclient = OpenAI()\n"
+# Tools given to an agent in another place than the call that makes it, or by another way in.
+LATER = {
+    "pydantic-ai add_function": (
+        PYDANTIC_AI + "ts = FunctionToolset()\nts.add_function(look, name='now')\n"
+        "Agent('m', toolsets=[ts])\n",
+        ["now"],
+    ),
+    "pydantic-ai add_tool": (
+        PYDANTIC_AI
+        + "ts = FunctionToolset()\nts.add_tool(Tool(look))\nAgent('m', toolsets=[ts])\n",
+        ["look"],
+    ),
+    "pydantic-ai tool called with a function": (
+        PYDANTIC_AI + "a = Agent('m')\na.tool_plain(retries=2)(look)\n",
+        ["look"],
+    ),
+    "pydantic-ai toolsets of one run": (
+        PYDANTIC_AI + "a = Agent('m')\na.run_sync('q', toolsets=[FunctionToolset(tools=[look])])\n",
+        ["look"],
+    ),
+    "crewai task": (
+        CREWAI
+        + "a = Agent(role='R', goal='g')\nTask(description='d', agent=a, tools=[RagTool()])\n",
+        ["RagTool"],
+    ),
+    "crewai attribute": (
+        CREWAI + "a = Agent(role='R', goal='g')\na.tools = [RagTool()]\n",
+        ["RagTool"],
+    ),
+    "langchain star import": (
+        "from langchain.agents import *\nfrom langchain.tools import *\n"
+        "@tool\ndef look(q):\n    'Looks.'\ncreate_agent('m', tools=[look])\n",
+        ["look"],
+    ),
+    "langchain bind": (
+        "from langchain_openai import ChatOpenAI\n"
+        f"llm = ChatOpenAI(model='m').bind(functions=[{SCHEMA}])\n",
+        ["look"],
+    ),
+    "openai functions": (
+        MODEL + f"client.chat.completions.create(model='m', messages=[], functions=[{SCHEMA}])\n",
+        ["look"],
+    ),
+    "openai raw response": (
+        MODEL + "client.chat.completions.with_raw_response.create(\n"
+        f"    model='m', messages=[], functions=[{SCHEMA}])\n",
+        ["look"],
+    ),
+    "openai by another name": (
+        MODEL + "ask = client.chat.completions.create\n"
+        f"ask(model='m', messages=[], functions=[{SCHEMA}])\n",
+        ["look"],
+    ),
+    "openai partial": (
+        MODEL + "ask = functools.partial(client.chat.completions.create, model='m',\n"
+        f"    functions=[{SCHEMA}])\n",
+        ["look"],
+    ),
+    "an agent's partial": (
+        HEAD + "import functools\nmake = functools.partial(Agent, tools=[act])\n",
+        ["act"],
+    ),
+    "an agent's copy": (
+        HEAD + "import dataclasses\na = Agent(name='A')\n"
+        "dataclasses.replace(a, name='B', tools=[act])\n",
+        ["act"],
+    ),
+    "a class built on an agent": (
+        HEAD + "class Desk(Agent):\n    pass\nDesk(name='A', tools=[act])\n",
+        ["act"],
+    ),
+    "a class that sets its tools": (
+        HEAD + "class Desk(Agent):\n    def __init__(self):\n"
+        "        super().__init__(name='A', tools=[act])\nDesk()\n",
+        ["act"],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(LATER))
+def test_a_tool_given_in_another_way_is_listed_with_its_agent(tmp_path, name):
+    text, tools = LATER[name]
+    found = steps.find(build(tmp_path, {"desk.py": text}))
+    assert [t.name for a in found.agents for t in a.tools] == tools
+    assert found.unread == [] and [a.unread for a in found.agents if a.tools] == [[]]
+
+
+# Tools the scan sees being given and cannot list: each is said, never passed over.
+SAID = {
+    "pydantic-ai toolset function": (
+        PYDANTIC_AI
+        + "a = Agent('m')\n"  # apart, or scripts/scan.py takes the two lines for an address
+        + "@a.toolset\ndef pick(ctx: RunContext):\n    return kit\n",
+        "the toolset that pick() makes is known only at run time",
+    ),
+    "pydantic-ai loop": (
+        PYDANTIC_AI + "a = Agent('m')\nfor fn in some:\n    a.tool_plain(fn)\n",
+        "a.tool_plain() adds what is known only at run time",
+    ),
+    "pydantic-ai run of an unknown agent": (
+        PYDANTIC_AI
+        + "def go(agent):\n    agent.run_sync('q', toolsets=[FunctionToolset(tools=[look])])\n",
+        "agent.run_sync() brings tools for an agent this scan could not tell",
+    ),
+    "crewai images": (
+        CREWAI + "Agent(role='R', goal='g', multimodal=True)\n",
+        "multimodal adds a tool",
+    ),
+    "crewai manager": (
+        CREWAI + "Crew(agents=[], tasks=[], manager_llm='m')\n",
+        "the crew's manager gets tools",
+    ),
+    "langchain sql agent": (
+        "from langchain_community.agent_toolkits import create_sql_agent\n"
+        "create_sql_agent(llm, db=db)\n",
+        "create_sql_agent makes tools of its own at run time",
+    ),
+    "langgraph supervisor": (
+        "from langgraph_supervisor import create_supervisor\ncreate_supervisor([a], model=llm)\n",
+        "create_supervisor adds a tool that hands work to each agent",
+    ),
+    "a sandbox agent's own": (
+        "from agents.sandbox import SandboxAgent\nSandboxAgent(name='S')\n",
+        "a sandbox agent gets tools for files and a shell",
+    ),
+    "a sandbox agent's capabilities": (
+        "from agents.sandbox import SandboxAgent\nfrom agents.sandbox.capabilities import *\n"
+        "SandboxAgent(name='S', capabilities=[Shell(), Compaction()])\n",
+        "the capability Shell may add tools of its own",
+    ),
+    "a call of the library it does not know": (
+        HEAD + "from agents import build_team\nbuild_team(tools=[act])\n",
+        "build_team() is given tools, and this scan does not read it",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(SAID))
+def test_tools_given_in_a_way_that_cannot_be_listed_are_said(tmp_path, name):
+    text, why = SAID[name]
+    found = steps.find(build(tmp_path, {"desk.py": text}))
+    unread = [*found.unread, *(u for a in found.agents for u in a.unread)]
+    assert [why in u.why for u in unread] == [True], unread
+    assert 1 <= unread[0].line <= text.count("\n")
+
+
+TWO = (
+    'import * as ai from "ai";\nimport { generateText, tool, ToolLoopAgent } from "ai";\n'
+    'const a = tool({ description: "A", execute: async () => 1 });\n'
+    'const b = tool({ description: "B", execute: async () => 2 });\n'
+)
+OPENAI_JS = (
+    'import { Agent, tool } from "@openai/agents";\n'
+    'const a = tool({ name: "a", description: "A", execute: async () => 1 });\n'
+)
+# What each file must say: the tools listed, and a part of what is said to be unread, or "".
+JS_LATER = {
+    "a key set later": (
+        TWO + "const tools: any = { a };\ntools.b = b;\ngenerateText({ model, tools });\n",
+        ["a", "b"],
+        "",
+    ),
+    "a quoted key": (
+        TWO + "const tools: any = { a };\ntools['b'] = b;\ngenerateText({ model, tools });\n",
+        ["a", "b"],
+        "",
+    ),
+    "a key made at run time": (
+        TWO + "const tools: any = { a };\ntools[name] = b;\ngenerateText({ model, tools });\n",
+        ["a"],
+        "tools is changed at run time",
+    ),
+    "a key deleted": (
+        TWO + "const tools: any = { a, b };\ndelete tools.b;\ngenerateText({ model, tools });\n",
+        ["a", "b"],
+        "tools is changed at run time",
+    ),
+    "set again": (
+        TWO
+        + "let tools: any = { a };\nif (x) tools = { a, b };\ngenerateText({ model, tools });\n",
+        ["a", "b"],
+        "",
+    ),
+    "merged in": (
+        TWO
+        + "const tools = { a };\nObject.assign(tools, { b });\ngenerateText({ model, tools });\n",
+        ["a", "b"],
+        "",
+    ),
+    "options set later": (
+        TWO + "const ask: any = { model };\nask.tools = { a };\ngenerateText(ask);\n",
+        ["a"],
+        "",
+    ),
+    "options spread after": (
+        TWO + "generateText({ model, tools: { a }, ...more });\n",
+        ["a"],
+        "its options are spread from elsewhere",
+    ),
+    "by another name": (
+        TWO + "const ask = generateText;\nask({ model, tools: { a } });\n",
+        ["a"],
+        "",
+    ),
+    "a wrapped module": (
+        TWO + "const { streamText: ask } = wrapAISDK(ai);\nask({ model, tools: { a } });\n",
+        ["a"],
+        "",
+    ),
+    "a module loaded late": (
+        TWO.replace("import * as ai", "import * as x").replace('from "ai"', 'from "aix"')
+        + 'const { streamText } = await import("ai");\nstreamText({ model, tools: { a } });\n',
+        ["a"],
+        "",
+    ),
+    "streamUI": (
+        TWO + 'import { streamUI } from "@ai-sdk/rsc";\n'
+        "streamUI({ model, tools: { c: { description: 'C', generate: async () => 1 } } });\n",
+        ["c"],
+        "",
+    ),
+    "a class built on an agent": (
+        TWO + "class Desk extends ToolLoopAgent {\n"
+        "  constructor() { super({ model, tools: { a } }); }\n}\nnew Desk();\n",
+        ["a"],
+        "",
+    ),
+    "a call of the library it does not know": (
+        TWO + 'import { newCall } from "ai";\nnewCall({ model, tools: { a } });\n',
+        [],
+        "newCall() is given tools, and this scan does not read it",
+    ),
+    "pushed onto a list": (
+        OPENAI_JS + "const tools = [];\ntools.push(a);\nnew Agent({ name: 'A', tools });\n",
+        ["a"],
+        "",
+    ),
+    "an agent's own list": (
+        OPENAI_JS + "const desk = new Agent({ name: 'A' });\ndesk.tools.push(a);\n",
+        ["a"],
+        "",
+    ),
+    "a voice agent": (
+        OPENAI_JS.replace("@openai/agents", "@openai/agents-realtime").replace(
+            "Agent,", "RealtimeAgent,"
+        )
+        + "new RealtimeAgent({ name: 'A', tools: [a] });\n",
+        ["a"],
+        "",
+    ),
+    "a sandbox agent": (
+        OPENAI_JS + 'import { SandboxAgent } from "@openai/agents/sandbox";\n'
+        "new SandboxAgent({ name: 'S', tools: [a] });\n",
+        ["a"],
+        "a sandbox agent gets tools for files and a shell",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(JS_LATER))
+def test_what_typescript_gives_an_agent_later_or_another_way_is_listed_or_said(tmp_path, name):
+    text, tools, why = JS_LATER[name]
+    found = steps.find(build(tmp_path, {"a.ts": text}))
+    assert [t.name for a in found.agents for t in a.tools] == tools
+    unread = [*found.unread, *(u for a in found.agents for u in a.unread)]
+    assert [why in u.why for u in unread] == ([True] if why else []), unread
+
+
+@pytest.mark.parametrize(
+    "made",
+    [
+        "const go = (tools) => generateText({ model, tools });",
+        "const go = tools => generateText({ model, tools });",
+        "const go = async ({ tools }: Options) => {\n  return generateText({ model, tools });\n};",
+        "function go({ tools = {} }) {\n  return generateText({ model, tools });\n}",
+        "class Desk {\n  go(tools: ToolSet) {\n    return generateText({ model, tools });\n  }\n}",
+    ],
+)
+def test_a_typescript_argument_is_not_taken_for_a_name_set_outside(tmp_path, made):
+    text = TWO + "const tools = { a, b };\n" + made + "\n"
+    (agent,) = steps.find(build(tmp_path, {"a.ts": text})).agents
+    assert agent.tools == []
+    assert [u.why for u in agent.unread] == ["tools is handed in as an argument"]
 
 
 def test_a_wrapper_around_the_api_is_said_and_is_no_agent(tmp_path):
@@ -593,6 +895,89 @@ def test_a_large_typescript_file_takes_time_in_step_with_its_size(tmp_path):
     flags.find(found)
     assert time.monotonic() - began < 15  # under a second; minutes when each tool reads it all
     assert len(found.agents[0].tools) == 3000
+
+
+CYCLE = "".join(f"from m{i} import *\n" for i in range(12))
+STARS = {f"m{i}.py": CYCLE for i in range(12)}
+STARS["desk.py"] = "from m0 import *\nfrom agents import Agent\nAgent(name='A', tools=[act])\n"
+AI = 'import { generateText, tool } from "ai";\n'
+# Each runs for minutes, or for ever, if a name or a word is looked up again from every place.
+SLOW = {
+    "files that star-import each other": STARS,
+    "lists of lists": {
+        "desk.py": "from agents import Agent\nt0 = []\n"
+        + "".join(f"t{i + 1} = [{', '.join([f'*t{i}'] * 40)}]\n" for i in range(11))
+        + "Agent(name='A', tools=t11)\n"
+    },
+    "prompts of prompts": {
+        "desk.py": "from agents import Agent\np0 = 'x'\n"
+        + "".join(f"p{i + 1} = f'{f'{{p{i}}}' * 40}'\n" for i in range(11))
+        + "Agent(name='A', instructions=p11)\n"
+    },
+    "the word select": {
+        "desk.py": HEAD.replace("act()", "act(q)").replace(
+            "'Acts.'", f"'Acts.'\n    s = '{'select ' * 140_000}'\n    return s"
+        )
+        + "Agent(name='A', tools=[act])\n"
+    },
+    "blank lines": {"desk.py": "\n" * 900_000 + "import agents\n"},
+    "imports with no end": {"a.ts": AI + "import a " * 100_000},
+    "open types": {"a.ts": AI + "generateText<a " * 60_000},
+    "open quotes": {"a.ts": AI + "'" + "\\'" * 400_000},
+    "open patterns": {"a.ts": AI + "=/[" * 300_000},
+    "casts": {"a.ts": AI + f"generateText({{ model, tools: [x{' as a' * 100_000}] }});\n"},
+    "spread of spreads": {
+        "a.ts": AI
+        + "".join(f"const t{i} = {{ ...t{i + 1}, ...t{i + 1} }};\n" for i in range(40))
+        + "generateText({ model, tools: t0 });\n"
+    },
+    "queries": {"a.ts": ts(f"execute: async ({{ command }}) => {{ {'db.query<a>;' * 40_000} }}")},
+    "calls in calls": {
+        "a.ts": ts(f"execute: async ({{ command }}) => {'f(' * 20_000}command{')' * 20_000}")
+    },
+}
+
+
+@pytest.mark.parametrize("name", list(SLOW))
+def test_no_shape_of_code_makes_the_scan_run_on(tmp_path, name):
+    build(tmp_path, SLOW[name])
+    began = time.monotonic()
+    flags.report(found := steps.find(tmp_path), flags.find(found))
+    assert time.monotonic() - began < 15  # each takes under two seconds
+
+
+DEEP = 1500
+NESTED = {
+    "elif.py": HEAD.replace("'Acts.'", "'Acts.'\n    if x == 0:\n        pass")
+    + "Agent(name='A', tools=[act])\n",
+    "sum.py": "from agents import Agent\nAgent(name='A', instructions="
+    + "'a' + " * DEEP
+    + "'b')\n",
+    "calls.py": "from agents import Agent\nAgent(name='A', tools="
+    + "f(" * 90
+    + "x"
+    + ")" * 91
+    + "\n",
+    "self.py": "from agents import Agent\nt = [*t]\nAgent(name='A', tools=t)\n",
+    "self.ts": AI + "const t = [...t];\ngenerateText({ model, tools: t });\n",
+    "deep.ts": AI + "generateText({ model, tools: " + "[" * DEEP + "]" * DEEP + " });\n",
+}
+NESTED["elif.py"] = NESTED["elif.py"].replace(
+    "        pass",
+    "        pass" + "".join(f"\n    elif x == {i}:\n        pass" for i in range(DEEP)),
+)
+
+
+@pytest.mark.parametrize("name", list(NESTED))
+def test_code_nested_deep_is_read_or_said_and_never_a_crash(tmp_path, monkeypatch, capsys, name):
+    files = {name: NESTED[name], "desk.py": HEAD + "Agent(name='Fine', tools=[act])\n"}
+    monkeypatch.chdir(build(tmp_path, files))
+    assert run_cli(monkeypatch, "scan", "--json") == 0
+    data = json.loads(capsys.readouterr().out)
+    assert "Fine" in [a["name"] for a in data["agents"]]
+    here = [a for a in data["agents"] if a["file"] == name]
+    said = [u for u in data["cannot_read"] if u["file"] == name]
+    assert here or [u["why"] for u in said] == [source.TOO_DEEP]
 
 
 def test_a_name_set_with_no_semicolon_does_not_hide_the_next_one():

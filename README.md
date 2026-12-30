@@ -618,12 +618,12 @@ Evals++ sent nothing.
 
 It reads tools from LangChain and LangGraph, OpenAI Agents, pydantic-ai, CrewAI, and the lists passed to the OpenAI and Anthropic SDKs, in Python; and from the Vercel AI SDK and OpenAI Agents, in TypeScript and JavaScript, where it reads the text with care and no parser. Another agent library it sees is named under `LIBRARIES NOT READ`.
 
-**What it cannot read, it says.** A list built at run time, an MCP server's tools and a list that comes from a call are each printed as `cannot read`, with the file, the line and why, and that agent's count becomes `at least N`. It never guesses a tool.
+**What it cannot read, it says.** A list built at run time, an MCP server's tools and a list that comes from a call are each printed as `cannot read`, with the file, the line and why, and that agent's count becomes `at least N`. It never guesses a tool. It also follows a tool added after the agent is made, such as `tools.append(x)`, `agent.tools = [...]` or a CrewAI task's own `tools`. But code can hand an agent a tool in more ways than a scan can know, so a tool or a whole agent can still be missing with no line about it. Read the list as what the scan found, not as all there is.
 
 | Flag | Severity | Read in |
 |---|---|---|
-| A tool argument reaches a shell, `eval` or SQL text | red | Python, and a tool's `execute` in TypeScript |
-| A secret is written in agent code or a prompt file. Its value is never printed | red | both |
+| A tool argument reaches a shell, `eval` or SQL text. An argument that leaves no room for free text, such as a number, a fixed choice or an id, does not count | red | Python, and a tool's `execute` in TypeScript |
+| A secret is written in agent code or a prompt file. Its value is not printed: a key used as a name shows as `[secret not shown]` | red | both |
 | The user's own words are put into the system prompt | orange | both |
 | A loop that calls the model until it stops asking for tools has no limit, or a library's own limit is turned off | orange | Python |
 | A tool has no description | orange | both |
@@ -672,7 +672,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 
 - On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at `b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. CI ran it again at `4c8a2c1`, started by hand: 1,842 passed on each Linux test job, and 1,841 passed and 1 skipped on each macOS test job, with Python 3.10 to 3.13.
-- `evals++ scan`, in a terminal on macOS: on made-up agents of each library it reads, and on 15 public repos of agents and agent libraries, where a sample of its flags was checked by hand against the code.
+- `evals++ scan`, in a terminal on macOS: on made-up agents of each library it reads, and on 11 public repos of agents and agent libraries, where a sample of its flags was checked by hand against the code. The largest, with 1,659 Python files, took about 9 seconds of processor time and 870 MB of memory.
 - On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome.
 - On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
 - On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal; the report question after a run; once, at `ff01e73`, the analysis's scorecard in Claude's reply, with the report question after it.
