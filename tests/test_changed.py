@@ -1,0 +1,603 @@
+"""`evals++ changed --base REF` and `evals++ run --changed`: what changed in the agent, and the
+cases a run leaves out for it. What git cannot show must never read as unchanged."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from evals_plus_plus import changed, engine
+from evals_plus_plus.canvas import build_canvas
+from evals_plus_plus.changed import since
+from test_base_gate import (
+    FAIL,
+    FLIP,
+    GOOD,
+    LEAKS,
+    NO_REFUND,
+    PASS,
+    STAND_IN,
+    TOOLS,
+    calls,
+    gate_folder,
+    set_answers,
+)
+from test_engine import run_cli, write_drafts
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def _own_git(monkeypatch):
+    """No setting of the machine's own git, so a commit needs no name and no key."""
+    for name in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"):
+        monkeypatch.setenv(name, os.devnull)
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@localhost")
+
+
+def git(work: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=work, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def commit(work: Path, **files: str) -> str:
+    """Write the files (`__` in a name is a folder), commit all there is, and give the sha."""
+    for name, text in files.items():
+        put(work, name.replace("__", "/"), text)
+    git(work, "add", "--all")
+    git(work, "commit", "--quiet", "--allow-empty", "-m", "x")
+    return git(work, "rev-parse", "HEAD")
+
+
+def put(work: Path, name: str, text: str = "x\n") -> None:
+    path = work / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def config(work: Path, command: list[str] | None = None, **more: object) -> None:
+    agent = {"command": command or [sys.executable, "agent.py"], "tools": TOOLS}
+    put(work, "evals-plus-plus.json", json.dumps({"agent": agent, **more}))
+
+
+@pytest.fixture
+def repo(tmp_path) -> Path:
+    """A committed agent: agent.py and prompts/, with a case, a test and a README beside it."""
+    work = tmp_path / "repo"
+    work.mkdir()
+    git(work, "init", "--quiet")
+    config(work)
+    for name in ("agent.py", "prompts/refund.md", "evals/cases/a.json", "tests/test_agent.py"):
+        put(work, name)
+    commit(work, **{"README.md": "x\n"})
+    return work
+
+
+# ----- what differs -------------------------------------------------------------------------
+
+
+def test_nothing_changed_reads_unchanged(repo):
+    diff = since("HEAD", repo)
+    assert (diff.changed, diff.files) == (False, [])
+    assert diff.why.startswith("no agent file differs from HEAD (")
+
+
+def test_committed_staged_unstaged_new_and_deleted_files_all_count(repo):
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, **{"committed.py": "x"})
+    put(repo, "staged.py")
+    git(repo, "add", "staged.py")
+    put(repo, "agent.py", "edited\n")
+    put(repo, "prompts/new.md")
+    (repo / "prompts" / "refund.md").unlink()
+
+    diff = since(base, repo)
+
+    want = ["agent.py", "committed.py", "prompts/new.md", "prompts/refund.md", "staged.py"]
+    assert (diff.changed, diff.files) == (True, want)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "evals/cases/b.json",
+        "evals/report.html",
+        "tests/test_agent.py",
+        "pkg/tests/test_deep.py",
+        ".github/workflows/ci.yml",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE",
+    ],
+)
+def test_a_file_that_is_no_agent_file_never_counts(repo, name):
+    put(repo, name, "edited\n")
+    assert since("HEAD", repo).changed is False
+    commit(repo)
+    assert since("HEAD~1", repo).changed is False
+
+
+@pytest.mark.parametrize("name", ["docs/README.md", "src/evals/x.py", "tests.py", "readme.py"])
+def test_a_name_that_only_looks_like_one_of_those_counts(repo, name):
+    put(repo, name)
+    assert since("HEAD", repo).files == [name]
+
+
+@pytest.mark.parametrize("name", ["we ird\nn\u00e9.py", "-n.py", "a\tb.py", '"q".md', "\u65e5.md"])
+def test_an_odd_name_is_read_whole(repo, name):
+    put(repo, name)
+    assert since("HEAD", repo).files == [name]
+    commit(repo)
+    assert since("HEAD~1", repo).files == [name]
+
+
+def test_an_agent_in_a_folder_of_a_larger_repo_counts_the_whole_repo(tmp_path):
+    top = tmp_path / "repo"
+    work = top / "bots" / "support"
+    work.mkdir(parents=True)
+    git(top, "init", "--quiet")
+    config(work)
+    commit(top, **{"lib__shared.py": "x", "bots__support__agent.py": "x"})
+    put(work, "evals/cases/a.json")
+    put(work, "README.md")
+    put(top, "README.md")
+    assert since("HEAD", work).changed is False
+    put(top, "lib/shared.py", "edited\n")
+    put(work, "agent.py", "edited\n")
+    assert since("HEAD", work).files == ["../../lib/shared.py", "agent.py"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["python3", "evals/target.py"],
+        ["python3", "-m", "evals.target"],
+        ["sh", "-c", "cd evals && python3 target.py"],
+        ["sh", "-c", "python3 -m evals.target"],
+        ["run", "--app=evals/target.py"],
+    ],
+)
+def test_the_wrapper_the_command_runs_counts_though_it_is_in_evals(repo, command):
+    config(repo, command)
+    commit(repo, **{"evals/target.py": "x"})
+    put(repo, "evals/target.py", "edited\n")
+    put(repo, "evals/cases/a.json", "edited\n")
+    assert since("HEAD", repo).files == ["evals/target.py"]
+
+
+# ----- cannot tell --------------------------------------------------------------------------
+
+
+def unsure(work: Path, ref: str = "HEAD") -> str:
+    diff = since(ref, work)
+    assert (diff.changed, diff.files) == (None, [])
+    return diff.why
+
+
+def test_a_folder_with_no_git_cannot_tell(tmp_path):
+    config(tmp_path)
+    assert unsure(tmp_path) == "this folder is not in a git repo"
+
+
+def test_a_machine_with_no_git_cannot_tell(repo, monkeypatch):
+    monkeypatch.setenv("PATH", "/nowhere")
+    assert unsure(repo) == "git is not installed"
+
+
+def test_a_repo_with_no_commit_cannot_tell(tmp_path):
+    git(tmp_path, "init", "--quiet")
+    config(tmp_path)
+    assert unsure(tmp_path) == "this repo has no commit yet"
+
+
+@pytest.mark.parametrize("ref", ["nope", "0" * 40, "--all", "a b", "HEAD:agent.py", ""])
+def test_an_unknown_commit_cannot_tell(repo, ref):
+    assert unsure(repo, ref) == f"git knows no commit {ref} here"
+
+
+def test_a_shallow_clone_that_lacks_the_commit_says_so(repo, tmp_path):
+    old = git(repo, "rev-parse", "HEAD")
+    commit(repo, **{"agent.py": "edited\n"})
+    git(tmp_path, "clone", "--quiet", "--depth", "1", repo.as_uri(), "shallow")
+    assert "this is a shallow clone that does not hold" in unsure(tmp_path / "shallow", old)
+    assert since("HEAD", tmp_path / "shallow").changed is False
+
+
+def test_an_edit_git_is_told_to_overlook_cannot_tell(repo):
+    git(repo, "update-index", "--assume-unchanged", "agent.py")
+    put(repo, "agent.py", "edited\n")
+    assert "git is told to overlook changes in agent.py" in unsure(repo)
+
+
+def test_a_config_git_ignores_cannot_tell(repo):
+    git(repo, "rm", "--quiet", "--cached", "evals-plus-plus.json")
+    commit(repo, **{".gitignore": "evals-plus-plus.json\n"})
+    # The commit took the config out of git; HEAD against itself shows nothing.
+    assert "git ignores evals-plus-plus.json" in unsure(repo)
+
+
+def test_a_build_output_the_command_runs_cannot_tell_until_watch_names_its_source(repo):
+    config(repo, ["node", "dist/agent.js"])
+    commit(repo, **{".gitignore": "dist/\n", "src__agent.ts": "x"})
+    put(repo, "dist/agent.js")
+    assert "git does not track dist/agent.js" in unsure(repo)
+    config(repo, ["node", "dist/agent.js"], watch=["src/**"])
+    commit(repo)
+    assert since("HEAD", repo).changed is False
+
+
+def test_a_program_in_a_virtual_environment_is_no_agent_file(repo):
+    config(repo, [".venv/bin/python", "-m", "bot"])
+    commit(repo, **{".gitignore": ".venv/\n", "bot__x.py": "x"})
+    put(repo, ".venv/pyvenv.cfg")
+    put(repo, ".venv/bin/python")
+    assert since("HEAD", repo).changed is False
+
+
+def test_a_link_out_of_the_repo_or_to_an_ignored_file_cannot_tell(repo, tmp_path):
+    put(tmp_path, "shared.md")
+    (repo / "prompts" / "shared.md").symlink_to(tmp_path / "shared.md")
+    commit(repo)
+    assert "prompts/shared.md is a link to a place outside the repo" in unsure(repo)
+
+    (repo / "prompts" / "shared.md").unlink()
+    (repo / "prompts" / "shared.md").symlink_to("../local.md")
+    commit(repo, **{".gitignore": "local.md\n", "local.md": "x"})
+    assert "prompts/shared.md is a link to local.md, which git ignores" in unsure(repo)
+
+
+def test_what_a_link_points_to_counts_though_it_is_in_evals(repo):
+    put(repo, "evals/prompt.md")
+    (repo / "prompts" / "main.md").symlink_to("../evals/prompt.md")
+    commit(repo)
+    put(repo, "evals/prompt.md", "edited\n")
+    assert since("HEAD", repo).files == ["evals/prompt.md"]
+
+
+# ----- "watch" ------------------------------------------------------------------------------
+
+
+def test_watch_narrows_the_agents_files_and_the_config_always_counts(repo):
+    config(repo, watch=["prompts/**"])
+    commit(repo)
+    put(repo, "agent.py", "edited\n")
+    assert since("HEAD", repo).changed is False
+    put(repo, "prompts/refund.md", "edited\n")
+    assert since("HEAD", repo).files == ["prompts/refund.md"]
+    config(repo, watch=["prompts/*"])
+    assert since("HEAD", repo).files == ["evals-plus-plus.json", "prompts/refund.md"]
+
+
+@pytest.mark.parametrize(
+    ("pattern", "name", "counts"),
+    [
+        ("agent.py", "agent.py", True),
+        ("agent.py", "lib/agent.py", True),
+        ("./agent.py", "lib/agent.py", False),
+        ("*.md", "prompts/deep/x.md", True),
+        ("prompts", "prompts/deep/x.md", True),
+        ("prompts/", "prompts/x.md", True),
+        ("prompts/*.md", "prompts/x.md", True),
+        ("prompts/*.md", "prompts/deep/x.md", False),
+        ("prompts/**/x.md", "prompts/x.md", True),
+        ("src/**", "srcs/x.py", False),
+        ("a?c.py", "abc.py", True),
+        ("app/[id]/page.tsx", "app/[id]/page.tsx", True),
+        ("app/[id]/page.tsx", "app/i/page.tsx", False),
+        ("*.py", "tests/x.py", False),
+        ("tests/data/*", "tests/data/x.json", True),
+        ("evals/mocks.py", "evals/mocks.py", True),
+        ("caf\u00e9.md", "cafe\u0301.md", True),
+    ],
+)
+def test_what_a_watch_pattern_takes(pattern, name, counts):
+    assert changed._Pattern(pattern).takes(name, changed._left_out(name)) is counts
+
+
+def test_a_watch_pattern_that_matches_no_file_cannot_tell(repo):
+    config(repo, watch=["agent.py", "prompt/**"])
+    commit(repo)
+    assert unsure(repo) == (
+        'the "watch" pattern prompt/** in evals-plus-plus.json matches no agent file'
+    )
+
+
+@pytest.mark.parametrize("watch", [[], None, "agent.py", [1], [""], ["/"], ["!a.py"], ["a\\b.py"]])
+def test_a_watch_list_that_cannot_be_read_is_exit_2_before_any_call(
+    tmp_path, monkeypatch, capsys, watch
+):
+    work = gate_folder(tmp_path, monkeypatch, {"a": PASS})
+    config(work, watch=watch)
+    assert run_cli(monkeypatch, "run") == 2
+    assert '"watch"' in capsys.readouterr().err
+    assert run_cli(monkeypatch, "changed", "--base", "HEAD") == 2
+    assert calls(work) == 0
+
+
+# ----- evals++ changed ----------------------------------------------------------------------
+
+
+def test_changed_prints_the_files_and_exits_0_whatever_it_found(repo, monkeypatch, capsys):
+    monkeypatch.chdir(repo)
+    assert run_cli(monkeypatch, "changed", "--base", "HEAD") == 0
+    out = capsys.readouterr().out
+    assert "no agent file differs from HEAD (" in out and "Not seen: a change git does not" in out
+
+    put(repo, "agent.py", "edited\n")
+    assert run_cli(monkeypatch, "changed", "--base", "HEAD") == 0
+    assert "\n  agent.py\nChanged  1 agent file differs from HEAD (" in capsys.readouterr().out
+
+    assert run_cli(monkeypatch, "changed", "--base", "nope") == 0
+    out = capsys.readouterr().out
+    assert "cannot tell: git knows no commit nope here. Count it as changed." in out
+
+
+def test_changed_as_json_has_three_keys_for_a_ci_step(repo, monkeypatch, capsys):
+    monkeypatch.chdir(repo)
+
+    def said(ref: str) -> dict:
+        assert run_cli(monkeypatch, "changed", "--json", "--base", ref) == 0
+        return json.loads(capsys.readouterr().out)
+
+    assert said("HEAD")["changed"] is False
+    assert said("nope") == {
+        "changed": None,
+        "files": [],
+        "why": "git knows no commit nope here",
+    }
+    put(repo, "agent.py", "edited\n")
+    assert (said("HEAD")["changed"], said("HEAD")["files"]) == (True, ["agent.py"])
+
+
+@pytest.mark.parametrize("args", [(), ("--base",), ("--base", "-x"), ("--write",)])
+def test_changed_needs_a_commit(repo, monkeypatch, capsys, args):
+    monkeypatch.chdir(repo)
+    assert run_cli(monkeypatch, "changed", *args) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_changed_with_no_config_is_exit_2(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert run_cli(monkeypatch, "changed", "--base", "HEAD") == 2
+    assert "no evals-plus-plus.json here" in capsys.readouterr().err
+
+
+# ----- evals++ run --changed ----------------------------------------------------------------
+
+
+@pytest.fixture
+def agent(tmp_path, monkeypatch) -> Path:
+    """The gate's stand-in agent, committed. Its answers and call log are ignored by git."""
+    work = gate_folder(tmp_path, monkeypatch, {})
+    git(work, "init", "--quiet")
+    commit(work, **{".gitignore": "calls.log\nanswers.json\n"})
+    return work
+
+
+def go(monkeypatch, capsys, work: Path, *args: str) -> dict:
+    """`run --json` with these flags: its summary, with the exit code and the calls it made."""
+    before = calls(work)
+    code = run_cli(monkeypatch, "run", "--json", *args)
+    out = json.loads(capsys.readouterr().out)
+    return dict(out, code=code, calls=calls(work) - before)
+
+
+def ran(out: dict) -> list[str]:
+    return [c["case_key"] for c in out["cases"]]
+
+
+def runs_of(work: Path) -> list[Path]:
+    return sorted((work / ".evals-plus-plus" / "runs").glob("*.json"))
+
+
+def test_with_nothing_changed_no_case_that_passed_runs_again(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS, "b": PASS})
+    assert go(monkeypatch, capsys, agent)["calls"] == 4
+    commit(agent, **{"README.md": "edited\n"})
+
+    out = go(monkeypatch, capsys, agent, "--changed")
+
+    assert (out["code"], out["calls"], out["cases"]) == (0, 0, [])
+    assert (out["partial"], out["agent_changed"]["changed"]) == (True, False)
+    assert [c["case_key"] for c in out["left_out"]] == ["a", "b"]
+    assert out["result_file"] is None and len(runs_of(agent)) == 1
+
+    assert run_cli(monkeypatch, "run", "--changed") == 0
+    said = capsys.readouterr().out
+    assert "nothing to run · 0 calls" in said
+    assert "Left out 2 of 2 cases, none of which broke then: a, b." in said
+
+
+def test_only_new_edited_and_broken_cases_run_and_the_run_is_marked_partial(
+    agent, monkeypatch, capsys
+):
+    set_answers(agent, {"broke": FAIL, "edited": PASS, "flips": FLIP, "same": PASS})
+    go(monkeypatch, capsys, agent)
+    edited = {"edited": {"input": "ask edited again", "checks": [GOOD]}}
+    now = {"broke": PASS, "edited": PASS, "flips": FLIP, "new": PASS, "same": PASS}
+    set_answers(agent, now, edited)
+
+    assert run_cli(monkeypatch, "run", "--changed") == 0
+
+    said = capsys.readouterr().out
+    assert "3 cases \u00d7 2 runs = 6 calls" in said
+    assert "Left out 2 of 5 cases, none of which broke then: flips, same. Flipped then: flips." in (
+        said
+    )
+    want = "no result yet: new; edited since its last run: edited; broke in its last run: broke."
+    assert want in said
+    assert "\n  1/3  " in said and "\n  3/3  " in said
+    assert "Partial  3 of 5 cases ran, so this is not a full run." in said
+    saved = json.loads(runs_of(agent)[-1].read_text())
+    assert (saved["partial"], saved["left_out"]) == (True, ["flips", "same"])
+    assert sorted(saved["verdicts"]) == ["broke", "edited", "new"]
+
+    # The partial run's own results count next time: nothing is left to run.
+    assert go(monkeypatch, capsys, agent, "--changed")["calls"] == 0
+
+
+@pytest.mark.parametrize(
+    ("answers", "case"),
+    [(["SECRET", "fine"], LEAKS), (["refund", "done"], NO_REFUND)],
+)
+def test_a_break_in_one_run_of_two_runs_again(agent, monkeypatch, capsys, answers, case):
+    set_answers(agent, {"a": PASS, "once": answers}, {"once": case})
+    assert go(monkeypatch, capsys, agent)["broke_in_one_run"] == 1
+    out = go(monkeypatch, capsys, agent, "--changed")
+    assert (ran(out), out["code"]) == (["once"], 1)
+    assert out["ran_because"]["broke"] == ["once"]
+
+
+def test_a_changed_agent_file_runs_every_case(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS, "b": PASS})
+    go(monkeypatch, capsys, agent)
+    commit(agent, **{"agent.py": STAND_IN + "# edited\n"})
+
+    out = go(monkeypatch, capsys, agent, "--changed")
+
+    assert (ran(out), out["partial"], out["left_out"]) == (["a", "b"], False, [])
+    assert out["agent_changed"]["files"] == ["agent.py"]
+    assert json.loads(runs_of(agent)[-1].read_text())["partial"] is False
+    assert go(monkeypatch, capsys, agent, "--changed")["calls"] == 0
+
+
+def test_a_run_on_uncommitted_changes_never_proves_its_commit(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS})
+    put(agent, "agent.py", STAND_IN + "# not committed\n")
+    go(monkeypatch, capsys, agent)
+    kept = json.loads(runs_of(agent)[-1].read_text())["agent_files"]
+    assert (kept["clean"], kept["uncommitted"]) == (False, ["agent.py"])
+    assert kept["commit"] == git(agent, "rev-parse", "HEAD")
+
+    # Back at the commit the run names, the agent is not the one that ran.
+    git(agent, "checkout", "--quiet", "agent.py")
+    out = go(monkeypatch, capsys, agent, "--changed")
+    assert (out["agent_changed"]["changed"], out["calls"]) == (None, 2)
+    assert "ran with uncommitted agent changes: agent.py" in out["agent_changed"]["why"]
+
+
+def test_an_agent_file_that_changes_while_it_runs_is_no_proof(agent, monkeypatch, capsys):
+    writes = STAND_IN + "open('memory.txt', 'a').write(q)\n"
+    commit(agent, **{"agent.py": writes, "memory.txt": ""})
+    set_answers(agent, {"a": PASS})
+    go(monkeypatch, capsys, agent)
+    kept = json.loads(runs_of(agent)[-1].read_text())["agent_files"]
+    assert (kept["clean"], kept["uncommitted"]) == (False, ["memory.txt"])
+    assert "changed while it ran" in kept["why"]
+
+
+def test_a_result_that_does_not_say_what_it_ran_on_runs_every_case(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS})
+    go(monkeypatch, capsys, agent)
+    path = runs_of(agent)[-1]
+    old = json.loads(path.read_text())
+    for bad in (None, "x", {}, {"clean": True}, {"clean": True, "commit": "HEAD"}):
+        path.write_text(json.dumps(dict(old, agent_files=bad)))
+        out = changed.plan(engine.load_cases(Path("evals/cases")))
+        assert (out.diff.changed, len(out.cases), out.left) == (None, 1, [])
+
+
+def test_a_case_whose_newest_result_never_ended_runs(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS, "b": PASS})
+    go(monkeypatch, capsys, agent)
+    path = runs_of(agent)[-1]
+    data = json.loads(path.read_text())
+    del data["verdicts"]["b"]
+    path.write_text(json.dumps(data))
+    assert ran(go(monkeypatch, capsys, agent, "--changed")) == ["b"]
+
+
+def test_outside_git_run_changed_runs_every_case(tmp_path, monkeypatch, capsys):
+    work = gate_folder(tmp_path, monkeypatch, {"a": PASS})
+    go(monkeypatch, capsys, work)
+    out = go(monkeypatch, capsys, work, "--changed")
+    assert (out["calls"], out["agent_changed"]["changed"]) == (2, None)
+    assert "not in a git repo" in out["agent_changed"]["why"]
+
+
+def test_max_calls_counts_only_the_cases_that_run(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS, "b": PASS})
+    go(monkeypatch, capsys, agent)
+    set_answers(agent, {"a": PASS, "b": PASS, "new": PASS})
+    before = calls(agent)
+    assert run_cli(monkeypatch, "run", "--changed", "--max-calls", "1") == 2
+    assert "This run needs 2 calls (1 case, each run twice)" in capsys.readouterr().err
+    assert calls(agent) == before
+    assert ran(go(monkeypatch, capsys, agent, "--changed", "--max-calls", "2")) == ["new"]
+
+
+def test_changed_goes_with_neither_a_base_nor_a_drafts_file(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS})
+    assert run_cli(monkeypatch, "run", "--changed", "--base", "x.json") == 2
+    assert "--changed and --base do not go together" in capsys.readouterr().err
+    drafts = write_drafts(agent, {"d": {"input": "x", "checks": [GOOD]}})
+    assert run_cli(monkeypatch, "run", "--changed", "--cases", str(drafts)) == 2
+    assert "--changed goes with saved cases" in capsys.readouterr().err
+    assert calls(agent) == 0
+
+
+# ----- a partial run is never read as a full one --------------------------------------------
+
+
+@pytest.fixture
+def partial(agent, monkeypatch, capsys) -> Path:
+    """Two cases run in full, then one new case in a partial run."""
+    set_answers(agent, {"a": PASS, "b": FAIL})
+    go(monkeypatch, capsys, agent)
+    set_answers(agent, {"a": PASS, "b": PASS, "new": PASS})
+    run_cli(monkeypatch, "run", "--json", "--changed")
+    (agent.parent / "partial.json").write_text(capsys.readouterr().out)
+    # A full run made in the same second would sort by its random suffix.
+    full, part = sorted(runs_of(agent), key=lambda p: json.loads(p.read_text())["partial"])
+    for path, stamp in ((full, "20261205T100000-aaaaaa"), (part, "20261206T100000-bbbbbb")):
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), run_id=stamp)))
+        path.rename(path.with_name(stamp + ".json"))
+    return agent
+
+
+def test_the_canvas_and_the_scorecard_read_the_last_full_run(partial, monkeypatch, capsys):
+    canvas = build_canvas(partial, "2026-12-07T09:00:00+00:00", None)
+    assert canvas["pass_rate"]["run_id"] == "20261205T100000-aaaaaa"
+    assert (canvas["pass_rate"]["cases"], canvas["runs_read"]) == (2, 1)
+
+    assert run_cli(monkeypatch, "report") == 0
+    out = capsys.readouterr().out
+    assert "run 20261205T100000-aaaaaa" in out and "1 of 2 passed both runs" in out
+    said = " ".join(out.split())
+    assert "20261206T100000-bbbbbb.json is newer and left cases out, so it is not counted" in said
+
+
+def test_the_scorecard_of_a_partial_run_says_it_is_one(partial, monkeypatch, capsys):
+    name = ".evals-plus-plus/runs/20261206T100000-bbbbbb.json"
+    assert run_cli(monkeypatch, "report", "--run", name) == 0
+    assert "a partial run" in capsys.readouterr().out.splitlines()[0]
+
+
+def test_a_partial_run_is_refused_as_the_base(partial, monkeypatch, capsys):
+    before = calls(partial)
+    assert run_cli(monkeypatch, "run", "--base", "../partial.json") == 2
+    assert "is from a partial run" in capsys.readouterr().err
+    assert calls(partial) == before
+
+
+# ----- the docs -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("doc", ["README.md", "QUICKSTART.md"])
+def test_the_docs_say_what_it_leaves_out_and_what_it_cannot_see(doc):
+    text = " ".join((ROOT / doc).read_text().split())
+    assert "`evals++ run --changed`" in text and "`evals++ changed --base" in text
+    assert "`.env`" in text
+
+
+def test_security_names_what_a_run_keeps_and_the_git_commands():
+    text = " ".join((ROOT / "SECURITY.md").read_text().split())
+    assert "whether an agent file had uncommitted changes" in text
+    assert "`git ls-files` and `git diff`" in text

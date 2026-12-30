@@ -330,6 +330,8 @@ PASSED BOTH RUNS (2)  order-status-json, return-window
 
 Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color` turns it off; every meaning is also in a mark and a word. Piped into a file or another program, it prints the same words with no colour and no live line. `--json` prints one JSON object for machines.
 
+`evals++ run --changed` asks git first. When no agent file changed since the cases last ran, it leaves out the ones that did not break then and runs only the new, the edited and the broken ones; it says how many it left out. When an agent file changed, or git cannot tell, every case runs. It sees only what git sees: after a change to `.env`, an environment variable or the model itself, use `evals++ run`. Such a run is marked partial, and the report keeps to full runs. `evals++ changed --base main` lists the agent files that differ from a commit, with `--json` for a CI step. A `"watch"` list in `evals-plus-plus.json` narrows which files count: see the README's [Run only when the agent changed](README.md#run-only-when-the-agent-changed). Both ran by hand in a terminal on a copy of the sample, not yet in CI.
+
 ## The report
 
 The report is the scorecard: how many cases passed both runs and at least once, the top failures with the step that broke, the step map, what regressed since the run before, the untested steps and the flips. Saved, it is plain files in `evals/`.

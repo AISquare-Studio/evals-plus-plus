@@ -103,13 +103,14 @@ class _Run:
 def _read_run(path: Path, keys: set[str]) -> _Run | None:
     """A result file's verdicts for the cases in `keys`, from its rows: PASS when both repeats
     passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has none. None
-    when the file is not a result file."""
+    when the file is not a result file, or is a partial run's (`evals++ run --changed`): its
+    counts would read as the whole agent's."""
     try:
         data = _strict(path.read_bytes())
     except (OSError, ValueError):
         return None
     rows = data.get("results") if isinstance(data, dict) else None
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or data.get("partial") not in (None, False):
         return None
     run_id = data.get("run_id")
     run_id = run_id if isinstance(run_id, str) and run_id else path.stem

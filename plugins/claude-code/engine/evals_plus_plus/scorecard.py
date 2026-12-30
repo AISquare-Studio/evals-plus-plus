@@ -71,8 +71,13 @@ def _verdict(runs: list[dict]) -> str:
     return "PASS" if all(both) else "FAIL" if not any(both) else "FLIP"
 
 
-def _files(folder: Path) -> list[tuple[str, Path, dict]]:
-    """Every result file, newest first by run id."""
+def is_partial(data: dict) -> bool:
+    """The run left cases out (`evals++ run --changed`), so it is no picture of the agent."""
+    return data.get("partial") not in (None, False)
+
+
+def result_files(folder: Path) -> list[tuple[str, Path, dict]]:
+    """Every result file, newest first by run id, partial runs too."""
     runs_dir = folder / ".evals-plus-plus" / "runs"
     found = []
     for path in sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []:
@@ -215,7 +220,8 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
     agent_cfg = load_agent(folder / "evals-plus-plus.json", program=False)
     tools = agent_cfg["tools"]
     saved = _saved(folder)
-    files = _files(folder)
+    every = result_files(folder)
+    files = [(rid, p, d) for rid, p, d in every if not is_partial(d)]
     wired = next(a for a in canvas_["agents"] if a["wired"])
     card = {
         "version": VERSION,
@@ -225,6 +231,7 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         "saved": len(saved),
         "next": canvas_["next"],
         "run": None,
+        "newer_partial": None,
     }
     if run_file is not None:
         path = Path(run_file)
@@ -239,6 +246,11 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         shown_as = run_file
     else:
         picked = next(((rid, p, d) for rid, p, d in files if set(_rows(d)) & set(saved)), None)
+        for rid, p, d in every:
+            newer = picked is None or (rid, p.name) > (picked[0], picked[1].name)
+            if newer and is_partial(d) and set(_rows(d)) & set(saved):
+                card["newer_partial"] = p.relative_to(folder).as_posix()
+                break
         if picked is None:
             return card
         rid, path, data = picked
@@ -266,6 +278,7 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         "file": shown_as,
         "build": data.get("build") if isinstance(data.get("build"), str) else None,
         "drafts": not set(keys) <= set(saved),
+        "partial": is_partial(data),
         "cases": cases,
         "calls": REPEATS * len(cases),
         "regressed": _regressed(before, keys, rows) if before is not None else None,
@@ -504,6 +517,8 @@ def draw(look: Look, card: dict) -> str:
     if run:
         noun = "inputs" if run["drafts"] else "cases"
         head.append(f"{len(run['cases'])} {noun}, each run twice")
+        if run["partial"]:
+            head.append("a partial run")
     out = screens._pack(look, head)
     build = card["build"] if not run else run["build"]
     where = [f"run {run['run_id']}"] if run else []
@@ -523,6 +538,9 @@ def draw(look: Look, card: dict) -> str:
         notes = _notes(look, card)
         out += ["", *notes] if notes else []
     out += ["", *canvas.next_lines(look, card["next"]), ""]
+    if card["newer_partial"]:
+        text = f"{card['newer_partial']} is newer and left cases out, so it is not counted here"
+        out += look.prose(look.paint("dim", "Partial  "), text, 9)
     if run:
         file = run["file"]
         if cells(file) > width - 9:

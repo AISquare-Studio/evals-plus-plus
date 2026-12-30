@@ -6,6 +6,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`evals++ run --changed` runs only what can matter.** When git shows that no agent file changed
+  since the cases last ran, only the cases that are new, edited, have no result or broke in their
+  last run run again; it says how many it left out and why. When an agent file changed, or git
+  cannot tell, every case runs. It works with `--max-calls`, and refuses `--base` and a drafts file.
+- **`evals++ changed --base REF`** lists the agent files that differ from a commit and exits 0, with
+  `--json` for a CI step: `changed` is `true`, `false`, or `null` when git cannot tell. Neither
+  command has run in CI yet.
+- **`"watch"` in `evals-plus-plus.json`**, an optional list of patterns, narrows which files count as
+  the agent's. A pattern that matches no file reads as "cannot tell".
+
+### Changed
+
+- **A result file says what it ran on.** `agent_files` holds the full commit and whether an agent
+  file had uncommitted changes, before the run or during it; such a run never proves its commit
+  unchanged. `partial` is true for a run that left cases out, and the report, the canvas and
+  `--base` never read one as a full run.
+
 ## [0.3.0]
 
 ### Changed

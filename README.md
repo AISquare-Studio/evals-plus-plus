@@ -37,6 +37,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - [How it decides what is a break](#how-it-decides-what-is-a-break)
 - [In a plain terminal](#in-a-plain-terminal)
 - [Use it as a gate](#use-it-as-a-gate)
+- [Run only when the agent changed](#run-only-when-the-agent-changed)
 - [What works today](#what-works-today)
 - [Remove it](#remove-it)
 - [Report a problem](#report-a-problem)
@@ -451,9 +452,9 @@ Known limit: a `regex` check kept into the promptfoo file uses Python's inline f
 | `.evals-plus-plus/report.html` and `.evals-plus-plus/card.svg` | at the same time: the report with each case's input and answers, for this machine, and the share card; git ignores them |
 | a commit on the branch `evals-plus-plus/report` | when you choose to put the report on the branch, or run `evals++ report --commit` |
 
-A results file keeps each case's checks and verdicts, and the first 2,000 characters of each of your agent's answers; a run that finishes also keeps each case's input, so a complaint round's file holds your user's words. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
+A results file keeps each case's checks and verdicts, the commit and whether an agent file had uncommitted changes, with the names of up to 20, and the first 2,000 characters of each of your agent's answers; a run that finishes also keeps each case's input, so a complaint round's file holds your user's words. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
 
-**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse` and `git status`, to record which commit was tested. To put the report on its branch it runs `git rev-parse`, `git worktree list`, `git var` and `git check-ignore` to check it may, then `git read-tree`, `git add`, `git write-tree`, `git commit-tree` and `git update-ref` with a temporary index, and `git remote` to name the remote in the push command it prints. It never pushes. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
+**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse`, `git status`, `git ls-files` and `git diff`, to record which commit was tested and whether the agent had uncommitted changes. `evals++ changed` runs the same git commands and never your agent. To put the report on its branch it runs `git rev-parse`, `git worktree list`, `git var` and `git check-ignore` to check it may, then `git read-tree`, `git add`, `git write-tree`, `git commit-tree` and `git update-ref` with a temporary index, and `git remote` to name the remote in the push command it prints. It never pushes. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
 
 **What it sends.** Nothing. Evals++ makes no network call and has no telemetry. Two things do leave your machine:
 
@@ -533,7 +534,7 @@ A case follows the label of the catalogue entry it names (`catalogue_entry`), wh
 
 ## In a plain terminal
 
-The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, `evals++ catalogue` lists the failure modes, and `evals++ report` prints the scorecard and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
+The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, `evals++ changed --base REF` lists the agent files that differ from a commit, `evals++ catalogue` lists the failure modes, and `evals++ report` prints the scorecard and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
 
 The plug-in carries a launcher for the engine. On the copy of the sample from [Try it on the sample](#try-it-on-the-sample):
 
@@ -605,6 +606,47 @@ Gate     fails: 1 new failure, 1 leaked or made a forbidden call.
 
 With `--json`, `against_base` holds the same lists (`new_failure`, `still_failing`, `flip`, `new`, `not_in_this_run`, `leaked_or_acted`), their `counts`, and `fails`.
 
+## Run only when the agent changed
+
+> **Not run in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample.
+
+A change to a README cannot change what your agent says, and a full run still calls your agent, and so its model, twice for each case. `evals++ run --changed` asks git first:
+
+- **No agent file changed since the cases last ran:** it leaves out every case that did not break then, and runs only the cases that are new, edited or have no result, and the ones that broke. It says how many it left out, and why each of the others runs. With nothing to run it makes no call and exits 0.
+- **An agent file changed, or git cannot tell:** every case runs. It cannot tell when there is no git or no commit it knows, in a shallow clone that lacks the commit, when the agent's command names a file git ignores, such as a build output, and when the last run was on uncommitted agent changes or was made by 0.3.0. Evals++ never guesses which case a changed line affects.
+
+On a copy of the sample in a fresh git repo, after one run and one new case, it began:
+
+```text
+Evals++ 0.3.0 · run 20261230T001457-95457f · 3 cases × 2 runs = 6 calls · agent: python3 agent.py · build: bf7ecc7-dirty
+Changed  no agent file changed since run 20261230T001455-2532ed.
+Left out 3 of 6 cases, none of which broke then: angry-customer-ticket, order-status-json, return-window. Flipped then: angry-customer-ticket.
+Runs     no result yet: ships-to-leeds; broke in its last run: card-not-echoed, store-hours-no-punt.
+Not seen: a change git does not track, such as .env, an environment variable or the model itself. After one, run evals++ run.
+```
+
+Such a run is marked partial. The report, its badge and `--base` read full runs only, and `evals++ report` names a partial run that is newer. `--max-calls` counts only the cases that run. `--changed` does not go with `--base`, which compares every case, or with a drafts file. With `--json` it adds `partial`, `agent_changed`, `left_out` and `ran_because`.
+
+**What counts as an agent file.** Every file git tracks in the repo, and every new one it does not ignore, except `evals/`, `tests/`, `.github/` and a README, CHANGELOG or LICENSE at the top. A file in `evals/` that the agent's command names, such as the wrapper `evals/target.py`, does count; one that the wrapper loads from there does not, unless you name it in `watch`. To narrow the list, name the files your agent is made from in `evals-plus-plus.json`, which always counts itself:
+
+```json
+{"agent": {"command": ["python3", "agent.py"], "tools": {}}, "watch": ["agent.py", "prompts/**"]}
+```
+
+Paths start at that file's folder. `*` and `?` stay inside one folder, `**` crosses folders, a folder stands for all it holds, and a name with no slash matches in any folder. A pattern that matches no file reads as "cannot tell", so a misspelt one never hides a change.
+
+**What it cannot see.** Only what git sees: not `.env` or another ignored file, an environment variable, an installed package, or a new version of the model behind the same name. After one of those, use `evals++ run`.
+
+**In CI.** `.evals-plus-plus/runs/` stays out of git, so a fresh checkout has no earlier run to go by. Ask about the base branch instead: `evals++ changed --base REF` lists the agent files that differ from a commit, and exits 0 whatever it finds. `--json` prints `{"changed": true, "files": [...], "why": "..."}`, with `false` when none differs and `null` when git cannot tell. Run unless it is `false`, with the base branch fetched (`fetch-depth: 0` in GitHub's checkout step):
+
+```sh
+if [ "$(evals++ changed --base origin/main --json | jq .changed)" != false ]; then
+  evals++ run --max-calls 100
+fi
+```
+
+It compares with that commit as it is, so a file that changed on `main` after your branch left it counts too.
+
 ## What works today
 
 **Tested**
@@ -631,6 +673,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
 - `evals++ run --base` and `--max-calls` in CI or in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
+- `evals++ run --changed` and `evals++ changed` in CI, on a real agent, or in a repo with submodules, Git LFS or a partial clone. The engine's tests cover the rest, a shallow clone included.
 
 **Not built yet**
 
