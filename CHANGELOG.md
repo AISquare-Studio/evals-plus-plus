@@ -25,6 +25,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   unchanged. `partial` is true for a run that left cases out, and the report, the canvas and
   `--base` never read one as a full run.
 
+### Fixed
+
+- **Two runs that start in the same second are read in order.** A run id ended in six random
+  digits, so the report and `keep` could take the earlier of the two for the newest. The digits
+  after the second now begin with how far into it the run started; the id looks the same.
+
 ## [0.3.0]
 
 ### Changed

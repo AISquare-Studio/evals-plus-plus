@@ -404,17 +404,8 @@ def _last_results(folder: Path, keys: set[str]) -> dict[str, _Last]:
     """Each case's newest result, from full and partial runs alike."""
     from evals_plus_plus import scorecard
 
-    runs = []
-    for run_id, path, data in scorecard.result_files(folder):
-        try:
-            written = path.stat().st_mtime_ns
-        except OSError:
-            written = 0
-        # Two runs in one second differ only in a random suffix, so the file's time orders them.
-        runs.append((run_id[:15], written, run_id, data))
-    runs.sort(key=lambda r: r[:3], reverse=True)
     last: dict[str, _Last] = {}
-    for _, _, run_id, data in runs:
+    for run_id, _, data in scorecard.result_files(folder):
         whole = scorecard._rows(data)
         once, ended = data.get("broke_in_one_run"), data.get("verdicts")
         for row in data["results"]:

@@ -465,6 +465,15 @@ def call_agent(
     return out, report, ms, "", [out] if parsed else readings(out)
 
 
+def new_run_id() -> str:
+    """A run's id, which sorts as the runs were made, since every reader takes the newest run by
+    its id: the second, then four hex digits of how far into it (a 65,536th), then two at
+    random."""
+    second, rest = divmod(time.time_ns(), 10**9)
+    stamp = time.strftime("%Y%m%dT%H%M%S", time.localtime(second))
+    return f"{stamp}-{rest * 65536 // 10**9:04x}{secrets.token_hex(1)}"
+
+
 def git_build() -> str | None:
     """The user's repo commit, so two result files can be compared build to build."""
     try:
@@ -1224,7 +1233,7 @@ def _run(
     mocks = mocks_of(agent)
     if mocks:
         confirm_mocks(cmd, timeout, mocks)
-    run_id = time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3)
+    run_id = new_run_id()
     build = git_build()
     agent_files = changed.state()
     # Before the first call: a break round's drafts under it stay out of git if the run stops.

@@ -3,15 +3,17 @@ cases a run leaves out for it. What git cannot show must never read as unchanged
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from evals_plus_plus import changed, engine
+from evals_plus_plus import changed, engine, scorecard, theirs
 from evals_plus_plus.canvas import build_canvas
 from evals_plus_plus.changed import since
 from test_base_gate import (
@@ -554,28 +556,24 @@ def partial(agent, monkeypatch, capsys) -> Path:
     set_answers(agent, {"a": PASS, "b": PASS, "new": PASS})
     run_cli(monkeypatch, "run", "--json", "--changed")
     (agent.parent / "partial.json").write_text(capsys.readouterr().out)
-    # A full run made in the same second would sort by its random suffix.
-    full, part = sorted(runs_of(agent), key=lambda p: json.loads(p.read_text())["partial"])
-    for path, stamp in ((full, "20261205T100000-aaaaaa"), (part, "20261206T100000-bbbbbb")):
-        path.write_text(json.dumps(dict(json.loads(path.read_text()), run_id=stamp)))
-        path.rename(path.with_name(stamp + ".json"))
     return agent
 
 
 def test_the_canvas_and_the_scorecard_read_the_last_full_run(partial, monkeypatch, capsys):
+    full, part = (path.stem for path in runs_of(partial))
     canvas = build_canvas(partial, "2026-12-07T09:00:00+00:00", None)
-    assert canvas["pass_rate"]["run_id"] == "20261205T100000-aaaaaa"
+    assert canvas["pass_rate"]["run_id"] == full
     assert (canvas["pass_rate"]["cases"], canvas["runs_read"]) == (2, 1)
 
     assert run_cli(monkeypatch, "report") == 0
     out = capsys.readouterr().out
-    assert "run 20261205T100000-aaaaaa" in out and "1 of 2 passed both runs" in out
+    assert f"run {full}" in out and "1 of 2 passed both runs" in out
     said = " ".join(out.split())
-    assert "20261206T100000-bbbbbb.json is newer and left cases out, so it is not counted" in said
+    assert f"{part}.json is newer and left cases out, so it is not counted" in said
 
 
 def test_the_scorecard_of_a_partial_run_says_it_is_one(partial, monkeypatch, capsys):
-    name = ".evals-plus-plus/runs/20261206T100000-bbbbbb.json"
+    name = runs_of(partial)[-1].relative_to(partial).as_posix()
     assert run_cli(monkeypatch, "report", "--run", name) == 0
     assert "a partial run" in capsys.readouterr().out.splitlines()[0]
 
@@ -585,6 +583,71 @@ def test_a_partial_run_is_refused_as_the_base(partial, monkeypatch, capsys):
     assert run_cli(monkeypatch, "run", "--base", "../partial.json") == 2
     assert "is from a partial run" in capsys.readouterr().err
     assert calls(partial) == before
+
+
+# ----- two runs in one second ---------------------------------------------------------------
+
+
+@pytest.fixture
+def one_second(monkeypatch):
+    """Every run starts in the same second, a millisecond apart, and what is random in its id
+    falls with each call: the order an id must not depend on."""
+    ticks, falling = itertools.count(1), itertools.count(0xFFFFFF, -1)
+    monkeypatch.setattr(engine.time, "strftime", lambda *_: "20261206T100000")
+    monkeypatch.setattr(engine.time, "time_ns", lambda: 10**18 + next(ticks) * 10**6)
+    monkeypatch.setattr(
+        engine.secrets, "token_hex", lambda n: f"{next(falling):0{2 * n}x}"[-2 * n :]
+    )
+
+
+def test_run_ids_made_in_one_second_sort_as_they_were_made(one_second):
+    ids = [engine.new_run_id() for _ in range(300)]
+    assert ids == sorted(ids) and len(set(ids)) == 300
+    assert all(re.fullmatch(r"20261206T100000-[0-9a-f]{6}", i) for i in ids)
+
+
+def test_a_full_and_a_partial_run_in_one_second_are_read_in_order(
+    agent, one_second, monkeypatch, capsys
+):
+    set_answers(agent, {"a": PASS, "b": FAIL})
+    full = go(monkeypatch, capsys, agent)["run_id"]
+    set_answers(agent, {"a": PASS, "b": PASS})
+    part = go(monkeypatch, capsys, agent, "--changed")["run_id"]
+
+    def report() -> str:
+        assert run_cli(monkeypatch, "report") == 0
+        return " ".join(capsys.readouterr().out.split())
+
+    def latest() -> str:
+        return build_canvas(agent, "2026-12-07T09:00:00+00:00", None)["pass_rate"]["run_id"]
+
+    assert [run_id for run_id, _, _ in scorecard.result_files(agent)] == [part, full]
+    assert latest() == full
+    assert f"run {full}" in report() and f"{part}.json is newer" in report()
+    # b broke in the full run and passed in the partial one after it: nothing is left to run.
+    out = go(monkeypatch, capsys, agent, "--changed")
+    assert (out["calls"], out["agent_changed"]["why"]) == (
+        0,
+        "no agent file changed since these cases last ran",
+    )
+
+    # A full run after the partial one, in the same second still, is the one each reader takes.
+    set_answers(agent, {"a": FAIL, "b": PASS})
+    again = go(monkeypatch, capsys, agent)["run_id"]
+    assert latest() == again
+    assert f"run {again}" in report() and "is newer" not in report()
+    assert f"a: passed both runs in run {full}, not now" in report()
+    out = go(monkeypatch, capsys, agent, "--changed")
+    assert (ran(out), [c["run_id"] for c in out["left_out"]]) == (["a"], [again])
+
+
+def test_keep_reads_the_later_of_two_rounds_in_one_second(agent, one_second, monkeypatch, capsys):
+    drafts = write_drafts(agent, {"d": {"input": "x", "checks": [GOOD]}})
+    (agent / "answers.json").write_text(json.dumps({"d": FAIL}))
+    go(monkeypatch, capsys, agent, "--cases", drafts)
+    (agent / "answers.json").write_text(json.dumps({"d": PASS}))
+    later = go(monkeypatch, capsys, agent, "--cases", drafts)["run_id"]
+    assert theirs._result_for(Path(drafts), engine.load_cases(Path(drafts)))["run_id"] == later
 
 
 # ----- the docs -----------------------------------------------------------------------------
