@@ -109,6 +109,16 @@ when one was tried, for the machine the run was on; and `card.svg`, the share ca
 the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
 anything from anywhere. The local page's one script only switches which case shows.
 
+**Reads**, with `evals++ scan`: the names of the files under the folder you run it in, and the text
+of its Python, TypeScript and JavaScript files. When it finds an agent, it also reads the files of
+yours that agent's file imports, and `.md`, `.txt`, `.yaml`, `.json` and template files with
+`prompt` in their path, to look for secrets. It follows no link, enters no folder such as `.git`,
+`node_modules` or `.venv`, opens no `.env` or key file, and leaves out a file over 1 MB. It imports
+and runs none of what it reads, starts no program, writes nothing and calls no model. A secret it
+finds is printed as its kind, file and line, never its value; `--json` is the same. A flag shows a
+tool's name, a file and a line, so a CI log that keeps its output shows where a red flag is. The
+scan is a set of cautious rules, not a security review: no flag does not mean an agent has no hole.
+
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
 a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with

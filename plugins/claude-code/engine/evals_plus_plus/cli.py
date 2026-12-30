@@ -18,6 +18,7 @@ FLAGS = {
     "run": {"--cases", "--json", "--no-color", "--exit-zero", "--base", "--max-calls"},
     "catalogue": {"--json", "--no-color"},
     "report": {"--json", "--no-color", "--write", "--commit", "--run"},
+    "scan": {"--json", "--no-color", "--strict"},
 }
 
 
@@ -128,7 +129,7 @@ def _main() -> int:
     if command not in FLAGS:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
-    write = commit = False
+    write = commit = strict = False
     run_file = None
     base, max_calls = None, None
     while rest:
@@ -139,6 +140,8 @@ def _main() -> int:
             as_json = True
         elif flag == "--exit-zero":
             exit_zero = True
+        elif flag == "--strict":
+            strict = True
         elif flag == "--write":
             write = True
         elif flag == "--commit":
@@ -164,6 +167,14 @@ def _main() -> int:
             max_calls = int(rest.pop(0))
     if command == "catalogue":
         return catalogue(as_json, no_color)
+    if command == "scan":
+        from evals_plus_plus.flags import scan
+
+        try:
+            os.getcwd()
+        except OSError:
+            return _refuse("The folder evals++ scan would read is gone.", no_color)
+        return scan(as_json, no_color, strict)
     if command == "report":
         if as_json and (write or commit):
             # One line, as every other refusal of a report that is not written.

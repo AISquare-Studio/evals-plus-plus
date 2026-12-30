@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`evals++ scan`: the agents in your code, their tools, and common mistakes, with no call to
+  anything.** It reads Python with `ast` and TypeScript and JavaScript as text, and never imports
+  or runs a file. It finds agents built with LangChain and LangGraph, OpenAI Agents, pydantic-ai,
+  CrewAI, the Vercel AI SDK, and the tool lists passed to the OpenAI and Anthropic SDKs. What the
+  code does not spell out (a list built at run time, an MCP server's tools, a list from a call) is
+  printed as `cannot read`, with its file, line and reason, and makes that agent's count
+  `at least N`. Red flags: a tool argument that reaches a shell, `eval` or SQL text; a secret in
+  agent code or a prompt file, its value never printed. Orange flags: user text in the system
+  prompt, an agent loop with no step limit, a tool with no description, a tool that hides every
+  error, and a call with no timeout where the library sets none. Each has one fix line. It exits
+  0; `--strict` exits 1 on a red flag, and `--json` prints one JSON object. No flag is not a pass.
+
 ## [0.3.0]
 
 ### Changed

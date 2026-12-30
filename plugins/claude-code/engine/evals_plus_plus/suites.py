@@ -14,6 +14,7 @@ import fnmatch
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -190,11 +191,12 @@ def _read(path: Path) -> str | None:
         return None
 
 
-def _walk(root: Path) -> list[Path]:
+def _walk(root: Path, unopened: Callable[[OSError], None] | None = None) -> list[Path]:
     """Every file under `root` a finder may read, in a stable order: no link is followed, no
-    folder in SKIP or starting with a dot (but `.github`) is entered, no secret file is kept."""
+    folder in SKIP or starting with a dot (but `.github`) is entered, no secret file is kept.
+    `unopened` is told of each folder that cannot be listed."""
     found: list[Path] = []
-    for here, dirs, files in os.walk(root):
+    for here, dirs, files in os.walk(root, onerror=unopened):
         dirs[:] = sorted(
             d
             for d in dirs

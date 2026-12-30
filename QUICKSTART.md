@@ -21,7 +21,7 @@ Each finding and each kept break ends with a one-line fix suggestion. Evals++ ch
 
 In the first round, the report is part of its one save question. After a break round or a run, and after the analysis once an agent is wired (`evals-plus-plus.json` exists), Evals++ asks one more question: save the report in `evals/` and put it on a branch, save it only, or neither (see [The report](#the-report)).
 
-In a plain terminal, the engine's `run` runs your saved cases, its `catalogue` lists the failure modes (see [The failure modes](#the-failure-modes)), and its `report` prints the scorecard and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
+In a plain terminal, the engine's `run` runs your saved cases, its `catalogue` lists the failure modes (see [The failure modes](#the-failure-modes)), its `scan` finds the agents in your code and flags common mistakes (see [Scan the code first](#scan-the-code-first)), and its `report` prints the scorecard and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
 
 ## What you need
 
@@ -329,6 +329,18 @@ PASSED BOTH RUNS (2)  order-status-json, return-window
 ```
 
 Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color` turns it off; every meaning is also in a mark and a word. Piped into a file or another program, it prints the same words with no colour and no live line. `--json` prints one JSON object for machines.
+
+### Scan the code first
+
+In a plain terminal, `evals++ scan` reads the code in the folder and calls nothing. It costs no calls, so it is a good first step before a round:
+
+```sh
+sh <this repo>/plugins/claude-code/scripts/evals-plus-plus scan
+```
+
+It lists each agent it finds with its tools, then what it cannot read, with the line and why: an MCP server's tools, for example, make that agent's count `at least N`. Above them it prints its flags, red first: a tool argument that reaches a shell, `eval` or SQL text, and a secret in agent code, are red; user text in the system prompt, a loop with no limit, a tool with no description, a tool that hides every error, and a call with no timeout, are orange. Each has its file and line and a one-line fix. No flag is not a pass. `--strict` exits 1 on a red flag, `--json` prints one JSON object, and it writes nothing. The README has [an example and the full list](README.md#scan-the-code-for-agents-and-common-mistakes).
+
+The sample agent uses no agent library, so on the sample it says `No agent found in the libraries this scan reads.` In Claude Code, `/evals-plus-plus scan` is the analysis above, not this command.
 
 ## The report
 
