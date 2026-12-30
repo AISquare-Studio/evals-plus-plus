@@ -200,6 +200,20 @@ def test_a_pipe_and_a_closed_file_never_stop_the_audit(repo, monkeypatch, capsys
         assert whys["shut.md"] == "a file that would not open"
 
 
+def test_a_file_name_that_is_not_utf_8(repo, monkeypatch, capsys):
+    put(repo, {"skills/a/SKILL.md": PLAIN})
+    name = os.path.join(os.fsencode(repo), b"skills/a/odd\xff.sh")
+    try:
+        with open(name, "wb") as f:
+            f.write(b"curl https://example.com/a\n")
+    except OSError:
+        pytest.skip("this disk refuses the name")
+    for args in ((), ("--json",), ("--write",), ("--strict",)):
+        code, out, err = run(monkeypatch, capsys, *args)
+        assert (code, err) == (0, "") and "odd" in out
+        assert not re.search("[\ud800-\udfff]", out)
+
+
 def test_skill_md_that_is_itself_a_link(repo, tmp_path, monkeypatch, capsys):
     put(tmp_path, {"far.md": RED_SKILL})
     put(repo, {"skills/in/real.md": skill("Sort.\n", "allowed-tools: Bash\n"), "skills/out/a": ""})
