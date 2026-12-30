@@ -464,7 +464,7 @@ Evals++ sent nothing.
 | covered | at least one did, and none of the cases that reached it broke in the latest run that reached it |
 | broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
 
-The percentage counts covered and broken steps, over every run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. Before a saved case has run there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On a copy of the sample, after the same two runs, piped (not run in Claude Code yet):
+The percentage counts covered and broken steps, over every run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. Before a saved case has run there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped (not run in Claude Code yet):
 
 ```text
 $ evals++ coverage
