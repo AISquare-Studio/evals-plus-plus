@@ -109,6 +109,27 @@ when one was tried, for the machine the run was on; and `card.svg`, the share ca
 the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
 anything from anywhere. The local page's one script only switches which case shows.
 
+`evals++ audit --write` writes `evals/skills.json`: the path of each agent skill it read and, for
+each file in it, its size and sha256, or a hash of where a link points. It holds no text of a skill.
+A skill in your home folder is saved as `~/...`, without your account's name. Only the size is kept
+for a file named like a secret (`.env`, `*.pem`, `*.key`), which is not opened, and for one over
+200 MB, so a change that keeps the size of either is not seen. The file is known as Evals++'s by
+`"tool": "evals-plus-plus"` and `"kind": "skills"`: any other `evals/skills.json`, a link included,
+is left alone, and the command exits 2. It sits in `evals/`, so `evals++ report --commit` takes it
+along.
+
+**Reads**, for `evals++ audit`: each `SKILL.md` under the folder it runs in, or under the paths you
+type, and every file beside it. The text of a skill is data: nothing in it is run, imported or
+followed, no web address is opened and no model is asked. A link is never followed out of a skill's
+folder; one from your repo to a skill elsewhere is named and not read until you type its path. A
+`.git` folder in a skill is not opened, and neither is `node_modules` or a virtual environment, which
+the audit names as unread. What
+is shown of a line is cut to 100 characters, with every control, invisible or direction-changing
+character written as its code point, such as `<U+202E>`. That line is still the skill's own words:
+an agent that reads the audit reads them too, so treat them as data there as well. The audit
+matches fixed patterns, so it can miss an attack, and a skill with no sign is not shown to be
+trustworthy.
+
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
 a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with

@@ -489,6 +489,17 @@ Each new report commit does not follow the one pushed before, so a plain push is
 
 `--commit` refuses with one line and exit 2, and moves no branch, when the folder is not in a git repo, the repo has no commit yet, the branch is checked out, rebased or bisected in a worktree, git has no user name and email, git ignores `evals/`, or git itself fails. The report is still saved in `evals/` then. `--write` refuses the same way when `evals` is a file or a link.
 
+## Audit a skill
+
+New on this build, in a terminal: `evals++ audit` reads the agent skills in this folder, `.claude/skills` and `.agents/skills` included, and says what each one asks for (the network, the shell, files, and anything it holds that cannot be read) and what in it looks wrong, such as invisible text, an instruction hidden in a comment, or a download that is run. It runs nothing in a skill, opens no web address and asks no model. From a copy of this repo, in the folder that holds the skills:
+
+```sh
+sh <copy>/plugins/claude-code/scripts/evals-plus-plus audit
+sh <copy>/plugins/claude-code/scripts/evals-plus-plus audit ~/.claude/skills
+```
+
+A folder outside this one is read only when you type its path. `--write` saves each file's sha256 in `evals/skills.json`, and a later audit then names the skills that changed, are new or are gone. `--strict` exits 1 on a red sign or a changed skill. It can miss things, and no sign does not mean a skill can be trusted. The [README](README.md#audit-a-skill) has the signs and a sample.
+
 ## What it costs you
 
 | | Calls to your agent | Claude Code turns on your plan | Time |
@@ -515,6 +526,7 @@ The agents in those sessions were local scripts that answer at once; a real agen
 | `.evals-plus-plus/.gitignore` | keeps that folder out of git |
 | `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`; rewritten each time |
 | `.evals-plus-plus/report.html` and `.evals-plus-plus/card.svg` | at the same time: the report with inputs and answers for this machine, and the share card; git ignores them |
+| `evals/skills.json` | when you run `evals++ audit --write`: each skill's path and its files' sha256; never over a file Evals++ did not write |
 | a commit on the branch `evals-plus-plus/report` | when you choose to put the report on the branch, or run `evals++ report --commit` |
 
 Every write follows one of your answers, in the same turn.

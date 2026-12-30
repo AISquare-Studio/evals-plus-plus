@@ -6,6 +6,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`evals++ audit [PATH ...] [--json] [--write] [--strict]`** reads agent skills, each `SKILL.md`
+  and the files beside it, and says what each one asks for and what in it looks wrong. It runs
+  nothing in a skill, opens no web address and asks no model. With no path it reads the skills in
+  the folder it runs in, `.claude/skills` and `.agents/skills` included; a folder outside it is read
+  only when its path is typed.
+  - For each skill: whether it asks for the network, the shell, files to read and files to write,
+    and whether it holds something the audit cannot read. Each is yes, no or cannot tell, with the
+    file and line; it is no only when everything in the skill was read, pictures, fonts and a
+    `.git` folder aside.
+  - Signs, red or orange, each with its line and one sentence: invisible or direction-changing
+    text, instructions hidden in comments, text that tells the agent to ignore its rules or hide
+    something from the user, a download that is run, long encoded text, reads of credential files,
+    and `allowed-tools` wider than the text needs. An attack quoted to warn about it is not a sign;
+    it is listed as not counted, with its line.
+  - `--write` saves each file's sha256 in `evals/skills.json`, never over a file Evals++ did not
+    write. A later audit names the skills that changed, are new or are gone. `--strict` exits 1 on
+    a red sign or a changed skill.
+  - The screen says what was not checked. It can miss things: no sign does not mean a skill can be
+    trusted.
+
 ## [0.3.0]
 
 ### Changed

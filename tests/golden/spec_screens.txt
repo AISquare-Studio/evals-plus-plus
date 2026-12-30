@@ -10,6 +10,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ report --write      save it in evals/: page, badge, data, entry file
   evals++ report --commit     save it, then put evals/ on its own branch
   evals++ report --json       the report's data as JSON, for machines
+  evals++ audit               what skills here ask for, and what looks wrong
+  evals++ audit --write       save their hashes, to name what changes later
   evals++ --version           print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
@@ -25,6 +27,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ report --write      save it in evals/: page, badge, data, entry file
   evals++ report --commit     save it, then put evals/ on its own branch
   evals++ report --json       the report's data as JSON, for machines
+  evals++ audit               what skills here ask for, and what looks wrong
+  evals++ audit --write       save their hashes, to name what changes later
   evals++ --version           print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus
@@ -41,6 +45,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   [bold]evals++ report --write      [/][dim]save it in evals/: page, badge, data, entry file[/]
   [bold]evals++ report --commit     [/][dim]save it, then put evals/ on its own branch[/]
   [bold]evals++ report --json       [/][dim]the report's data as JSON, for machines[/]
+  [bold]evals++ audit               [/][dim]what skills here ask for, and what looks wrong[/]
+  [bold]evals++ audit --write       [/][dim]save their hashes, to name what changes later[/]
   [bold]evals++ --version           [/][dim]print the version[/]
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.

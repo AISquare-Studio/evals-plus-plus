@@ -50,6 +50,20 @@ def _keep(args: list[str], no_color: bool) -> int:
     return theirs.keep(words[0], words[1:], to, write, no_color)
 
 
+def _audit(args: list[str], no_color: bool) -> int:
+    """`evals++ audit [PATH ...] [--json] [--write] [--strict]`."""
+    from evals_plus_plus import audit
+
+    flags = {a for a in args if a.startswith("-")}
+    for flag in args:
+        if flag in flags - {"--json", "--write", "--strict", "--no-color"}:
+            return _refuse(f"evals++ audit does not take {flag!r}.", no_color)
+    paths = [a for a in args if a not in flags]
+    if "" in paths:
+        return _refuse("evals++ audit was given an empty path.", no_color)
+    return audit.audit(paths, "--json" in flags, "--write" in flags, "--strict" in flags, no_color)
+
+
 def main() -> int:
     """Ctrl-C outside a run, or a reader that closes the pipe, ends quietly: never a traceback."""
     try:
@@ -117,6 +131,8 @@ def _main() -> int:
     if command == "keep":
         # The skill's save step for a repo with evals of its own, so not on the help screen.
         return _keep([a for a in rest if a != "--no-color"], no_color)
+    if command == "audit":
+        return _audit(rest, no_color)
     if command == "fix":
         return _fix(rest, no_color)
     if command == "hold-back":
