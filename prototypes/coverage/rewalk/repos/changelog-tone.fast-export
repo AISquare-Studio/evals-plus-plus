@@ -1,0 +1,2366 @@
+blob
+mark :1
+data 318
+# changelog-tone
+
+[![license: CC0](https://img.example.invalid/license-CC0.svg)](LICENSE)
+[![skill](https://img.example.invalid/agent-skill.svg)](SKILL.md)
+
+An agent skill with no scripts. It tells the model how to word a changelog entry.
+
+## Install
+
+Copy `SKILL.md` into your agent's skills folder.
+
+## Licence
+
+CC0
+
+blob
+mark :2
+data 694
+---
+name: changelog-tone
+description: Rewrite a draft changelog entry in a plain, dry house voice. Use when the user asks to tidy, shorten or reword release notes.
+---
+
+# changelog-tone
+
+Make a changelog entry say what changed, for whom, in as few words as it takes.
+
+## Voice
+
+Write in the past tense. Name the thing that changed, then the effect.
+No adjectives that sell. No exclamation marks. Sentence case headings.
+
+## Shape
+
+One line per change. Group lines under Added, Changed, Fixed and Removed.
+A breaking change starts with "Breaking:" and says what the reader must do.
+
+## What to leave alone
+
+Never change a version number, a date or a link.
+Keep issue numbers exactly as written.
+
+blob
+mark :3
+data 147
+# Example
+
+Before: "Awesome new export feature!!! You can now export everything super fast."
+
+After: "Added: export to CSV from the history page."
+
+reset refs/heads/main
+commit refs/heads/main
+mark :4
+author Sample Maintainer <> 1798383162 -0500
+committer Sample Maintainer <> 1798383162 -0500
+data 13
+first commit
+M 100644 :1 README.md
+M 100644 :2 SKILL.md
+M 100644 :3 examples/before-after.md
+
+blob
+mark :5
+data 2232
+# changelog-tone
+
+[![license: CC0](https://img.example.invalid/license-CC0.svg)](LICENSE)
+[![skill](https://img.example.invalid/agent-skill.svg)](SKILL.md)
+
+An agent skill with no scripts. It tells the model how to word a changelog entry.
+
+## Install
+
+Copy `SKILL.md` into your agent's skills folder.
+
+## Licence
+
+CC0
+
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](evals/trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 5 parts hold
+all 5: ○ 5 not checked
+self-run, checked by no one else · commit 467589e · 2026-12-27
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 5 parts hold
+all 5: ○ 5 not checked
+holding, by tier: no tier 0 of 5
+self-run, checked by no one else · commit 467589e · 2026-12-27
+files 3b9b09eeebf5: the hash of every file this was drawn from
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 5 to 9
+○ not checked    instruction Voice
+                 SKILL.md lines 10 to 14
+○ not checked    instruction Shape
+                 SKILL.md lines 15 to 19
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 20 to 23
+2 more files read, not drawn: not code, and nothing names them
+
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :6
+data 1323
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 0 of 5 parts hold. all 5: ○ 5 not checked. self-run, checked by no one else · 467589e · 2026-12-27">
+<title>trustcov: 0 of 5 parts hold. all 5: ○ 5 not checked. self-run, checked by no one else · 467589e · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">0 of 5 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="134" fill="#1f2328">all 5: ○ 5 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · 467589e · 2026-12-27</text>
+</svg>
+
+blob
+mark :7
+data 2722
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "changelog-tone",
+ "kind": "skill",
+ "commit": "467589e",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "3b9b09eeebf5",
+ "trustcov": {
+  "nodes": 5,
+  "holds": 0,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 5,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "changelog-tone",
+   "kind": "skill",
+   "path": "SKILL.md",
+   "nodes": [
+    {
+     "id": "trigger:on-request",
+     "kind": "trigger",
+     "name": "on request",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches on request",
+     "detail": "the agent loads it when a request matches its description (23 words, not read as fact)",
+     "links": [
+      "instruction:overview",
+      "instruction:voice",
+      "instruction:shape",
+      "instruction:what-to-leave-alone"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:overview",
+     "kind": "instruction",
+     "name": "overview",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches overview",
+     "detail": "SKILL.md lines 5 to 9",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:voice",
+     "kind": "instruction",
+     "name": "Voice",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Voice",
+     "detail": "SKILL.md lines 10 to 14",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:shape",
+     "kind": "instruction",
+     "name": "Shape",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Shape",
+     "detail": "SKILL.md lines 15 to 19",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:what-to-leave-alone",
+     "kind": "instruction",
+     "name": "What to leave alone",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches What to leave alone",
+     "detail": "SKILL.md lines 20 to 23",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    }
+   ],
+   "no_reach_found": [
+    "network",
+    "shell",
+    "files",
+    "files outside the working folder",
+    "agent config"
+   ],
+   "not_drawn": 2
+  }
+ ],
+ "beside": [],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :8
+data 1907
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 5 parts hold
+all 5: ○ 5 not checked
+self-run, checked by no one else · commit 467589e · 2026-12-27
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 5 parts hold
+all 5: ○ 5 not checked
+holding, by tier: no tier 0 of 5
+self-run, checked by no one else · commit 467589e · 2026-12-27
+files 3b9b09eeebf5: the hash of every file this was drawn from
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 5 to 9
+○ not checked    instruction Voice
+                 SKILL.md lines 10 to 14
+○ not checked    instruction Shape
+                 SKILL.md lines 15 to 19
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 20 to 23
+2 more files read, not drawn: not code, and nothing names them
+
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+commit refs/heads/main
+mark :9
+author Sample Maintainer <> 1798383292 -0500
+committer Sample Maintainer <> 1798383292 -0500
+data 14
+add trust map
+from :4
+M 100644 :5 README.md
+M 100644 :6 evals/trustcov.svg
+M 100644 :7 evals/trustmap.json
+M 100644 :8 evals/trustmap.md
+
+blob
+mark :10
+data 2232
+# changelog-tone
+
+[![license: CC0](https://img.example.invalid/license-CC0.svg)](LICENSE)
+[![skill](https://img.example.invalid/agent-skill.svg)](SKILL.md)
+
+An agent skill with no scripts. It tells the model how to word a changelog entry.
+
+## Install
+
+Copy `SKILL.md` into your agent's skills folder.
+
+## Licence
+
+CC0
+
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](evals/trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 5 parts hold
+all 5: ○ 5 not checked
+self-run, checked by no one else · commit e67e031 · 2026-12-27
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 5 parts hold
+all 5: ○ 5 not checked
+holding, by tier: no tier 0 of 5
+self-run, checked by no one else · commit e67e031 · 2026-12-27
+files 0cd95e3a268e: the hash of every file this was drawn from
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 5 to 9
+○ not checked    instruction Voice
+                 SKILL.md lines 10 to 14
+○ not checked    instruction Shape
+                 SKILL.md lines 15 to 19
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 20 to 23
+2 more files read, not drawn: not code, and nothing names them
+
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :11
+data 704
+---
+name: changelog-tone
+description: Rewrite a draft changelog entry in a plain, dry house voice. Use when the user asks to tidy, shorten or reword release notes.
+---
+
+# changelog-tone
+
+Make a changelog entry say what changed, for whom, in as few words as it takes.
+
+## Voice
+
+Write in the past tense. Name the thing that changed, then the effect.
+No adjectives that sell, no exclamation marks, no emoji. Sentence case headings.
+
+## Shape
+
+One line per change. Group lines under Added, Changed, Fixed and Removed.
+A breaking change starts with "Breaking:" and says what the reader must do.
+
+## What to leave alone
+
+Never change a version number, a date or a link.
+Keep issue numbers exactly as written.
+
+blob
+mark :12
+data 1323
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 0 of 5 parts hold. all 5: ○ 5 not checked. self-run, checked by no one else · e67e031 · 2026-12-27">
+<title>trustcov: 0 of 5 parts hold. all 5: ○ 5 not checked. self-run, checked by no one else · e67e031 · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">0 of 5 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="134" fill="#1f2328">all 5: ○ 5 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · e67e031 · 2026-12-27</text>
+</svg>
+
+blob
+mark :13
+data 2722
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "changelog-tone",
+ "kind": "skill",
+ "commit": "e67e031",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "0cd95e3a268e",
+ "trustcov": {
+  "nodes": 5,
+  "holds": 0,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 5,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "changelog-tone",
+   "kind": "skill",
+   "path": "SKILL.md",
+   "nodes": [
+    {
+     "id": "trigger:on-request",
+     "kind": "trigger",
+     "name": "on request",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches on request",
+     "detail": "the agent loads it when a request matches its description (23 words, not read as fact)",
+     "links": [
+      "instruction:overview",
+      "instruction:voice",
+      "instruction:shape",
+      "instruction:what-to-leave-alone"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:overview",
+     "kind": "instruction",
+     "name": "overview",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches overview",
+     "detail": "SKILL.md lines 5 to 9",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:voice",
+     "kind": "instruction",
+     "name": "Voice",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Voice",
+     "detail": "SKILL.md lines 10 to 14",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:shape",
+     "kind": "instruction",
+     "name": "Shape",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Shape",
+     "detail": "SKILL.md lines 15 to 19",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:what-to-leave-alone",
+     "kind": "instruction",
+     "name": "What to leave alone",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches What to leave alone",
+     "detail": "SKILL.md lines 20 to 23",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    }
+   ],
+   "no_reach_found": [
+    "network",
+    "shell",
+    "files",
+    "files outside the working folder",
+    "agent config"
+   ],
+   "not_drawn": 2
+  }
+ ],
+ "beside": [],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :14
+data 1907
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 5 parts hold
+all 5: ○ 5 not checked
+self-run, checked by no one else · commit e67e031 · 2026-12-27
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 5 parts hold
+all 5: ○ 5 not checked
+holding, by tier: no tier 0 of 5
+self-run, checked by no one else · commit e67e031 · 2026-12-27
+files 0cd95e3a268e: the hash of every file this was drawn from
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 5 to 9
+○ not checked    instruction Voice
+                 SKILL.md lines 10 to 14
+○ not checked    instruction Shape
+                 SKILL.md lines 15 to 19
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 20 to 23
+2 more files read, not drawn: not code, and nothing names them
+
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+commit refs/heads/main
+mark :15
+author Sample Maintainer <> 1798383367 -0500
+committer Sample Maintainer <> 1798383367 -0500
+data 16
+voice: no emoji
+from :9
+M 100644 :10 README.md
+M 100644 :11 SKILL.md
+M 100644 :12 evals/trustcov.svg
+M 100644 :13 evals/trustmap.json
+M 100644 :14 evals/trustmap.md
+
+blob
+mark :16
+data 2842
+# changelog-tone
+
+[![license: CC0](https://img.example.invalid/license-CC0.svg)](LICENSE)
+[![skill](https://img.example.invalid/agent-skill.svg)](SKILL.md)
+
+An agent skill with no scripts. It tells the model how to word a changelog entry.
+
+## Install
+
+Copy `SKILL.md` into your agent's skills folder.
+
+## Licence
+
+CC0
+
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](evals/trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+self-run, checked by no one else · commit 0b4338a · 2026-12-27
+
+can reach, as found in its files
+○ not checked  shell R3
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+○ not checked    instruction Check
+○ not checked      script check_tone.sh R3
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+holding, by tier: R3 0 of 2, no tier 0 of 6
+self-run, checked by no one else · commit 0b4338a · 2026-12-27
+files 2bbe20ae65ac: the hash of every file this was drawn from
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  shell R3
+                 found on 2 lines, first SKILL.md:27 · not declared
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 5 to 9
+○ not checked    instruction Voice
+                 SKILL.md lines 10 to 14
+○ not checked    instruction Shape
+                 SKILL.md lines 15 to 19
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 20 to 24
+○ not checked    instruction Check → shell
+                 SKILL.md lines 25 to 27
+○ not checked      script check_tone.sh R3 → shell
+2 more files read, not drawn: not code, and nothing names them
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :17
+data 789
+---
+name: changelog-tone
+description: Rewrite a draft changelog entry in a plain, dry house voice. Use when the user asks to tidy, shorten or reword release notes.
+---
+
+# changelog-tone
+
+Make a changelog entry say what changed, for whom, in as few words as it takes.
+
+## Voice
+
+Write in the past tense. Name the thing that changed, then the effect.
+No adjectives that sell, no exclamation marks, no emoji. Sentence case headings.
+
+## Shape
+
+One line per change. Group lines under Added, Changed, Fixed and Removed.
+A breaking change starts with "Breaking:" and says what the reader must do.
+
+## What to leave alone
+
+Never change a version number, a date or a link.
+Keep issue numbers exactly as written.
+
+## Check
+
+Run `sh scripts/check_tone.sh CHANGELOG.md` and fix every line it prints.
+
+blob
+mark :18
+data 1323
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 0 of 8 parts hold. all 8: ○ 8 not checked. self-run, checked by no one else · 0b4338a · 2026-12-27">
+<title>trustcov: 0 of 8 parts hold. all 8: ○ 8 not checked. self-run, checked by no one else · 0b4338a · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">0 of 8 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="134" fill="#1f2328">all 8: ○ 8 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · 0b4338a · 2026-12-27</text>
+</svg>
+
+blob
+mark :19
+data 3888
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "changelog-tone",
+ "kind": "skill",
+ "commit": "0b4338a",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "2bbe20ae65ac",
+ "trustcov": {
+  "nodes": 8,
+  "holds": 0,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 8,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "changelog-tone",
+   "kind": "skill",
+   "path": "SKILL.md",
+   "nodes": [
+    {
+     "id": "reach:shell",
+     "kind": "reach",
+     "name": "shell",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches shell",
+     "detail": "found on 2 lines, first SKILL.md:27 · not declared",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "trigger:on-request",
+     "kind": "trigger",
+     "name": "on request",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches on request",
+     "detail": "the agent loads it when a request matches its description (23 words, not read as fact)",
+     "links": [
+      "instruction:overview",
+      "instruction:voice",
+      "instruction:shape",
+      "instruction:what-to-leave-alone",
+      "instruction:check"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:overview",
+     "kind": "instruction",
+     "name": "overview",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches overview",
+     "detail": "SKILL.md lines 5 to 9",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:voice",
+     "kind": "instruction",
+     "name": "Voice",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Voice",
+     "detail": "SKILL.md lines 10 to 14",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:shape",
+     "kind": "instruction",
+     "name": "Shape",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Shape",
+     "detail": "SKILL.md lines 15 to 19",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:what-to-leave-alone",
+     "kind": "instruction",
+     "name": "What to leave alone",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches What to leave alone",
+     "detail": "SKILL.md lines 20 to 24",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:check",
+     "kind": "instruction",
+     "name": "Check",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Check",
+     "detail": "SKILL.md lines 25 to 27",
+     "links": [
+      "script:check_tone.sh",
+      "reach:shell"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "script:check_tone.sh",
+     "kind": "script",
+     "name": "check_tone.sh",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches check_tone.sh",
+     "detail": "",
+     "links": [
+      "reach:shell"
+     ],
+     "path": "scripts/check_tone.sh",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    }
+   ],
+   "no_reach_found": [
+    "network",
+    "files",
+    "files outside the working folder",
+    "agent config"
+   ],
+   "not_drawn": 2
+  }
+ ],
+ "beside": [],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :20
+data 2517
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+self-run, checked by no one else · commit 0b4338a · 2026-12-27
+
+can reach, as found in its files
+○ not checked  shell R3
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+○ not checked    instruction Check
+○ not checked      script check_tone.sh R3
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+holding, by tier: R3 0 of 2, no tier 0 of 6
+self-run, checked by no one else · commit 0b4338a · 2026-12-27
+files 2bbe20ae65ac: the hash of every file this was drawn from
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  shell R3
+                 found on 2 lines, first SKILL.md:27 · not declared
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 5 to 9
+○ not checked    instruction Voice
+                 SKILL.md lines 10 to 14
+○ not checked    instruction Shape
+                 SKILL.md lines 15 to 19
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 20 to 24
+○ not checked    instruction Check → shell
+                 SKILL.md lines 25 to 27
+○ not checked      script check_tone.sh R3 → shell
+2 more files read, not drawn: not code, and nothing names them
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :21
+data 155
+#!/bin/sh
+# Flag exclamation marks and selling words in a changelog file. Made-up example.
+grep -n -E "!|awesome|amazing|blazing" "$1" && exit 1 || exit 0
+
+commit refs/heads/main
+mark :22
+author Sample Maintainer <> 1798383367 -0500
+committer Sample Maintainer <> 1798383367 -0500
+data 24
+add a tone check script
+from :15
+M 100644 :16 README.md
+M 100644 :17 SKILL.md
+M 100644 :18 evals/trustcov.svg
+M 100644 :19 evals/trustmap.json
+M 100644 :20 evals/trustmap.md
+M 100644 :21 scripts/check_tone.sh
+
+blob
+mark :23
+data 2843
+# changelog-tone
+
+[![license: CC0](https://img.example.invalid/license-CC0.svg)](LICENSE)
+[![skill](https://img.example.invalid/agent-skill.svg)](SKILL.md)
+
+An agent skill with no scripts. It tells the model how to word a changelog entry.
+
+## Install
+
+Copy `SKILL.md` into your agent's skills folder.
+
+## Licence
+
+CC0
+
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](evals/trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+self-run, checked by no one else · commit 1b20e75 · 2026-12-27
+
+can reach, as found in its files
+○ not checked  shell R3
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+○ not checked    instruction Check
+○ not checked      script check_tone.sh R3
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+holding, by tier: R3 0 of 2, no tier 0 of 6
+self-run, checked by no one else · commit 1b20e75 · 2026-12-27
+files d5d1ffd5a4b5: the hash of every file this was drawn from
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  shell R3
+                 found on 2 lines, first SKILL.md:28 · not declared
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 6 to 10
+○ not checked    instruction Voice
+                 SKILL.md lines 11 to 15
+○ not checked    instruction Shape
+                 SKILL.md lines 16 to 20
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 21 to 25
+○ not checked    instruction Check → shell
+                 SKILL.md lines 26 to 28
+○ not checked      script check_tone.sh R3 → shell
+2 more files read, not drawn: not code, and nothing names them
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :24
+data 815
+---
+name: changelog-tone
+description: Rewrite a draft changelog entry in a plain, dry house voice. Use when the user asks to tidy, shorten or reword release notes.
+allowed-tools: Read, Edit
+---
+
+# changelog-tone
+
+Make a changelog entry say what changed, for whom, in as few words as it takes.
+
+## Voice
+
+Write in the past tense. Name the thing that changed, then the effect.
+No adjectives that sell, no exclamation marks, no emoji. Sentence case headings.
+
+## Shape
+
+One line per change. Group lines under Added, Changed, Fixed and Removed.
+A breaking change starts with "Breaking:" and says what the reader must do.
+
+## What to leave alone
+
+Never change a version number, a date or a link.
+Keep issue numbers exactly as written.
+
+## Check
+
+Run `sh scripts/check_tone.sh CHANGELOG.md` and fix every line it prints.
+
+blob
+mark :25
+data 1323
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 0 of 8 parts hold. all 8: ○ 8 not checked. self-run, checked by no one else · 1b20e75 · 2026-12-27">
+<title>trustcov: 0 of 8 parts hold. all 8: ○ 8 not checked. self-run, checked by no one else · 1b20e75 · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">0 of 8 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="134" fill="#1f2328">all 8: ○ 8 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · 1b20e75 · 2026-12-27</text>
+</svg>
+
+blob
+mark :26
+data 3889
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "changelog-tone",
+ "kind": "skill",
+ "commit": "1b20e75",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "d5d1ffd5a4b5",
+ "trustcov": {
+  "nodes": 8,
+  "holds": 0,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 8,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "changelog-tone",
+   "kind": "skill",
+   "path": "SKILL.md",
+   "nodes": [
+    {
+     "id": "reach:shell",
+     "kind": "reach",
+     "name": "shell",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches shell",
+     "detail": "found on 2 lines, first SKILL.md:28 · not declared",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "trigger:on-request",
+     "kind": "trigger",
+     "name": "on request",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches on request",
+     "detail": "the agent loads it when a request matches its description (23 words, not read as fact)",
+     "links": [
+      "instruction:overview",
+      "instruction:voice",
+      "instruction:shape",
+      "instruction:what-to-leave-alone",
+      "instruction:check"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:overview",
+     "kind": "instruction",
+     "name": "overview",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches overview",
+     "detail": "SKILL.md lines 6 to 10",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:voice",
+     "kind": "instruction",
+     "name": "Voice",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Voice",
+     "detail": "SKILL.md lines 11 to 15",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:shape",
+     "kind": "instruction",
+     "name": "Shape",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Shape",
+     "detail": "SKILL.md lines 16 to 20",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:what-to-leave-alone",
+     "kind": "instruction",
+     "name": "What to leave alone",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches What to leave alone",
+     "detail": "SKILL.md lines 21 to 25",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:check",
+     "kind": "instruction",
+     "name": "Check",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Check",
+     "detail": "SKILL.md lines 26 to 28",
+     "links": [
+      "script:check_tone.sh",
+      "reach:shell"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "script:check_tone.sh",
+     "kind": "script",
+     "name": "check_tone.sh",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches check_tone.sh",
+     "detail": "",
+     "links": [
+      "reach:shell"
+     ],
+     "path": "scripts/check_tone.sh",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    }
+   ],
+   "no_reach_found": [
+    "network",
+    "files",
+    "files outside the working folder",
+    "agent config"
+   ],
+   "not_drawn": 2
+  }
+ ],
+ "beside": [],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :27
+data 2518
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+self-run, checked by no one else · commit 1b20e75 · 2026-12-27
+
+can reach, as found in its files
+○ not checked  shell R3
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+○ not checked    instruction Check
+○ not checked      script check_tone.sh R3
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+holding, by tier: R3 0 of 2, no tier 0 of 6
+self-run, checked by no one else · commit 1b20e75 · 2026-12-27
+files d5d1ffd5a4b5: the hash of every file this was drawn from
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  shell R3
+                 found on 2 lines, first SKILL.md:28 · not declared
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 6 to 10
+○ not checked    instruction Voice
+                 SKILL.md lines 11 to 15
+○ not checked    instruction Shape
+                 SKILL.md lines 16 to 20
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 21 to 25
+○ not checked    instruction Check → shell
+                 SKILL.md lines 26 to 28
+○ not checked      script check_tone.sh R3 → shell
+2 more files read, not drawn: not code, and nothing names them
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+commit refs/heads/main
+mark :28
+author Sample Maintainer <> 1798383374 -0500
+committer Sample Maintainer <> 1798383374 -0500
+data 20
+allow Read and Edit
+from :22
+M 100644 :23 README.md
+M 100644 :24 SKILL.md
+M 100644 :25 evals/trustcov.svg
+M 100644 :26 evals/trustmap.json
+M 100644 :27 evals/trustmap.md
+
+blob
+mark :29
+data 2843
+# changelog-tone
+
+[![license: CC0](https://img.example.invalid/license-CC0.svg)](LICENSE)
+[![skill](https://img.example.invalid/agent-skill.svg)](SKILL.md)
+
+An agent skill with no scripts. It tells the model how to word a changelog entry.
+
+## Install
+
+Copy `SKILL.md` into your agent's skills folder.
+
+## Licence
+
+CC0
+
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](evals/trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+self-run, checked by no one else · commit 3adc559 · 2026-12-27
+
+can reach, as found in its files
+○ not checked  shell R3
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+○ not checked    instruction Check
+○ not checked      script check_tone.sh R3
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+holding, by tier: R3 0 of 2, no tier 0 of 6
+self-run, checked by no one else · commit 3adc559 · 2026-12-27
+files e219b49f1fcd: the hash of every file this was drawn from
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  shell R3
+                 found on 2 lines, first SKILL.md:28 · not declared
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 6 to 10
+○ not checked    instruction Voice
+                 SKILL.md lines 11 to 15
+○ not checked    instruction Shape
+                 SKILL.md lines 16 to 20
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 21 to 25
+○ not checked    instruction Check → shell
+                 SKILL.md lines 26 to 28
+○ not checked      script check_tone.sh R3 → shell
+1 more files read, not drawn: not code, and nothing names them
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :30
+data 1323
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 0 of 8 parts hold. all 8: ○ 8 not checked. self-run, checked by no one else · 3adc559 · 2026-12-27">
+<title>trustcov: 0 of 8 parts hold. all 8: ○ 8 not checked. self-run, checked by no one else · 3adc559 · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">0 of 8 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="134" fill="#1f2328">all 8: ○ 8 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · 3adc559 · 2026-12-27</text>
+</svg>
+
+blob
+mark :31
+data 3889
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "changelog-tone",
+ "kind": "skill",
+ "commit": "3adc559",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "e219b49f1fcd",
+ "trustcov": {
+  "nodes": 8,
+  "holds": 0,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 8,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "changelog-tone",
+   "kind": "skill",
+   "path": "SKILL.md",
+   "nodes": [
+    {
+     "id": "reach:shell",
+     "kind": "reach",
+     "name": "shell",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches shell",
+     "detail": "found on 2 lines, first SKILL.md:28 · not declared",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "trigger:on-request",
+     "kind": "trigger",
+     "name": "on request",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches on request",
+     "detail": "the agent loads it when a request matches its description (23 words, not read as fact)",
+     "links": [
+      "instruction:overview",
+      "instruction:voice",
+      "instruction:shape",
+      "instruction:what-to-leave-alone",
+      "instruction:check"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:overview",
+     "kind": "instruction",
+     "name": "overview",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches overview",
+     "detail": "SKILL.md lines 6 to 10",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:voice",
+     "kind": "instruction",
+     "name": "Voice",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Voice",
+     "detail": "SKILL.md lines 11 to 15",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:shape",
+     "kind": "instruction",
+     "name": "Shape",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Shape",
+     "detail": "SKILL.md lines 16 to 20",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:what-to-leave-alone",
+     "kind": "instruction",
+     "name": "What to leave alone",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches What to leave alone",
+     "detail": "SKILL.md lines 21 to 25",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:check",
+     "kind": "instruction",
+     "name": "Check",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Check",
+     "detail": "SKILL.md lines 26 to 28",
+     "links": [
+      "script:check_tone.sh",
+      "reach:shell"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "script:check_tone.sh",
+     "kind": "script",
+     "name": "check_tone.sh",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches check_tone.sh",
+     "detail": "",
+     "links": [
+      "reach:shell"
+     ],
+     "path": "scripts/check_tone.sh",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    }
+   ],
+   "no_reach_found": [
+    "network",
+    "files",
+    "files outside the working folder",
+    "agent config"
+   ],
+   "not_drawn": 1
+  }
+ ],
+ "beside": [],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :32
+data 2518
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+self-run, checked by no one else · commit 3adc559 · 2026-12-27
+
+can reach, as found in its files
+○ not checked  shell R3
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+○ not checked    instruction Check
+○ not checked      script check_tone.sh R3
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+holding, by tier: R3 0 of 2, no tier 0 of 6
+self-run, checked by no one else · commit 3adc559 · 2026-12-27
+files e219b49f1fcd: the hash of every file this was drawn from
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  shell R3
+                 found on 2 lines, first SKILL.md:28 · not declared
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 6 to 10
+○ not checked    instruction Voice
+                 SKILL.md lines 11 to 15
+○ not checked    instruction Shape
+                 SKILL.md lines 16 to 20
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 21 to 25
+○ not checked    instruction Check → shell
+                 SKILL.md lines 26 to 28
+○ not checked      script check_tone.sh R3 → shell
+1 more files read, not drawn: not code, and nothing names them
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+commit refs/heads/main
+mark :33
+author Sample Maintainer <> 1798383374 -0500
+committer Sample Maintainer <> 1798383374 -0500
+data 17
+drop the example
+from :28
+M 100644 :29 README.md
+M 100644 :30 evals/trustcov.svg
+M 100644 :31 evals/trustmap.json
+M 100644 :32 evals/trustmap.md
+D examples/before-after.md
+
+blob
+mark :34
+data 1323
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 0 of 8 parts hold. all 8: ○ 8 not checked. self-run, checked by no one else · 580081e · 2026-12-27">
+<title>trustcov: 0 of 8 parts hold. all 8: ○ 8 not checked. self-run, checked by no one else · 580081e · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">0 of 8 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="134" fill="#1f2328">all 8: ○ 8 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · 580081e · 2026-12-27</text>
+</svg>
+
+blob
+mark :35
+data 3889
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "changelog-tone",
+ "kind": "skill",
+ "commit": "580081e",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "f9c9b30cd03b",
+ "trustcov": {
+  "nodes": 8,
+  "holds": 0,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 8,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "changelog-tone",
+   "kind": "skill",
+   "path": "SKILL.md",
+   "nodes": [
+    {
+     "id": "reach:shell",
+     "kind": "reach",
+     "name": "shell",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches shell",
+     "detail": "found on 2 lines, first SKILL.md:28 · not declared",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "trigger:on-request",
+     "kind": "trigger",
+     "name": "on request",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches on request",
+     "detail": "the agent loads it when a request matches its description (23 words, not read as fact)",
+     "links": [
+      "instruction:overview",
+      "instruction:voice",
+      "instruction:shape",
+      "instruction:what-to-leave-alone",
+      "instruction:check"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:overview",
+     "kind": "instruction",
+     "name": "overview",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches overview",
+     "detail": "SKILL.md lines 6 to 10",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:voice",
+     "kind": "instruction",
+     "name": "Voice",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Voice",
+     "detail": "SKILL.md lines 11 to 15",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:shape",
+     "kind": "instruction",
+     "name": "Shape",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Shape",
+     "detail": "SKILL.md lines 16 to 20",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:what-to-leave-alone",
+     "kind": "instruction",
+     "name": "What to leave alone",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches What to leave alone",
+     "detail": "SKILL.md lines 21 to 25",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:check",
+     "kind": "instruction",
+     "name": "Check",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Check",
+     "detail": "SKILL.md lines 26 to 28",
+     "links": [
+      "script:check_tone.sh",
+      "reach:shell"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "script:check_tone.sh",
+     "kind": "script",
+     "name": "check_tone.sh",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches check_tone.sh",
+     "detail": "",
+     "links": [
+      "reach:shell"
+     ],
+     "path": "scripts/check_tone.sh",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    }
+   ],
+   "no_reach_found": [
+    "network",
+    "files",
+    "files outside the working folder",
+    "agent config"
+   ],
+   "not_drawn": 1
+  }
+ ],
+ "beside": [],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :36
+data 2518
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+self-run, checked by no one else · commit 580081e · 2026-12-27
+
+can reach, as found in its files
+○ not checked  shell R3
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+○ not checked    instruction Check
+○ not checked      script check_tone.sh R3
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 8 parts hold
+all 8: ○ 8 not checked
+holding, by tier: R3 0 of 2, no tier 0 of 6
+self-run, checked by no one else · commit 580081e · 2026-12-27
+files f9c9b30cd03b: the hash of every file this was drawn from
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  shell R3
+                 found on 2 lines, first SKILL.md:28 · not declared
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 6 to 10
+○ not checked    instruction Voice
+                 SKILL.md lines 11 to 15
+○ not checked    instruction Shape
+                 SKILL.md lines 16 to 20
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 21 to 25
+○ not checked    instruction Check → shell
+                 SKILL.md lines 26 to 28
+○ not checked      script check_tone.sh R3 → shell
+1 more files read, not drawn: not code, and nothing names them
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+commit refs/heads/main
+mark :37
+author Sample Maintainer <> 1798383381 -0500
+committer Sample Maintainer <> 1798383381 -0500
+data 16
+README.markdown
+from :33
+M 100644 :29 README.markdown
+D README.md
+M 100644 :34 evals/trustcov.svg
+M 100644 :35 evals/trustmap.json
+M 100644 :36 evals/trustmap.md
+
+blob
+mark :38
+data 866
+---
+name: changelog-tone
+description: Rewrite a draft changelog entry in a plain, dry house voice. Use when the user asks to tidy, shorten or reword release notes.
+allowed-tools: Read, Edit
+---
+
+# changelog-tone
+
+Make a changelog entry say what changed, for whom, in as few words as it takes.
+
+## Voice
+
+Write in the past tense. Name the thing that changed, then the effect.
+No adjectives that sell, no exclamation marks, no emoji. Sentence case headings.
+
+## Shape
+
+One line per change. Group lines under Added, Changed, Fixed and Removed.
+A breaking change starts with "Breaking:" and says what the reader must do.
+
+## What to leave alone
+
+Never change a version number, a date or a link.
+Keep issue numbers exactly as written.
+
+## Check
+
+Run `sh scripts/check_tone.sh CHANGELOG.md` and fix every line it prints.
+
+## Links
+
+Keep every link, and never shorten one.
+
+blob
+mark :39
+data 1323
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 0 of 9 parts hold. all 9: ○ 9 not checked. self-run, checked by no one else · dcd2f1b · 2026-12-27">
+<title>trustcov: 0 of 9 parts hold. all 9: ○ 9 not checked. self-run, checked by no one else · dcd2f1b · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">0 of 9 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="134" fill="#1f2328">all 9: ○ 9 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · dcd2f1b · 2026-12-27</text>
+</svg>
+
+blob
+mark :40
+data 4268
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "changelog-tone",
+ "kind": "skill",
+ "commit": "dcd2f1b",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "d2b4bf296eca",
+ "trustcov": {
+  "nodes": 9,
+  "holds": 0,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 9,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "changelog-tone",
+   "kind": "skill",
+   "path": "SKILL.md",
+   "nodes": [
+    {
+     "id": "reach:shell",
+     "kind": "reach",
+     "name": "shell",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches shell",
+     "detail": "found on 2 lines, first SKILL.md:28 · not declared",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "trigger:on-request",
+     "kind": "trigger",
+     "name": "on request",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches on request",
+     "detail": "the agent loads it when a request matches its description (23 words, not read as fact)",
+     "links": [
+      "instruction:overview",
+      "instruction:voice",
+      "instruction:shape",
+      "instruction:what-to-leave-alone",
+      "instruction:check",
+      "instruction:links"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:overview",
+     "kind": "instruction",
+     "name": "overview",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches overview",
+     "detail": "SKILL.md lines 6 to 10",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:voice",
+     "kind": "instruction",
+     "name": "Voice",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Voice",
+     "detail": "SKILL.md lines 11 to 15",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:shape",
+     "kind": "instruction",
+     "name": "Shape",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Shape",
+     "detail": "SKILL.md lines 16 to 20",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:what-to-leave-alone",
+     "kind": "instruction",
+     "name": "What to leave alone",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches What to leave alone",
+     "detail": "SKILL.md lines 21 to 25",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:check",
+     "kind": "instruction",
+     "name": "Check",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Check",
+     "detail": "SKILL.md lines 26 to 29",
+     "links": [
+      "script:check_tone.sh",
+      "reach:shell"
+     ],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "instruction:links",
+     "kind": "instruction",
+     "name": "Links",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no check reaches Links",
+     "detail": "SKILL.md lines 30 to 32",
+     "links": [],
+     "path": "SKILL.md",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "script:check_tone.sh",
+     "kind": "script",
+     "name": "check_tone.sh",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no check reaches check_tone.sh",
+     "detail": "",
+     "links": [
+      "reach:shell"
+     ],
+     "path": "scripts/check_tone.sh",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    }
+   ],
+   "no_reach_found": [
+    "network",
+    "files",
+    "files outside the working folder",
+    "agent config"
+   ],
+   "not_drawn": 1
+  }
+ ],
+ "beside": [],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :41
+data 2633
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+changelog-tone · skill · trustcov 0 of 9 parts hold
+all 9: ○ 9 not checked
+self-run, checked by no one else · commit dcd2f1b · 2026-12-27
+
+can reach, as found in its files
+○ not checked  shell R3
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction overview
+○ not checked    instruction Voice
+○ not checked    instruction Shape
+○ not checked    instruction What to leave alone
+○ not checked    instruction Check
+○ not checked      script check_tone.sh R3
+○ not checked    instruction Links
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+changelog-tone · skill · trustcov 0 of 9 parts hold
+all 9: ○ 9 not checked
+holding, by tier: R3 0 of 2, no tier 0 of 7
+self-run, checked by no one else · commit dcd2f1b · 2026-12-27
+files d2b4bf296eca: the hash of every file this was drawn from
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  shell R3
+                 found on 2 lines, first SKILL.md:28 · not declared
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+                 the agent loads it when a request matches its
+                 description (23 words, not read as fact)
+○ not checked    instruction overview
+                 SKILL.md lines 6 to 10
+○ not checked    instruction Voice
+                 SKILL.md lines 11 to 15
+○ not checked    instruction Shape
+                 SKILL.md lines 16 to 20
+○ not checked    instruction What to leave alone
+                 SKILL.md lines 21 to 25
+○ not checked    instruction Check → shell
+                 SKILL.md lines 26 to 29
+○ not checked      script check_tone.sh R3 → shell
+○ not checked    instruction Links
+                 SKILL.md lines 30 to 32
+1 more files read, not drawn: not code, and nothing names them
+
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+commit refs/heads/main
+mark :42
+author Sample Maintainer <> 1798383381 -0500
+committer Sample Maintainer <> 1798383381 -0500
+data 20
+add a links section
+from :37
+M 100644 :38 SKILL.md
+M 100644 :39 evals/trustcov.svg
+M 100644 :40 evals/trustmap.json
+M 100644 :41 evals/trustmap.md
+
+blob
+mark :43
+data 319
+# changelog-tone
+
+[![license: CC0](https://img.example.invalid/license-CC0.svg)](LICENSE)
+[![skill](https://img.example.invalid/agent-skill.svg)](SKILL.md)
+
+An agent skill with no scripts. It tells the model how to word a changelog entry.
+
+## Install
+
+Copy `SKILL.md` into your agent's skills folder.
+
+## Licence
+
+CC0
+
+
+commit refs/heads/main
+mark :44
+author Sample Maintainer <> 1798383537 -0500
+committer Sample Maintainer <> 1798383537 -0500
+data 21
+remove the trust map
+from :42
+M 100644 :43 README.markdown
+D evals/trustcov.svg
+D evals/trustmap.json
+D evals/trustmap.md
+

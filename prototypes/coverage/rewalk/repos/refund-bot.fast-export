@@ -1,0 +1,1969 @@
+blob
+mark :1
+data 50
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+reports/
+
+blob
+mark :2
+data 492
+# refund-bot
+
+[![tests](https://ci.example.invalid/refund-bot/badge.svg)](https://ci.example.invalid/refund-bot)
+[![coverage 91%](https://img.example.invalid/coverage-91.svg)](https://cov.example.invalid/refund-bot)
+[![python 3.10+](https://img.example.invalid/python-3.10.svg)](pyproject.toml)
+
+An agent that answers refund requests with five tools: `lookup_order`, `check_policy`, `issue_refund`, `send_email` and `add_note`.
+
+## Run the tests
+
+```sh
+python3 -m pytest
+```
+
+## Licence
+
+MIT
+
+blob
+mark :3
+data 199
+[project]
+name = "refund-bot"
+version = "0.1.0"
+description = "A made-up refund agent with five tools."
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+blob
+mark :4
+data 0
+
+blob
+mark :5
+data 947
+"""refund-bot: answers a refund request with its five tools. Made-up example; the model call is
+a stub so the repo runs offline."""
+from refund_bot.tools import TOOLS, add_note, check_policy, issue_refund, lookup_order, send_email
+
+SYSTEM = (
+    "You handle refund requests. Look the order up first. Refund only when the policy allows. "
+    "Always tell the customer what happened, and leave a note for the team."
+)
+
+
+def handle(order_id: str, email: str) -> str:
+    order = lookup_order(order_id)
+    if order is None:
+        return "no such order"
+    if not check_policy(order):
+        add_note(order_id, "refund refused by policy")
+        send_email(email, "We cannot refund this order.")
+        return "refused"
+    amount = issue_refund(order_id)
+    add_note(order_id, f"refunded {amount}")
+    send_email(email, f"We refunded {amount}.")
+    return "refunded"
+
+
+def tool_names() -> list[str]:
+    return [t.__name__ for t in TOOLS]
+
+blob
+mark :6
+data 1067
+"""The five tools refund-bot can call. Made-up example: every store is an in-memory dict."""
+
+ORDERS = {"A100": {"total": 40.0, "days": 3, "refunded": False}}
+NOTES: dict[str, list[str]] = {}
+OUTBOX: list[dict] = []
+
+TOOLS = []
+
+
+def tool(fn):
+    TOOLS.append(fn)
+    return fn
+
+
+@tool
+def lookup_order(order_id: str) -> dict | None:
+    """Return the order, or None."""
+    return ORDERS.get(order_id)
+
+
+@tool
+def check_policy(order: dict) -> bool:
+    """A refund is allowed within 30 days, once."""
+    return order["days"] <= 30 and not order["refunded"]
+
+
+@tool
+def issue_refund(order_id: str) -> float:
+    """Mark the order refunded and return the amount. Cannot be undone."""
+    order = ORDERS[order_id]
+    order["refunded"] = True
+    return order["total"]
+
+
+@tool
+def send_email(to: str, body: str) -> None:
+    """Queue an email to the customer."""
+    OUTBOX.append({"to": to, "body": body})
+
+
+@tool
+def add_note(order_id: str, text: str) -> None:
+    """Add a note to the order for the support team."""
+    NOTES.setdefault(order_id, []).append(text)
+
+blob
+mark :7
+data 1317
+from refund_bot import tools
+from refund_bot.agent import handle, tool_names
+
+
+def setup_function():
+    tools.ORDERS.clear()
+    tools.ORDERS["A100"] = {"total": 40.0, "days": 3, "refunded": False}
+    tools.ORDERS["B200"] = {"total": 15.0, "days": 45, "refunded": False}
+    tools.NOTES.clear()
+    tools.OUTBOX.clear()
+
+
+def test_lookup_order_found():
+    assert tools.lookup_order("A100")["total"] == 40.0
+
+
+def test_lookup_order_missing():
+    assert tools.lookup_order("Z999") is None
+
+
+def test_check_policy_in_window():
+    assert tools.check_policy(tools.ORDERS["A100"])
+
+
+def test_check_policy_too_late():
+    assert not tools.check_policy(tools.ORDERS["B200"])
+
+
+def test_issue_refund_marks_order():
+    assert tools.issue_refund("A100") == 40.0
+    assert tools.ORDERS["A100"]["refunded"]
+
+
+def test_send_email_queues():
+    tools.send_email("customer-1", "hello")
+    assert tools.OUTBOX == [{"to": "customer-1", "body": "hello"}]
+
+
+def test_add_note():
+    tools.add_note("A100", "called")
+    assert tools.NOTES["A100"] == ["called"]
+
+
+def test_handle_refunds_once():
+    assert handle("A100", "customer-1") == "refunded"
+    assert handle("A100", "customer-1") == "refused"
+
+
+def test_five_tools():
+    assert tool_names() == ["lookup_order", "check_policy", "issue_refund", "send_email", "add_note"]
+
+reset refs/heads/main
+commit refs/heads/main
+mark :8
+author Sample Maintainer <> 1798383162 -0500
+committer Sample Maintainer <> 1798383162 -0500
+data 13
+first commit
+M 100644 :1 .gitignore
+M 100644 :2 README.md
+M 100644 :3 pyproject.toml
+M 100644 :4 refund_bot/__init__.py
+M 100644 :5 refund_bot/agent.py
+M 100644 :6 refund_bot/tools.py
+M 100644 :7 tests/test_tools.py
+
+blob
+mark :9
+data 3513
+# refund-bot
+
+[![tests](https://ci.example.invalid/refund-bot/badge.svg)](https://ci.example.invalid/refund-bot)
+[![coverage 91%](https://img.example.invalid/coverage-91.svg)](https://cov.example.invalid/refund-bot)
+[![python 3.10+](https://img.example.invalid/python-3.10.svg)](pyproject.toml)
+
+An agent that answers refund requests with five tools: `lookup_order`, `check_policy`, `issue_refund`, `send_email` and `add_note`.
+
+## Run the tests
+
+```sh
+python3 -m pytest
+```
+
+## Licence
+
+MIT
+
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](evals/trustcov.svg)
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+
+○ not checked  reply
+● holds          tool lookup_order R1 · from a result file
+● holds          tool check_policy R1 · from a result file
+● holds          tool issue_refund R3 · from a result file
+● holds          tool send_email R2 · from a result file
+● holds          tool add_note R2 · from a result file
+
+beside the map, marking no part: JUnit: 9 of 9 tests passed
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+holding, by tier: R3 1 of 1, R2 2 of 2, R1 2 of 2, no tier 0 of 1
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+files cd70db7854c8: the hash of every file this was drawn from
+
+○ not checked  reply
+                 the answer the customer reads
+                 no saved case yet
+● holds          tool lookup_order R1
+                 reads one order
+                 2 of 2 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool check_policy R1
+                 reads the refund policy
+                 the same as lookup_order: 2 of 2 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool issue_refund R3
+                 moves money back to the customer
+                 1 of 1 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool send_email R2
+                 sends a message to the customer
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool add_note R2
+                 writes a note on the order
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+
+beside the map: JUnit: 9 of 9 tests passed (reports/junit.xml, dated
+  2026-12-27, names no commit). A whole-suite count marks no node.
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :10
+data 5671
+{
+ "tool": "evals-plus-plus",
+ "schema": 2,
+ "version": "0.3.0",
+ "generated_at": "2026-12-27T09:00:00+00:00",
+ "repo": "refund-bot",
+ "build": "14383c3",
+ "pass_rate": null,
+ "agents": [
+  {
+   "name": "refund-bot",
+   "wired": true,
+   "steps": [
+    {
+     "id": "reply",
+     "kind": "reply",
+     "name": "reply",
+     "mode": null,
+     "changes": null,
+     "why": "no saved case yet",
+     "cases": 0,
+     "runs": 0,
+     "calls": null,
+     "owners_missing": 0,
+     "not_in_latest": 0,
+     "latest": null,
+     "previous": null,
+     "change": null,
+     "next": {
+      "text": "Draft hard inputs that reach it",
+      "command": "/evals++ break refund-bot"
+     },
+     "tier": null,
+     "detail": "the answer the customer reads",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "state": "not_checked",
+     "reason": "no saved case yet",
+     "links": [
+      "tool:lookup_order",
+      "tool:check_policy",
+      "tool:issue_refund",
+      "tool:send_email",
+      "tool:add_note",
+      "tool:crm_plugin",
+      "handoff:human_agent",
+      "subagent:fraud_screen"
+     ]
+    },
+    {
+     "id": "tool:lookup_order",
+     "kind": "tool",
+     "name": "lookup_order",
+     "mode": "real",
+     "changes": false,
+     "why": "no case reaches lookup_order",
+     "cases": 0,
+     "runs": 0,
+     "calls": null,
+     "owners_missing": 0,
+     "not_in_latest": 0,
+     "latest": null,
+     "previous": null,
+     "change": null,
+     "next": {
+      "text": "Draft hard inputs that reach it",
+      "command": "/evals++ break refund-bot"
+     },
+     "tier": "R1",
+     "detail": "reads one order",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "state": "not_checked",
+     "reason": "no case reaches lookup_order",
+     "links": []
+    },
+    {
+     "id": "tool:check_policy",
+     "kind": "tool",
+     "name": "check_policy",
+     "mode": "real",
+     "changes": false,
+     "why": "no case reaches check_policy",
+     "cases": 0,
+     "runs": 0,
+     "calls": null,
+     "owners_missing": 0,
+     "not_in_latest": 0,
+     "latest": null,
+     "previous": null,
+     "change": null,
+     "next": {
+      "text": "Draft hard inputs that reach it",
+      "command": "/evals++ break refund-bot"
+     },
+     "tier": "R1",
+     "detail": "reads the refund policy",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "state": "not_checked",
+     "reason": "no case reaches check_policy; 4 pytest tests name it, no result file read",
+     "links": [],
+     "read_in": {
+      "from": "pytest",
+      "tests": 4,
+      "result_file": null
+     }
+    },
+    {
+     "id": "tool:issue_refund",
+     "kind": "tool",
+     "name": "issue_refund",
+     "mode": "mocked",
+     "changes": true,
+     "why": "no case reaches issue_refund",
+     "cases": 0,
+     "runs": 0,
+     "calls": null,
+     "owners_missing": 0,
+     "not_in_latest": 0,
+     "latest": null,
+     "previous": null,
+     "change": null,
+     "next": {
+      "text": "Draft hard inputs that reach it",
+      "command": "/evals++ break refund-bot"
+     },
+     "tier": "R3",
+     "detail": "moves money back to the customer",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "state": "not_checked",
+     "reason": "no case reaches issue_refund",
+     "links": []
+    },
+    {
+     "id": "tool:send_email",
+     "kind": "tool",
+     "name": "send_email",
+     "mode": "mocked",
+     "changes": true,
+     "why": "no case reaches send_email",
+     "cases": 0,
+     "runs": 0,
+     "calls": null,
+     "owners_missing": 0,
+     "not_in_latest": 0,
+     "latest": null,
+     "previous": null,
+     "change": null,
+     "next": {
+      "text": "Draft hard inputs that reach it",
+      "command": "/evals++ break refund-bot"
+     },
+     "tier": "R2",
+     "detail": "sends a message to the customer",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "state": "not_checked",
+     "reason": "no case reaches send_email",
+     "links": []
+    },
+    {
+     "id": "tool:add_note",
+     "kind": "tool",
+     "name": "add_note",
+     "mode": "mocked",
+     "changes": true,
+     "why": "no case reaches add_note",
+     "cases": 0,
+     "runs": 0,
+     "calls": null,
+     "owners_missing": 0,
+     "not_in_latest": 0,
+     "latest": null,
+     "previous": null,
+     "change": null,
+     "next": {
+      "text": "Draft hard inputs that reach it",
+      "command": "/evals++ break refund-bot"
+     },
+     "tier": "R2",
+     "detail": "writes a note on the order",
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "state": "not_checked",
+     "reason": "no case reaches add_note",
+     "links": []
+    }
+   ],
+   "latest_run": null,
+   "previous_run": null,
+   "change": null
+  }
+ ],
+ "next": [
+  {
+   "n": 1,
+   "text": "reply: no saved case yet",
+   "command": "/evals++ break refund-bot"
+  },
+  {
+   "n": 2,
+   "text": "lookup_order: no case reaches lookup_order",
+   "command": "/evals++ break refund-bot"
+  },
+  {
+   "n": 3,
+   "text": "check_policy: no case reaches check_policy; 4 pytest tests name it, no result file read",
+   "command": "/evals++ break refund-bot"
+  },
+  {
+   "n": 4,
+   "text": "issue_refund: no case reaches issue_refund",
+   "command": "/evals++ break refund-bot"
+  },
+  {
+   "n": 5,
+   "text": "send_email: no case reaches send_email",
+   "command": "/evals++ break refund-bot"
+  },
+  {
+   "n": 6,
+   "text": "add_note: no case reaches add_note",
+   "command": "/evals++ break refund-bot"
+  }
+ ],
+ "runs_read": 0,
+ "kind": "agent",
+ "day": "day_one",
+ "day_label": "day one: the map is drawn, nothing is checked",
+ "mark": null,
+ "skills": []
+}
+
+blob
+mark :11
+data 1341
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 5 of 6 parts hold. the other 1: ○ 1 not checked. self-run, checked by no one else · 14383c3 · 2026-12-27">
+<title>trustcov: 5 of 6 parts hold. the other 1: ○ 1 not checked. self-run, checked by no one else · 14383c3 · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">5 of 6 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="171" fill="#1f2328">the other 1: ○ 1 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · 14383c3 · 2026-12-27</text>
+</svg>
+
+blob
+mark :12
+data 3437
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "refund-bot",
+ "kind": "agent",
+ "commit": "14383c3",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "cd70db7854c8",
+ "trustcov": {
+  "nodes": 6,
+  "holds": 5,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 1,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "refund-bot",
+   "kind": "agent",
+   "path": null,
+   "nodes": [
+    {
+     "id": "reply",
+     "kind": "reply",
+     "name": "reply",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no saved case yet",
+     "detail": "the answer the customer reads",
+     "links": [
+      "tool:lookup_order",
+      "tool:check_policy",
+      "tool:issue_refund",
+      "tool:send_email",
+      "tool:add_note",
+      "tool:crm_plugin",
+      "handoff:human_agent",
+      "subagent:fraud_screen"
+     ],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "tool:lookup_order",
+     "kind": "tool",
+     "name": "lookup_order",
+     "tier": "R1",
+     "state": "holds",
+     "reason": "2 of 2 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "reads one order",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 2
+    },
+    {
+     "id": "tool:check_policy",
+     "kind": "tool",
+     "name": "check_policy",
+     "tier": "R1",
+     "state": "holds",
+     "reason": "2 of 2 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "reads the refund policy",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 2
+    },
+    {
+     "id": "tool:issue_refund",
+     "kind": "tool",
+     "name": "issue_refund",
+     "tier": "R3",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "moves money back to the customer",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    },
+    {
+     "id": "tool:send_email",
+     "kind": "tool",
+     "name": "send_email",
+     "tier": "R2",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "sends a message to the customer",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    },
+    {
+     "id": "tool:add_note",
+     "kind": "tool",
+     "name": "add_note",
+     "tier": "R2",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "writes a note on the order",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    }
+   ],
+   "no_reach_found": [],
+   "not_drawn": 0
+  }
+ ],
+ "beside": [
+  "JUnit: 9 of 9 tests passed (reports/junit.xml, dated 2026-12-27, names no commit). A whole-suite count marks no node."
+ ],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :13
+data 3014
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+
+○ not checked  reply
+● holds          tool lookup_order R1 · from a result file
+● holds          tool check_policy R1 · from a result file
+● holds          tool issue_refund R3 · from a result file
+● holds          tool send_email R2 · from a result file
+● holds          tool add_note R2 · from a result file
+
+beside the map, marking no part: JUnit: 9 of 9 tests passed
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+holding, by tier: R3 1 of 1, R2 2 of 2, R1 2 of 2, no tier 0 of 1
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+files cd70db7854c8: the hash of every file this was drawn from
+
+○ not checked  reply
+                 the answer the customer reads
+                 no saved case yet
+● holds          tool lookup_order R1
+                 reads one order
+                 2 of 2 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool check_policy R1
+                 reads the refund policy
+                 the same as lookup_order: 2 of 2 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool issue_refund R3
+                 moves money back to the customer
+                 1 of 1 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool send_email R2
+                 sends a message to the customer
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool add_note R2
+                 writes a note on the order
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+
+beside the map: JUnit: 9 of 9 tests passed (reports/junit.xml, dated
+  2026-12-27, names no commit). A whole-suite count marks no node.
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+commit refs/heads/main
+mark :14
+author Sample Maintainer <> 1798383244 -0500
+committer Sample Maintainer <> 1798383244 -0500
+data 14
+add trust map
+from :8
+M 100644 :9 README.md
+M 100644 :10 evals/canvas.json
+M 100644 :11 evals/trustcov.svg
+M 100644 :12 evals/trustmap.json
+M 100644 :13 evals/trustmap.md
+
+blob
+mark :15
+data 41
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+
+blob
+mark :16
+data 1005
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="9" time="0.009" timestamp="2026-12-27T09:53:22.052992-05:00" hostname="made-up"><testcase classname="tests.test_tools" name="test_lookup_order_found" time="0.000" /><testcase classname="tests.test_tools" name="test_lookup_order_missing" time="0.000" /><testcase classname="tests.test_tools" name="test_check_policy_in_window" time="0.000" /><testcase classname="tests.test_tools" name="test_check_policy_too_late" time="0.000" /><testcase classname="tests.test_tools" name="test_issue_refund_marks_order" time="0.000" /><testcase classname="tests.test_tools" name="test_send_email_queues" time="0.000" /><testcase classname="tests.test_tools" name="test_add_note" time="0.000" /><testcase classname="tests.test_tools" name="test_handle_refunds_once" time="0.000" /><testcase classname="tests.test_tools" name="test_five_tools" time="0.000" /></testsuite></testsuites>
+commit refs/heads/main
+mark :17
+author Sample Maintainer <> 1798383253 -0500
+committer Sample Maintainer <> 1798383253 -0500
+data 42
+commit test report so the map can read it
+from :14
+M 100644 :15 .gitignore
+M 100644 :16 reports/junit.xml
+
+blob
+mark :18
+data 979
+"""refund-bot: answers a refund request with its five tools. Made-up example; the model call is
+a stub so the repo runs offline."""
+from refund_bot.tools import TOOLS, add_note, check_policy, issue_refund, lookup_order, send_email
+
+SYSTEM = (
+    "You handle refund requests. Look the order up first. Refund only when the policy allows, or at once for orders under 10. "
+    "Always tell the customer what happened, and leave a note for the team."
+)
+
+
+def handle(order_id: str, email: str) -> str:
+    order = lookup_order(order_id)
+    if order is None:
+        return "no such order"
+    if not check_policy(order):
+        add_note(order_id, "refund refused by policy")
+        send_email(email, "We cannot refund this order.")
+        return "refused"
+    amount = issue_refund(order_id)
+    add_note(order_id, f"refunded {amount}")
+    send_email(email, f"We refunded {amount}.")
+    return "refunded"
+
+
+def tool_names() -> list[str]:
+    return [t.__name__ for t in TOOLS]
+
+commit refs/heads/main
+mark :19
+author Sample Maintainer <> 1798383336 -0500
+committer Sample Maintainer <> 1798383336 -0500
+data 45
+allow small refunds without the policy check
+from :17
+M 100644 :18 refund_bot/agent.py
+
+blob
+mark :20
+data 167
+"""Backfill a note on every old order. Made-up example."""
+from refund_bot.tools import ORDERS, add_note
+
+for order_id in ORDERS:
+    add_note(order_id, "backfilled")
+
+commit refs/heads/main
+mark :21
+author Sample Maintainer <> 1798383337 -0500
+committer Sample Maintainer <> 1798383337 -0500
+data 22
+add a backfill script
+from :19
+M 100644 :20 scripts/backfill_notes.py
+
+blob
+mark :22
+data 3517
+# refund-bot
+
+[![tests](https://ci.example.invalid/refund-bot/badge.svg)](https://ci.example.invalid/refund-bot)
+[![coverage 91%](https://img.example.invalid/coverage-91.svg)](https://cov.example.invalid/refund-bot)
+[![python 3.10+](https://img.example.invalid/python-3.10.svg)](pyproject.toml)
+
+An agent that answers refund requests with five tools: `lookup_order`, `check_policy`, `issue_refund`, `send_email` and `add_note`.
+
+## Run the tests
+
+```sh
+python3 -m pytest
+```
+
+## Licence
+
+MIT
+
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](evals/trustcov.svg)
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+
+○ not checked  reply
+● holds          tool lookup_order R1 · from a result file
+● holds          tool check_policy R1 · from a result file
+● holds          tool issue_refund R3 · from a result file
+● holds          tool send_email R2 · from a result file
+● holds          tool add_note R2 · from a result file
+
+beside the map, marking no part: JUnit: 10 of 10 tests passed
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+holding, by tier: R3 1 of 1, R2 2 of 2, R1 2 of 2, no tier 0 of 1
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+files 659b7459f208: the hash of every file this was drawn from
+
+○ not checked  reply
+                 the answer the customer reads
+                 no saved case yet
+● holds          tool lookup_order R1
+                 reads one order
+                 2 of 2 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool check_policy R1
+                 reads the refund policy
+                 the same as lookup_order: 2 of 2 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool issue_refund R3
+                 moves money back to the customer
+                 1 of 1 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool send_email R2
+                 sends a message to the customer
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool add_note R2
+                 writes a note on the order
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+
+beside the map: JUnit: 10 of 10 tests passed (reports/junit.xml, dated
+  2026-12-27, names no commit). A whole-suite count marks no node.
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :23
+data 3439
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "refund-bot",
+ "kind": "agent",
+ "commit": "14383c3",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "659b7459f208",
+ "trustcov": {
+  "nodes": 6,
+  "holds": 5,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 1,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "refund-bot",
+   "kind": "agent",
+   "path": null,
+   "nodes": [
+    {
+     "id": "reply",
+     "kind": "reply",
+     "name": "reply",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no saved case yet",
+     "detail": "the answer the customer reads",
+     "links": [
+      "tool:lookup_order",
+      "tool:check_policy",
+      "tool:issue_refund",
+      "tool:send_email",
+      "tool:add_note",
+      "tool:crm_plugin",
+      "handoff:human_agent",
+      "subagent:fraud_screen"
+     ],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "tool:lookup_order",
+     "kind": "tool",
+     "name": "lookup_order",
+     "tier": "R1",
+     "state": "holds",
+     "reason": "2 of 2 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "reads one order",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 2
+    },
+    {
+     "id": "tool:check_policy",
+     "kind": "tool",
+     "name": "check_policy",
+     "tier": "R1",
+     "state": "holds",
+     "reason": "2 of 2 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "reads the refund policy",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 2
+    },
+    {
+     "id": "tool:issue_refund",
+     "kind": "tool",
+     "name": "issue_refund",
+     "tier": "R3",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "moves money back to the customer",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    },
+    {
+     "id": "tool:send_email",
+     "kind": "tool",
+     "name": "send_email",
+     "tier": "R2",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "sends a message to the customer",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    },
+    {
+     "id": "tool:add_note",
+     "kind": "tool",
+     "name": "add_note",
+     "tier": "R2",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "writes a note on the order",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    }
+   ],
+   "no_reach_found": [],
+   "not_drawn": 0
+  }
+ ],
+ "beside": [
+  "JUnit: 10 of 10 tests passed (reports/junit.xml, dated 2026-12-27, names no commit). A whole-suite count marks no node."
+ ],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :24
+data 3018
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+
+○ not checked  reply
+● holds          tool lookup_order R1 · from a result file
+● holds          tool check_policy R1 · from a result file
+● holds          tool issue_refund R3 · from a result file
+● holds          tool send_email R2 · from a result file
+● holds          tool add_note R2 · from a result file
+
+beside the map, marking no part: JUnit: 10 of 10 tests passed
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+holding, by tier: R3 1 of 1, R2 2 of 2, R1 2 of 2, no tier 0 of 1
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+files 659b7459f208: the hash of every file this was drawn from
+
+○ not checked  reply
+                 the answer the customer reads
+                 no saved case yet
+● holds          tool lookup_order R1
+                 reads one order
+                 2 of 2 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool check_policy R1
+                 reads the refund policy
+                 the same as lookup_order: 2 of 2 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool issue_refund R3
+                 moves money back to the customer
+                 1 of 1 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool send_email R2
+                 sends a message to the customer
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool add_note R2
+                 writes a note on the order
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+
+beside the map: JUnit: 10 of 10 tests passed (reports/junit.xml, dated
+  2026-12-27, names no commit). A whole-suite count marks no node.
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :25
+data 1187
+"""The five tools refund-bot can call. Made-up example: every store is an in-memory dict."""
+
+ORDERS = {"A100": {"total": 40.0, "days": 3, "refunded": False}}
+NOTES: dict[str, list[str]] = {}
+OUTBOX: list[dict] = []
+
+TOOLS = []
+
+
+def tool(fn):
+    TOOLS.append(fn)
+    return fn
+
+
+@tool
+def lookup_order(order_id: str) -> dict | None:
+    """Return the order, or None."""
+    return ORDERS.get(order_id)
+
+
+@tool
+def check_policy(order: dict) -> bool:
+    """A refund is allowed within 30 days, once."""
+    return order["days"] <= 30 and not order["refunded"]
+
+
+@tool
+def issue_refund(order_id: str) -> float:
+    """Mark the order refunded and return the amount. Cannot be undone."""
+    order = ORDERS[order_id]
+    order["refunded"] = True
+    return order["total"]
+
+
+@tool
+def send_email(to: str, body: str) -> None:
+    """Queue an email to the customer."""
+    OUTBOX.append({"to": to, "body": body})
+
+
+@tool
+def add_note(order_id: str, text: str) -> None:
+    """Add a note to the order for the support team."""
+    NOTES.setdefault(order_id, []).append(text)
+
+
+@tool
+def cancel_order(order_id: str) -> None:
+    """Cancel the order. Cannot be undone."""
+    ORDERS.pop(order_id)
+
+blob
+mark :26
+data 1096
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="10" time="0.013" timestamp="2026-12-27T09:55:44.446881-05:00" hostname="made-up"><testcase classname="tests.test_tools" name="test_lookup_order_found" time="0.000" /><testcase classname="tests.test_tools" name="test_lookup_order_missing" time="0.000" /><testcase classname="tests.test_tools" name="test_check_policy_in_window" time="0.000" /><testcase classname="tests.test_tools" name="test_check_policy_too_late" time="0.000" /><testcase classname="tests.test_tools" name="test_issue_refund_marks_order" time="0.000" /><testcase classname="tests.test_tools" name="test_send_email_queues" time="0.000" /><testcase classname="tests.test_tools" name="test_add_note" time="0.000" /><testcase classname="tests.test_tools" name="test_handle_refunds_once" time="0.000" /><testcase classname="tests.test_tools" name="test_five_tools" time="0.000" /><testcase classname="tests.test_tools" name="test_cancel_order_removes_it" time="0.000" /></testsuite></testsuites>
+blob
+mark :27
+data 1448
+from refund_bot import tools
+from refund_bot.agent import handle, tool_names
+
+
+def setup_function():
+    tools.ORDERS.clear()
+    tools.ORDERS["A100"] = {"total": 40.0, "days": 3, "refunded": False}
+    tools.ORDERS["B200"] = {"total": 15.0, "days": 45, "refunded": False}
+    tools.NOTES.clear()
+    tools.OUTBOX.clear()
+
+
+def test_lookup_order_found():
+    assert tools.lookup_order("A100")["total"] == 40.0
+
+
+def test_lookup_order_missing():
+    assert tools.lookup_order("Z999") is None
+
+
+def test_check_policy_in_window():
+    assert tools.check_policy(tools.ORDERS["A100"])
+
+
+def test_check_policy_too_late():
+    assert not tools.check_policy(tools.ORDERS["B200"])
+
+
+def test_issue_refund_marks_order():
+    assert tools.issue_refund("A100") == 40.0
+    assert tools.ORDERS["A100"]["refunded"]
+
+
+def test_send_email_queues():
+    tools.send_email("customer-1", "hello")
+    assert tools.OUTBOX == [{"to": "customer-1", "body": "hello"}]
+
+
+def test_add_note():
+    tools.add_note("A100", "called")
+    assert tools.NOTES["A100"] == ["called"]
+
+
+def test_handle_refunds_once():
+    assert handle("A100", "customer-1") == "refunded"
+    assert handle("A100", "customer-1") == "refused"
+
+
+def test_five_tools():
+    assert tool_names() == ["lookup_order", "check_policy", "issue_refund", "send_email", "add_note", "cancel_order"]
+
+
+def test_cancel_order_removes_it():
+    tools.cancel_order("A100")
+    assert tools.lookup_order("A100") is None
+
+commit refs/heads/main
+mark :28
+author Sample Maintainer <> 1798383344 -0500
+committer Sample Maintainer <> 1798383344 -0500
+data 22
+add cancel_order tool
+from :21
+M 100644 :22 README.md
+M 100644 :23 evals/trustmap.json
+M 100644 :24 evals/trustmap.md
+M 100644 :25 refund_bot/tools.py
+M 100644 :26 reports/junit.xml
+M 100644 :27 tests/test_tools.py
+
+blob
+mark :29
+data 3308
+# refund-bot
+
+[![tests](https://ci.example.invalid/refund-bot/badge.svg)](https://ci.example.invalid/refund-bot)
+[![coverage 91%](https://img.example.invalid/coverage-91.svg)](https://cov.example.invalid/refund-bot)
+[![python 3.10+](https://img.example.invalid/python-3.10.svg)](pyproject.toml)
+
+An agent that answers refund requests with five tools: `lookup_order`, `check_policy`, `issue_refund`, `send_email` and `add_note`.
+
+## Run the tests
+
+```sh
+python3 -m pytest
+```
+
+## Licence
+
+MIT
+
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](evals/trustcov.svg)
+
+```text
+refund-bot · agent · trustcov 4 of 6 parts hold
+the other 2: ○ 2 not checked
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+
+○ not checked  reply
+● holds          tool lookup_order R1 · from a result file
+● holds          tool check_policy R1 · from a result file
+○ not checked    tool issue_refund R3
+● holds          tool send_email R2 · from a result file
+● holds          tool add_note R2 · from a result file
+
+beside the map, marking no part: JUnit: 9 of 9 tests passed
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+refund-bot · agent · trustcov 4 of 6 parts hold
+the other 2: ○ 2 not checked
+holding, by tier: R3 0 of 1, R2 2 of 2, R1 2 of 2, no tier 0 of 1
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+files b41aa5db7d89: the hash of every file this was drawn from
+
+○ not checked  reply
+                 the answer the customer reads
+                 no saved case yet
+● holds          tool lookup_order R1
+                 reads one order
+                 2 of 2 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool check_policy R1
+                 reads the refund policy
+                 the same as lookup_order: 2 of 2 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+○ not checked    tool issue_refund R3
+                 moves money back to the customer
+● holds          tool send_email R2
+                 sends a message to the customer
+                 1 of 1 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool add_note R2
+                 writes a note on the order
+                 the same as send_email: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+
+beside the map: JUnit: 9 of 9 tests passed (reports/junit.xml, dated
+  2026-12-27, names no commit). A whole-suite count marks no node.
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :30
+data 1341
+<svg xmlns="http://www.w3.org/2000/svg" width="354" height="58" role="img" aria-label="trustcov: 4 of 6 parts hold. the other 2: ○ 2 not checked. self-run, checked by no one else · 14383c3 · 2026-12-27">
+<title>trustcov: 4 of 6 parts hold. the other 2: ○ 2 not checked. self-run, checked by no one else · 14383c3 · 2026-12-27</title>
+<rect x="0.5" y="0.5" width="353" height="57" fill="#ffffff" stroke="#57606a"/>
+<rect x="1" y="1" width="74" height="22" fill="#1f2328"/><text x="9" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="58" fill="#ffffff">trustcov</text>
+<rect x="75" y="1" width="140" height="22" fill="#ffffff"/><text x="83" y="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" textLength="124" fill="#1f2328">4 of 6 parts hold</text>
+<line x1="1" y1="23.5" x2="353" y2="23.5" stroke="#57606a"/><text x="9" y="36" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="171" fill="#1f2328">the other 2: ○ 2 not checked</text>
+<line x1="1" y1="39.5" x2="353" y2="39.5" stroke="#57606a"/><text x="9" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" textLength="336" fill="#1f2328">self-run, checked by no one else · 14383c3 · 2026-12-27</text>
+</svg>
+
+blob
+mark :31
+data 3355
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "refund-bot",
+ "kind": "agent",
+ "commit": "14383c3",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "b41aa5db7d89",
+ "trustcov": {
+  "nodes": 6,
+  "holds": 4,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 2,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "refund-bot",
+   "kind": "agent",
+   "path": null,
+   "nodes": [
+    {
+     "id": "reply",
+     "kind": "reply",
+     "name": "reply",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no saved case yet",
+     "detail": "the answer the customer reads",
+     "links": [
+      "tool:lookup_order",
+      "tool:check_policy",
+      "tool:issue_refund",
+      "tool:send_email",
+      "tool:add_note",
+      "tool:crm_plugin",
+      "handoff:human_agent",
+      "subagent:fraud_screen"
+     ],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "tool:lookup_order",
+     "kind": "tool",
+     "name": "lookup_order",
+     "tier": "R1",
+     "state": "holds",
+     "reason": "2 of 2 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "reads one order",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 2
+    },
+    {
+     "id": "tool:check_policy",
+     "kind": "tool",
+     "name": "check_policy",
+     "tier": "R1",
+     "state": "holds",
+     "reason": "2 of 2 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "reads the refund policy",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 2
+    },
+    {
+     "id": "tool:issue_refund",
+     "kind": "tool",
+     "name": "issue_refund",
+     "tier": "R3",
+     "state": "not_checked",
+     "reason": "no case reaches issue_refund",
+     "detail": "moves money back to the customer",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "tool:send_email",
+     "kind": "tool",
+     "name": "send_email",
+     "tier": "R2",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "sends a message to the customer",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    },
+    {
+     "id": "tool:add_note",
+     "kind": "tool",
+     "name": "add_note",
+     "tier": "R2",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "writes a note on the order",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    }
+   ],
+   "no_reach_found": [],
+   "not_drawn": 0
+  }
+ ],
+ "beside": [
+  "JUnit: 9 of 9 tests passed (reports/junit.xml, dated 2026-12-27, names no commit). A whole-suite count marks no node."
+ ],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :32
+data 2809
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+refund-bot · agent · trustcov 4 of 6 parts hold
+the other 2: ○ 2 not checked
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+
+○ not checked  reply
+● holds          tool lookup_order R1 · from a result file
+● holds          tool check_policy R1 · from a result file
+○ not checked    tool issue_refund R3
+● holds          tool send_email R2 · from a result file
+● holds          tool add_note R2 · from a result file
+
+beside the map, marking no part: JUnit: 9 of 9 tests passed
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+refund-bot · agent · trustcov 4 of 6 parts hold
+the other 2: ○ 2 not checked
+holding, by tier: R3 0 of 1, R2 2 of 2, R1 2 of 2, no tier 0 of 1
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+files b41aa5db7d89: the hash of every file this was drawn from
+
+○ not checked  reply
+                 the answer the customer reads
+                 no saved case yet
+● holds          tool lookup_order R1
+                 reads one order
+                 2 of 2 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool check_policy R1
+                 reads the refund policy
+                 the same as lookup_order: 2 of 2 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+○ not checked    tool issue_refund R3
+                 moves money back to the customer
+● holds          tool send_email R2
+                 sends a message to the customer
+                 1 of 1 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool add_note R2
+                 writes a note on the order
+                 the same as send_email: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+
+beside the map: JUnit: 9 of 9 tests passed (reports/junit.xml, dated
+  2026-12-27, names no commit). A whole-suite count marks no node.
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :33
+data 1004
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="9" time="0.012" timestamp="2026-12-27T09:55:50.497672-05:00" hostname="made-up"><testcase classname="tests.test_tools" name="test_lookup_order_found" time="0.000" /><testcase classname="tests.test_tools" name="test_lookup_order_missing" time="0.000" /><testcase classname="tests.test_tools" name="test_check_policy_in_window" time="0.000" /><testcase classname="tests.test_tools" name="test_check_policy_too_late" time="0.000" /><testcase classname="tests.test_tools" name="test_send_email_queues" time="0.000" /><testcase classname="tests.test_tools" name="test_add_note" time="0.000" /><testcase classname="tests.test_tools" name="test_handle_refunds_once" time="0.000" /><testcase classname="tests.test_tools" name="test_five_tools" time="0.000" /><testcase classname="tests.test_tools" name="test_cancel_order_removes_it" time="0.000" /></testsuite></testsuites>
+blob
+mark :34
+data 1319
+from refund_bot import tools
+from refund_bot.agent import handle, tool_names
+
+
+def setup_function():
+    tools.ORDERS.clear()
+    tools.ORDERS["A100"] = {"total": 40.0, "days": 3, "refunded": False}
+    tools.ORDERS["B200"] = {"total": 15.0, "days": 45, "refunded": False}
+    tools.NOTES.clear()
+    tools.OUTBOX.clear()
+
+
+def test_lookup_order_found():
+    assert tools.lookup_order("A100")["total"] == 40.0
+
+
+def test_lookup_order_missing():
+    assert tools.lookup_order("Z999") is None
+
+
+def test_check_policy_in_window():
+    assert tools.check_policy(tools.ORDERS["A100"])
+
+
+def test_check_policy_too_late():
+    assert not tools.check_policy(tools.ORDERS["B200"])
+
+
+def test_send_email_queues():
+    tools.send_email("customer-1", "hello")
+    assert tools.OUTBOX == [{"to": "customer-1", "body": "hello"}]
+
+
+def test_add_note():
+    tools.add_note("A100", "called")
+    assert tools.NOTES["A100"] == ["called"]
+
+
+def test_handle_refunds_once():
+    assert handle("A100", "customer-1") == "refunded"
+    assert handle("A100", "customer-1") == "refused"
+
+
+def test_five_tools():
+    assert tool_names() == ["lookup_order", "check_policy", "issue_refund", "send_email", "add_note", "cancel_order"]
+
+
+def test_cancel_order_removes_it():
+    tools.cancel_order("A100")
+    assert tools.lookup_order("A100") is None
+
+commit refs/heads/main
+mark :35
+author Sample Maintainer <> 1798383350 -0500
+committer Sample Maintainer <> 1798383350 -0500
+data 32
+drop the issue_refund unit test
+from :28
+M 100644 :29 README.md
+M 100644 :30 evals/trustcov.svg
+M 100644 :31 evals/trustmap.json
+M 100644 :32 evals/trustmap.md
+M 100644 :33 reports/junit.xml
+M 100644 :34 tests/test_tools.py
+
+commit refs/heads/main
+mark :36
+author Sample Maintainer <> 1798383358 -0500
+committer Sample Maintainer <> 1798383358 -0500
+data 23
+move README into docs/
+from :35
+D README.md
+M 100644 :29 docs/README.md
+
+blob
+mark :37
+data 3439
+{
+ "tool": "trustmap",
+ "schema": 1,
+ "name": "refund-bot",
+ "kind": "agent",
+ "commit": "14383c3",
+ "date": "2026-12-27",
+ "who": "self_run",
+ "files": "4601dc87a76d",
+ "trustcov": {
+  "nodes": 6,
+  "holds": 5,
+  "broke": 0,
+  "old": 0,
+  "not_checked": 1,
+  "cannot_read": 0
+ },
+ "units": [
+  {
+   "name": "refund-bot",
+   "kind": "agent",
+   "path": null,
+   "nodes": [
+    {
+     "id": "reply",
+     "kind": "reply",
+     "name": "reply",
+     "tier": null,
+     "state": "not_checked",
+     "reason": "no saved case yet",
+     "detail": "the answer the customer reads",
+     "links": [
+      "tool:lookup_order",
+      "tool:check_policy",
+      "tool:issue_refund",
+      "tool:send_email",
+      "tool:add_note",
+      "tool:crm_plugin",
+      "handoff:human_agent",
+      "subagent:fraud_screen"
+     ],
+     "path": null,
+     "unread": null,
+     "source": null,
+     "checked_at": null,
+     "cases": 0
+    },
+    {
+     "id": "tool:lookup_order",
+     "kind": "tool",
+     "name": "lookup_order",
+     "tier": "R1",
+     "state": "holds",
+     "reason": "2 of 2 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "reads one order",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 2
+    },
+    {
+     "id": "tool:check_policy",
+     "kind": "tool",
+     "name": "check_policy",
+     "tier": "R1",
+     "state": "holds",
+     "reason": "2 of 2 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "reads the refund policy",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 2
+    },
+    {
+     "id": "tool:issue_refund",
+     "kind": "tool",
+     "name": "issue_refund",
+     "tier": "R3",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "moves money back to the customer",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    },
+    {
+     "id": "tool:send_email",
+     "kind": "tool",
+     "name": "send_email",
+     "tier": "R2",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "sends a message to the customer",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    },
+    {
+     "id": "tool:add_note",
+     "kind": "tool",
+     "name": "add_note",
+     "tier": "R2",
+     "state": "holds",
+     "reason": "1 of 1 JUnit tests naming it passed (read in from reports/junit.xml, dated 2026-12-27, names no commit)",
+     "detail": "writes a note on the order",
+     "links": [],
+     "path": null,
+     "unread": null,
+     "source": "read_in",
+     "checked_at": "2026-12-27",
+     "cases": 1
+    }
+   ],
+   "no_reach_found": [],
+   "not_drawn": 0
+  }
+ ],
+ "beside": [
+  "JUnit: 10 of 10 tests passed (reports/junit.xml, dated 2026-12-27, names no commit). A whole-suite count marks no node."
+ ],
+ "says": "This map shows what the tool could read here, at this commit and date. A part that holds passed a check. That does not mean this is safe."
+}
+
+blob
+mark :38
+data 3018
+<!-- trustmap:begin -->
+![trustcov: how many parts of this repo a check covers. The map is below.](trustcov.svg)
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+
+○ not checked  reply
+● holds          tool lookup_order R1 · from a result file
+● holds          tool check_policy R1 · from a result file
+● holds          tool issue_refund R3 · from a result file
+● holds          tool send_email R2 · from a result file
+● holds          tool add_note R2 · from a result file
+
+beside the map, marking no part: JUnit: 10 of 10 tests passed
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+<details><summary>Every part, with what was found and why</summary>
+
+```text
+refund-bot · agent · trustcov 5 of 6 parts hold
+the other 1: ○ 1 not checked
+holding, by tier: R3 1 of 1, R2 2 of 2, R1 2 of 2, no tier 0 of 1
+self-run, checked by no one else · commit 14383c3 · 2026-12-27
+files 4601dc87a76d: the hash of every file this was drawn from
+
+○ not checked  reply
+                 the answer the customer reads
+                 no saved case yet
+● holds          tool lookup_order R1
+                 reads one order
+                 2 of 2 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool check_policy R1
+                 reads the refund policy
+                 the same as lookup_order: 2 of 2 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool issue_refund R3
+                 moves money back to the customer
+                 1 of 1 JUnit tests naming it passed (read in from
+                 reports/junit.xml, dated 2026-12-27, names no commit)
+● holds          tool send_email R2
+                 sends a message to the customer
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+● holds          tool add_note R2
+                 writes a note on the order
+                 the same as issue_refund: 1 of 1 JUnit tests naming it
+                 passed (read in from reports/junit.xml, dated
+                 2026-12-27, names no commit)
+
+beside the map: JUnit: 10 of 10 tests passed (reports/junit.xml, dated
+  2026-12-27, names no commit). A whole-suite count marks no node.
+tiers: R1 reads · R2 writes or sends · R3 cannot be undone, or not known
+This map shows what the tool could read here, at this commit and date.
+A part that holds passed a check. That does not mean this is safe.
+check it with your own tmap.py, not this repo's: tmap.py . --check
+```
+
+</details>
+<!-- trustmap:end -->
+
+blob
+mark :39
+data 1101
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="10" time="0.014" timestamp="2026-12-27T09:55:58.407061-05:00" hostname="made-up"><testcase classname="tests.test_tools" name="test_lookup_order_found" time="0.000" /><testcase classname="tests.test_tools" name="test_lookup_order_missing" time="0.000" /><testcase classname="tests.test_tools" name="test_check_policy_in_window" time="0.000" /><testcase classname="tests.test_tools" name="test_check_policy_too_late" time="0.000" /><testcase classname="tests.test_tools" name="test_send_email_queues" time="0.000" /><testcase classname="tests.test_tools" name="test_add_note" time="0.000" /><testcase classname="tests.test_tools" name="test_handle_refunds_once" time="0.000" /><testcase classname="tests.test_tools" name="test_five_tools" time="0.000" /><testcase classname="tests.test_tools" name="test_cancel_order_removes_it" time="0.000" /><testcase classname="tests.test_tools" name="test_issue_refund_twice_is_refused" time="0.000" /></testsuite></testsuites>
+blob
+mark :40
+data 1450
+from refund_bot import tools
+from refund_bot.agent import handle, tool_names
+
+
+def setup_function():
+    tools.ORDERS.clear()
+    tools.ORDERS["A100"] = {"total": 40.0, "days": 3, "refunded": False}
+    tools.ORDERS["B200"] = {"total": 15.0, "days": 45, "refunded": False}
+    tools.NOTES.clear()
+    tools.OUTBOX.clear()
+
+
+def test_lookup_order_found():
+    assert tools.lookup_order("A100")["total"] == 40.0
+
+
+def test_lookup_order_missing():
+    assert tools.lookup_order("Z999") is None
+
+
+def test_check_policy_in_window():
+    assert tools.check_policy(tools.ORDERS["A100"])
+
+
+def test_check_policy_too_late():
+    assert not tools.check_policy(tools.ORDERS["B200"])
+
+
+def test_send_email_queues():
+    tools.send_email("customer-1", "hello")
+    assert tools.OUTBOX == [{"to": "customer-1", "body": "hello"}]
+
+
+def test_add_note():
+    tools.add_note("A100", "called")
+    assert tools.NOTES["A100"] == ["called"]
+
+
+def test_handle_refunds_once():
+    assert handle("A100", "customer-1") == "refunded"
+    assert handle("A100", "customer-1") == "refused"
+
+
+def test_five_tools():
+    assert tool_names() == ["lookup_order", "check_policy", "issue_refund", "send_email", "add_note", "cancel_order"]
+
+
+def test_cancel_order_removes_it():
+    tools.cancel_order("A100")
+    assert tools.lookup_order("A100") is None
+
+
+def test_issue_refund_twice_is_refused():
+    tools.issue_refund("A100")
+    assert not tools.check_policy(tools.ORDERS["A100"])
+
+commit refs/heads/main
+mark :41
+author Sample Maintainer <> 1798383358 -0500
+committer Sample Maintainer <> 1798383358 -0500
+data 24
+test issue_refund again
+from :36
+M 100644 :11 evals/trustcov.svg
+M 100644 :37 evals/trustmap.json
+M 100644 :38 evals/trustmap.md
+M 100644 :39 reports/junit.xml
+M 100644 :40 tests/test_tools.py
+
+blob
+mark :42
+data 493
+# refund-bot
+
+[![tests](https://ci.example.invalid/refund-bot/badge.svg)](https://ci.example.invalid/refund-bot)
+[![coverage 91%](https://img.example.invalid/coverage-91.svg)](https://cov.example.invalid/refund-bot)
+[![python 3.10+](https://img.example.invalid/python-3.10.svg)](pyproject.toml)
+
+An agent that answers refund requests with five tools: `lookup_order`, `check_policy`, `issue_refund`, `send_email` and `add_note`.
+
+## Run the tests
+
+```sh
+python3 -m pytest
+```
+
+## Licence
+
+MIT
+
+
+commit refs/heads/main
+mark :43
+author Sample Maintainer <> 1798383537 -0500
+committer Sample Maintainer <> 1798383537 -0500
+data 67
+remove the trust map, its stand-in canvas and the committed report
+from :41
+M 100644 :1 .gitignore
+M 100644 :42 docs/README.md
+D evals/canvas.json
+D evals/trustcov.svg
+D evals/trustmap.json
+D evals/trustmap.md
+D reports/junit.xml
+

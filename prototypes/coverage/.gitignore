@@ -1,0 +1,5 @@
+# What build.py and reds.py make when they run: their work folders, and the three
+# made-up repos that rewalk/unpack.py makes from the streams beside them.
+runs/
+scratch/
+rewalk/repos/*/

@@ -1,0 +1,3 @@
+# git fast-import reads each stream byte for byte and counts every block's length.
+*.fast-export -text
+*.png binary

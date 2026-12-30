@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made up. The shape pytest writes when asked for a JUnit XML report. -->
+<testsuites>
+  <testsuite name="pytest" errors="0" failures="1" skipped="0" tests="15" time="0.42" timestamp="2026-11-01T18:30:00" hostname="made-up">
+    <properties><property name="commit" value="a1c9e02"/></properties>
+    <testcase classname="tests.test_policy" name="test_check_policy_allows_inside_window" time="0.01"/>
+    <testcase classname="tests.test_policy" name="test_check_policy_refuses_after_window" time="0.01"/>
+    <testcase classname="tests.test_policy" name="test_check_policy_refuses_final_sale" time="0.01"/>
+    <testcase classname="tests.test_policy" name="test_check_policy_reads_region" time="0.01"/>
+    <testcase classname="tests.test_email" name="test_send_email_fills_template" time="0.02"/>
+    <testcase classname="tests.test_refund" name="test_issue_refund_rounds_to_cents" time="0.02">
+      <failure message="assert 10.0 == 10.01">made-up failure text</failure>
+    </testcase>
+    <testcase classname="tests.test_money" name="test_format_two_places" time="0.01"/>
+    <testcase classname="tests.test_money" name="test_format_negative" time="0.01"/>
+    <testcase classname="tests.test_money" name="test_parse_currency_code" time="0.01"/>
+    <testcase classname="tests.test_dates" name="test_parse_iso" time="0.01"/>
+    <testcase classname="tests.test_dates" name="test_window_counts_days" time="0.01"/>
+    <testcase classname="tests.test_dates" name="test_timezone_kept" time="0.01"/>
+    <testcase classname="tests.test_config" name="test_loads_defaults" time="0.01"/>
+    <testcase classname="tests.test_config" name="test_rejects_unknown_key" time="0.01"/>
+    <testcase classname="tests.test_config" name="test_env_overrides_file" time="0.01"/>
+  </testsuite>
+</testsuites>

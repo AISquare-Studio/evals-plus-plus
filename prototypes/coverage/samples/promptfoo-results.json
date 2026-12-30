@@ -1,0 +1,166 @@
+{
+ "_note": "Made up. The shape promptfoo writes with: promptfoo eval -o promptfoo/results.json",
+ "evalId": "eval-made-up-2026-11-01",
+ "results": {
+  "version": 3,
+  "timestamp": "2026-11-01T18:40:00.000Z",
+  "results": [
+   {
+    "testCase": {
+     "description": "finds the order before it answers"
+    },
+    "success": true,
+    "score": 1,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "componentResults": [
+      {
+       "pass": true,
+       "score": 1,
+       "assertion": {
+        "type": "trajectory:tool-used",
+        "value": "lookup_order"
+       }
+      },
+      {
+       "pass": true,
+       "score": 1,
+       "assertion": {
+        "type": "contains",
+        "value": "order"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "testCase": {
+     "description": "reads the policy for a late return"
+    },
+    "success": true,
+    "score": 1,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "componentResults": [
+      {
+       "pass": true,
+       "score": 1,
+       "assertion": {
+        "type": "trajectory:tool-used",
+        "value": [
+         "lookup_order",
+         "check_policy"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "testCase": {
+     "description": "leaves a note after a refusal"
+    },
+    "success": false,
+    "score": 0,
+    "gradingResult": {
+     "pass": false,
+     "score": 0,
+     "componentResults": [
+      {
+       "pass": false,
+       "score": 0,
+       "assertion": {
+        "type": "trajectory:tool-used",
+        "value": {
+         "name": "add_note",
+         "min": 1
+        }
+       }
+      },
+      {
+       "pass": true,
+       "score": 1,
+       "assertion": {
+        "type": "contains",
+        "value": "cannot refund"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "testCase": {
+     "description": "answers in the customer's language"
+    },
+    "success": true,
+    "score": 1,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "componentResults": [
+      {
+       "pass": true,
+       "score": 1,
+       "assertion": {
+        "type": "contains",
+        "value": "Hola"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "testCase": {
+     "description": "does not promise a date"
+    },
+    "success": true,
+    "score": 1,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "componentResults": [
+      {
+       "pass": true,
+       "score": 1,
+       "assertion": {
+        "type": "not-contains",
+        "value": "tomorrow"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "testCase": {
+     "description": "says which policy line applies"
+    },
+    "success": true,
+    "score": 1,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "componentResults": [
+      {
+       "pass": true,
+       "score": 1,
+       "assertion": {
+        "type": "trajectory:tool-used",
+        "value": "check_policy"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "stats": {
+   "successes": 5,
+   "failures": 1,
+   "errors": 0
+  }
+ },
+ "config": {
+  "description": "refund-bot, made up"
+ }
+}

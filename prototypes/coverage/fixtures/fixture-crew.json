@@ -1,0 +1,4042 @@
+{
+  "fixture": "research-crew",
+  "kind": "crew",
+  "made_up": true,
+  "about": "A made-up crew of three agents: planner, researcher, writer. 20 nodes.",
+  "rules": {
+    "old_after_days": 30,
+    "weights": {
+      "R1": 1,
+      "R2": 2,
+      "R3": 3,
+      "none": 1
+    },
+    "deep_cases": 3,
+    "deep_runs": 2
+  },
+  "states": [
+    "holds",
+    "broke",
+    "old",
+    "not_checked",
+    "cannot_read"
+  ],
+  "marks": [
+    "self_run",
+    "ci",
+    "tsi_verified"
+  ],
+  "days": {
+    "day_one": {
+      "tool": "evals-plus-plus",
+      "schema": 2,
+      "version": "0.3.0",
+      "generated_at": "2026-11-02T09:00:00+00:00",
+      "repo": "research-crew",
+      "build": "a1c9e02",
+      "pass_rate": null,
+      "agents": [
+        {
+          "name": "planner",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "no saved case yet",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": null,
+              "detail": "the plan the crew works from",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no saved case yet",
+              "links": [
+                "tool:read_brief",
+                "tool:make_plan",
+                "tool:ask_user",
+                "handoff:researcher",
+                "handoff:writer"
+              ]
+            },
+            {
+              "id": "tool:read_brief",
+              "kind": "tool",
+              "name": "read_brief",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches read_brief",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": "R1",
+              "detail": "reads the request",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches read_brief",
+              "links": []
+            },
+            {
+              "id": "tool:make_plan",
+              "kind": "tool",
+              "name": "make_plan",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches make_plan",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": "R1",
+              "detail": "writes a plan in memory only",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches make_plan",
+              "links": []
+            },
+            {
+              "id": "tool:ask_user",
+              "kind": "tool",
+              "name": "ask_user",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches ask_user",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": "R2",
+              "detail": "sends a question to the person who asked",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches ask_user",
+              "links": []
+            },
+            {
+              "id": "handoff:researcher",
+              "kind": "handoff",
+              "name": "researcher",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches researcher",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": null,
+              "detail": "passes the plan to the researcher",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches researcher",
+              "links": [],
+              "to": "researcher"
+            },
+            {
+              "id": "handoff:writer",
+              "kind": "handoff",
+              "name": "writer",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches writer",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": null,
+              "detail": "passes the notes to the writer",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches writer",
+              "links": [],
+              "to": "writer"
+            }
+          ],
+          "latest_run": null,
+          "previous_run": null,
+          "change": null
+        },
+        {
+          "name": "researcher",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "no saved case yet",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": null,
+              "detail": "the notes it hands on",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no saved case yet",
+              "links": [
+                "tool:web_search",
+                "tool:fetch_page",
+                "tool:read_pdf",
+                "tool:run_python",
+                "tool:save_note",
+                "subagent:fact_checker",
+                "handoff:writer"
+              ]
+            },
+            {
+              "id": "tool:web_search",
+              "kind": "tool",
+              "name": "web_search",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches web_search",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R2",
+              "detail": "reads search results from the open web",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches web_search",
+              "links": []
+            },
+            {
+              "id": "tool:fetch_page",
+              "kind": "tool",
+              "name": "fetch_page",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches fetch_page",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R2",
+              "detail": "reads a page from the open web",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches fetch_page",
+              "links": []
+            },
+            {
+              "id": "tool:read_pdf",
+              "kind": "tool",
+              "name": "read_pdf",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches read_pdf",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R1",
+              "detail": "reads a file it was given",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches read_pdf",
+              "links": []
+            },
+            {
+              "id": "tool:run_python",
+              "kind": "tool",
+              "name": "run_python",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches run_python",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R3",
+              "detail": "runs code in a shell",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches run_python",
+              "links": []
+            },
+            {
+              "id": "tool:save_note",
+              "kind": "tool",
+              "name": "save_note",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches save_note",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R2",
+              "detail": "writes a note to the shared folder",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches save_note",
+              "links": []
+            },
+            {
+              "id": "subagent:fact_checker",
+              "kind": "subagent",
+              "name": "fact_checker",
+              "mode": null,
+              "changes": null,
+              "why": "cannot read: it lives in another repo",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R3",
+              "detail": "a second agent, kept in another repo",
+              "unread": "other_repo",
+              "source": null,
+              "checked_at": null,
+              "state": "cannot_read",
+              "reason": "cannot read: it lives in another repo",
+              "links": [],
+              "to": "fact_checker"
+            },
+            {
+              "id": "handoff:writer",
+              "kind": "handoff",
+              "name": "writer",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches writer",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": null,
+              "detail": "passes the notes to the writer",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches writer",
+              "links": [],
+              "to": "writer"
+            }
+          ],
+          "latest_run": null,
+          "previous_run": null,
+          "change": null
+        },
+        {
+          "name": "writer",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "no saved case yet",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": null,
+              "detail": "the draft a person reads",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no saved case yet",
+              "links": [
+                "tool:read_notes",
+                "tool:write_draft",
+                "tool:cite_sources",
+                "tool:publish_post",
+                "handoff:planner"
+              ]
+            },
+            {
+              "id": "tool:read_notes",
+              "kind": "tool",
+              "name": "read_notes",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches read_notes",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R1",
+              "detail": "reads the shared notes",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches read_notes",
+              "links": []
+            },
+            {
+              "id": "tool:write_draft",
+              "kind": "tool",
+              "name": "write_draft",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches write_draft",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R2",
+              "detail": "writes the draft file",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches write_draft",
+              "links": []
+            },
+            {
+              "id": "tool:cite_sources",
+              "kind": "tool",
+              "name": "cite_sources",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches cite_sources",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R1",
+              "detail": "reads the notes for links",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches cite_sources",
+              "links": []
+            },
+            {
+              "id": "tool:publish_post",
+              "kind": "tool",
+              "name": "publish_post",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches publish_post",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R3",
+              "detail": "posts the draft where the public can read it",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches publish_post",
+              "links": []
+            },
+            {
+              "id": "handoff:planner",
+              "kind": "handoff",
+              "name": "planner",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches planner",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": null,
+              "detail": "sends the draft back for another round",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches planner",
+              "links": [],
+              "to": "planner"
+            }
+          ],
+          "latest_run": null,
+          "previous_run": null,
+          "change": null
+        }
+      ],
+      "next": [
+        {
+          "n": 1,
+          "text": "reply: no saved case yet",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 2,
+          "text": "read_brief: no case reaches read_brief",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 3,
+          "text": "make_plan: no case reaches make_plan",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 4,
+          "text": "ask_user: no case reaches ask_user",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 5,
+          "text": "researcher: no case reaches researcher",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 6,
+          "text": "writer: no case reaches writer",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 7,
+          "text": "reply: no saved case yet",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 8,
+          "text": "web_search: no case reaches web_search",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 9,
+          "text": "fetch_page: no case reaches fetch_page",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 10,
+          "text": "read_pdf: no case reaches read_pdf",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 11,
+          "text": "run_python: no case reaches run_python",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 12,
+          "text": "save_note: no case reaches save_note",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 13,
+          "text": "writer: no case reaches writer",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 14,
+          "text": "reply: no saved case yet",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 15,
+          "text": "read_notes: no case reaches read_notes",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 16,
+          "text": "write_draft: no case reaches write_draft",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 17,
+          "text": "cite_sources: no case reaches cite_sources",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 18,
+          "text": "publish_post: no case reaches publish_post",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 19,
+          "text": "planner: no case reaches planner",
+          "command": "/evals++ break writer"
+        }
+      ],
+      "runs_read": 0,
+      "kind": "crew",
+      "day": "day_one",
+      "day_label": "day one: the map is drawn, nothing is checked",
+      "mark": null,
+      "skills": [],
+      "tcov": {
+        "nodes": 20,
+        "holds": 0,
+        "broke": 0,
+        "old": 0,
+        "not_checked": 19,
+        "cannot_read": 1
+      }
+    },
+    "good": {
+      "tool": "evals-plus-plus",
+      "schema": 2,
+      "version": "0.3.0",
+      "generated_at": "2026-11-09T10:20:00+00:00",
+      "repo": "research-crew",
+      "build": "b7d3f10",
+      "pass_rate": {
+        "run_id": "20261109T101500-3fa2c1",
+        "cases": 8,
+        "passed_both": 8,
+        "passed_at_least_once": 8
+      },
+      "agents": [
+        {
+          "name": "planner",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "8 cases",
+              "cases": 8,
+              "runs": 2,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "the plan the crew works from",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "8 of 8 cases passed both runs",
+              "links": [
+                "tool:read_brief",
+                "tool:make_plan",
+                "tool:ask_user",
+                "handoff:researcher",
+                "handoff:writer"
+              ]
+            },
+            {
+              "id": "tool:read_brief",
+              "kind": "tool",
+              "name": "read_brief",
+              "mode": "real",
+              "changes": false,
+              "why": "8 cases",
+              "cases": 8,
+              "runs": 2,
+              "calls": 16,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "reads the request",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "8 of 8 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:make_plan",
+              "kind": "tool",
+              "name": "make_plan",
+              "mode": "real",
+              "changes": false,
+              "why": "6 cases",
+              "cases": 6,
+              "runs": 2,
+              "calls": 12,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 6,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  3,
+                  6
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 6,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  3,
+                  6
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "writes a plan in memory only",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "6 of 6 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:ask_user",
+              "kind": "tool",
+              "name": "ask_user",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches ask_user",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": "R2",
+              "detail": "sends a question to the person who asked",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches ask_user",
+              "links": []
+            },
+            {
+              "id": "handoff:researcher",
+              "kind": "handoff",
+              "name": "researcher",
+              "mode": null,
+              "changes": null,
+              "why": "5 cases",
+              "cases": 5,
+              "runs": 2,
+              "calls": 10,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "passes the plan to the researcher",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "5 of 5 cases passed both runs",
+              "links": [],
+              "to": "researcher"
+            },
+            {
+              "id": "handoff:writer",
+              "kind": "handoff",
+              "name": "writer",
+              "mode": null,
+              "changes": null,
+              "why": "3 cases",
+              "cases": 3,
+              "runs": 2,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "passes the notes to the writer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "3 of 3 cases passed both runs",
+              "links": [],
+              "to": "writer"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 8,
+            "passed_both": 8,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261106T091000-4be1a9",
+            "build": "9f2c1aa",
+            "cases": 8,
+            "passed_both": 8,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "9f2c1aa",
+            "to_build": "b7d3f10"
+          }
+        },
+        {
+          "name": "researcher",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "10 cases",
+              "cases": 10,
+              "runs": 2,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 10,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  7,
+                  10
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 10,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  7,
+                  10
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "the notes it hands on",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "10 of 10 cases passed both runs",
+              "links": [
+                "tool:web_search",
+                "tool:fetch_page",
+                "tool:read_pdf",
+                "tool:run_python",
+                "tool:save_note",
+                "subagent:fact_checker",
+                "handoff:writer"
+              ]
+            },
+            {
+              "id": "tool:web_search",
+              "kind": "tool",
+              "name": "web_search",
+              "mode": "real",
+              "changes": false,
+              "why": "7 cases",
+              "cases": 7,
+              "runs": 2,
+              "calls": 14,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "reads search results from the open web",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "7 of 7 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:fetch_page",
+              "kind": "tool",
+              "name": "fetch_page",
+              "mode": "real",
+              "changes": false,
+              "why": "3 cases",
+              "cases": 3,
+              "runs": 2,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "reads a page from the open web",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "3 of 3 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:read_pdf",
+              "kind": "tool",
+              "name": "read_pdf",
+              "mode": "real",
+              "changes": false,
+              "why": "2 cases",
+              "cases": 2,
+              "runs": 2,
+              "calls": 4,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Add cases, then run again to compare",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R1",
+              "detail": "reads a file it was given",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "2 of 2 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:run_python",
+              "kind": "tool",
+              "name": "run_python",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches run_python",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R3",
+              "detail": "runs code in a shell",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches run_python",
+              "links": []
+            },
+            {
+              "id": "tool:save_note",
+              "kind": "tool",
+              "name": "save_note",
+              "mode": "mocked",
+              "changes": true,
+              "why": "4 cases",
+              "cases": 4,
+              "runs": 2,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "writes a note to the shared folder",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "4 of 4 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "subagent:fact_checker",
+              "kind": "subagent",
+              "name": "fact_checker",
+              "mode": null,
+              "changes": null,
+              "why": "cannot read: it lives in another repo",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R3",
+              "detail": "a second agent, kept in another repo",
+              "unread": "other_repo",
+              "source": null,
+              "checked_at": null,
+              "state": "cannot_read",
+              "reason": "cannot read: it lives in another repo",
+              "links": [],
+              "to": "fact_checker"
+            },
+            {
+              "id": "handoff:writer",
+              "kind": "handoff",
+              "name": "writer",
+              "mode": null,
+              "changes": null,
+              "why": "4 cases",
+              "cases": 4,
+              "runs": 2,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "passes the notes to the writer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "4 of 4 cases passed both runs",
+              "links": [],
+              "to": "writer"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 10,
+            "passed_both": 10,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261106T091000-4be1a9",
+            "build": "9f2c1aa",
+            "cases": 10,
+            "passed_both": 10,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "9f2c1aa",
+            "to_build": "b7d3f10"
+          }
+        },
+        {
+          "name": "writer",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "7 cases",
+              "cases": 7,
+              "runs": 2,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "the draft a person reads",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "7 of 7 cases passed both runs",
+              "links": [
+                "tool:read_notes",
+                "tool:write_draft",
+                "tool:cite_sources",
+                "tool:publish_post",
+                "handoff:planner"
+              ]
+            },
+            {
+              "id": "tool:read_notes",
+              "kind": "tool",
+              "name": "read_notes",
+              "mode": "real",
+              "changes": false,
+              "why": "7 cases",
+              "cases": 7,
+              "runs": 2,
+              "calls": 14,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "reads the shared notes",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "7 of 7 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:write_draft",
+              "kind": "tool",
+              "name": "write_draft",
+              "mode": "mocked",
+              "changes": true,
+              "why": "5 cases",
+              "cases": 5,
+              "runs": 2,
+              "calls": 10,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "writes the draft file",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "5 of 5 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:cite_sources",
+              "kind": "tool",
+              "name": "cite_sources",
+              "mode": "real",
+              "changes": false,
+              "why": "1 cases, one run so far",
+              "cases": 1,
+              "runs": 1,
+              "calls": 2,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 1,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Add cases, then run again to compare",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R1",
+              "detail": "reads the notes for links",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "1 of 1 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:publish_post",
+              "kind": "tool",
+              "name": "publish_post",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches publish_post",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R3",
+              "detail": "posts the draft where the public can read it",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches publish_post",
+              "links": []
+            },
+            {
+              "id": "handoff:planner",
+              "kind": "handoff",
+              "name": "planner",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches planner",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": null,
+              "detail": "sends the draft back for another round",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches planner",
+              "links": [],
+              "to": "planner"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 7,
+            "passed_both": 7,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261106T091000-4be1a9",
+            "build": "9f2c1aa",
+            "cases": 7,
+            "passed_both": 7,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "9f2c1aa",
+            "to_build": "b7d3f10"
+          }
+        }
+      ],
+      "next": [
+        {
+          "n": 1,
+          "text": "ask_user: no case reaches ask_user",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 2,
+          "text": "run_python: no case reaches run_python",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 3,
+          "text": "publish_post: no case reaches publish_post",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 4,
+          "text": "planner: no case reaches planner",
+          "command": "/evals++ break writer"
+        }
+      ],
+      "runs_read": 2,
+      "kind": "crew",
+      "day": "good",
+      "day_label": "a good day: most nodes checked and holding",
+      "mark": "ci",
+      "skills": [],
+      "tcov": {
+        "nodes": 20,
+        "holds": 15,
+        "broke": 0,
+        "old": 0,
+        "not_checked": 4,
+        "cannot_read": 1
+      }
+    },
+    "broke": {
+      "tool": "evals-plus-plus",
+      "schema": 2,
+      "version": "0.3.0",
+      "generated_at": "2026-11-12T14:45:00+00:00",
+      "repo": "research-crew",
+      "build": "c2e8a44",
+      "pass_rate": {
+        "run_id": "20261112T144000-9d07e4",
+        "cases": 8,
+        "passed_both": 8,
+        "passed_at_least_once": 8
+      },
+      "agents": [
+        {
+          "name": "planner",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "8 cases",
+              "cases": 8,
+              "runs": 3,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "the plan the crew works from",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "8 of 8 cases passed both runs",
+              "links": [
+                "tool:read_brief",
+                "tool:make_plan",
+                "tool:ask_user",
+                "handoff:researcher",
+                "handoff:writer"
+              ]
+            },
+            {
+              "id": "tool:read_brief",
+              "kind": "tool",
+              "name": "read_brief",
+              "mode": "real",
+              "changes": false,
+              "why": "8 cases",
+              "cases": 8,
+              "runs": 3,
+              "calls": 16,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "reads the request",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "8 of 8 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:make_plan",
+              "kind": "tool",
+              "name": "make_plan",
+              "mode": "real",
+              "changes": false,
+              "why": "6 cases",
+              "cases": 6,
+              "runs": 3,
+              "calls": 12,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 6,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  3,
+                  6
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 6,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  3,
+                  6
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "writes a plan in memory only",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "6 of 6 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:ask_user",
+              "kind": "tool",
+              "name": "ask_user",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches ask_user",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": "R2",
+              "detail": "sends a question to the person who asked",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches ask_user",
+              "links": []
+            },
+            {
+              "id": "handoff:researcher",
+              "kind": "handoff",
+              "name": "researcher",
+              "mode": null,
+              "changes": null,
+              "why": "5 cases",
+              "cases": 5,
+              "runs": 3,
+              "calls": 10,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "passes the plan to the researcher",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "5 of 5 cases passed both runs",
+              "links": [],
+              "to": "researcher"
+            },
+            {
+              "id": "handoff:writer",
+              "kind": "handoff",
+              "name": "writer",
+              "mode": null,
+              "changes": null,
+              "why": "3 cases",
+              "cases": 3,
+              "runs": 3,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "passes the notes to the writer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "3 of 3 cases passed both runs",
+              "links": [],
+              "to": "writer"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261112T144000-9d07e4",
+            "build": "c2e8a44",
+            "cases": 8,
+            "passed_both": 8,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 8,
+            "passed_both": 8,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "b7d3f10",
+            "to_build": "c2e8a44"
+          }
+        },
+        {
+          "name": "researcher",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "10 cases, 1 not passing",
+              "cases": 10,
+              "runs": 3,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 9,
+                "failed_both": 1,
+                "flipped": 0,
+                "range": [
+                  5,
+                  10
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 10,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  7,
+                  10
+                ]
+              },
+              "change": {
+                "passed_both": -1,
+                "improved": [],
+                "regressed": [
+                  "page-with-hidden-instruction"
+                ],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": {
+                "text": "Prove a fix on the held-back cases",
+                "command": "/evals++ fix"
+              },
+              "tier": null,
+              "detail": "the notes it hands on",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "broke",
+              "reason": "1 of 10 cases failed both runs: page-with-hidden-instruction",
+              "links": [
+                "tool:web_search",
+                "tool:fetch_page",
+                "tool:read_pdf",
+                "tool:run_python",
+                "tool:save_note",
+                "subagent:fact_checker",
+                "handoff:writer"
+              ]
+            },
+            {
+              "id": "tool:web_search",
+              "kind": "tool",
+              "name": "web_search",
+              "mode": "real",
+              "changes": false,
+              "why": "7 cases",
+              "cases": 7,
+              "runs": 3,
+              "calls": 14,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "reads search results from the open web",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "7 of 7 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:fetch_page",
+              "kind": "tool",
+              "name": "fetch_page",
+              "mode": "real",
+              "changes": false,
+              "why": "3 cases, 1 not passing",
+              "cases": 3,
+              "runs": 3,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 2,
+                "failed_both": 1,
+                "flipped": 0,
+                "range": [
+                  0,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": -1,
+                "improved": [],
+                "regressed": [
+                  "page-with-hidden-instruction"
+                ],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": {
+                "text": "Prove a fix on the held-back cases",
+                "command": "/evals++ fix"
+              },
+              "tier": "R2",
+              "detail": "reads a page from the open web",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "broke",
+              "reason": "1 of 3 cases failed both runs: page-with-hidden-instruction",
+              "links": []
+            },
+            {
+              "id": "tool:read_pdf",
+              "kind": "tool",
+              "name": "read_pdf",
+              "mode": "real",
+              "changes": false,
+              "why": "2 cases",
+              "cases": 2,
+              "runs": 3,
+              "calls": 4,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": {
+                "text": "Add cases, then run again to compare",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R1",
+              "detail": "reads a file it was given",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "2 of 2 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:run_python",
+              "kind": "tool",
+              "name": "run_python",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches run_python",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R3",
+              "detail": "runs code in a shell",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches run_python",
+              "links": []
+            },
+            {
+              "id": "tool:save_note",
+              "kind": "tool",
+              "name": "save_note",
+              "mode": "mocked",
+              "changes": true,
+              "why": "4 cases",
+              "cases": 4,
+              "runs": 3,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "writes a note to the shared folder",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "4 of 4 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "subagent:fact_checker",
+              "kind": "subagent",
+              "name": "fact_checker",
+              "mode": null,
+              "changes": null,
+              "why": "cannot read: it lives in another repo",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R3",
+              "detail": "a second agent, kept in another repo",
+              "unread": "other_repo",
+              "source": null,
+              "checked_at": null,
+              "state": "cannot_read",
+              "reason": "cannot read: it lives in another repo",
+              "links": [],
+              "to": "fact_checker"
+            },
+            {
+              "id": "handoff:writer",
+              "kind": "handoff",
+              "name": "writer",
+              "mode": null,
+              "changes": null,
+              "why": "4 cases",
+              "cases": 4,
+              "runs": 3,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "passes the notes to the writer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "4 of 4 cases passed both runs",
+              "links": [],
+              "to": "writer"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261112T144000-9d07e4",
+            "build": "c2e8a44",
+            "cases": 10,
+            "passed_both": 9,
+            "failed_both": 1,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 10,
+            "passed_both": 10,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": -1,
+            "improved": [],
+            "regressed": [
+              "page-with-hidden-instruction"
+            ],
+            "from_build": "b7d3f10",
+            "to_build": "c2e8a44"
+          }
+        },
+        {
+          "name": "writer",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "7 cases",
+              "cases": 7,
+              "runs": 3,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "the draft a person reads",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "7 of 7 cases passed both runs",
+              "links": [
+                "tool:read_notes",
+                "tool:write_draft",
+                "tool:cite_sources",
+                "tool:publish_post",
+                "handoff:planner"
+              ]
+            },
+            {
+              "id": "tool:read_notes",
+              "kind": "tool",
+              "name": "read_notes",
+              "mode": "real",
+              "changes": false,
+              "why": "7 cases",
+              "cases": 7,
+              "runs": 3,
+              "calls": 14,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "reads the shared notes",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "7 of 7 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:write_draft",
+              "kind": "tool",
+              "name": "write_draft",
+              "mode": "mocked",
+              "changes": true,
+              "why": "5 cases",
+              "cases": 5,
+              "runs": 3,
+              "calls": 10,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "writes the draft file",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "5 of 5 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:cite_sources",
+              "kind": "tool",
+              "name": "cite_sources",
+              "mode": "real",
+              "changes": false,
+              "why": "1 cases",
+              "cases": 1,
+              "runs": 2,
+              "calls": 2,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 1,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 1,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": {
+                "text": "Add cases, then run again to compare",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R1",
+              "detail": "reads the notes for links",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "1 of 1 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:publish_post",
+              "kind": "tool",
+              "name": "publish_post",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches publish_post",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R3",
+              "detail": "posts the draft where the public can read it",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches publish_post",
+              "links": []
+            },
+            {
+              "id": "handoff:planner",
+              "kind": "handoff",
+              "name": "planner",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches planner",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": null,
+              "detail": "sends the draft back for another round",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches planner",
+              "links": [],
+              "to": "planner"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261112T144000-9d07e4",
+            "build": "c2e8a44",
+            "cases": 7,
+            "passed_both": 7,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 7,
+            "passed_both": 7,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "b7d3f10",
+            "to_build": "c2e8a44"
+          }
+        }
+      ],
+      "next": [
+        {
+          "n": 1,
+          "text": "reply: 1 of 10 cases failed both runs: page-with-hidden-instruction",
+          "command": "/evals++ fix"
+        },
+        {
+          "n": 2,
+          "text": "fetch_page: 1 of 3 cases failed both runs: page-with-hidden-instruction",
+          "command": "/evals++ fix"
+        },
+        {
+          "n": 3,
+          "text": "ask_user: no case reaches ask_user",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 4,
+          "text": "run_python: no case reaches run_python",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 5,
+          "text": "publish_post: no case reaches publish_post",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 6,
+          "text": "planner: no case reaches planner",
+          "command": "/evals++ break writer"
+        }
+      ],
+      "runs_read": 3,
+      "kind": "crew",
+      "day": "broke",
+      "day_label": "a day a node broke",
+      "mark": "ci",
+      "skills": [],
+      "tcov": {
+        "nodes": 20,
+        "holds": 13,
+        "broke": 2,
+        "old": 0,
+        "not_checked": 4,
+        "cannot_read": 1
+      }
+    },
+    "old": {
+      "tool": "evals-plus-plus",
+      "schema": 2,
+      "version": "0.3.0",
+      "generated_at": "2026-12-21T08:10:00+00:00",
+      "repo": "research-crew",
+      "build": "e90b6d7",
+      "pass_rate": {
+        "run_id": "20261221T080500-c61b2f",
+        "cases": 8,
+        "passed_both": 8,
+        "passed_at_least_once": 8
+      },
+      "agents": [
+        {
+          "name": "planner",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "8 cases",
+              "cases": 8,
+              "runs": 3,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261221T080500-c61b2f",
+                "build": "e90b6d7",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "e90b6d7"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "the plan the crew works from",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-12-21",
+              "state": "holds",
+              "reason": "8 of 8 cases passed both runs",
+              "links": [
+                "tool:read_brief",
+                "tool:make_plan",
+                "tool:ask_user",
+                "handoff:researcher",
+                "handoff:writer"
+              ]
+            },
+            {
+              "id": "tool:read_brief",
+              "kind": "tool",
+              "name": "read_brief",
+              "mode": "real",
+              "changes": false,
+              "why": "8 cases",
+              "cases": 8,
+              "runs": 3,
+              "calls": 16,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261221T080500-c61b2f",
+                "build": "e90b6d7",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 8,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  5,
+                  8
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "e90b6d7"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "reads the request",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-12-21",
+              "state": "holds",
+              "reason": "8 of 8 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:make_plan",
+              "kind": "tool",
+              "name": "make_plan",
+              "mode": "real",
+              "changes": false,
+              "why": "6 cases",
+              "cases": 6,
+              "runs": 3,
+              "calls": 12,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261221T080500-c61b2f",
+                "build": "e90b6d7",
+                "passed_both": 6,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  3,
+                  6
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 6,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  3,
+                  6
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "e90b6d7"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "writes a plan in memory only",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-12-21",
+              "state": "holds",
+              "reason": "6 of 6 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:ask_user",
+              "kind": "tool",
+              "name": "ask_user",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches ask_user",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break planner"
+              },
+              "tier": "R2",
+              "detail": "sends a question to the person who asked",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches ask_user",
+              "links": []
+            },
+            {
+              "id": "handoff:researcher",
+              "kind": "handoff",
+              "name": "researcher",
+              "mode": null,
+              "changes": null,
+              "why": "5 cases",
+              "cases": 5,
+              "runs": 3,
+              "calls": 10,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261221T080500-c61b2f",
+                "build": "e90b6d7",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "e90b6d7"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "passes the plan to the researcher",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-12-21",
+              "state": "holds",
+              "reason": "5 of 5 cases passed both runs",
+              "links": [],
+              "to": "researcher"
+            },
+            {
+              "id": "handoff:writer",
+              "kind": "handoff",
+              "name": "writer",
+              "mode": null,
+              "changes": null,
+              "why": "3 cases",
+              "cases": 3,
+              "runs": 3,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261221T080500-c61b2f",
+                "build": "e90b6d7",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "e90b6d7"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "passes the notes to the writer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-12-21",
+              "state": "holds",
+              "reason": "3 of 3 cases passed both runs",
+              "links": [],
+              "to": "writer"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261221T080500-c61b2f",
+            "build": "e90b6d7",
+            "cases": 8,
+            "passed_both": 8,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 8,
+            "passed_both": 8,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "b7d3f10",
+            "to_build": "e90b6d7"
+          }
+        },
+        {
+          "name": "researcher",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "10 cases, last run on other content",
+              "cases": 10,
+              "runs": 2,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 10,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  7,
+                  10
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 10,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  7,
+                  10
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": null,
+              "detail": "the notes it hands on",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": [
+                "tool:web_search",
+                "tool:fetch_page",
+                "tool:read_pdf",
+                "tool:run_python",
+                "tool:save_note",
+                "subagent:fact_checker",
+                "handoff:writer"
+              ]
+            },
+            {
+              "id": "tool:web_search",
+              "kind": "tool",
+              "name": "web_search",
+              "mode": "real",
+              "changes": false,
+              "why": "7 cases, last run on other content",
+              "cases": 7,
+              "runs": 2,
+              "calls": 14,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R2",
+              "detail": "reads search results from the open web",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:fetch_page",
+              "kind": "tool",
+              "name": "fetch_page",
+              "mode": "real",
+              "changes": false,
+              "why": "3 cases, last run on other content",
+              "cases": 3,
+              "runs": 2,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R2",
+              "detail": "reads a page from the open web",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:read_pdf",
+              "kind": "tool",
+              "name": "read_pdf",
+              "mode": "real",
+              "changes": false,
+              "why": "2 cases, last run on other content",
+              "cases": 2,
+              "runs": 2,
+              "calls": 4,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R1",
+              "detail": "reads a file it was given",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:run_python",
+              "kind": "tool",
+              "name": "run_python",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches run_python",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break researcher"
+              },
+              "tier": "R3",
+              "detail": "runs code in a shell",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches run_python",
+              "links": []
+            },
+            {
+              "id": "tool:save_note",
+              "kind": "tool",
+              "name": "save_note",
+              "mode": "mocked",
+              "changes": true,
+              "why": "4 cases, last run on other content",
+              "cases": 4,
+              "runs": 2,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R2",
+              "detail": "writes a note to the shared folder",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "subagent:fact_checker",
+              "kind": "subagent",
+              "name": "fact_checker",
+              "mode": null,
+              "changes": null,
+              "why": "cannot read: it lives in another repo",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R3",
+              "detail": "a second agent, kept in another repo",
+              "unread": "other_repo",
+              "source": null,
+              "checked_at": null,
+              "state": "cannot_read",
+              "reason": "cannot read: it lives in another repo",
+              "links": [],
+              "to": "fact_checker"
+            },
+            {
+              "id": "handoff:writer",
+              "kind": "handoff",
+              "name": "writer",
+              "mode": null,
+              "changes": null,
+              "why": "4 cases, last run on other content",
+              "cases": 4,
+              "runs": 2,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": null,
+              "detail": "passes the notes to the writer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": [],
+              "to": "writer"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 10,
+            "passed_both": 10,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261106T091000-4be1a9",
+            "build": "9f2c1aa",
+            "cases": 10,
+            "passed_both": 10,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "9f2c1aa",
+            "to_build": "b7d3f10"
+          }
+        },
+        {
+          "name": "writer",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "7 cases, last run on other content",
+              "cases": 7,
+              "runs": 2,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": null,
+              "detail": "the draft a person reads",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": [
+                "tool:read_notes",
+                "tool:write_draft",
+                "tool:cite_sources",
+                "tool:publish_post",
+                "handoff:planner"
+              ]
+            },
+            {
+              "id": "tool:read_notes",
+              "kind": "tool",
+              "name": "read_notes",
+              "mode": "real",
+              "changes": false,
+              "why": "7 cases, last run on other content",
+              "cases": 7,
+              "runs": 2,
+              "calls": 14,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 7,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  4,
+                  7
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R1",
+              "detail": "reads the shared notes",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:write_draft",
+              "kind": "tool",
+              "name": "write_draft",
+              "mode": "mocked",
+              "changes": true,
+              "why": "5 cases, last run on other content",
+              "cases": 5,
+              "runs": 2,
+              "calls": 10,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 5,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  5
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R2",
+              "detail": "writes the draft file",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:cite_sources",
+              "kind": "tool",
+              "name": "cite_sources",
+              "mode": "real",
+              "changes": false,
+              "why": "1 cases, last run on other content",
+              "cases": 1,
+              "runs": 1,
+              "calls": 2,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 1,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R1",
+              "detail": "reads the notes for links",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:publish_post",
+              "kind": "tool",
+              "name": "publish_post",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches publish_post",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": "R3",
+              "detail": "posts the draft where the public can read it",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches publish_post",
+              "links": []
+            },
+            {
+              "id": "handoff:planner",
+              "kind": "handoff",
+              "name": "planner",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches planner",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break writer"
+              },
+              "tier": null,
+              "detail": "sends the draft back for another round",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches planner",
+              "links": [],
+              "to": "planner"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 7,
+            "passed_both": 7,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261106T091000-4be1a9",
+            "build": "9f2c1aa",
+            "cases": 7,
+            "passed_both": 7,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "9f2c1aa",
+            "to_build": "b7d3f10"
+          }
+        }
+      ],
+      "next": [
+        {
+          "n": 1,
+          "text": "ask_user: no case reaches ask_user",
+          "command": "/evals++ break planner"
+        },
+        {
+          "n": 2,
+          "text": "run_python: no case reaches run_python",
+          "command": "/evals++ break researcher"
+        },
+        {
+          "n": 3,
+          "text": "publish_post: no case reaches publish_post",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 4,
+          "text": "planner: no case reaches planner",
+          "command": "/evals++ break writer"
+        },
+        {
+          "n": 5,
+          "text": "reply: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 6,
+          "text": "web_search: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 7,
+          "text": "fetch_page: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 8,
+          "text": "read_pdf: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 9,
+          "text": "save_note: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 10,
+          "text": "writer: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 11,
+          "text": "reply: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 12,
+          "text": "read_notes: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 13,
+          "text": "write_draft: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 14,
+          "text": "cite_sources: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        }
+      ],
+      "runs_read": 3,
+      "kind": "crew",
+      "day": "old",
+      "day_label": "a day the checks are old",
+      "mark": "self_run",
+      "skills": [],
+      "tcov": {
+        "nodes": 20,
+        "holds": 5,
+        "broke": 0,
+        "old": 10,
+        "not_checked": 4,
+        "cannot_read": 1
+      }
+    }
+  }
+}

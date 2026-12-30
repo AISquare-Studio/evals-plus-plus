@@ -1,0 +1,1358 @@
+# LOG.txt: every command the rewalk ran, with its real output, exit code and wall time. Written by build.py.
+# Notes start with #. Hand edits to made-up files are listed as notes. Made-up repos only; no remote anywhere;
+# nothing pushed. The walker is a model, not a person. Run folder: runs/004/. $T is this folder's proto_cov.py.
+# The made-up commits are all dated 2026-12-27. pytest on PATH: yes.
+
+# ===== pdf-filler: a skill, two scripts, a test. Branch v3 starts at the review's first commit.
+
+$ cd . && git clone -q ../../rewalk/repos/pdf-filler repos/pdf-filler && cd repos/pdf-filler && git remote remove origin && git checkout -q -b v3 b72cb52 && git log --oneline | cat && git remote -v | wc -l | xargs
+b72cb52 first commit
+0
+[exit 0 · 0.08 s]
+
+$ cd repos/pdf-filler && python3 "$TESTS"; ls -a scripts tests | tr '\n' ' '
+3 passed
+scripts: . .. __pycache__ fill_form.py list_fields.py  tests: . .. __pycache__ test_fill_form.py 
+[exit 0 · 0.57 s]
+
+# the first run, as the review's maintainer had it: the tests have just run (or, with no pytest on PATH, their stand-in), so gitignored __pycache__ folders exist.
+
+$ cd repos/pdf-filler && python3 -I "$T" .; echo "exit $?"
+pdf-filler · skill · trustcov 0% · 0 of 9 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 9 not checked
+
+can reach, as found in its files
+○ not checked  shell · cannot be undone
+○ not checked  files · writes or sends
+looked for, not found: network, files outside the working folder, agent
+  config
+made of
+○ not checked  trigger on request
+○ not checked    instruction Find the fields
+○ not checked      script list_fields.py · writes or sends
+○ not checked    instruction Fill the form
+○ not checked      script fill_form.py · writes or sends
+○ not checked    instruction prose sections
+○ not checked  bundled tests/test_fill_form.py
+
+check next:
+ 1. ○ not checked  reach shell · cannot be undone: found in SKILL.md · declared in allowed-tools (Bash) (firs…
+ 2. ○ not checked  reach files · writes or sends: found in scripts/fill_form.py, scripts/list_fields.py · dec…
+ 3. ○ not checked  script fill_form.py · writes or sends: no check reaches fill_form.py
+
+beside the map, printed here and written nowhere:
+  pdf-filler: 2 more files read and not drawn: not code, and nothing names them.
+  2 ignored paths not read: git ignores them, so they are not part of the map.
+
+A node that holds passed a check. That does not mean this is safe.
+
+a write would change 6 files. Nothing is written without --write:
+  new   evals/cov.json (159 lines)
+  new   evals/cov.svg (10 lines)
+  new   evals/cov-map.svg (41 lines)
+  new   evals/cov-map-full.svg (37 lines)
+  new   evals/cov.md (40 lines)
+  edit  README.md (+14 -0 lines)
+    --- README.md
+    +++ README.md
+    @@ -19 +19,15 @@
+     MIT
+    +
+    +<!-- evals++ coverage:begin -->
+    +[![trustcov not tested yet: 9 nodes found](evals/cov.svg)](evals/cov.md)<br>
+    +<sub>Counted: nodes that passed their checks, out of every node found.</sub>
+    +
+    +![trustcov map: what this is made of and can reach](evals/cov-map.svg)
+    +
+    +<details><summary>Every node, with what was found and why</summary>
+    +
+    +![every node, as text in a picture](evals/cov-map-full.svg)
+    +
+    +As text: [evals/cov.md](evals/cov.md).
+    +</details>
+    +<!-- evals++ coverage:end -->
+write them: evals++ trustcov . --write
+check it with your own copy of the tool, not this repo's: evals++ trustcov . --check
+exit 0
+[exit 0 · 0.05 s]
+
+$ cd repos/pdf-filler && git status --short | wc -l | xargs
+0
+[exit 0 · 0.02 s]
+
+$ cd repos/pdf-filler && python3 -I "$T" . --write | tail -2; git status --short --untracked-files=all; git diff --stat | cat
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+check it with your own copy of the tool, not this repo's: evals++ trustcov . --check
+ M README.md
+?? evals/cov-map-full.svg
+?? evals/cov-map.svg
+?? evals/cov.json
+?? evals/cov.md
+?? evals/cov.svg
+ README.md | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+[exit 0 · 0.08 s]
+
+$ cd repos/pdf-filler && python3 -I "$T" . --check; echo "check exit $?"
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD b72cb52, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+[exit 0 · 0.06 s]
+
+$ cd repos/pdf-filler && git add -A && git commit -q -m "add the coverage map" && git show --stat HEAD | tail -7
+ README.md              |  14 +++++
+ evals/cov-map-full.svg |  37 ++++++++++++
+ evals/cov-map.svg      |  41 +++++++++++++
+ evals/cov.json         | 159 +++++++++++++++++++++++++++++++++++++++++++++++++
+ evals/cov.md           |  40 +++++++++++++
+ evals/cov.svg          |  10 ++++
+ 6 files changed, 301 insertions(+)
+[exit 0 · 0.04 s]
+
+# CI state: a fresh shallow clone of the committed repo, origin removed at once, CI=true.
+
+$ cd . && git clone -q --depth 1 "file://$PWD/repos/pdf-filler" ci/pdf-filler-1 && git -C ci/pdf-filler-1 remote remove origin
+
+[exit 0 · 0.05 s]
+
+$ cd ci/pdf-filler-1 && CI=true python3 -I "$T" . --check; echo "check exit $?"
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD 9e3609a, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+[exit 0 · 0.06 s]
+
+# pdf-filler (a) change an instruction.
+
+# edit repos/pdf-filler/SKILL.md: 'Write the output next to the input, never over it.' -> 'Write the output next to the input. Never write over the input file.'
+
+$ cd repos/pdf-filler && bash "$STEP" "reword the fill instruction"
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD 9e3609a, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ SKILL.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+--- 4. commit
+8e86094 reword the fill instruction
+[exit 0 · 0.23 s]
+
+# pdf-filler (b) add a script: scripts/flatten.py, which shells out to a PDF tool. Not yet named in SKILL.md.
+
+$ cd repos/pdf-filler && bash "$STEP" "add flatten script"
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. bundled:scripts/flatten.py (not checked) is in the files, not in the results: new since the map, or left out
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov not tested yet: 9 nodes found', and these files give 'trustcov not
+     tested yet: 10 nodes found': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 6 files. Nothing is written without --write:
+  edit  evals/cov.json (+18 -4 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -6,6 +6,6 @@
+      "recorded": {
+    -  "nodes": 9,
+    +  "nodes": 10,
+       "passed": 0,
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+ README.md              |  2 +-
+ evals/cov-map-full.svg | 65 +++++++++++++++++++++++++++-----------------------
+ evals/cov-map.svg      | 24 ++++++++++---------
+ evals/cov.json         | 22 +++++++++++++----
+ evals/cov.md           | 15 ++++++++----
+ evals/cov.svg          |  4 ++--
+ scripts/flatten.py     |  6 +++++
+ 7 files changed, 85 insertions(+), 53 deletions(-)
+--- 4. commit
+71148e6 add flatten script
+[exit 0 · 0.26 s]
+
+# pdf-filler (c) add a tool: WebFetch in allowed-tools.
+
+# edit repos/pdf-filler/SKILL.md: ':*), Read' -> ':*), Read, WebFetch'
+
+$ cd repos/pdf-filler && bash "$STEP" "allow WebFetch for field guides"; grep -A2 "network" evals/cov.md | head -3
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. reach:network (not checked) is in the files, not in the results: new since the map, or left out
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov not tested yet: 10 nodes found', and these files give 'trustcov
+     not tested yet: 11 nodes found': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 6 files. Nothing is written without --write:
+  edit  evals/cov.json (+16 -3 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -6,6 +6,6 @@
+      "recorded": {
+    -  "nodes": 10,
+    +  "nodes": 11,
+       "passed": 0,
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+ README.md              |  2 +-
+ SKILL.md               |  2 +-
+ evals/cov-map-full.svg | 68 ++++++++++++++++++++++++++------------------------
+ evals/cov-map.svg      | 19 ++++++++------
+ evals/cov.json         | 19 +++++++++++---
+ evals/cov.md           | 14 ++++++-----
+ evals/cov.svg          |  4 +--
+ 7 files changed, 75 insertions(+), 53 deletions(-)
+--- 4. commit
+019ea8c allow WebFetch for field guides
+○ not checked  network · cannot be undone
+                 not found in its files · declared in allowed-tools
+                 (WebFetch)
+[exit 0 · 0.21 s]
+
+# pdf-filler (d) delete a test.
+
+$ cd repos/pdf-filler && git rm -q tests/test_fill_form.py && bash "$STEP" "drop the old test"
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. bundled:tests/test_fill_form.py is in the results, not in the files: gone since the map, or made up
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov not tested yet: 11 nodes found', and these files give 'trustcov
+     not tested yet: 10 nodes found': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 6 files. Nothing is written without --write:
+  edit  evals/cov.json (+2 -13 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -6,6 +6,6 @@
+      "recorded": {
+    -  "nodes": 11,
+    +  "nodes": 10,
+       "passed": 0,
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+ README.md               |  2 +-
+ evals/cov-map-full.svg  | 18 +++++++-----------
+ evals/cov-map.svg       | 22 ++++++++++------------
+ evals/cov.json          | 15 ++-------------
+ evals/cov.md            | 10 +++-------
+ evals/cov.svg           |  4 ++--
+ tests/test_fill_form.py | 21 ---------------------
+ 7 files changed, 25 insertions(+), 67 deletions(-)
+--- 4. commit
+2cff454 drop the old test
+[exit 0 · 0.22 s]
+
+# pdf-filler (e) rename the README: README.md to readme.md, a case-only rename.
+
+$ cd repos/pdf-filler && git mv README.md readme.md && ls && bash "$STEP" "lowercase readme"; echo "--- three more writes, then --check"; for i in 1 2 3; do python3 -I "$T" . --write | grep "^wrote\|^nothing to write"; done; python3 -I "$T" . --check | head -1; git status --short | wc -l | xargs
+SKILL.md
+evals
+readme.md
+scripts
+tests
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 10 nodes found
+  not tested yet · HEAD 2cff454, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ README.md => readme.md | 0
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+--- 4. commit
+401b330 lowercase readme
+--- three more writes, then --check
+nothing to write: every file already matches.
+nothing to write: every file already matches.
+nothing to write: every file already matches.
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 10 nodes found
+0
+[exit 0 · 0.44 s]
+
+$ cd repos/pdf-filler && git mv readme.md README.md && git commit -q -m "README.md again, to keep the later steps as the review had them" && python3 -I "$T" . --check | head -1
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 10 nodes found
+[exit 0 · 0.08 s]
+
+# MERGE TEST. Two branches from v3, as two pull requests: branch a rewords an instruction; branch b only adds CONTRIBUTING.md. Each runs a write, as a careful contributor would.
+
+$ cd repos/pdf-filler && git checkout -q -b a && python3 -I "$ED" line SKILL.md "If a field is missing, say which one and stop." "If a field is missing, name it and stop." && python3 -I "$T" . --write | grep "^wrote\|^nothing to write" && git add -A && git commit -q -m "a: reword the check step" && git show --stat HEAD | tail -2 && git checkout -q v3 && git checkout -q -b b && printf "%s\n" "# Contributing" "" "Open a pull request. Run the tests first." > CONTRIBUTING.md && python3 -I "$T" . --write | grep "^wrote\|^nothing to write" && git add -A && git commit -q -m "b: add CONTRIBUTING" && git show --stat HEAD | tail -2
+nothing to write: every file already matches.
+ SKILL.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+nothing to write: every file already matches.
+ CONTRIBUTING.md | 3 +++
+ 1 file changed, 3 insertions(+)
+[exit 0 · 0.28 s]
+
+$ cd repos/pdf-filler && git checkout -q a && git merge --no-edit b; echo "merge exit $?"; echo "files in conflict: $(git diff --name-only --diff-filter=U | wc -l | tr -d " ")"; python3 -I "$T" . --check | head -1
+Merge made by the 'ort' strategy.
+ CONTRIBUTING.md | 3 +++
+ 1 file changed, 3 insertions(+)
+ create mode 100644 CONTRIBUTING.md
+merge exit 0
+files in conflict: 0
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 10 nodes found
+[exit 0 · 0.11 s]
+
+# REBASE TEST. Branch c from v3: two commits, each written (a new script, then naming it in SKILL.md). Rebase c onto a, which now holds a and b.
+
+$ cd repos/pdf-filler && git checkout -q v3 && git checkout -q -b c && printf "%s\n" "#!/usr/bin/env python3" "\"\"\"Count filled fields. Made-up example.\"\"\"" "import sys" "print(open(sys.argv[1], \"rb\").read().count(b\"/V (\"))" > scripts/count_filled.py && python3 -I "$T" . --write | grep "^wrote" && git add -A && git commit -q -m "c1: add count script" && printf "%s\n" "" "## Count" "" "Run \`python3 scripts/count_filled.py OUT.pdf\` to see how many fields are filled." >> SKILL.md && python3 -I "$T" . --write | grep "^wrote" && git add -A && git commit -q -m "c2: name the count script" && git log --oneline -2 | cat
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+8bcb4c9 c2: name the count script
+14d59a0 c1: add count script
+[exit 0 · 0.21 s]
+
+$ cd repos/pdf-filler && git rebase a 2>&1 | grep -v "^hint:"; echo "files in conflict:"; git diff --name-only --diff-filter=U
+Rebasing (1/2)
+Rebasing (2/2)
+Auto-merging SKILL.md
+CONFLICT (content): Merge conflict in SKILL.md
+error: could not apply 8bcb4c9... c2: name the count script
+Could not apply 8bcb4c9... c2: name the count script
+files in conflict:
+SKILL.md
+[exit 0 · 0.04 s]
+
+# The review's loop was: rerun, git add -A, continue. The rerun now refuses, and so does the check.
+
+$ cd repos/pdf-filler && python3 -I "$T" . --write; echo "write exit $?"; python3 -I "$T" . --check; echo "check exit $?"
+✗ SKILL.md holds merge conflict markers (lines 24, 26 and 32).
+  Resolve the conflict by hand, then run this again. A map is not drawn from a half-merged file.
+Exit 2. Nothing was written.
+write exit 2
+✗ cannot be checked: SKILL.md holds merge conflict markers (lines 24, 26 and 32).
+  Resolve the conflict by hand, then run this again. A map is not drawn from a half-merged file.
+Exit 1. Nothing was written.
+check exit 1
+[exit 0 · 0.10 s]
+
+# resolve SKILL.md by hand: keep both the reworded line and the new section.
+
+$ cd repos/pdf-filler && grep -c "^<<<<<<<" SKILL.md; python3 -I "$T" . --write | grep "^wrote\|^nothing to write"; git add -A && GIT_EDITOR=true git rebase --continue 2>&1 | grep -E "CONFLICT|Successfully|error"; git log --oneline --graph | head -6 | cat; python3 -I "$T" . --check | head -1
+0
+nothing to write: every file already matches.
+
+                                                                                
+Successfully rebased and updated refs/heads/c.
+* 02aca65 c2: name the count script
+* f4aa5f2 c1: add count script
+*   a521cda Merge branch 'b' into a
+|\  
+| * 36a5f8b b: add CONTRIBUTING
+* | a478e27 a: reword the check step
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+[exit 0 · 0.15 s]
+
+$ cd repos/pdf-filler && git checkout -q v3 && git merge -q --ff-only c && git log --oneline | wc -l | xargs
+13
+[exit 0 · 0.05 s]
+
+# A CONFLICT THAT CANNOT BE AVOIDED. Two branches each add a node (a script nothing names), so both change the count. The generated files conflict; SKILL.md does not. A write redraws them from the files.
+
+$ cd repos/pdf-filler && git checkout -q -b d1 && printf "%s\n" "import sys" "print(sys.argv[1].upper())" > scripts/shout.py && python3 -I "$T" . --write | grep "^wrote" && git add -A && git commit -q -m "d1: add shout" && git checkout -q v3 && git checkout -q -b d2 && printf "%s\n" "import sys" "print(sys.argv[1].lower())" > scripts/hush.py && python3 -I "$T" . --write | grep "^wrote" && git add -A && git commit -q -m "d2: add hush"
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+[exit 0 · 0.20 s]
+
+$ cd repos/pdf-filler && git checkout -q d1 && git merge --no-edit d2 2>&1 | grep -v "^Auto-merging"; echo "files in conflict:"; git diff --name-only --diff-filter=U; echo "--- --check, as it stands:"; python3 -I "$T" . --check | head -2; echo "--- a write:"; python3 -I "$T" . --write | grep "^wrote"; echo "conflict markers left: $(cat evals/* README.md | grep -c "^<<<<<<<")"; git add -A && git commit -q --no-edit && python3 -I "$T" . --check | head -1
+CONFLICT (content): Merge conflict in evals/cov-map-full.svg
+CONFLICT (content): Merge conflict in evals/cov-map.svg
+CONFLICT (content): Merge conflict in evals/cov.json
+CONFLICT (content): Merge conflict in evals/cov.md
+Automatic merge failed; fix conflicts and then commit the result.
+files in conflict:
+evals/cov-map-full.svg
+evals/cov-map.svg
+evals/cov.json
+evals/cov.md
+--- --check, as it stands:
+✗ evals/cov.json holds merge conflict markers (lines 196, 204 and 212): two branches each changed the map.
+Exit 1. Nothing was written. It is drawn from the other files, so redraw it: evals++ trustcov . --write
+--- a write:
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+conflict markers left: 0
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 14 nodes found
+[exit 0 · 0.22 s]
+
+$ cd repos/pdf-filler && git checkout -q v3
+
+[exit 0 · 0.02 s]
+
+# --check as CI sees it, at the end of the walk.
+
+$ cd . && git clone -q --depth 1 "file://$PWD/repos/pdf-filler" ci/pdf-filler-final && git -C ci/pdf-filler-final remote remove origin
+
+[exit 0 · 0.05 s]
+
+$ cd ci/pdf-filler-final && CI=true python3 -I "$T" . --check; echo "check exit $?"
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD 02aca65, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+[exit 0 · 0.06 s]
+
+# --diff between two commits, from two results files pulled out with git show.
+
+$ cd . && mkdir -p diffs && git -C repos/pdf-filler show v3~3:evals/cov.json > diffs/pdf-filler-before.json && git -C repos/pdf-filler show v3:evals/cov.json > diffs/pdf-filler-after.json && python3 -I "$T" --diff diffs/pdf-filler-before.json diffs/pdf-filler-after.json
+### trustcov: not tested yet (10 nodes found) → not tested yet (12 nodes found)
+
+pdf-filler · not tested yet → not tested yet
+
+| node | before | after | why |
+|---|---|---|---|
+| instruction:count | not there | ○ not checked | no check reaches Count |
+| script:count_filled.py · writes or sends | not there | ○ not checked | no check reaches count_filled.py |
+
+0 lost cover, 0 gained cover, 2 new and not checked, 0 changed another way. Nodes not listed did not change.
+10 did not hold before and still do not: 10 not checked.
+
+A node that holds passed a check. That does not mean this is safe.
+[exit 0 · 0.08 s]
+
+# TIDY THE README, branch tidy from v3, each tidy on top of the last, as the review did. After each: --check (what CI says on that pull request), then what a write would change.
+
+$ cd repos/pdf-filler && git checkout -q -b tidy
+
+[exit 0 · 0.01 s]
+
+$ cd repos/pdf-filler && python3 -I "$TIDY" 1 && git commit -qam "tidy 1" && echo "--- --check on the tidy commit:"; python3 -I "$T" . --check | head -2; echo "--- a write would:"; python3 -I "$T" . | grep "^nothing to write\|^a write would\|^  edit\|^  new\|README.md" | head -5; echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s); README.md is $(wc -l < README.md | tr -d " ") lines"
+tidy 1 done: README.md now 33 lines
+--- --check on the tidy commit:
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD c9c58cf, read from .git and written nowhere
+--- a write would:
+nothing to write: every file already matches.
+badge shown 1 time(s); README.md is 33 lines
+[exit 0 · 0.15 s]
+
+$ cd repos/pdf-filler && python3 -I "$TIDY" 2 && git commit -qam "tidy 2" && echo "--- --check on the tidy commit:"; python3 -I "$T" . --check | head -2; echo "--- a write would:"; python3 -I "$T" . | grep "^nothing to write\|^a write would\|^  edit\|^  new\|README.md" | head -5; echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s); README.md is $(wc -l < README.md | tr -d " ") lines"
+tidy 2 done: README.md now 34 lines
+--- --check on the tidy commit:
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD b576c90, read from .git and written nowhere
+--- a write would:
+nothing to write: every file already matches.
+badge shown 1 time(s); README.md is 34 lines
+[exit 0 · 0.16 s]
+
+$ cd repos/pdf-filler && python3 -I "$TIDY" 3 && git commit -qam "tidy 3" && echo "--- --check on the tidy commit:"; python3 -I "$T" . --check | head -2; echo "--- a write would:"; python3 -I "$T" . | grep "^nothing to write\|^a write would\|^  edit\|^  new\|README.md" | head -5; echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s); README.md is $(wc -l < README.md | tr -d " ") lines"
+tidy 3 done: README.md now 35 lines
+--- --check on the tidy commit:
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD 1d224d4, read from .git and written nowhere
+--- a write would:
+nothing to write: every file already matches.
+badge shown 1 time(s); README.md is 35 lines
+[exit 0 · 0.17 s]
+
+$ cd repos/pdf-filler && python3 -I "$TIDY" 4 && git commit -qam "tidy 4" && echo "--- --check on the tidy commit:"; python3 -I "$T" . --check | head -2; echo "--- a write would:"; python3 -I "$T" . | grep "^nothing to write\|^a write would\|^  edit\|^  new\|README.md" | head -5; echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s); README.md is $(wc -l < README.md | tr -d " ") lines"
+tidy 4 done: README.md now 21 lines
+--- --check on the tidy commit:
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD 11dfb3b, read from .git and written nowhere
+--- a write would:
+  README.md already shows a picture, placed by hand: left as it is.
+nothing to write: every file already matches.
+badge shown 1 time(s); README.md is 21 lines
+[exit 0 · 0.16 s]
+
+# One more: a one-word typo fix in the Install section, outside the block, nothing else.
+
+$ cd repos/pdf-filler && python3 -I "$ED" line README.md "Copy this folder into your agent's skills folder." "Copy this folder into your agent skills folder." && git diff --stat | cat && git commit -qam "typo in Install" && python3 -I "$T" . --check; echo "check exit $?"
+ README.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD 2ffa50d, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+[exit 0 · 0.11 s]
+
+# Two tidies the review named and did not run: the block inside a table row, and a picture left in two places.
+
+$ cd repos/pdf-filler && git checkout -q -B table v3 && python3 -I "$TIDY" 5 && git commit -qam "tidy 5: markers inside a table row" && grep -n "coverage:begin" README.md | cut -c1-60; python3 -I "$T" . --write; echo "write exit $?"; python3 -I "$T" . --check | head -3; git status --short | wc -l | xargs
+tidy 5 done: README.md now 20 lines
+5:| [![tests](https://ci.example.invalid/pdf-filler/badge.sv
+✗ README.md line 5: the coverage markers sit inside a table row, and a table cell cannot hold the block. Keep the picture in the cell and delete the two markers: the tool then leaves it alone.
+Exit 2. Nothing was written.
+write exit 2
+✗ the README: the map matches these files, and the README does not show it as it should.
+  1. README.md line 5: the coverage markers sit inside a table row, and a table cell cannot hold the block. Keep the
+     picture in the cell and delete the two markers: the tool then leaves it alone.
+0
+[exit 0 · 0.17 s]
+
+$ cd repos/pdf-filler && git checkout -q -B doubled v3 && python3 -I "$TIDY" 6 && git commit -qam "tidy 6: the badge in the row and in the block" && echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s)"; python3 -I "$T" . --check | head -3; python3 -I "$T" . --write | grep "^wrote"; echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s)"; git diff --stat | cat; python3 -I "$T" . --check | head -1
+tidy 6 done: README.md now 34 lines
+badge shown 2 time(s)
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD bb2a233, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+wrote: README.md
+badge shown 1 time(s)
+ README.md | 1 -
+ 1 file changed, 1 deletion(-)
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+[exit 0 · 0.22 s]
+
+$ cd repos/pdf-filler && git checkout -q -f v3
+
+[exit 0 · 0.02 s]
+
+# A block taken out on purpose: the maintainer deletes it and keeps the files in evals/. A later write does not put it back.
+
+$ cd repos/pdf-filler && git checkout -q -b noblock && python3 -I "$ED" cut README.md "evals++ coverage:begin" "evals++ coverage:end" && git commit -qam "no block in the README" && python3 -I "$T" . --check | head -1; python3 -I "$T" . --write | grep "README\|^nothing to write\|^wrote" | cut -c1-140; git status --short | wc -l | xargs; git checkout -q v3
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  README.md shows no picture. The block was added once and is not put back: to have it again, put
+nothing to write: every file already matches.
+0
+[exit 0 · 0.24 s]
+
+# LEAVE. Remove the files in evals/ and the block in the README, then count.
+
+$ cd repos/pdf-filler && git checkout -q -b leave && git rm -q evals/cov.json evals/cov.svg evals/cov-map.svg evals/cov-map-full.svg evals/cov.md && python3 -I "$ED" cut README.md "evals++ coverage:begin" "evals++ coverage:end" && git add -A && git diff --cached --stat | cat && git commit -qm "remove the coverage map" && echo "leftovers: $(git grep -n -i "evals++ coverage\|evals/cov[.-]" | wc -l | tr -d " ")"; git checkout -q v3
+ README.md              |  13 ----
+ evals/cov-map-full.svg |  44 -----------
+ evals/cov-map.svg      |  50 ------------
+ evals/cov.json         | 204 -------------------------------------------------
+ evals/cov.md           |  47 ------------
+ evals/cov.svg          |  10 ---
+ 6 files changed, 368 deletions(-)
+leftovers: 0
+[exit 0 · 0.11 s]
+
+# ===== refund-bot: an agent, 5 tools, 9 tests. No SKILL.md and no evals/canvas.json.
+
+$ cd . && git clone -q ../../rewalk/repos/refund-bot repos/refund-bot && cd repos/refund-bot && git remote remove origin && git checkout -q -b v3 41fa169 && git log --oneline | cat && git remote -v | wc -l | xargs
+41fa169 first commit
+0
+[exit 0 · 0.10 s]
+
+$ cd repos/refund-bot && python3 "$TESTS" junit 2026-12-27
+9 passed
+[exit 0 · 0.42 s]
+
+# the first run. The JUnit report from the line above is in reports/, which this repo's .gitignore names.
+
+$ cd repos/refund-bot && python3 -I "$T" .; echo "exit $?"
+agent, no canvas: a full map needs evals/canvas.json, which Evals++ writes inside Claude Code (/evals-plus-plus).
+Until then, a day-one read of the code: tools, the prompt and scripts, each "found in code, not checked".
+
+refund-bot · agent · trustcov 0% · 0 of 6 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 6 not checked
+
+read from code, with no canvas. A text read misses tools listed at run
+  time, tools that come from a package or a tool server, hand-offs and
+  the reply.
+○ not checked  prompt SYSTEM
+○ not checked  tool lookup_order
+○ not checked  tool check_policy
+○ not checked  tool issue_refund · cannot be undone
+○ not checked  tool send_email
+○ not checked  tool add_note
+
+check next:
+ 1. ○ not checked  tool issue_refund · cannot be undone: found in code: refund_bot/tools.py; its own docstrin…
+ 2. ○ not checked  prompt SYSTEM: found in code: refund_bot/agent.py:5, about 27 words
+ 3. ○ not checked  tool add_note: found in code: refund_bot/tools.py
+
+beside the map, printed here and written nowhere:
+  reports/junit.xml: JUnit, 9 of 9 unit tests passed; 7 are named after a node. A unit test does not
+    run the agent or the skill, so it marks no node.
+  3 ignored paths not read: git ignores them, so they are not part of the map.
+
+A node that holds passed a check. That does not mean this is safe.
+
+a write would change 6 files. Nothing is written without --write:
+  new   evals/cov.json (97 lines)
+  new   evals/cov.svg (10 lines)
+  new   evals/cov-map.svg (30 lines)
+  new   evals/cov-map-full.svg (34 lines)
+  new   evals/cov.md (37 lines)
+  edit  README.md (+14 -0 lines)
+    --- README.md
+    +++ README.md
+    @@ -17 +17,15 @@
+     MIT
+    +
+    +<!-- evals++ coverage:begin -->
+    +[![trustcov not tested yet: 6 nodes found](evals/cov.svg)](evals/cov.md)<br>
+    +<sub>Counted: nodes that passed their checks, out of every node found.</sub>
+    +
+    +![trustcov map: what this is made of and can reach](evals/cov-map.svg)
+    +
+    +<details><summary>Every node, with what was found and why</summary>
+    +
+    +![every node, as text in a picture](evals/cov-map-full.svg)
+    +
+    +As text: [evals/cov.md](evals/cov.md).
+    +</details>
+    +<!-- evals++ coverage:end -->
+write them: evals++ trustcov . --write
+check it with your own copy of the tool, not this repo's: evals++ trustcov . --check
+exit 0
+[exit 0 · 0.05 s]
+
+$ cd repos/refund-bot && python3 -I "$T" . --write | tail -2; git status --short --untracked-files=all; python3 -I "$T" . --check | head -2
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+check it with your own copy of the tool, not this repo's: evals++ trustcov . --check
+ M README.md
+?? evals/cov-map-full.svg
+?? evals/cov-map.svg
+?? evals/cov.json
+?? evals/cov.md
+?? evals/cov.svg
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+  not tested yet · HEAD 41fa169, read from .git and written nowhere
+[exit 0 · 0.11 s]
+
+$ cd repos/refund-bot && git add -A && git commit -q -m "add the coverage map" && git show --stat HEAD | tail -7
+ README.md              | 14 ++++++++
+ evals/cov-map-full.svg | 34 ++++++++++++++++++
+ evals/cov-map.svg      | 30 ++++++++++++++++
+ evals/cov.json         | 97 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ evals/cov.md           | 37 +++++++++++++++++++
+ evals/cov.svg          | 10 ++++++
+ 6 files changed, 222 insertions(+)
+[exit 0 · 0.05 s]
+
+# CI: a fresh clone, then the tests run first, as a CI job would, then --check.
+
+$ cd . && git clone -q --depth 1 "file://$PWD/repos/refund-bot" ci/refund-bot-1 && git -C ci/refund-bot-1 remote remove origin
+
+[exit 0 · 0.06 s]
+
+$ cd ci/refund-bot-1 && python3 "$TESTS" junit 2026-12-27; CI=true python3 -I "$T" . --check; echo "check exit $?"
+9 passed
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+  not tested yet · HEAD 9dd6b06, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+[exit 0 · 0.40 s]
+
+# The review's guess 6: commit the report itself (take reports/ out of .gitignore), then run the tests again, as anyone does.
+
+$ cd repos/refund-bot && python3 -I "$ED" drop .gitignore "reports/" && git add -A && git commit -q -m "commit test report" && python3 -I "$T" . --check | head -1; python3 "$TESTS" junit 2026-12-28; git status --short; python3 -I "$T" . --check | head -1; python3 -I "$T" . | grep "junit"; git checkout -q -- reports/junit.xml
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+9 passed
+ M reports/junit.xml
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+  reports/junit.xml: JUnit, 9 of 9 unit tests passed; 7 are named after a node. A unit test does not
+[exit 0 · 0.57 s]
+
+# refund-bot (a) change an instruction: the system prompt now allows refunds without a policy check for orders under 10. A real behaviour change. A copy of the checkout is kept first, so that --diff can read the two side by side as a pull request would.
+
+$ cd repos/refund-bot && mkdir -p ../../before && cp -R . ../../before/refund-bot && ls ../../before/refund-bot | tr '\n' ' '
+README.md evals pyproject.toml refund_bot reports tests 
+[exit 0 · 0.05 s]
+
+# edit repos/refund-bot/refund_bot/agent.py: 'Refund only when the policy allows.' -> 'Refund only when the policy allows, or at once for orders under 10.'
+
+$ cd repos/refund-bot && bash "$STEP" "allow small refunds without the policy check"
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. a detail changed and no result did: "detail": "found in code: refund_bot/agent.py:5, about 27 words", → "detail":
+     "found in code: refund_bot/agent.py:5, ab…
+  2. evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 3 files. Nothing is written without --write:
+  edit  evals/cov.json (+1 -1 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -29,3 +29,3 @@
+          "tier": null,
+    -     "detail": "found in code: refund_bot/agent.py:5, about 27 words",
+    +     "detail": "found in code: refund_bot/agent.py:5, about 33 words",
+          "links": [],
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov-map-full.svg, evals/cov.md
+ evals/cov-map-full.svg | 2 +-
+ evals/cov.json         | 2 +-
+ evals/cov.md           | 2 +-
+ refund_bot/agent.py    | 2 +-
+ 4 files changed, 4 insertions(+), 4 deletions(-)
+--- 4. commit
+642dec7 allow small refunds without the policy check
+[exit 0 · 0.22 s]
+
+$ cd repos/refund-bot && python3 -I "$T" --diff ../../before/refund-bot . | grep -v "^$"
+### trustcov: not tested yet (6 nodes found) → not tested yet (6 nodes found)
+refund-bot · not tested yet → not tested yet
+0 lost cover, 0 gained cover, 0 new and not checked, 0 changed another way. Nodes not listed did not change.
+6 did not hold before and still do not: 6 not checked.
+1 changed in content with no check on it, before or after: prompt:SYSTEM.
+A node that holds passed a check. That does not mean this is safe.
+[exit 0 · 0.07 s]
+
+# refund-bot (b) add a script: scripts/backfill_notes.py, which writes notes for old orders.
+
+$ cd repos/refund-bot && bash "$STEP" "add a backfill script"; grep -A2 "backfill" evals/cov.md | head -4
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. script:scripts/backfill_notes.py (not checked) is in the files, not in the results: new since the map, or left
+     out
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov not tested yet: 6 nodes found', and these files give 'trustcov not
+     tested yet: 7 nodes found': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 6 files. Nothing is written without --write:
+  edit  evals/cov.json (+13 -2 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -6,6 +6,6 @@
+      "recorded": {
+    -  "nodes": 6,
+    +  "nodes": 7,
+       "passed": 0,
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+ README.md                 |  2 +-
+ evals/cov-map-full.svg    | 18 +++++++++++-------
+ evals/cov-map.svg         | 12 +++++++-----
+ evals/cov.json            | 15 +++++++++++++--
+ evals/cov.md              | 10 +++++++---
+ evals/cov.svg             |  4 ++--
+ scripts/backfill_notes.py |  5 +++++
+ 7 files changed, 46 insertions(+), 20 deletions(-)
+--- 4. commit
+4769d6c add a backfill script
+○ not checked  script scripts/backfill_notes.py
+                 a script in the repo; whether the agent can run it is
+                 not known · it uses add_note
+[exit 0 · 0.43 s]
+
+# refund-bot (c) add a tool: cancel_order, which cannot be undone, with its own test.
+
+$ cd repos/refund-bot && python3 "$TESTS" junit 2026-12-27 && cp evals/cov.json ../../diffs-refund-before.json && bash "$STEP" "add cancel_order tool"; echo "--- --diff, before and after:"; python3 -I "$T" --diff ../../diffs-refund-before.json evals/cov.json
+10 passed
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. tool:cancel_order (not checked) is in the files, not in the results: new since the map, or left out
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov not tested yet: 7 nodes found', and these files give 'trustcov not
+     tested yet: 8 nodes found': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 6 files. Nothing is written without --write:
+  edit  evals/cov.json (+13 -2 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -6,6 +6,6 @@
+      "recorded": {
+    -  "nodes": 7,
+    +  "nodes": 8,
+       "passed": 0,
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+ README.md              |  2 +-
+ evals/cov-map-full.svg | 24 ++++++++++++++----------
+ evals/cov-map.svg      | 12 +++++++-----
+ evals/cov.json         | 15 +++++++++++++--
+ evals/cov.md           | 10 +++++++---
+ evals/cov.svg          |  4 ++--
+ refund_bot/tools.py    |  6 ++++++
+ reports/junit.xml      |  2 +-
+ tests/test_tools.py    |  7 ++++++-
+ 9 files changed, 57 insertions(+), 25 deletions(-)
+--- 4. commit
+403f3a3 add cancel_order tool
+--- --diff, before and after:
+### trustcov: not tested yet (7 nodes found) → not tested yet (8 nodes found)
+
+refund-bot · not tested yet → not tested yet
+
+| node | before | after | why |
+|---|---|---|---|
+| tool:cancel_order · cannot be undone | not there | ○ not checked | no check reaches cancel_order |
+
+0 lost cover, 0 gained cover, 1 new and not checked, 0 changed another way. Nodes not listed did not change.
+7 did not hold before and still do not: 7 not checked.
+
+A node that holds passed a check. That does not mean this is safe.
+[exit 0 · 0.78 s]
+
+# refund-bot (d) delete a test: test_issue_refund_marks_order, the only test whose name holds issue_refund.
+
+$ cd repos/refund-bot && grep -c "def test_" tests/test_tools.py; python3 "$TESTS" junit 2026-12-27 && bash "$STEP" "drop the issue_refund unit test"
+9
+9 passed
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 8 nodes found
+  not tested yet · HEAD 403f3a3, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ reports/junit.xml   | 2 +-
+ tests/test_tools.py | 5 -----
+ 2 files changed, 1 insertion(+), 6 deletions(-)
+--- 4. commit
+bb37ef2 drop the issue_refund unit test
+[exit 0 · 0.54 s]
+
+# refund-bot (e) rename the README: move it to docs/README.md.
+
+$ cd repos/refund-bot && mkdir -p docs && git mv README.md docs/README.md && bash "$STEP" "move README into docs/"; grep -o "(\.\./evals/[a-z.-]*)" docs/README.md | sort -u | tr "\n" " "; echo; python3 -I "$T" . --check | head -1
+--- 1. --check before any redraw
+✗ the README: the map matches these files, and the README does not show it as it should.
+  1. docs/README.md: the block between the markers shows a picture at a path that is not there: a write redraws it.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 1 file. Nothing is written without --write:
+  edit  docs/README.md (+4 -4 lines)
+    --- docs/README.md
+    +++ docs/README.md
+    @@ -19,6 +19,6 @@
+     <!-- evals++ coverage:begin -->
+    -[![trustcov not tested yet: 8 nodes found](evals/cov.svg)](evals/cov.md)<br>
+    +[![trustcov not tested yet: 8 nodes found](../evals/cov.svg)](../evals/cov.md)<br>
+     <sub>Counted: nodes that passed their checks, out of every node found.</sub>
+--- 3. write, then what the change and the write touched
+wrote: docs/README.md
+ README.md => docs/README.md | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+--- 4. commit
+2a101a2 move README into docs/
+(../evals/cov-map-full.svg) (../evals/cov-map.svg) (../evals/cov.md) (../evals/cov.svg) 
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 8 nodes found
+[exit 0 · 0.32 s]
+
+# WITH A STAND-IN CANVAS, as the review used for its later rows: the reply and the five first tools, nothing checked. It is older than cancel_order and leaves it out. The committed JUnit report is still here.
+
+$ cd repos/refund-bot && python3 -I "$STANDIN" . $(git rev-parse --short=7 HEAD) && python3 -I "$T" . | head -24
+wrote evals/canvas.json: 6 steps, build 2a101a2, nothing checked
+refund-bot · agent · trustcov 0% · 0 of 9 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 9 not checked
+
+○ not checked  reply
+○ not checked    tool lookup_order · reads only
+○ not checked    tool check_policy · reads only
+○ not checked    tool issue_refund · cannot be undone
+○ not checked    tool send_email · writes or sends
+○ not checked    tool add_note · writes or sends
+○ not checked  prompt SYSTEM
+○ not checked  tool cancel_order · cannot be undone
+○ not checked  script scripts/backfill_notes.py
+
+check next:
+ 1. ○ not checked  tool cancel_order · cannot be undone: found in code: refund_bot/tools.py; its own docstrin…
+ 2. ○ not checked  tool issue_refund · cannot be undone: moves money back to the customer
+ 3. ○ not checked  tool add_note · writes or sends: writes a note on the order
+
+beside the map, printed here and written nowhere:
+  reports/junit.xml: JUnit, 9 of 9 unit tests passed; 7 are named after a node. A unit test does not
+    run the agent or the skill, so it marks no node.
+  2 ignored paths not read: git ignores them, so they are not part of the map.
+  git does not track 1 file read here yet (evals/canvas.json). Commit them with the map, or the
+[exit 0 · 0.09 s]
+
+$ cd repos/refund-bot && python3 -I "$T" . --write | grep "^wrote" && git add -A && git commit -q -m "add a stand-in canvas" && python3 -I "$T" . --check | head -3
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, docs/README.md
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD be44f38, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+[exit 0 · 0.14 s]
+
+$ cd . && git clone -q --depth 1 "file://$PWD/repos/refund-bot" ci/refund-bot-final && git -C ci/refund-bot-final remote remove origin
+
+[exit 0 · 0.05 s]
+
+$ cd ci/refund-bot-final && python3 "$TESTS" junit 2026-12-27; CI=true python3 -I "$T" . --check; echo "check exit $?"
+9 passed
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD be44f38, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+[exit 0 · 0.40 s]
+
+# A CHECK ON THE PROMPT, then a changed prompt. Branch prompt from v3. Three made-up cases are written under evals/cases/. A made-up run starts: the tool's --hashes prints the hash of each node and of each case file, and the stand-in canvas keeps them with its one made-up result (3 cases reached the system prompt and passed), as the engine would when the check runs. The tool binds nothing. Then the prompt is edited, and nothing else is run.
+
+$ cd repos/refund-bot && git checkout -q -b prompt && python3 -I "$T" . --hashes evals/cases > ../../hashes-prompt.json && python3 -I "$STANDIN" . $(git rev-parse --short=7 HEAD) prompt ../../hashes-prompt.json && python3 -I "$T" . --write | grep "^wrote" && git add -A && git commit -q -m "a check on the prompt" && python3 -I "$T" . --check | head -2 && grep -A16 '"id": "prompt:SYSTEM"' evals/cov.json | grep '"id"\|"cases"\|"failed"\|"on"\|"date"\|"source"'
+wrote evals/canvas.json: 7 steps, build be44f38, 1 with a made-up result
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, docs/README.md
+✓ evals/cov.json and the pictures match these files: trustcov 11% · 1 of 9 nodes hold
+  self-run · checks last ran 27 Dec 2026 on build be44f38 · HEAD 79a508c, read from .git and written nowhere
+     "id": "prompt:SYSTEM",
+      "cases": 3,
+      "failed": 0,
+      "on": "51b6b56cafaf2536",
+[exit 0 · 0.23 s]
+
+# edit repos/refund-bot/refund_bot/agent.py: 'or at once for orders under 10.' -> 'or at once for orders under 20.'
+
+$ cd repos/refund-bot && git diff --stat | cat; python3 -I "$T" . | python3 -I "$LINES" first 3 after "^. out of date  prompt SYSTEM" 2; echo "--- --check, with nothing redrawn:"; python3 -I "$T" . --check; echo "check exit $?"; echo "--- the results file after a write: $(python3 -I "$T" . --write | grep "^wrote")"; echo "evals/cov.json changed by that write: $(git diff --name-only -- evals/cov.json | wc -l | tr -d " ") files"; echo "lines in evals/cov.json that say old or out of date: $(grep -c -i "out of date\|\"old\"" evals/cov.json)"; git checkout -q -f v3
+ refund_bot/agent.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+refund-bot · agent · trustcov out of date · 0 of 9 nodes hold
+green from 80%
+◐ 1 out of date, ○ 8 not checked
+◐ out of date  prompt SYSTEM
+                 it passed on other content: SYSTEM has changed since
+                 its check ran
+--- --check, with nothing redrawn:
+✗ out of date: rerun. The committed map was made for other content.
+  1. prompt:SYSTEM: out of date (it passed on other content: it has changed since its check ran)
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. docs/README.md: the badge's alt text says 'trustcov 11%: 1 of 9 nodes hold', and these files give 'trustcov out
+     of date: 0 of 9 nodes hold': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+check exit 1
+--- the results file after a write: wrote: evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, docs/README.md
+evals/cov.json changed by that write: 0 files
+lines in evals/cov.json that say old or out of date: 0
+[exit 0 · 0.21 s]
+
+$ cd repos/refund-bot && git checkout -q -b leave && git rm -q evals/cov.json evals/cov.svg evals/cov-map.svg evals/cov-map-full.svg evals/cov.md evals/canvas.json && python3 -I "$ED" cut docs/README.md "evals++ coverage:begin" "evals++ coverage:end" && git add -A && git diff --cached --stat | cat && git commit -qm "remove the coverage map and the stand-in canvas"; git checkout -q v3
+ docs/README.md         |  13 ----
+ evals/canvas.json      | 206 -------------------------------------------------
+ evals/cov-map-full.svg |  38 ---------
+ evals/cov-map.svg      |  40 ----------
+ evals/cov.json         | 136 --------------------------------
+ evals/cov.md           |  41 ----------
+ evals/cov.svg          |  10 ---
+ 7 files changed, 484 deletions(-)
+[exit 0 · 0.09 s]
+
+# ===== changelog-tone: a prose skill, no scripts.
+
+$ cd . && git clone -q ../../rewalk/repos/changelog-tone repos/changelog-tone && cd repos/changelog-tone && git remote remove origin && git checkout -q -b v3 709fb58 && git log --oneline | cat && git remote -v | wc -l | xargs
+709fb58 first commit
+0
+[exit 0 · 0.10 s]
+
+$ cd repos/changelog-tone && python3 -I "$T" .; echo "exit $?"
+changelog-tone · skill · trustcov 0% · 0 of 2 nodes hold
+green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 2 not checked
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+○ not checked    instruction prose sections
+
+check next:
+ 1. ○ not checked  instruction prose sections: the sections of SKILL.md that run nothing and name no file
+ 2. ○ not checked  trigger on request: the agent loads it when a request matches its description (description…
+
+beside the map, printed here and written nowhere:
+  changelog-tone: 2 more files read and not drawn: not code, and nothing names them.
+
+A node that holds passed a check. That does not mean this is safe.
+
+a write would change 6 files. Nothing is written without --write:
+  new   evals/cov.json (61 lines)
+  new   evals/cov.svg (10 lines)
+  new   evals/cov-map.svg (20 lines)
+  new   evals/cov-map-full.svg (18 lines)
+  new   evals/cov.md (21 lines)
+  edit  README.md (+14 -0 lines)
+    --- README.md
+    +++ README.md
+    @@ -14 +14,15 @@
+     CC0
+    +
+    +<!-- evals++ coverage:begin -->
+    +[![trustcov not tested yet: 2 nodes found](evals/cov.svg)](evals/cov.md)<br>
+    +<sub>Counted: nodes that passed their checks, out of every node found.</sub>
+    +
+    +![trustcov map: what this is made of and can reach](evals/cov-map.svg)
+    +
+    +<details><summary>Every node, with what was found and why</summary>
+    +
+    +![every node, as text in a picture](evals/cov-map-full.svg)
+    +
+    +As text: [evals/cov.md](evals/cov.md).
+    +</details>
+    +<!-- evals++ coverage:end -->
+write them: evals++ trustcov . --write
+check it with your own copy of the tool, not this repo's: evals++ trustcov . --check
+exit 0
+[exit 0 · 0.05 s]
+
+$ cd repos/changelog-tone && python3 -I "$T" . --write | tail -2; git diff --stat | cat; python3 -I "$T" . --check | head -1
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+check it with your own copy of the tool, not this repo's: evals++ trustcov . --check
+ README.md | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 2 nodes found
+[exit 0 · 0.11 s]
+
+$ cd repos/changelog-tone && git add -A && git commit -q -m "add the coverage map" && git show --stat HEAD | tail -7
+ README.md              | 14 ++++++++++++
+ evals/cov-map-full.svg | 18 +++++++++++++++
+ evals/cov-map.svg      | 20 +++++++++++++++++
+ evals/cov.json         | 61 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ evals/cov.md           | 21 +++++++++++++++++
+ evals/cov.svg          | 10 +++++++++
+ 6 files changed, 144 insertions(+)
+[exit 0 · 0.05 s]
+
+# changelog-tone (a) change an instruction.
+
+# edit repos/changelog-tone/SKILL.md: 'No adjectives that sell. No exclamation marks. Sentence case headings.' -> 'No adjectives that sell, no exclamation marks, no emoji. Sentence case'
+
+$ cd repos/changelog-tone && bash "$STEP" "voice: no emoji"
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 2 nodes found
+  not tested yet · HEAD ff72506, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ SKILL.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+--- 4. commit
+7eb13e8 voice: no emoji
+[exit 0 · 0.18 s]
+
+# changelog-tone (b) add a script: its first, scripts/check_tone.sh, named in SKILL.md.
+
+$ cd repos/changelog-tone && bash "$STEP" "add a tone check script"
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. reach:shell (not checked) is in the files, not in the results: new since the map, or left out
+  2. instruction:check (not checked) is in the files, not in the results: new since the map, or left out
+  3. script:check_tone.sh (not checked) is in the files, not in the results: new since the map, or left out
+  4. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  5. README.md: the badge's alt text says 'trustcov not tested yet: 2 nodes found', and these files give 'trustcov not
+     tested yet: 5 nodes found': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 6 files. Nothing is written without --write:
+  edit  evals/cov.json (+46 -3 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -6,6 +6,6 @@
+      "recorded": {
+    -  "nodes": 2,
+    +  "nodes": 5,
+       "passed": 0,
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+ README.md              |  2 +-
+ SKILL.md               |  4 ++++
+ evals/cov-map-full.svg | 36 ++++++++++++++++++++++--------------
+ evals/cov-map.svg      | 44 +++++++++++++++++++++++++++-----------------
+ evals/cov.json         | 49 ++++++++++++++++++++++++++++++++++++++++++++++---
+ evals/cov.md           | 16 ++++++++++++----
+ evals/cov.svg          |  4 ++--
+ scripts/check_tone.sh  |  3 +++
+ 8 files changed, 117 insertions(+), 41 deletions(-)
+--- 4. commit
+93dc677 add a tone check script
+[exit 0 · 0.19 s]
+
+# changelog-tone (c) add a tool: allowed-tools: Read, Edit, so the agent can edit the changelog in place.
+
+# edit repos/changelog-tone/SKILL.md: 'release notes.\n---' -> 'release notes.\nallowed-tools: Read, Edit\n---'
+
+$ cd repos/changelog-tone && bash "$STEP" "allow Read and Edit"; grep -B1 -A3 "files · writes" evals/cov.md | head -6; grep "looked for" -A1 evals/cov.md
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. reach:files (not checked) is in the files, not in the results: new since the map, or left out
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov not tested yet: 5 nodes found', and these files give 'trustcov not
+     tested yet: 6 nodes found': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 6 files. Nothing is written without --write:
+  edit  evals/cov.json (+16 -3 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -6,6 +6,6 @@
+      "recorded": {
+    -  "nodes": 5,
+    +  "nodes": 6,
+       "passed": 0,
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+ README.md              |  2 +-
+ SKILL.md               |  1 +
+ evals/cov-map-full.svg | 48 ++++++++++++++++++++++++++----------------------
+ evals/cov-map.svg      | 15 ++++++++++-----
+ evals/cov.json         | 19 ++++++++++++++++---
+ evals/cov.md           | 16 ++++++++++------
+ evals/cov.svg          |  4 ++--
+ 7 files changed, 66 insertions(+), 39 deletions(-)
+--- 4. commit
+91a0a94 allow Read and Edit
+                 found in SKILL.md, scripts/check_tone.sh · not declared
+○ not checked  files · writes or sends
+                 not found in its files · declared in allowed-tools
+                 (Edit, Read)
+looked for, not found: network, files outside the working folder, agent
+looked for, not found: network, files outside the working folder, agent
+  config
+[exit 0 · 0.20 s]
+
+# changelog-tone (d) delete a test: it has none. The nearest thing is the worked example. Delete that.
+
+$ cd repos/changelog-tone && git rm -q examples/before-after.md && bash "$STEP" "drop the example"
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+  not tested yet · HEAD 91a0a94, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ examples/before-after.md | 5 -----
+ 1 file changed, 5 deletions(-)
+--- 4. commit
+82c8b8b drop the example
+[exit 0 · 0.24 s]
+
+# changelog-tone (e) rename the README: README.md to README.markdown. Then one more instruction change, a new prose section.
+
+$ cd repos/changelog-tone && git mv README.md README.markdown && bash "$STEP" "README.markdown"
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+  not tested yet · HEAD 82c8b8b, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ README.md => README.markdown | 0
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+--- 4. commit
+209b938 README.markdown
+[exit 0 · 0.21 s]
+
+$ cd repos/changelog-tone && bash "$STEP" "add a links section"; ls; python3 -I "$T" . --check | head -1
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+  not tested yet · HEAD 209b938, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ SKILL.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+--- 4. commit
+64ad6e4 add a links section
+README.markdown
+SKILL.md
+evals
+scripts
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+[exit 0 · 0.24 s]
+
+# VENDORED TOOL: proto_cov.py copied into the repo root, as the skill door has it, in a throwaway clone.
+
+$ cd . && git clone -q "file://$PWD/repos/changelog-tone" ci/changelog-tone-vendored && git -C ci/changelog-tone-vendored remote remove origin && cp "$T" ci/changelog-tone-vendored/proto_cov.py
+
+[exit 0 · 0.06 s]
+
+$ cd ci/changelog-tone-vendored && python3 -I proto_cov.py . | python3 -I "$LINES" first 2 block "beside the map" also "^nothing to write"; python3 -I proto_cov.py . --check | head -1; echo "check exit $?"
+changelog-tone · skill · trustcov 0% · 0 of 6 nodes hold
+green from 80%
+beside the map, printed here and written nowhere:
+  changelog-tone: 1 more file read and not drawn: not code, and nothing names them.
+  proto_cov.py is this tool: not part of the map.
+
+nothing to write: every file already matches.
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+check exit 0
+[exit 0 · 0.10 s]
+
+$ cd . && git clone -q --depth 1 "file://$PWD/repos/changelog-tone" ci/changelog-tone-final && git -C ci/changelog-tone-final remote remove origin
+
+[exit 0 · 0.05 s]
+
+$ cd ci/changelog-tone-final && CI=true python3 -I "$T" . --check; echo "check exit $?"
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+  not tested yet · HEAD 64ad6e4, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+[exit 0 · 0.05 s]
+
+$ cd repos/changelog-tone && git checkout -q -b leave && git rm -q evals/cov.json evals/cov.svg evals/cov-map.svg evals/cov-map-full.svg evals/cov.md && python3 -I "$ED" cut README.markdown "evals++ coverage:begin" "evals++ coverage:end" && git add -A && git diff --cached --stat | cat && git commit -qm "remove the coverage map"; git checkout -q v3
+ README.markdown        |  13 ------
+ evals/cov-map-full.svg |  30 -------------
+ evals/cov-map.svg      |  35 ---------------
+ evals/cov.json         | 117 -------------------------------------------------
+ evals/cov.md           |  33 --------------
+ evals/cov.svg          |  10 -----
+ 6 files changed, 238 deletions(-)
+[exit 0 · 0.09 s]
+
+$ cd repos/pdf-filler && python3 "$TESTS" >/dev/null 2>&1; touch .DS_Store scratch-note.txt
+
+[exit 0 · 0.44 s]
+
+$ cd repos/pdf-filler && git ls-files -co --exclude-standard | sort
+.DS_Store
+.gitignore
+CONTRIBUTING.md
+README.md
+SKILL.md
+evals/cov-map-full.svg
+evals/cov-map.svg
+evals/cov.json
+evals/cov.md
+evals/cov.svg
+scratch-note.txt
+scripts/count_filled.py
+scripts/fill_form.py
+scripts/flatten.py
+scripts/list_fields.py
+[exit 0 · 0.01 s]
+
+$ cd repos/pdf-filler && git ls-files | sort
+.gitignore
+CONTRIBUTING.md
+README.md
+SKILL.md
+evals/cov-map-full.svg
+evals/cov-map.svg
+evals/cov.json
+evals/cov.md
+evals/cov.svg
+scripts/count_filled.py
+scripts/fill_form.py
+scripts/flatten.py
+scripts/list_fields.py
+[exit 0 · 0.01 s]
+
+$ cd repos/pdf-filler && git update-index --index-version 4
+
+[exit 0 · 0.01 s]
+
+$ cd repos/pdf-filler && git update-index --index-version 2
+
+[exit 0 · 0.01 s]
+
+$ cd repos/refund-bot && python3 "$TESTS" >/dev/null 2>&1; touch .DS_Store scratch-note.txt
+
+[exit 0 · 0.35 s]
+
+$ cd repos/refund-bot && git ls-files -co --exclude-standard | sort
+.DS_Store
+.gitignore
+docs/README.md
+evals/canvas.json
+evals/cov-map-full.svg
+evals/cov-map.svg
+evals/cov.json
+evals/cov.md
+evals/cov.svg
+pyproject.toml
+refund_bot/__init__.py
+refund_bot/agent.py
+refund_bot/tools.py
+reports/junit.xml
+scratch-note.txt
+scripts/backfill_notes.py
+tests/test_tools.py
+[exit 0 · 0.01 s]
+
+$ cd repos/refund-bot && git ls-files | sort
+.gitignore
+docs/README.md
+evals/canvas.json
+evals/cov-map-full.svg
+evals/cov-map.svg
+evals/cov.json
+evals/cov.md
+evals/cov.svg
+pyproject.toml
+refund_bot/__init__.py
+refund_bot/agent.py
+refund_bot/tools.py
+reports/junit.xml
+scripts/backfill_notes.py
+tests/test_tools.py
+[exit 0 · 0.01 s]
+
+$ cd repos/refund-bot && git update-index --index-version 4
+
+[exit 0 · 0.01 s]
+
+$ cd repos/refund-bot && git update-index --index-version 2
+
+[exit 0 · 0.01 s]
+
+$ cd repos/changelog-tone && python3 "$TESTS" >/dev/null 2>&1; touch .DS_Store scratch-note.txt
+
+[exit 0 · 0.34 s]
+
+$ cd repos/changelog-tone && git ls-files -co --exclude-standard | sort
+.DS_Store
+README.markdown
+SKILL.md
+evals/cov-map-full.svg
+evals/cov-map.svg
+evals/cov.json
+evals/cov.md
+evals/cov.svg
+scratch-note.txt
+scripts/check_tone.sh
+[exit 0 · 0.01 s]
+
+$ cd repos/changelog-tone && git ls-files | sort
+README.markdown
+SKILL.md
+evals/cov-map-full.svg
+evals/cov-map.svg
+evals/cov.json
+evals/cov.md
+evals/cov.svg
+scripts/check_tone.sh
+[exit 0 · 0.01 s]
+
+$ cd repos/changelog-tone && git update-index --index-version 4
+
+[exit 0 · 0.01 s]
+
+$ cd repos/changelog-tone && git update-index --index-version 2
+
+[exit 0 · 0.01 s]
+
+$ cd gitcheck && git init -q -b main && git add -A && git add -f cache/kept.py && git commit -q -m probe
+
+[exit 0 · 0.06 s]
+
+$ cd gitcheck && git ls-files -co --exclude-standard | sort
+.gitignore
+SKILL.md
+cache/kept.py
+keep.log
+new.py
+sub/build/x.py
+[exit 0 · 0.01 s]
+
+$ cd gitcheck && HOME="$PWD/../home-with-global-excludes" git ls-files -co --exclude-standard | sort | tr "\n" " "
+.gitignore SKILL.md cache/kept.py keep.log sub/build/x.py 
+[exit 0 · 0.01 s]

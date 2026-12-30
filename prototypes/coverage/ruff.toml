@@ -1,0 +1,3 @@
+# A review prototype, not part of the package: the repo's lint and format rules stay off here,
+# so its line numbers, which the review docs cite, do not move.
+exclude = ["*"]

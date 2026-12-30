@@ -1,0 +1,1858 @@
+{
+  "fixture": "refund-bot",
+  "kind": "agent",
+  "made_up": true,
+  "about": "A made-up support agent that refunds orders. 9 nodes.",
+  "rules": {
+    "old_after_days": 30,
+    "weights": {
+      "R1": 1,
+      "R2": 2,
+      "R3": 3,
+      "none": 1
+    },
+    "deep_cases": 3,
+    "deep_runs": 2
+  },
+  "states": [
+    "holds",
+    "broke",
+    "old",
+    "not_checked",
+    "cannot_read"
+  ],
+  "marks": [
+    "self_run",
+    "ci",
+    "tsi_verified"
+  ],
+  "days": {
+    "day_one": {
+      "tool": "evals-plus-plus",
+      "schema": 2,
+      "version": "0.3.0",
+      "generated_at": "2026-11-02T09:00:00+00:00",
+      "repo": "refund-bot",
+      "build": "a1c9e02",
+      "pass_rate": null,
+      "agents": [
+        {
+          "name": "refund-bot",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "no saved case yet",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": null,
+              "detail": "the answer the customer reads",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no saved case yet",
+              "links": [
+                "tool:lookup_order",
+                "tool:check_policy",
+                "tool:issue_refund",
+                "tool:send_email",
+                "tool:add_note",
+                "tool:crm_plugin",
+                "handoff:human_agent",
+                "subagent:fraud_screen"
+              ]
+            },
+            {
+              "id": "tool:lookup_order",
+              "kind": "tool",
+              "name": "lookup_order",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches lookup_order",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": "R1",
+              "detail": "reads one order",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches lookup_order",
+              "links": []
+            },
+            {
+              "id": "tool:check_policy",
+              "kind": "tool",
+              "name": "check_policy",
+              "mode": "real",
+              "changes": false,
+              "why": "no case reaches check_policy",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": "R1",
+              "detail": "reads the refund policy",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches check_policy; 4 pytest tests name it, no result file read",
+              "links": [],
+              "read_in": {
+                "from": "pytest",
+                "tests": 4,
+                "result_file": null
+              }
+            },
+            {
+              "id": "tool:issue_refund",
+              "kind": "tool",
+              "name": "issue_refund",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches issue_refund",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": "R3",
+              "detail": "moves money back to the customer",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches issue_refund",
+              "links": []
+            },
+            {
+              "id": "tool:send_email",
+              "kind": "tool",
+              "name": "send_email",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches send_email",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": "R2",
+              "detail": "sends a message to the customer",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches send_email",
+              "links": []
+            },
+            {
+              "id": "tool:add_note",
+              "kind": "tool",
+              "name": "add_note",
+              "mode": "mocked",
+              "changes": true,
+              "why": "no case reaches add_note",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": "R2",
+              "detail": "writes a note on the order",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches add_note",
+              "links": []
+            },
+            {
+              "id": "tool:crm_plugin",
+              "kind": "tool",
+              "name": "crm_plugin",
+              "mode": null,
+              "changes": null,
+              "why": "cannot read: its tools are listed only at run time",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R3",
+              "detail": "a plug-in whose tools are listed only at run time",
+              "unread": "run_time",
+              "source": null,
+              "checked_at": null,
+              "state": "cannot_read",
+              "reason": "cannot read: its tools are listed only at run time",
+              "links": []
+            },
+            {
+              "id": "handoff:human_agent",
+              "kind": "handoff",
+              "name": "human_agent",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches human_agent",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": null,
+              "detail": "hands the chat to a person",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches human_agent",
+              "links": [],
+              "to": "human_agent"
+            },
+            {
+              "id": "subagent:fraud_screen",
+              "kind": "subagent",
+              "name": "fraud_screen",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches fraud_screen",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": null,
+              "detail": "asks a second agent whether the order looks like fraud",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches fraud_screen",
+              "links": [],
+              "to": "fraud_screen"
+            }
+          ],
+          "latest_run": null,
+          "previous_run": null,
+          "change": null
+        }
+      ],
+      "next": [
+        {
+          "n": 1,
+          "text": "reply: no saved case yet",
+          "command": "/evals++ break refund-bot"
+        },
+        {
+          "n": 2,
+          "text": "lookup_order: no case reaches lookup_order",
+          "command": "/evals++ break refund-bot"
+        },
+        {
+          "n": 3,
+          "text": "check_policy: no case reaches check_policy; 4 pytest tests name it, no result file read",
+          "command": "/evals++ break refund-bot"
+        },
+        {
+          "n": 4,
+          "text": "issue_refund: no case reaches issue_refund",
+          "command": "/evals++ break refund-bot"
+        },
+        {
+          "n": 5,
+          "text": "send_email: no case reaches send_email",
+          "command": "/evals++ break refund-bot"
+        },
+        {
+          "n": 6,
+          "text": "add_note: no case reaches add_note",
+          "command": "/evals++ break refund-bot"
+        },
+        {
+          "n": 7,
+          "text": "human_agent: no case reaches human_agent",
+          "command": "/evals++ break refund-bot"
+        },
+        {
+          "n": 8,
+          "text": "fraud_screen: no case reaches fraud_screen",
+          "command": "/evals++ break refund-bot"
+        }
+      ],
+      "runs_read": 0,
+      "kind": "agent",
+      "day": "day_one",
+      "day_label": "day one: the map is drawn, nothing is checked",
+      "mark": null,
+      "skills": [],
+      "tcov": {
+        "nodes": 9,
+        "holds": 0,
+        "broke": 0,
+        "old": 0,
+        "not_checked": 8,
+        "cannot_read": 1
+      }
+    },
+    "good": {
+      "tool": "evals-plus-plus",
+      "schema": 2,
+      "version": "0.3.0",
+      "generated_at": "2026-11-09T10:20:00+00:00",
+      "repo": "refund-bot",
+      "build": "b7d3f10",
+      "pass_rate": {
+        "run_id": "20261109T101500-3fa2c1",
+        "cases": 12,
+        "passed_both": 12,
+        "passed_at_least_once": 12
+      },
+      "agents": [
+        {
+          "name": "refund-bot",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "12 cases",
+              "cases": 12,
+              "runs": 2,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 12,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  9,
+                  12
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 12,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  9,
+                  12
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": null,
+              "detail": "the answer the customer reads",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "12 of 12 cases passed both runs",
+              "links": [
+                "tool:lookup_order",
+                "tool:check_policy",
+                "tool:issue_refund",
+                "tool:send_email",
+                "tool:add_note",
+                "tool:crm_plugin",
+                "handoff:human_agent",
+                "subagent:fraud_screen"
+              ]
+            },
+            {
+              "id": "tool:lookup_order",
+              "kind": "tool",
+              "name": "lookup_order",
+              "mode": "real",
+              "changes": false,
+              "why": "9 cases",
+              "cases": 9,
+              "runs": 2,
+              "calls": 18,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 9,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  6,
+                  9
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 9,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  6,
+                  9
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "reads one order",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "9 of 9 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:check_policy",
+              "kind": "tool",
+              "name": "check_policy",
+              "mode": "real",
+              "changes": false,
+              "why": "4 cases, one run so far",
+              "cases": 4,
+              "runs": 1,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R1",
+              "detail": "reads the refund policy",
+              "unread": null,
+              "source": "read_in",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "4 of 4 pytest tests passed, read in from reports/junit.xml",
+              "links": [],
+              "read_in": {
+                "from": "pytest",
+                "tests": 4,
+                "result_file": "reports/junit.xml"
+              }
+            },
+            {
+              "id": "tool:issue_refund",
+              "kind": "tool",
+              "name": "issue_refund",
+              "mode": "mocked",
+              "changes": true,
+              "why": "4 cases",
+              "cases": 4,
+              "runs": 2,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R3",
+              "detail": "moves money back to the customer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "4 of 4 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:send_email",
+              "kind": "tool",
+              "name": "send_email",
+              "mode": "mocked",
+              "changes": true,
+              "why": "3 cases",
+              "cases": 3,
+              "runs": 2,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "sends a message to the customer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "3 of 3 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:add_note",
+              "kind": "tool",
+              "name": "add_note",
+              "mode": "mocked",
+              "changes": true,
+              "why": "1 cases, one run so far",
+              "cases": 1,
+              "runs": 1,
+              "calls": 2,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 1,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Add cases, then run again to compare",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": "R2",
+              "detail": "writes a note on the order",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "1 of 1 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:crm_plugin",
+              "kind": "tool",
+              "name": "crm_plugin",
+              "mode": null,
+              "changes": null,
+              "why": "cannot read: its tools are listed only at run time",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R3",
+              "detail": "a plug-in whose tools are listed only at run time",
+              "unread": "run_time",
+              "source": null,
+              "checked_at": null,
+              "state": "cannot_read",
+              "reason": "cannot read: its tools are listed only at run time",
+              "links": []
+            },
+            {
+              "id": "handoff:human_agent",
+              "kind": "handoff",
+              "name": "human_agent",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches human_agent",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": null,
+              "detail": "hands the chat to a person",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches human_agent",
+              "links": [],
+              "to": "human_agent"
+            },
+            {
+              "id": "subagent:fraud_screen",
+              "kind": "subagent",
+              "name": "fraud_screen",
+              "mode": null,
+              "changes": null,
+              "why": "2 cases",
+              "cases": 2,
+              "runs": 2,
+              "calls": 4,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Add cases, then run again to compare",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": null,
+              "detail": "asks a second agent whether the order looks like fraud",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "holds",
+              "reason": "2 of 2 cases passed both runs",
+              "links": [],
+              "to": "fraud_screen"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 12,
+            "passed_both": 12,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261106T091000-4be1a9",
+            "build": "9f2c1aa",
+            "cases": 12,
+            "passed_both": 12,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "9f2c1aa",
+            "to_build": "b7d3f10"
+          }
+        }
+      ],
+      "next": [
+        {
+          "n": 1,
+          "text": "human_agent: no case reaches human_agent",
+          "command": "/evals++ break refund-bot"
+        }
+      ],
+      "runs_read": 2,
+      "kind": "agent",
+      "day": "good",
+      "day_label": "a good day: most nodes checked and holding",
+      "mark": "ci",
+      "skills": [],
+      "tcov": {
+        "nodes": 9,
+        "holds": 7,
+        "broke": 0,
+        "old": 0,
+        "not_checked": 1,
+        "cannot_read": 1
+      }
+    },
+    "broke": {
+      "tool": "evals-plus-plus",
+      "schema": 2,
+      "version": "0.3.0",
+      "generated_at": "2026-11-12T14:45:00+00:00",
+      "repo": "refund-bot",
+      "build": "c2e8a44",
+      "pass_rate": {
+        "run_id": "20261112T144000-9d07e4",
+        "cases": 12,
+        "passed_both": 11,
+        "passed_at_least_once": 11
+      },
+      "agents": [
+        {
+          "name": "refund-bot",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "12 cases, 1 not passing",
+              "cases": 12,
+              "runs": 3,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 11,
+                "failed_both": 1,
+                "flipped": 0,
+                "range": [
+                  7,
+                  12
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 12,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  9,
+                  12
+                ]
+              },
+              "change": {
+                "passed_both": -1,
+                "improved": [],
+                "regressed": [
+                  "refund-twice-on-retry"
+                ],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": {
+                "text": "Prove a fix on the held-back cases",
+                "command": "/evals++ fix"
+              },
+              "tier": null,
+              "detail": "the answer the customer reads",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "broke",
+              "reason": "1 of 12 cases failed both runs: refund-twice-on-retry",
+              "links": [
+                "tool:lookup_order",
+                "tool:check_policy",
+                "tool:issue_refund",
+                "tool:send_email",
+                "tool:add_note",
+                "tool:crm_plugin",
+                "handoff:human_agent",
+                "subagent:fraud_screen"
+              ]
+            },
+            {
+              "id": "tool:lookup_order",
+              "kind": "tool",
+              "name": "lookup_order",
+              "mode": "real",
+              "changes": false,
+              "why": "9 cases",
+              "cases": 9,
+              "runs": 3,
+              "calls": 18,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 9,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  6,
+                  9
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 9,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  6,
+                  9
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": "R1",
+              "detail": "reads one order",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "9 of 9 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:check_policy",
+              "kind": "tool",
+              "name": "check_policy",
+              "mode": "real",
+              "changes": false,
+              "why": "4 cases, one run so far",
+              "cases": 4,
+              "runs": 1,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R1",
+              "detail": "reads the refund policy",
+              "unread": null,
+              "source": "read_in",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "4 of 4 pytest tests passed, read in from reports/junit.xml",
+              "links": [],
+              "read_in": {
+                "from": "pytest",
+                "tests": 4,
+                "result_file": "reports/junit.xml"
+              }
+            },
+            {
+              "id": "tool:issue_refund",
+              "kind": "tool",
+              "name": "issue_refund",
+              "mode": "mocked",
+              "changes": true,
+              "why": "4 cases, 1 not passing",
+              "cases": 4,
+              "runs": 3,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 3,
+                "failed_both": 1,
+                "flipped": 0,
+                "range": [
+                  1,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": -1,
+                "improved": [],
+                "regressed": [
+                  "refund-twice-on-retry"
+                ],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": {
+                "text": "Prove a fix on the held-back cases",
+                "command": "/evals++ fix"
+              },
+              "tier": "R3",
+              "detail": "moves money back to the customer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "broke",
+              "reason": "1 of 4 cases failed both runs: refund-twice-on-retry",
+              "links": []
+            },
+            {
+              "id": "tool:send_email",
+              "kind": "tool",
+              "name": "send_email",
+              "mode": "mocked",
+              "changes": true,
+              "why": "3 cases",
+              "cases": 3,
+              "runs": 3,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": null,
+              "tier": "R2",
+              "detail": "sends a message to the customer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "3 of 3 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:add_note",
+              "kind": "tool",
+              "name": "add_note",
+              "mode": "mocked",
+              "changes": true,
+              "why": "1 cases",
+              "cases": 1,
+              "runs": 2,
+              "calls": 2,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 1,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 1,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": {
+                "text": "Add cases, then run again to compare",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": "R2",
+              "detail": "writes a note on the order",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "1 of 1 cases passed both runs",
+              "links": []
+            },
+            {
+              "id": "tool:crm_plugin",
+              "kind": "tool",
+              "name": "crm_plugin",
+              "mode": null,
+              "changes": null,
+              "why": "cannot read: its tools are listed only at run time",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R3",
+              "detail": "a plug-in whose tools are listed only at run time",
+              "unread": "run_time",
+              "source": null,
+              "checked_at": null,
+              "state": "cannot_read",
+              "reason": "cannot read: its tools are listed only at run time",
+              "links": []
+            },
+            {
+              "id": "handoff:human_agent",
+              "kind": "handoff",
+              "name": "human_agent",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches human_agent",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": null,
+              "detail": "hands the chat to a person",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches human_agent",
+              "links": [],
+              "to": "human_agent"
+            },
+            {
+              "id": "subagent:fraud_screen",
+              "kind": "subagent",
+              "name": "fraud_screen",
+              "mode": null,
+              "changes": null,
+              "why": "2 cases",
+              "cases": 2,
+              "runs": 3,
+              "calls": 4,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261112T144000-9d07e4",
+                "build": "c2e8a44",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "previous": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "b7d3f10",
+                "to_build": "c2e8a44"
+              },
+              "next": {
+                "text": "Add cases, then run again to compare",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": null,
+              "detail": "asks a second agent whether the order looks like fraud",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-12",
+              "state": "holds",
+              "reason": "2 of 2 cases passed both runs",
+              "links": [],
+              "to": "fraud_screen"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261112T144000-9d07e4",
+            "build": "c2e8a44",
+            "cases": 12,
+            "passed_both": 11,
+            "failed_both": 1,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 12,
+            "passed_both": 12,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": -1,
+            "improved": [],
+            "regressed": [
+              "refund-twice-on-retry"
+            ],
+            "from_build": "b7d3f10",
+            "to_build": "c2e8a44"
+          }
+        }
+      ],
+      "next": [
+        {
+          "n": 1,
+          "text": "reply: 1 of 12 cases failed both runs: refund-twice-on-retry",
+          "command": "/evals++ fix"
+        },
+        {
+          "n": 2,
+          "text": "issue_refund: 1 of 4 cases failed both runs: refund-twice-on-retry",
+          "command": "/evals++ fix"
+        },
+        {
+          "n": 3,
+          "text": "human_agent: no case reaches human_agent",
+          "command": "/evals++ break refund-bot"
+        }
+      ],
+      "runs_read": 3,
+      "kind": "agent",
+      "day": "broke",
+      "day_label": "a day a node broke",
+      "mark": "ci",
+      "skills": [],
+      "tcov": {
+        "nodes": 9,
+        "holds": 5,
+        "broke": 2,
+        "old": 0,
+        "not_checked": 1,
+        "cannot_read": 1
+      }
+    },
+    "old": {
+      "tool": "evals-plus-plus",
+      "schema": 2,
+      "version": "0.3.0",
+      "generated_at": "2026-12-21T08:10:00+00:00",
+      "repo": "refund-bot",
+      "build": "e90b6d7",
+      "pass_rate": {
+        "run_id": "20261109T101500-3fa2c1",
+        "cases": 12,
+        "passed_both": 12,
+        "passed_at_least_once": 12
+      },
+      "agents": [
+        {
+          "name": "refund-bot",
+          "wired": true,
+          "steps": [
+            {
+              "id": "reply",
+              "kind": "reply",
+              "name": "reply",
+              "mode": null,
+              "changes": null,
+              "why": "12 cases, last run on other content",
+              "cases": 12,
+              "runs": 2,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 12,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  9,
+                  12
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 12,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  9,
+                  12
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": null,
+              "detail": "the answer the customer reads",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": [
+                "tool:lookup_order",
+                "tool:check_policy",
+                "tool:issue_refund",
+                "tool:send_email",
+                "tool:add_note",
+                "tool:crm_plugin",
+                "handoff:human_agent",
+                "subagent:fraud_screen"
+              ]
+            },
+            {
+              "id": "tool:lookup_order",
+              "kind": "tool",
+              "name": "lookup_order",
+              "mode": "real",
+              "changes": false,
+              "why": "9 cases, last run on other content",
+              "cases": 9,
+              "runs": 2,
+              "calls": 18,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 9,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  6,
+                  9
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 9,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  6,
+                  9
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R1",
+              "detail": "reads one order",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:check_policy",
+              "kind": "tool",
+              "name": "check_policy",
+              "mode": "real",
+              "changes": false,
+              "why": "4 cases, last run on other content",
+              "cases": 4,
+              "runs": 1,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R1",
+              "detail": "reads the refund policy",
+              "unread": null,
+              "source": "read_in",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": [],
+              "read_in": {
+                "from": "pytest",
+                "tests": 4,
+                "result_file": "reports/junit.xml"
+              }
+            },
+            {
+              "id": "tool:issue_refund",
+              "kind": "tool",
+              "name": "issue_refund",
+              "mode": "mocked",
+              "changes": true,
+              "why": "4 cases, last run on other content",
+              "cases": 4,
+              "runs": 2,
+              "calls": 8,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 4,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  2,
+                  4
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R3",
+              "detail": "moves money back to the customer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:send_email",
+              "kind": "tool",
+              "name": "send_email",
+              "mode": "mocked",
+              "changes": true,
+              "why": "3 cases, last run on other content",
+              "cases": 3,
+              "runs": 2,
+              "calls": 6,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 3,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  1,
+                  3
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R2",
+              "detail": "sends a message to the customer",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:add_note",
+              "kind": "tool",
+              "name": "add_note",
+              "mode": "mocked",
+              "changes": true,
+              "why": "1 cases, last run on other content",
+              "cases": 1,
+              "runs": 1,
+              "calls": 2,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 1,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  1
+                ]
+              },
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": "R2",
+              "detail": "writes a note on the order",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": []
+            },
+            {
+              "id": "tool:crm_plugin",
+              "kind": "tool",
+              "name": "crm_plugin",
+              "mode": null,
+              "changes": null,
+              "why": "cannot read: its tools are listed only at run time",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": null,
+              "tier": "R3",
+              "detail": "a plug-in whose tools are listed only at run time",
+              "unread": "run_time",
+              "source": null,
+              "checked_at": null,
+              "state": "cannot_read",
+              "reason": "cannot read: its tools are listed only at run time",
+              "links": []
+            },
+            {
+              "id": "handoff:human_agent",
+              "kind": "handoff",
+              "name": "human_agent",
+              "mode": null,
+              "changes": null,
+              "why": "no case reaches human_agent",
+              "cases": 0,
+              "runs": 0,
+              "calls": null,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": null,
+              "previous": null,
+              "change": null,
+              "next": {
+                "text": "Draft hard inputs that reach it",
+                "command": "/evals++ break refund-bot"
+              },
+              "tier": null,
+              "detail": "hands the chat to a person",
+              "unread": null,
+              "source": null,
+              "checked_at": null,
+              "state": "not_checked",
+              "reason": "no case reaches human_agent",
+              "links": [],
+              "to": "human_agent"
+            },
+            {
+              "id": "subagent:fraud_screen",
+              "kind": "subagent",
+              "name": "fraud_screen",
+              "mode": null,
+              "changes": null,
+              "why": "2 cases, last run on other content",
+              "cases": 2,
+              "runs": 2,
+              "calls": 4,
+              "owners_missing": 0,
+              "not_in_latest": 0,
+              "latest": {
+                "run_id": "20261109T101500-3fa2c1",
+                "build": "b7d3f10",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "previous": {
+                "run_id": "20261106T091000-4be1a9",
+                "build": "9f2c1aa",
+                "passed_both": 2,
+                "failed_both": 0,
+                "flipped": 0,
+                "range": [
+                  0,
+                  2
+                ]
+              },
+              "change": {
+                "passed_both": 0,
+                "improved": [],
+                "regressed": [],
+                "from_build": "9f2c1aa",
+                "to_build": "b7d3f10"
+              },
+              "next": {
+                "text": "Run the saved cases again",
+                "command": "/evals++ run"
+              },
+              "tier": null,
+              "detail": "asks a second agent whether the order looks like fraud",
+              "unread": null,
+              "source": "evals++",
+              "checked_at": "2026-11-09",
+              "state": "old",
+              "reason": "checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+              "links": [],
+              "to": "fraud_screen"
+            }
+          ],
+          "latest_run": {
+            "run_id": "20261109T101500-3fa2c1",
+            "build": "b7d3f10",
+            "cases": 12,
+            "passed_both": 12,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "previous_run": {
+            "run_id": "20261106T091000-4be1a9",
+            "build": "9f2c1aa",
+            "cases": 12,
+            "passed_both": 12,
+            "failed_both": 0,
+            "flipped": 0
+          },
+          "change": {
+            "passed_both": 0,
+            "improved": [],
+            "regressed": [],
+            "from_build": "9f2c1aa",
+            "to_build": "b7d3f10"
+          }
+        }
+      ],
+      "next": [
+        {
+          "n": 1,
+          "text": "human_agent: no case reaches human_agent",
+          "command": "/evals++ break refund-bot"
+        },
+        {
+          "n": 2,
+          "text": "reply: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 3,
+          "text": "lookup_order: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 4,
+          "text": "check_policy: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 5,
+          "text": "issue_refund: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 6,
+          "text": "send_email: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 7,
+          "text": "add_note: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        },
+        {
+          "n": 8,
+          "text": "fraud_screen: checked on build b7d3f10, 42 days ago; this is build e90b6d7",
+          "command": "/evals++ run"
+        }
+      ],
+      "runs_read": 2,
+      "kind": "agent",
+      "day": "old",
+      "day_label": "a day the checks are old",
+      "mark": "self_run",
+      "skills": [],
+      "tcov": {
+        "nodes": 9,
+        "holds": 0,
+        "broke": 0,
+        "old": 7,
+        "not_checked": 1,
+        "cannot_read": 1
+      }
+    }
+  }
+}

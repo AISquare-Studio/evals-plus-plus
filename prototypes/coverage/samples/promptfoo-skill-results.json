@@ -1,0 +1,37 @@
+{
+ "_note": "Made up. The shape promptfoo writes with: promptfoo eval -o promptfoo/results.json. One test ran the skill in an agent and asserts on its trajectory: the call that ran the script.",
+ "evalId": "eval-made-up-2026-12-20",
+ "results": {
+  "version": 3,
+  "timestamp": "2026-12-20T10:15:00.000Z",
+  "results": [
+   {
+    "testCase": {"description": "fills a two-field form and says where the file is"},
+    "success": true,
+    "score": 1,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "componentResults": [
+      {"pass": true, "score": 1, "assertion": {"type": "trajectory:tool-args-match", "value": {"name": "Bash", "args": {"command": "python scripts/fill_form.py data.json form.pdf"}}}},
+      {"pass": true, "score": 1, "assertion": {"type": "contains", "value": "form-filled.pdf"}}
+     ]
+    }
+   },
+   {
+    "testCase": {"description": "asks for the data file when none is named"},
+    "success": true,
+    "score": 1,
+    "gradingResult": {
+     "pass": true,
+     "score": 1,
+     "componentResults": [
+      {"pass": true, "score": 1, "assertion": {"type": "contains", "value": "data file"}}
+     ]
+    }
+   }
+  ],
+  "stats": {"successes": 2, "failures": 0, "errors": 0}
+ },
+ "config": {"description": "pdf-filler, made up"}
+}

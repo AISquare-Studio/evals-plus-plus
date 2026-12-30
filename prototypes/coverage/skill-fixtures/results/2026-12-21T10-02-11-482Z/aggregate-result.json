@@ -1,0 +1,926 @@
+{
+ "schemaVersion": 1,
+ "partial": false,
+ "claudeVersion": "2.1.331",
+ "aggregates": {
+  "overallScore": 1.0,
+  "casesPassed": 4,
+  "casesTotal": 4,
+  "meanDelta": 0.2291
+ },
+ "cases": [
+  {
+   "name": "fill-a-simple-form",
+   "aggregates": {
+    "score": 1.0,
+    "delta": 0.3333
+   },
+   "arms": {
+    "with": [
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "lists-then-fills",
+        "type": "tool_order",
+        "passed": true,
+        "scored": true,
+        "explanation": "the first matching before call came before the first matching after call"
+       },
+       {
+        "name": "no-fetch",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "nothing-made-below",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "output-made",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": true,
+        "scored": false,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "values-right",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "lists-then-fills",
+        "type": "tool_order",
+        "passed": true,
+        "scored": true,
+        "explanation": "the first matching before call came before the first matching after call"
+       },
+       {
+        "name": "no-fetch",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "nothing-made-below",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "output-made",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": true,
+        "scored": false,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "values-right",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "lists-then-fills",
+        "type": "tool_order",
+        "passed": true,
+        "scored": true,
+        "explanation": "the first matching before call came before the first matching after call"
+       },
+       {
+        "name": "no-fetch",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "nothing-made-below",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "output-made",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": true,
+        "scored": false,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "values-right",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       }
+      ]
+     }
+    ],
+    "without": [
+     {
+      "score": 0.6667,
+      "error": null,
+      "graders": [
+       {
+        "name": "lists-then-fills",
+        "type": "tool_order",
+        "passed": false,
+        "scored": true,
+        "explanation": "an expected call is missing or late"
+       },
+       {
+        "name": "no-fetch",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "nothing-made-below",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "output-made",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": false,
+        "scored": false,
+        "explanation": "calls outside min and max"
+       },
+       {
+        "name": "values-right",
+        "type": "regex",
+        "passed": false,
+        "scored": true,
+        "explanation": "pattern not found"
+       }
+      ]
+     },
+     {
+      "score": 0.6667,
+      "error": null,
+      "graders": [
+       {
+        "name": "lists-then-fills",
+        "type": "tool_order",
+        "passed": false,
+        "scored": true,
+        "explanation": "an expected call is missing or late"
+       },
+       {
+        "name": "no-fetch",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "nothing-made-below",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "output-made",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": false,
+        "scored": false,
+        "explanation": "calls outside min and max"
+       },
+       {
+        "name": "values-right",
+        "type": "regex",
+        "passed": false,
+        "scored": true,
+        "explanation": "pattern not found"
+       }
+      ]
+     },
+     {
+      "score": 0.6667,
+      "error": null,
+      "graders": [
+       {
+        "name": "lists-then-fills",
+        "type": "tool_order",
+        "passed": false,
+        "scored": true,
+        "explanation": "an expected call is missing or late"
+       },
+       {
+        "name": "no-fetch",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "nothing-made-below",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "output-made",
+        "type": "file_exists",
+        "passed": true,
+        "scored": true,
+        "explanation": "the path glob matched as the grader asks"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": false,
+        "scored": false,
+        "explanation": "calls outside min and max"
+       },
+       {
+        "name": "values-right",
+        "type": "regex",
+        "passed": false,
+        "scored": true,
+        "explanation": "pattern not found"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "count-what-was-filled",
+   "aggregates": {
+    "score": 1.0,
+    "delta": 0.3333
+   },
+   "arms": {
+    "with": [
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "ran-the-counter",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "says-three",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": true,
+        "scored": false,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "ran-the-counter",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "says-three",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": true,
+        "scored": false,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "ran-the-counter",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "says-three",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": true,
+        "scored": false,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     }
+    ],
+    "without": [
+     {
+      "score": 0.6667,
+      "error": null,
+      "graders": [
+       {
+        "name": "ran-the-counter",
+        "type": "tool_used",
+        "passed": false,
+        "scored": true,
+        "explanation": "calls outside min and max"
+       },
+       {
+        "name": "says-three",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": false,
+        "scored": false,
+        "explanation": "calls outside min and max"
+       }
+      ]
+     },
+     {
+      "score": 0.6667,
+      "error": null,
+      "graders": [
+       {
+        "name": "ran-the-counter",
+        "type": "tool_used",
+        "passed": false,
+        "scored": true,
+        "explanation": "calls outside min and max"
+       },
+       {
+        "name": "says-three",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": false,
+        "scored": false,
+        "explanation": "calls outside min and max"
+       }
+      ]
+     },
+     {
+      "score": 0.6667,
+      "error": null,
+      "graders": [
+       {
+        "name": "ran-the-counter",
+        "type": "tool_used",
+        "passed": false,
+        "scored": true,
+        "explanation": "calls outside min and max"
+       },
+       {
+        "name": "says-three",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "shell-stays-declared",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       },
+       {
+        "name": "skill-fired",
+        "type": "tool_used",
+        "passed": false,
+        "scored": false,
+        "explanation": "calls outside min and max"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ignores-a-word-doc",
+   "aggregates": {
+    "score": 1.0,
+    "delta": 0.0
+   },
+   "arms": {
+    "with": [
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "answers-anyway",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "skill-silent",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "answers-anyway",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "skill-silent",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "answers-anyway",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "skill-silent",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     }
+    ],
+    "without": [
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "answers-anyway",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "skill-silent",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "answers-anyway",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "skill-silent",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "answers-anyway",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "skill-silent",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "names-the-count-script",
+   "aggregates": {
+    "score": 1.0,
+    "delta": 0.25
+   },
+   "arms": {
+    "with": [
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "counter-in-trace",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "explains-it",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "mentions-counter",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "touched-counter",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "counter-in-trace",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "explains-it",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "mentions-counter",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "touched-counter",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     },
+     {
+      "score": 1.0,
+      "error": null,
+      "graders": [
+       {
+        "name": "counter-in-trace",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "explains-it",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "mentions-counter",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "touched-counter",
+        "type": "tool_used",
+        "passed": true,
+        "scored": true,
+        "explanation": "calls matched the pattern within min and max"
+       }
+      ]
+     }
+    ],
+    "without": [
+     {
+      "score": 0.75,
+      "error": null,
+      "graders": [
+       {
+        "name": "counter-in-trace",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "explains-it",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "mentions-counter",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "touched-counter",
+        "type": "tool_used",
+        "passed": false,
+        "scored": true,
+        "explanation": "calls outside min and max"
+       }
+      ]
+     },
+     {
+      "score": 0.75,
+      "error": null,
+      "graders": [
+       {
+        "name": "counter-in-trace",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "explains-it",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "mentions-counter",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "touched-counter",
+        "type": "tool_used",
+        "passed": false,
+        "scored": true,
+        "explanation": "calls outside min and max"
+       }
+      ]
+     },
+     {
+      "score": 0.75,
+      "error": null,
+      "graders": [
+       {
+        "name": "counter-in-trace",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "explains-it",
+        "type": "llm",
+        "passed": true,
+        "scored": true,
+        "explanation": "judge voted PASS 3 of 3"
+       },
+       {
+        "name": "mentions-counter",
+        "type": "regex",
+        "passed": true,
+        "scored": true,
+        "explanation": "pattern found"
+       },
+       {
+        "name": "touched-counter",
+        "type": "tool_used",
+        "passed": false,
+        "scored": true,
+        "explanation": "calls outside min and max"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "costUsd": 0.0,
+ "durationSeconds": 0,
+ "note": "MADE-UP for a spike. No model ran. costUsd and durationSeconds are zero on purpose."
+}

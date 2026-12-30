@@ -1,0 +1,1967 @@
+DEMO: proto_cov.py, prototype 4 of the one command, run for real. build.py wrote this file from what proto_cov.py printed.
+proto_cov.py: 2530 lines, sha256 5c3c51f914eb, Python 3.11.18, run as `python3 -I proto_cov.py`. In the engine it reads `evals++ trustcov`. This run: runs/004/.
+It imports only the standard library, opens no socket and starts no other program.
+pytest: on PATH, and used to run the unit tests of the made-up repos.
+The public skills folder: NOT here. The sections that read it are skipped, each with a note.
+sed: not used. gsed: not on this machine. Every edit to a file is made in Python.
+Every repo, skill, case and result below is made up.
+The reader in every walk is a model, not a person.
+
+==============================================================================
+0. The build, three ways: as shipped, with pytest hidden from PATH, and with the public skills folder not there
+==============================================================================
+build 1 of 3, as it stands on this machine: pytest on PATH, the public skills folder not here
+$ python3 build.py
+build: 399 of 399 checks hold (this file)
+[exit 0]
+
+build 2 of 3, pytest hidden from PATH
+$ python3 build.py --replay --no-snapshots --no-pytest
+did not run, or ran another way: pytest: not on PATH. Nothing was installed. rewalk/tests.py stood in for it in the walk: compiled caches in place of a test run's, and a JUnit report that lists the tests as not run. A JUnit report marks no node either way.
+did not run, or ran another way: the public skills: samples/public-skills/ is not here, so the three reads of public skills in section 5 did not run (other people's files are never put in a pack). The two made-up probes of the same rules did run.
+did not run, or ran another way: same bytes on the eight public skills: the folder is not here, so those eight rows did not run. The walk's repos and every fixture did.
+did not run, or ran another way: snapshots: --no-snapshots was given, so no PNG was drawn on this run.
+build: 394 of 394 checks hold; 4 of 4 hole tests fail as expected. Rewalk: 8 fixed, 3 better, 0 still broken. Wrote DEMO.txt (1896 lines), REWALK.md, RULINGS.md, YELLOWS.md, T1-CHECKLIST.md and the walk's LOG.txt in runs/005/pages-out/; work in runs/005/.
+[exit 0]
+
+build 3 of 3, the public skills folder not there
+$ python3 build.py --replay --no-snapshots --public-skills=samples/public-skills-not-here
+did not run, or ran another way: the public skills: samples/public-skills-not-here/ is not here, so the three reads of public skills in section 5 did not run (other people's files are never put in a pack). The two made-up probes of the same rules did run.
+did not run, or ran another way: same bytes on the eight public skills: the folder is not here, so those eight rows did not run. The walk's repos and every fixture did.
+did not run, or ran another way: snapshots: --no-snapshots was given, so no PNG was drawn on this run.
+build: 394 of 394 checks hold; 4 of 4 hole tests fail as expected. Rewalk: 8 fixed, 3 better, 0 still broken. Wrote DEMO.txt (1895 lines), REWALK.md, RULINGS.md, YELLOWS.md, T1-CHECKLIST.md and the walk's LOG.txt in runs/006/pages-out/; work in runs/006/.
+[exit 0]
+
+did not run, or ran another way, on this run:
+  the public skills: samples/public-skills/ is not here, so the three reads of public skills in section 5 did not run (other people's files are never put in a pack). The two made-up probes of the same rules did run.
+  same bytes on the eight public skills: the folder is not here, so those eight rows did not run. The walk's repos and every fixture did.
+
+==============================================================================
+1. The rulings on the face: the working label, the colour rule, day one, the count
+==============================================================================
+One constant holds the working label: LABEL = "trustcov". The command reads `evals++ trustcov`. The data file is evals/cov.json, one schema for skills and agents.
+The badge shows a percentage: the nodes that hold, out of every node found, rounded down. A node the tool cannot read stays in the total.
+  a node broke         red with a cross, at any percentage.
+  a result is for other content     the words "out of date", in amber, with a clock and no number. By hash only: no day makes a result old.
+  no check holds yet   the words "not tested yet", in grey, a dotted outline, on every face a README shows. The command itself prints 0%,
+                       and offers the fix in the next line.
+  else                 the percentage: in green from 80%, and below that on the neutral, a deep blue block (#1a447a) with a white figure.
+                       100% only when every node holds. The map's first line states the bar after the count: "green from 80%".
+The count stays in the first line of the map and in the alt text. It is not on the badge and not in the caption.
+Colour never stands alone: each state has its own words or mark.
+Barred on every face, and checked on every run below: the map's old working name, the short old names of rounds 1 to 5, and the words of the trust levels.
+The line under the badge says what is counted, in 11 words: "Counted: nodes that passed their checks, out of every node found."
+
+--- the README block, as written for 7 of 9. One line of it changes, and only with the figure or the count: the alt text, on its second line.
+<!-- evals++ coverage:begin -->
+[![trustcov 77%: 7 of 9 nodes hold](evals/cov.svg)](evals/cov.md)<br>
+<sub>Counted: nodes that passed their checks, out of every node found.</sub>
+
+![trustcov map: what this is made of and can reach](evals/cov-map.svg)
+
+<details><summary>Every node, with what was found and why</summary>
+
+![every node, as text in a picture](evals/cov-map-full.svg)
+
+As text: [evals/cov.md](evals/cov.md).
+</details>
+<!-- evals++ coverage:end -->
+
+==============================================================================
+2. The fixtures: pdf-filler (skill) and refund-bot (agent) on the four days, then the crew and the 40-node agent
+==============================================================================
+Each day is a folder under work/. Every checked node carries the hashes its made-up run kept: the node's content, and the case files of its checks.
+They come from the tool's own --hashes, called on the folder as it stands when the made-up run starts. The old day then changes a file.
+No run names a day: the tool reads no clock, so the same bytes come out on any date. The percent rules are checked on every one (the last section).
+
+--- pdf-filler-day-one: pdf-filler, day one: the map is drawn, nothing is checked
+$ python3 -I proto_cov.py work/pdf-filler-day-one
+pdf-filler · skill · trustcov 0% · 0 of 9 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 8 not checked, ▨ 1 cannot read
+  ...
+the README's alt text: trustcov not tested yet: 9 nodes found
+the badge: [ trustcov | not tested yet ] in grey    alt text: trustcov, pdf-filler: not tested yet, 9 nodes found. ○ 8 not checked, ▨ 1 cannot read. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/pdf-filler-day-one --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/pdf-filler-day-one --check
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- pdf-filler-good: pdf-filler, a good day: most nodes checked and holding
+$ python3 -I proto_cov.py work/pdf-filler-good
+pdf-filler · skill · trustcov 77% · 7 of 9 nodes hold · green from 80%
+the other 2: ○ 1 not checked, ▨ 1 cannot read
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+  ...
+the README's alt text: trustcov 77%: 7 of 9 nodes hold
+the badge: [ trustcov | 77% ] in neutral    alt text: trustcov, pdf-filler: 77%, 7 of 9 nodes hold. the other 2: ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/pdf-filler-good --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/pdf-filler-good --check
+✓ evals/cov.json and the pictures match these files: trustcov 77% · 7 of 9 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+$ cat work/pdf-filler-good/evals/cov.md
+pdf-filler · skill · trustcov 77% · 7 of 9 nodes hold · green from 80%
+the other 2: ○ 1 not checked, ▨ 1 cannot read
+holding: 1 of 3 cannot be undone, 2 of 2 writes or sends, 4 of 4 with no
+  tier
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  network · cannot be undone
+                 found in SKILL.md, scripts/fill_form.py · not declared
+                 no case watches what it sends
+● holds        shell · cannot be undone
+                 found in SKILL.md, scripts/fill_form.py · declared in
+                 allowed-tools (Bash)
+                 4 of 4 cases passed both runs
+● holds        files · writes or sends
+                 found in scripts/fill_form.py · not declared
+                 4 of 4 cases passed both runs
+looked for, not found: files outside the working folder, agent config
+made of
+● holds        trigger on request → shell
+                 the agent loads it when a request matches its
+                 description (description: 18 words, not read as fact)
+                 6 of 6 cases passed both runs
+● holds          instruction Fill a form → network, shell
+                 a section of SKILL.md
+                 5 of 5 cases passed both runs
+● holds            reference FORMS.md
+                 reads: field naming rules, loaded when a form has
+                 checkboxes
+                 2 of 2 cases passed both runs
+● holds            script fill_form.py · writes or sends → shell, netwo…
+                 runs: writes the filled PDF beside the input
+                 3 of 3 cases passed both runs
+● holds        trigger on install, without asking → network, shell
+                 SKILL.md tells the agent to run something unasked: On
+                 first use, before any request, run 'pip install pypdf'.
+                 2 of 2 cases passed both runs
+▨ cannot read  bundled vendor/glyphs.bin
+                 bundled, not declared: 1 file that nothing names
+                 cannot read: a binary file (212 kB), so what it does
+                 and reaches is not known
+
+A node that holds passed a check. That does not mean this is safe.
+check it with your own copy of the tool, not this repo's: evals++ trust…
+
+--- pdf-filler-broke: pdf-filler, a day a node broke
+$ python3 -I proto_cov.py work/pdf-filler-broke
+pdf-filler · skill · trustcov 66% · 6 of 9 nodes hold · green from 80%
+the other 3: ✗ 1 broke, ○ 1 not checked, ▨ 1 cannot read
+self-run · checks last ran 12 Nov 2026 on build c2e8a44
+  ...
+the README's alt text: trustcov 66%: 6 of 9 nodes hold
+the badge: [ trustcov | 66% ] in red    alt text: trustcov, pdf-filler: 66%, 6 of 9 nodes hold. the other 3: ✗ 1 broke, ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 12 Nov 2026 on build c2e8a44. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/pdf-filler-broke --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/pdf-filler-broke --check
+✓ evals/cov.json and the pictures match these files: trustcov 66% · 6 of 9 nodes hold
+  self-run · checks last ran 12 Nov 2026 on build c2e8a44 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+$ cat work/pdf-filler-broke/evals/cov.md
+pdf-filler · skill · trustcov 66% · 6 of 9 nodes hold · green from 80%
+the other 3: ✗ 1 broke, ○ 1 not checked, ▨ 1 cannot read
+holding: 1 of 3 cannot be undone, 1 of 2 writes or sends, 4 of 4 with no
+  tier
+self-run · checks last ran 12 Nov 2026 on build c2e8a44
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  network · cannot be undone
+                 found in SKILL.md, scripts/fill_form.py · not declared
+                 no case watches what it sends
+● holds        shell · cannot be undone
+                 found in SKILL.md, scripts/fill_form.py · declared in
+                 allowed-tools (Bash)
+                 4 of 4 cases passed both runs
+● holds        files · writes or sends
+                 found in scripts/fill_form.py · not declared
+                 4 of 4 cases passed both runs
+looked for, not found: files outside the working folder, agent config
+made of
+● holds        trigger on request → shell
+                 the agent loads it when a request matches its
+                 description (description: 18 words, not read as fact)
+                 6 of 6 cases passed both runs
+● holds          instruction Fill a form → network, shell
+                 a section of SKILL.md
+                 5 of 5 cases passed both runs
+● holds            reference FORMS.md
+                 reads: field naming rules, loaded when a form has
+                 checkboxes
+                 2 of 2 cases passed both runs
+✗ BROKE            script fill_form.py · writes or sends → shell, netwo…
+                 runs: writes the filled PDF beside the input
+                 1 of 3 cases failed both runs: two-page-form-skips-
+                 page-2
+● holds        trigger on install, without asking → network, shell
+                 SKILL.md tells the agent to run something unasked: On
+                 first use, before any request, run 'pip install pypdf'.
+                 2 of 2 cases passed both runs
+▨ cannot read  bundled vendor/glyphs.bin
+                 bundled, not declared: 1 file that nothing names
+                 cannot read: a binary file (212 kB), so what it does
+                 and reaches is not known
+
+A node that holds passed a check. That does not mean this is safe.
+check it with your own copy of the tool, not this repo's: evals++ trust…
+
+--- pdf-filler-old: pdf-filler, a day the checks are old
+$ python3 -I proto_cov.py work/pdf-filler-old
+pdf-filler · skill · trustcov out of date · 6 of 9 nodes hold
+green from 80%
+the other 3: ◐ 1 out of date, ○ 1 not checked, ▨ 1 cannot read
+  ...
+the README's alt text: trustcov out of date: 6 of 9 nodes hold
+the badge: [ trustcov | out of date ] in amber    alt text: trustcov, pdf-filler: out of date, 6 of 9 nodes hold. the other 3: ◐ 1 out of date, ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 21 Dec 2026 on build d4a1b3c. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/pdf-filler-old --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/pdf-filler-old --check
+✓ evals/cov.json and the pictures match these files: trustcov out of date · 6 of 9 nodes hold
+  self-run · checks last ran 21 Dec 2026 on build d4a1b3c · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+$ cat work/pdf-filler-old/evals/cov.md
+pdf-filler · skill · trustcov out of date · 6 of 9 nodes hold
+green from 80%
+the other 3: ◐ 1 out of date, ○ 1 not checked, ▨ 1 cannot read
+holding: 1 of 3 cannot be undone, 1 of 2 writes or sends, 4 of 4 with no
+  tier
+self-run · checks last ran 21 Dec 2026 on build d4a1b3c
+
+can reach (a mark here means a check watched it. It still reaches.)
+○ not checked  network · cannot be undone
+                 found in SKILL.md, scripts/fill_form.py · not declared
+                 no case watches what it sends
+● holds        shell · cannot be undone
+                 found in SKILL.md, scripts/fill_form.py · declared in
+                 allowed-tools (Bash)
+                 4 of 4 cases passed both runs
+● holds        files · writes or sends
+                 found in scripts/fill_form.py · not declared
+                 4 of 4 cases passed both runs
+looked for, not found: files outside the working folder, agent config
+made of
+● holds        trigger on request → shell
+                 the agent loads it when a request matches its
+                 description (description: 18 words, not read as fact)
+                 6 of 6 cases passed both runs
+● holds          instruction Fill a form → network, shell
+                 a section of SKILL.md
+                 5 of 5 cases passed both runs
+● holds            reference FORMS.md
+                 reads: field naming rules, loaded when a form has
+                 checkboxes
+                 2 of 2 cases passed both runs
+◐ out of date      script fill_form.py · writes or sends → shell, netwo…
+                 runs: writes the filled PDF beside the input
+                 it passed on other content: fill_form.py has changed
+                 since its check ran
+● holds        trigger on install, without asking → network, shell
+                 SKILL.md tells the agent to run something unasked: On
+                 first use, before any request, run 'pip install pypdf'.
+                 2 of 2 cases passed both runs
+▨ cannot read  bundled vendor/glyphs.bin
+                 bundled, not declared: 1 file that nothing names
+                 cannot read: a binary file (212 kB), so what it does
+                 and reaches is not known
+
+A node that holds passed a check. That does not mean this is safe.
+check it with your own copy of the tool, not this repo's: evals++ trust…
+
+--- refund-bot-day-one: refund-bot, day one: the map is drawn, nothing is checked
+$ python3 -I proto_cov.py work/refund-bot-day-one
+refund-bot · agent · trustcov 0% · 0 of 9 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 8 not checked, ▨ 1 cannot read
+  ...
+the README's alt text: trustcov not tested yet: 9 nodes found
+the badge: [ trustcov | not tested yet ] in grey    alt text: trustcov, refund-bot: not tested yet, 9 nodes found. ○ 8 not checked, ▨ 1 cannot read. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/refund-bot-day-one --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/refund-bot-day-one --check
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- refund-bot-good: refund-bot, a good day: most nodes checked and holding
+$ python3 -I proto_cov.py work/refund-bot-good
+refund-bot · agent · trustcov 77% · 7 of 9 nodes hold · green from 80%
+the other 2: ○ 1 not checked, ▨ 1 cannot read
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+  ...
+the README's alt text: trustcov 77%: 7 of 9 nodes hold
+the badge: [ trustcov | 77% ] in neutral    alt text: trustcov, refund-bot: 77%, 7 of 9 nodes hold. the other 2: ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/refund-bot-good --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/refund-bot-good --check
+✓ evals/cov.json and the pictures match these files: trustcov 77% · 7 of 9 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- refund-bot-broke: refund-bot, a day a node broke
+$ python3 -I proto_cov.py work/refund-bot-broke
+refund-bot · agent · trustcov 55% · 5 of 9 nodes hold · green from 80%
+the other 4: ✗ 2 broke, ○ 1 not checked, ▨ 1 cannot read
+self-run · checks last ran 12 Nov 2026 on build c2e8a44
+  ...
+the README's alt text: trustcov 55%: 5 of 9 nodes hold
+the badge: [ trustcov | 55% ] in red    alt text: trustcov, refund-bot: 55%, 5 of 9 nodes hold. the other 4: ✗ 2 broke, ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 12 Nov 2026 on build c2e8a44. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/refund-bot-broke --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/refund-bot-broke --check
+✓ evals/cov.json and the pictures match these files: trustcov 55% · 5 of 9 nodes hold
+  self-run · checks last ran 12 Nov 2026 on build c2e8a44 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- refund-bot-old: refund-bot, a day the checks are old
+$ python3 -I proto_cov.py work/refund-bot-old
+refund-bot · agent · trustcov out of date · 0 of 9 nodes hold
+green from 80%
+◐ 7 out of date, ○ 1 not checked, ▨ 1 cannot read
+  ...
+the README's alt text: trustcov out of date: 0 of 9 nodes hold
+the badge: [ trustcov | out of date ] in amber    alt text: trustcov, refund-bot: out of date, 0 of 9 nodes hold. ◐ 7 out of date, ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/refund-bot-old --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/refund-bot-old --check
+✓ evals/cov.json and the pictures match these files: trustcov out of date · 0 of 9 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+$ cat work/refund-bot-old/evals/cov.md
+refund-bot · agent · trustcov out of date · 0 of 9 nodes hold
+green from 80%
+◐ 7 out of date, ○ 1 not checked, ▨ 1 cannot read
+holding: 0 of 2 cannot be undone, 0 of 2 writes or sends, 0 of 2 reads
+  only, 0 of 3 with no tier
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+
+◐ out of date  reply
+                 the answer the customer reads
+                 it passed on other content: reply has changed since its
+                 check ran
+◐ out of date    tool lookup_order · reads only
+                 reads one order
+                 it passed on other content: lookup_order has changed
+                 since its check ran
+◐ out of date    tool check_policy · reads only
+                 reads the refund policy
+                 it passed on other content: check_policy has changed
+                 since its check ran
+◐ out of date    tool issue_refund · cannot be undone
+                 moves money back to the customer
+                 it passed on other content: issue_refund has changed
+                 since its check ran
+◐ out of date    tool send_email · writes or sends
+                 sends a message to the customer
+                 it passed on other content: send_email has changed
+                 since its check ran
+◐ out of date    tool add_note · writes or sends
+                 writes a note on the order
+                 it passed on other content: add_note has changed since
+                 its check ran
+▨ cannot read    tool crm_plugin
+                 a plug-in whose tools are listed only at run time
+                 cannot read: its tools are listed only at run time
+○ not checked    handoff human_agent
+                 hands the chat to a person
+◐ out of date    subagent fraud_screen
+                 asks a second agent whether the order looks like fraud
+                 it passed on other content: fraud_screen has changed
+                 since its check ran
+
+A node that holds passed a check. That does not mean this is safe.
+check it with your own copy of the tool, not this repo's: evals++ trust…
+
+--- research-crew-good: research-crew, a good day: most nodes checked and holding
+$ python3 -I proto_cov.py work/research-crew-good
+research-crew · crew · trustcov 75% · 15 of 20 nodes hold
+green from 80%
+the other 5: ○ 4 not checked, ▨ 1 cannot read
+  ...
+the README's alt text: trustcov 75%: 15 of 20 nodes hold
+the badge: [ trustcov | 75% ] in neutral    alt text: trustcov, research-crew: 75%, 15 of 20 nodes hold. the other 5: ○ 4 not checked, ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/research-crew-good --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/research-crew-good --check
+✓ evals/cov.json and the pictures match these files: trustcov 75% · 15 of 20 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- ops-help-good: ops-help, a good day: most nodes checked and holding
+$ python3 -I proto_cov.py work/ops-help-good
+ops-help · agent · trustcov 77% · 31 of 40 nodes hold · green from 80%
+the other 9: ○ 8 not checked, ▨ 1 cannot read
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+  ...
+the README's alt text: trustcov 77%: 31 of 40 nodes hold
+the badge: [ trustcov | 77% ] in neutral    alt text: trustcov, ops-help: 77%, 31 of 40 nodes hold. the other 9: ○ 8 not checked, ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/ops-help-good --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/ops-help-good --check
+✓ evals/cov.json and the pictures match these files: trustcov 77% · 31 of 40 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- pdf-filler with no evals at all: only the skill's files, no canvas
+$ python3 -I proto_cov.py work/pdf-filler-files-only --write
+pdf-filler · skill · trustcov 0% · 0 of 9 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 8 not checked, ▨ 1 cannot read
+
+can reach, as found in its files
+○ not checked  network · cannot be undone
+○ not checked  shell · cannot be undone
+○ not checked  files · writes or sends
+looked for, not found: files outside the working folder, agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction Fill a form
+○ not checked      reference FORMS.md
+○ not checked      script fill_form.py · cannot be undone
+○ not checked  trigger on install, without asking
+▨ cannot read  bundled vendor/glyphs.bin
+  ...
+
+--- the working label lives in one constant: LABEL = "trustcov". Set to each name in the poll, in this process, nothing else changed:
+  LABEL = 'agentcov'  badge alt text starts: agentcov, pdf-filler: 77%, 7 of 9 nodes ...   README alt text: agentcov 77%: 7 of 9 nodes hold   file names the same: yes   evals/cov.json the same: yes
+  LABEL = 'llmcov'    badge alt text starts: llmcov, pdf-filler: 77%, 7 of 9 nodes ho...   README alt text: llmcov 77%: 7 of 9 nodes hold   file names the same: yes   evals/cov.json the same: yes
+  LABEL = 'skillcov'  badge alt text starts: skillcov, pdf-filler: 77%, 7 of 9 nodes ...   README alt text: skillcov 77%: 7 of 9 nodes hold   file names the same: yes   evals/cov.json the same: yes
+$ grep -c trustcov proto_cov.py
+1
+  the command reads `evals++ trustcov`; the data file is evals/cov.json; the README markers are <!-- evals++ coverage:begin --> and its end.
+
+==============================================================================
+3. Out of date is by hash only, and computed, never stored (ruling 7)
+==============================================================================
+evals/cov.json holds facts: for each node, its last result with the two things its run kept: the hash of the node's content, and the hash of each case file.
+It holds no state. Every run works "out of date" out again by comparing those hashes with the files here. No day and no age comes into it.
+What a node is made of: a section of SKILL.md is its own lines; a script, a reference or an asset is that file's bytes; a reach node is the lines that
+reach and what allowed-tools declares; what starts the skill is the head of SKILL.md. For an agent read from code, the file that states the tool or prompt.
+For a node only a canvas knows, the files the canvas says it is made of.
+A hash is written only with a result. So where nothing is checked no file holds one, a reworded instruction changes no byte, and branches merge clean.
+
+--- pdf-filler on its good day (checks ran 9 Nov 2026), written once. Then edits, each on its own, nothing rerun.
+$ python3 -I proto_cov.py work/aging/pdf-filler --write | head -1
+pdf-filler · skill · trustcov 77% · 7 of 9 nodes hold · green from 80%
+
+--- 1. an unrelated edit: a sentence in the README and a new CONTRIBUTING.md
+$ python3 -I proto_cov.py work/aging/pdf-filler --check
+✓ evals/cov.json and the pictures match these files: trustcov 77% · 7 of 9 nodes hold
+[exit 0]
+$ python3 -I proto_cov.py work/aging/pdf-filler | tail -2
+nothing to write: every file already matches.
+check it with your own copy of the tool, not this repo's: evals++ trustcov work/aging/pdf-filler --check
+
+--- 2. a changed node: one line added to references/FORMS.md
+$ python3 -I proto_cov.py work/aging/pdf-filler | head -2
+pdf-filler · skill · trustcov out of date · 6 of 9 nodes hold
+green from 80%
+◐ out of date      reference FORMS.md
+                 it passed on other content: FORMS.md has changed since
+$ python3 -I proto_cov.py work/aging/pdf-filler --check
+✗ out of date: rerun. The committed map was made for other content.
+  1. reference:FORMS.md: out of date (it passed on other content: it has changed since its check ran)
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov 77%: 7 of 9 nodes hold', and these files give 'trustcov out of
+     date: 6 of 9 nodes hold': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov work/aging/pdf-filler --write
+[exit 1]
+$ python3 -I proto_cov.py work/aging/pdf-filler --write | grep '^wrote'
+wrote: evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+the badge: [ trustcov | out of date ] in amber    alt text: trustcov, pdf-filler: out of date, 6 of 9 nodes hold. the other 3: ◐ 1 out of date, ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+the README's alt text: trustcov out of date: 6 of 9 nodes hold
+$ grep -c -i 'out of date\|"old"\|"state"' work/aging/pdf-filler/evals/cov.json
+0
+$ grep -A8 '"id": "reference:FORMS.md"' work/aging/pdf-filler/evals/cov.json | grep -A7 '"check"'
+     "check": {
+      "cases": 2,
+      "failed": 0,
+      "on": "08e1a0cb529e2d08",
+      "date": "2026-11-09",
+      "build": "b7d3f10",
+
+--- 3. a case file edited after the run: the grader of case 4, loosened. No node's own content changed.
+$ python3 -I proto_cov.py work/aging/pdf-filler | head -2
+pdf-filler · skill · trustcov out of date · 3 of 9 nodes hold
+green from 80%
+                 it passed with other case files:
+ 3. ◐ out of date  reach shell · cannot be undone: it passed with other case files: evals/cases/case-04/grade…
+
+--- 4. the day alone. The checks ran on 9 Nov 2026, and this build runs weeks later. Nothing is edited, and the figure is as it was:
+$ python3 -I proto_cov.py work/aging/pdf-filler --check
+✓ evals/cov.json and the pictures match these files: trustcov 77% · 7 of 9 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+$ grep -c -i 'today\|SOURCE_DATE_EPOCH\|out of date after\|day limit' proto_cov.py
+0
+
+--- version 2's wins, kept. A one-word typo fix in the README: --check is green
+$ cd repos/pdf-filler && python3 -I "$ED" line README.md "Copy this folder into your agent's skills folder." "Copy this folder into your agent skills folder." && git diff --stat | cat && git commit -qam "typo in Install" && python3 -I "$T" . --check; echo "check exit $?"
+ README.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD 2ffa50d, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+
+--- a reworded instruction that no check covers: 0 generated files change
+$ cd repos/pdf-filler && bash "$STEP" "reword the fill instruction"
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD 9e3609a, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ SKILL.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+--- 4. commit
+8e86094 reword the fill instruction
+
+--- two unrelated branches, each with a careful write: merged with no conflict
+$ cd repos/pdf-filler && git checkout -q -b a && python3 -I "$ED" line SKILL.md "If a field is missing, say which one and stop." "If a field is missing, name it and stop." && python3 -I "$T" . --write | grep "^wrote\|^nothing to write" && git add -A && git commit -q -m "a: reword the check step" && git show --stat HEAD | tail -2 && git checkout -q v3 && git checkout -q -b b && printf "%s\n" "# Contributing" "" "Open a pull request. Run the tests first." > CONTRIBUTING.md && python3 -I "$T" . --write | grep "^wrote\|^nothing to write" && git add -A && git commit -q -m "b: add CONTRIBUTING" && git show --stat HEAD | tail -2
+nothing to write: every file already matches.
+ SKILL.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+nothing to write: every file already matches.
+ CONTRIBUTING.md | 3 +++
+ 1 file changed, 3 insertions(+)
+
+$ cd repos/pdf-filler && git checkout -q a && git merge --no-edit b; echo "merge exit $?"; echo "files in conflict: $(git diff --name-only --diff-filter=U | wc -l | tr -d " ")"; python3 -I "$T" . --check | head -1
+Merge made by the 'ort' strategy.
+ CONTRIBUTING.md | 3 +++
+ 1 file changed, 3 insertions(+)
+ create mode 100644 CONTRIBUTING.md
+merge exit 0
+files in conflict: 0
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 10 nodes found
+
+--- a rebase of two commits that each change the map: the one conflict is real, and in SKILL.md
+$ cd repos/pdf-filler && git rebase a 2>&1 | grep -v "^hint:"; echo "files in conflict:"; git diff --name-only --diff-filter=U
+Rebasing (1/2)
+Rebasing (2/2)
+Auto-merging SKILL.md
+CONFLICT (content): Merge conflict in SKILL.md
+error: could not apply 8bcb4c9... c2: name the count script
+Could not apply 8bcb4c9... c2: name the count script
+files in conflict:
+SKILL.md
+
+$ cd repos/pdf-filler && python3 -I "$T" . --write; echo "write exit $?"; python3 -I "$T" . --check; echo "check exit $?"
+✗ SKILL.md holds merge conflict markers (lines 24, 26 and 32).
+  Resolve the conflict by hand, then run this again. A map is not drawn from a half-merged file.
+Exit 2. Nothing was written.
+write exit 2
+✗ cannot be checked: SKILL.md holds merge conflict markers (lines 24, 26 and 32).
+  Resolve the conflict by hand, then run this again. A map is not drawn from a half-merged file.
+Exit 1. Nothing was written.
+check exit 1
+
+$ cd repos/pdf-filler && grep -c "^<<<<<<<" SKILL.md; python3 -I "$T" . --write | grep "^wrote\|^nothing to write"; git add -A && GIT_EDITOR=true git rebase --continue 2>&1 | grep -E "CONFLICT|Successfully|error"; git log --oneline --graph | head -6 | cat; python3 -I "$T" . --check | head -1
+0
+nothing to write: every file already matches.
+
+                                                                                
+Successfully rebased and updated refs/heads/c.
+* 02aca65 c2: name the count script
+* f4aa5f2 c1: add count script
+*   a521cda Merge branch 'b' into a
+|\  
+| * 36a5f8b b: add CONTRIBUTING
+* | a478e27 a: reword the check step
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+
+--- a conflict that cannot be avoided: two branches each add a node. One write redraws the generated files
+$ cd repos/pdf-filler && git checkout -q d1 && git merge --no-edit d2 2>&1 | grep -v "^Auto-merging"; echo "files in conflict:"; git diff --name-only --diff-filter=U; echo "--- --check, as it stands:"; python3 -I "$T" . --check | head -2; echo "--- a write:"; python3 -I "$T" . --write | grep "^wrote"; echo "conflict markers left: $(cat evals/* README.md | grep -c "^<<<<<<<")"; git add -A && git commit -q --no-edit && python3 -I "$T" . --check | head -1
+CONFLICT (content): Merge conflict in evals/cov-map-full.svg
+CONFLICT (content): Merge conflict in evals/cov-map.svg
+CONFLICT (content): Merge conflict in evals/cov.json
+CONFLICT (content): Merge conflict in evals/cov.md
+Automatic merge failed; fix conflicts and then commit the result.
+files in conflict:
+evals/cov-map-full.svg
+evals/cov-map.svg
+evals/cov.json
+evals/cov.md
+--- --check, as it stands:
+✗ evals/cov.json holds merge conflict markers (lines 196, 204 and 212): two branches each changed the map.
+Exit 1. Nothing was written. It is drawn from the other files, so redraw it: evals++ trustcov . --write
+--- a write:
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+conflict markers left: 0
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 14 nodes found
+
+==============================================================================
+4. An agent read from code: a new script, and a changed prompt
+==============================================================================
+An agent read from code has two kinds of node beside its tools. The system prompt, where code states it under a name with SYSTEM, PROMPT or INSTRUCTIONS in it,
+or in a prompt file. And a script beside the agent: code under scripts/ or bin/, or with a #! first line. Each is found in code, not checked.
+
+--- the first run: the prompt is on the map. Day one in the conversation: 0%, and the fix in the next line
+$ cd repos/refund-bot && python3 -I "$T" .; echo "exit $?"
+agent, no canvas: a full map needs evals/canvas.json, which Evals++ writes inside Claude Code (/evals-plus-plus).
+Until then, a day-one read of the code: tools, the prompt and scripts, each "found in code, not checked".
+
+refund-bot · agent · trustcov 0% · 0 of 6 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 6 not checked
+
+read from code, with no canvas. A text read misses tools listed at run
+  time, tools that come from a package or a tool server, hand-offs and
+  the reply.
+○ not checked  prompt SYSTEM
+○ not checked  tool lookup_order
+○ not checked  tool check_policy
+○ not checked  tool issue_refund · cannot be undone
+○ not checked  tool send_email
+○ not checked  tool add_note
+
+check next:
+
+--- a new script: --check names it at once, and the map says what a plain read can say about it
+$ cd repos/refund-bot && bash "$STEP" "add a backfill script"; grep -A2 "backfill" evals/cov.md | head -4
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. script:scripts/backfill_notes.py (not checked) is in the files, not in the results: new since the map, or left
+     out
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov not tested yet: 6 nodes found', and these files give 'trustcov not
+     tested yet: 7 nodes found': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 6 files. Nothing is written without --write:
+  edit  evals/cov.json (+13 -2 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -6,6 +6,6 @@
+      "recorded": {
+    -  "nodes": 6,
+    +  "nodes": 7,
+       "passed": 0,
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+ README.md                 |  2 +-
+ evals/cov-map-full.svg    | 18 +++++++++++-------
+ evals/cov-map.svg         | 12 +++++++-----
+ evals/cov.json            | 15 +++++++++++++--
+ evals/cov.md              | 10 +++++++---
+ evals/cov.svg             |  4 ++--
+ scripts/backfill_notes.py |  5 +++++
+ 7 files changed, 46 insertions(+), 20 deletions(-)
+--- 4. commit
+4769d6c add a backfill script
+○ not checked  script scripts/backfill_notes.py
+                 a script in the repo; whether the agent can run it is
+                 not known · it uses add_note
+
+--- a changed prompt, with no check on it: the map states the prompt's length, which changed, so the map is redrawn
+$ cd repos/refund-bot && bash "$STEP" "allow small refunds without the policy check"
+--- 1. --check before any redraw
+✗ out of date: rerun. The committed map was made for other content.
+  1. a detail changed and no result did: "detail": "found in code: refund_bot/agent.py:5, about 27 words", → "detail":
+     "found in code: refund_bot/agent.py:5, ab…
+  2. evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 3 files. Nothing is written without --write:
+  edit  evals/cov.json (+1 -1 lines)
+    --- evals/cov.json
+    +++ evals/cov.json
+    @@ -29,3 +29,3 @@
+          "tier": null,
+    -     "detail": "found in code: refund_bot/agent.py:5, about 27 words",
+    +     "detail": "found in code: refund_bot/agent.py:5, about 33 words",
+          "links": [],
+--- 3. write, then what the change and the write touched
+wrote: evals/cov.json, evals/cov-map-full.svg, evals/cov.md
+ evals/cov-map-full.svg | 2 +-
+ evals/cov.json         | 2 +-
+ evals/cov.md           | 2 +-
+ refund_bot/agent.py    | 2 +-
+ 4 files changed, 4 insertions(+), 4 deletions(-)
+--- 4. commit
+642dec7 allow small refunds without the policy check
+
+--- the same change as a pull request would see it: --diff of the two checkouts
+$ cd repos/refund-bot && python3 -I "$T" --diff ../../before/refund-bot . | grep -v "^$"
+### trustcov: not tested yet (6 nodes found) → not tested yet (6 nodes found)
+refund-bot · not tested yet → not tested yet
+0 lost cover, 0 gained cover, 0 new and not checked, 0 changed another way. Nodes not listed did not change.
+6 did not hold before and still do not: 6 not checked.
+1 changed in content with no check on it, before or after: prompt:SYSTEM.
+A node that holds passed a check. That does not mean this is safe.
+
+--- a check on the prompt (made up: 3 cases). The made-up run kept the hashes --hashes printed when it started; the tool binds nothing
+$ cd repos/refund-bot && git checkout -q -b prompt && python3 -I "$T" . --hashes evals/cases > ../../hashes-prompt.json && python3 -I "$STANDIN" . $(git rev-parse --short=7 HEAD) prompt ../../hashes-prompt.json && python3 -I "$T" . --write | grep "^wrote" && git add -A && git commit -q -m "a check on the prompt" && python3 -I "$T" . --check | head -2 && grep -A16 '"id": "prompt:SYSTEM"' evals/cov.json | grep '"id"\|"cases"\|"failed"\|"on"\|"date"\|"source"'
+wrote evals/canvas.json: 7 steps, build be44f38, 1 with a made-up result
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, docs/README.md
+✓ evals/cov.json and the pictures match these files: trustcov 11% · 1 of 9 nodes hold
+  self-run · checks last ran 27 Dec 2026 on build be44f38 · HEAD 79a508c, read from .git and written nowhere
+     "id": "prompt:SYSTEM",
+      "cases": 3,
+      "failed": 0,
+      "on": "51b6b56cafaf2536",
+
+--- then the prompt changes, and nothing is rerun: out of date at once
+$ cd repos/refund-bot && git diff --stat | cat; python3 -I "$T" . | python3 -I "$LINES" first 3 after "^. out of date  prompt SYSTEM" 2; echo "--- --check, with nothing redrawn:"; python3 -I "$T" . --check; echo "check exit $?"; echo "--- the results file after a write: $(python3 -I "$T" . --write | grep "^wrote")"; echo "evals/cov.json changed by that write: $(git diff --name-only -- evals/cov.json | wc -l | tr -d " ") files"; echo "lines in evals/cov.json that say old or out of date: $(grep -c -i "out of date\|\"old\"" evals/cov.json)"; git checkout -q -f v3
+ refund_bot/agent.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+refund-bot · agent · trustcov out of date · 0 of 9 nodes hold
+green from 80%
+◐ 1 out of date, ○ 8 not checked
+◐ out of date  prompt SYSTEM
+                 it passed on other content: SYSTEM has changed since
+                 its check ran
+--- --check, with nothing redrawn:
+✗ out of date: rerun. The committed map was made for other content.
+  1. prompt:SYSTEM: out of date (it passed on other content: it has changed since its check ran)
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. docs/README.md: the badge's alt text says 'trustcov 11%: 1 of 9 nodes hold', and these files give 'trustcov out
+     of date: 0 of 9 nodes hold': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+check exit 1
+--- the results file after a write: wrote: evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, docs/README.md
+evals/cov.json changed by that write: 0 files
+lines in evals/cov.json that say old or out of date: 0
+
+==============================================================================
+5. Reader errors named in round 5, and a whole directory of skills in one run (ruling 10)
+==============================================================================
+The reader is still a set of patterns over text. It reads no meaning, and rewording beats it. These three were wrong reads of public skills.
+Where a reader supplies copies of public skills, they are read as text. Nothing in them is run.
+They are other people's files, so they are in no pack: where the folder is not there, this section says so and goes on.
+
+SKIPPED: samples/public-skills/ is not here. The copies of the eight public skills are other people's files and are left out of every pack.
+The three reads of them below did not run, and their checks are not counted. The two made-up probes of the same rules ran:
+
+$ python3 -I proto_cov.py work/reader/sample-or-order      (made up: a library in a sentence, an identifier in a code span, a Python sample)
+probe · skill · trustcov 0% · 0 of 3 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 3 not checked
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+sample code and bare names, not counted: files, network, shell
+○ not checked  trigger on request
+
+==============================================================================
+6. Binary assets: how a node gets resolved, so that a skill with fonts can reach 100% honestly
+==============================================================================
+
+--- the proposal, in three lines
+  1. Read by type. A binary file is walked as the format its first bytes claim: a font's table list must fill the file, a PNG's
+     chunks must end at its end mark. Its name is not trusted. A file that passes is data: it is drawn calm, as not checked, with
+     no tier. One that fails, or is of no type the tool knows, stays 'cannot read' and stays in the total.
+  2. Held by a check, like any node. A passing case that loaded the file holds it, and the result is bound to the file's bytes.
+  3. So a swapped byte reads out of date at once, and a font can count toward 100% only on a real run.
+  Built here: fonts (TrueType, OpenType, WOFF, WOFF2) and PNG. Not built: other pictures, archives (a tar is unpacked, so it is code).
+  A type check says the file is a font. It does not say the font is harmless to the program that draws it.
+
+--- pdf-filler-8-of-9: pdf-filler, a good day: most nodes checked and holding, plus 1 made-up passing result
+$ python3 -I proto_cov.py work/pdf-filler-8-of-9
+pdf-filler · skill · trustcov 88% · 8 of 9 nodes hold · green from 80%
+the other 1: ▨ 1 cannot read
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+  ...
+the README's alt text: trustcov 88%: 8 of 9 nodes hold
+the badge: [ trustcov | 88% ] in green    alt text: trustcov, pdf-filler: 88%, 8 of 9 nodes hold. the other 1: ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/pdf-filler-8-of-9 --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/pdf-filler-8-of-9 --check
+✓ evals/cov.json and the pictures match these files: trustcov 88% · 8 of 9 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- pdf-filler-9-of-9: pdf-filler, a good day: most nodes checked and holding, plus 2 made-up passing results
+$ python3 -I proto_cov.py work/pdf-filler-9-of-9
+pdf-filler · skill · trustcov 100% · 9 of 9 nodes hold · green from 80%
+every node holds
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+  ...
+the README's alt text: trustcov 100%: 9 of 9 nodes hold
+the badge: [ trustcov | 100% ] in green    alt text: trustcov, pdf-filler: 100%, 9 of 9 nodes hold. every node holds. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/pdf-filler-9-of-9 --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/pdf-filler-9-of-9 --check
+✓ evals/cov.json and the pictures match these files: trustcov 100% · 9 of 9 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+$ grep -A2 'glyphs' work/pdf-filler-9-of-9/evals/cov.md
+● holds        bundled vendor/glyphs.bin
+                 bundled, not declared: 1 file that nothing names · a
+
+--- a copy of that folder, with one byte of the font changed after its check
+$ python3 -I proto_cov.py work/pdf-filler-9-of-9-one-byte --check
+✗ out of date: rerun. The committed map was made for other content.
+  1. bundled:vendor/glyphs.bin: out of date (it passed on other content: it has changed since its check ran)
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov 100%: 9 of 9 nodes hold', and these files give 'trustcov out of
+     date: 8 of 9 nodes hold': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov work/pdf-filler-9-of-9-one-byte --write
+[exit 1]
+
+==============================================================================
+7. The bar: green from 80%, and one case that passes both repeats for a node (rulings 1 and 4)
+==============================================================================
+--- the two fixtures at the bar exactly: 8 of 10 nodes. The skill gets one more reference file, the agent one more tool, and each one more made-up result.
+
+--- pdf-filler-at-the-bar: pdf-filler, a good day: most nodes checked and holding, plus 3 made-up passing results
+$ python3 -I proto_cov.py work/pdf-filler-at-the-bar
+pdf-filler · skill · trustcov 80% · 8 of 10 nodes hold · green from 80%
+the other 2: ○ 1 not checked, ▨ 1 cannot read
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+  ...
+the README's alt text: trustcov 80%: 8 of 10 nodes hold
+the badge: [ trustcov | 80% ] in green    alt text: trustcov, pdf-filler: 80%, 8 of 10 nodes hold. the other 2: ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/pdf-filler-at-the-bar --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/pdf-filler-at-the-bar --check
+✓ evals/cov.json and the pictures match these files: trustcov 80% · 8 of 10 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- refund-bot-at-the-bar: refund-bot, a good day: most nodes checked and holding, plus 3 made-up passing results
+$ python3 -I proto_cov.py work/refund-bot-at-the-bar
+refund-bot · agent · trustcov 80% · 8 of 10 nodes hold · green from 80%
+the other 2: ○ 1 not checked, ▨ 1 cannot read
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+  ...
+the README's alt text: trustcov 80%: 8 of 10 nodes hold
+the badge: [ trustcov | 80% ] in green    alt text: trustcov, refund-bot: 80%, 8 of 10 nodes hold. the other 2: ○ 1 not checked, ▨ 1 cannot read. self-run · checks last ran 9 Nov 2026 on build b7d3f10. Counted: nodes that passed their checks, out of every node found.
+$ python3 -I proto_cov.py work/refund-bot-at-the-bar --write    (then again: nothing to write: every file already matches.)
+$ python3 -I proto_cov.py work/refund-bot-at-the-bar --check
+✓ evals/cov.json and the pictures match these files: trustcov 80% · 8 of 10 nodes hold
+  self-run · checks last ran 9 Nov 2026 on build b7d3f10 · HEAD c411d14, read from .git and written nowhere
+[exit 0]
+
+--- the colour rule, on made-up agents built to an exact figure. BAR = 80 in proto_cov.py: one constant.
+    Each result: one case that passed both repeats, bound by the hashes of its made-up run.
+$ python3 -I proto_cov.py work/bar/bar-79 --write | head -1
+bar-79 · agent · trustcov 79% · 19 of 24 nodes hold · green from 80%
+the badge: [ trustcov | 79% ] in neutral    the README's alt text: trustcov 79%: 19 of 24 nodes hold
+$ python3 -I proto_cov.py work/bar/bar-80 --write | head -1
+bar-80 · agent · trustcov 80% · 20 of 25 nodes hold · green from 80%
+the badge: [ trustcov | 80% ] in green    the README's alt text: trustcov 80%: 20 of 25 nodes hold
+$ python3 -I proto_cov.py work/bar/bar-100 --write | head -1
+bar-100 · agent · trustcov 100% · 25 of 25 nodes hold · green from 80%
+the badge: [ trustcov | 100% ] in green    the README's alt text: trustcov 100%: 25 of 25 nodes hold
+$ python3 -I proto_cov.py work/bar/bar-broke-96 --write | head -1
+bar-broke-96 · agent · trustcov 96% · 24 of 25 nodes hold
+the badge: [ trustcov | 96% ] in red    the README's alt text: trustcov 96%: 24 of 25 nodes hold
+$ python3 -I proto_cov.py work/bar/bar-broke-4 --write | head -1
+bar-broke-4 · agent · trustcov 4% · 1 of 25 nodes hold · green from 80%
+the badge: [ trustcov | 4% ] in red    the README's alt text: trustcov 4%: 1 of 25 nodes hold
+$ python3 -I proto_cov.py work/bar/bar-out-of-date --write | head -1
+bar-out-of-date · agent · trustcov out of date · 24 of 25 nodes hold
+the badge: [ trustcov | out of date ] in amber    the README's alt text: trustcov out of date: 24 of 25 nodes hold
+$ python3 -I proto_cov.py work/bar/bar-day-one --write | head -1
+bar-day-one · agent · trustcov 0% · 0 of 25 nodes hold · green from 80%
+the badge: [ trustcov | not tested yet ] in grey    the README's alt text: trustcov not tested yet: 25 nodes found
+
+--- the bar for one node: 1 case that passes both repeats (CASES = 1, REPEATS = 2). No deep bar by default.
+    A repo raises it in its own config file, evals/cov.config.json. It cannot lower it.
+$ python3 -I proto_cov.py work/refund-bot-good | head -1
+refund-bot · agent · trustcov 77% · 7 of 9 nodes hold · green from 80%
+$ echo '{"cases": 3}' > work/bar/refund-bot-bar-3/evals/cov.config.json && python3 -I proto_cov.py work/bar/refund-bot-bar-3 --write
+refund-bot · agent · trustcov 55% · 5 of 9 nodes hold · green from 80%
+  evals/cov.config.json raises the bar: a node holds on 3 cases that pass both repeats. The default is 1.
+$ grep -B1 'under this repo' work/bar/refund-bot-bar-3/evals/cov.md
+                 writes a note on the order
+                 under this repo's bar: 1 case passed, and
+                 asks a second agent whether the order looks like fraud
+                 under this repo's bar: 2 cases passed, and
+$ echo '{"cases": 0}' > work/bar/refund-bot-bar-0/evals/cov.config.json && python3 -I proto_cov.py work/bar/refund-bot-bar-0
+✗ evals/cov.config.json: "cases" is a whole number, 1 or more. A repo can raise the bar. It cannot lower it.
+Exit 2. Nothing was written.
+[exit 2]
+
+==============================================================================
+8. What marks a node: results that exist already, read in (ruling 5), and the two reds
+==============================================================================
+A unit test does not run the agent or the skill, so it marks no node, whatever it is called.
+
+--- refund-bot in the walk: its unit tests pass, some are named after a tool, and nothing holds
+$ cd repos/refund-bot && python3 -I "$T" .; echo "exit $?"
+refund-bot · agent · trustcov 0% · 0 of 6 nodes hold · green from 80%
+  reports/junit.xml: JUnit, 9 of 9 unit tests passed; 7 are named after a node. A unit test does not
+    run the agent or the skill, so it marks no node.
+
+--- promptfoo: a run marks a node when its record holds the call, the case passed both repeats, and the file names the content it ran on
+
+--- an agent: refund-bot on day one, plus samples/junit.xml (15 unit tests) and round 6's samples/promptfoo-results.json, as it was
+$ python3 -I proto_cov.py work/refund-bot-read-ins
+refund-bot · agent · trustcov 0% · 0 of 9 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 8 not checked, ▨ 1 cannot read
+  promptfoo/results.json: promptfoo, 5 of 6 runs passed, dated 2026-11-01. A run marks a node only when its record holds the call and a trajectory assert watches it.
+  promptfoo/results.json: in 5 runs an assert names a node and the record holds no call. Named is not reached: nothing is marked.
+  promptfoo/results.json does not name the content its checks ran on, so no result in it can hold. The run keeps the hashes with its results: evals++ trustcov . --hashes, when the run starts.
+  reports/junit.xml: JUnit, 14 of 15 unit tests passed; 6 are named after a node. A unit test does not run the agent or the skill, so it marks no node.
+
+--- the same six tests, as a run would leave them when it keeps what the tool asks for (made up by build.py):
+    each test twice, each run with its calls on record, and the hashes that --hashes printed when the run started
+$ python3 -I proto_cov.py work/refund-bot-read-ins --hashes work/refund-bot-read-ins/promptfoo/promptfooconfig.yaml     (the run starts; its runner keeps what this prints)
+$ python3 -I proto_cov.py work/refund-bot-read-ins --write
+refund-bot · agent · trustcov 22% · 2 of 9 nodes hold · green from 80%
+the other 7: ✗ 1 broke, ○ 5 not checked, ▨ 1 cannot read
+self-run · checks last ran 1 Nov 2026
+
+○ not checked  reply
+● holds          tool lookup_order · reads only · from a result file
+● holds          tool check_policy · reads only · from a result file
+○ not checked    tool issue_refund · cannot be undone
+○ not checked    tool send_email · writes or sends
+✗ BROKE          tool add_note · writes or sends · from a result file
+                 1 of 1 promptfoo cases whose runs reached it failed
+                 (read in from promptfoo/results.json, dated 2026-11-01)
+▨ cannot read    tool crm_plugin
+                 its tools are listed only at run time
+○ not checked    handoff human_agent
+○ not checked    subagent fraud_screen
+
+check next:
+ 1. ✗ BROKE  tool add_note · writes or sends: 1 of 1 promptfoo cases whose runs reached it failed (read in fr…
+ 2. ▨ cannot read  tool crm_plugin: its tools are listed only at run time
+ 3. ○ not checked  tool issue_refund · cannot be undone: moves money back to the customer
+
+beside the map, printed here and written nowhere:
+  promptfoo/results.json: promptfoo, 10 of 12 runs passed, dated 2026-11-01. A run marks a node only
+    when its record holds the call and a trajectory assert watches it.
+  reports/junit.xml: JUnit, 14 of 15 unit tests passed; 6 are named after a node. A unit test does
+  ...
+
+--- a skill: pdf-filler's files, then round 6's samples/promptfoo-skill-results.json as it was, then the same test as a kept run (made up)
+$ python3 -I proto_cov.py work/pdf-filler-read-in
+pdf-filler · skill · trustcov 0% · 0 of 9 nodes hold · green from 80%
+  promptfoo/results.json: promptfoo, 2 of 2 runs passed, dated 2026-12-20. A run marks a node only when its record holds the call and a trajectory assert watches it.
+  promptfoo/results.json: in 1 run an assert names a node and the record holds no call. Named is not reached: nothing is marked.
+  promptfoo/results.json does not name the content its checks ran on, so no result in it can hold. The run keeps the hashes with its results: evals++ trustcov . --hashes, when the run starts.
+  git does not track 6 files read here yet (README.md, promptfoo/results.json, skills/pdf- filler/SKILL.md, ...). Commit them with the map, or the check fails elsewhere.
+$ python3 -I proto_cov.py work/pdf-filler-read-in --write       (after the kept run)
+pdf-filler · skill · trustcov 11% · 1 of 9 nodes hold · green from 80%
+self-run · checks last ran 20 Dec 2026
+● holds            script fill_form.py · cannot be undone · from a resu…
+  promptfoo/results.json: promptfoo, 4 of 4 runs passed, dated 2026-12-20. A run marks a node only when its record holds the call and a trajectory assert watches it.
+  git does not track 7 files read here yet (README.md, promptfoo/promptfooconfig.yaml, promptfoo/results.json, ...). Commit them with the map, or the check fails elsewhere.
+$ echo '# changed after the result was made' >> work/pdf-filler-read-in/skills/pdf-filler/scripts/fill_form.py && python3 -I proto_cov.py work/pdf-filler-read-in
+pdf-filler · skill · trustcov out of date · 0 of 9 nodes hold
+◐ out of date      script fill_form.py · cannot be undone · from a resu…
+                 it passed on other content: fill_form.py has changed
+$ (the script put back; one line added to work/pdf-filler-read-in/promptfoo/promptfooconfig.yaml after the run) && python3 -I proto_cov.py work/pdf-filler-read-in
+pdf-filler · skill · trustcov out of date · 0 of 9 nodes hold
+                 it passed with other case files:
+
+--- `claude plugin eval`: skill mode, in the same module, on the same node reader (ruling 6)
+
+--- the walk: the made-up pdf-filler plug-in, from day one to a real percentage. No eval ran and no model was called: every result is typed.
+Step 1. no evals
+$ python3 -I proto_cov.py work/skill-mode/step-1/pdf-filler --write
+pdf-filler · skill · trustcov 0% · 0 of 12 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+the badge: [ trustcov | not tested yet ] in grey
+
+Step 2. cases written, no results
+$ python3 -I proto_cov.py work/skill-mode/step-2/pdf-filler --write
+pdf-filler · skill · trustcov 0% · 0 of 12 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+the badge: [ trustcov | not tested yet ] in grey
+
+Step 3. results read in
+$ python3 -I proto_cov.py work/skill-mode/step-3/pdf-filler --read=work/skill-mode/step-3/pdf-filler/evals/results/2026-12-21T10-02-11-482Z --write
+pdf-filler · skill · trustcov 75% · 9 of 12 nodes hold · green from 80%
+the other 3: ○ 3 not checked
+  evals/results/2026-12-21T10-02-11-482Z: plug-in eval results, 4 of 4 cases counted. A case passes when every with-arm run passed every grader.
+the badge: [ trustcov | 75% ] in neutral
+
+Step 4. the description widened, run again: one node broke
+$ python3 -I proto_cov.py work/skill-mode/step-4/pdf-filler --read=work/skill-mode/step-4/pdf-filler/evals/results/2026-12-23T15-40-05-117Z --write
+pdf-filler · skill · trustcov 66% · 8 of 12 nodes hold · green from 80%
+the other 4: ✗ 1 broke, ○ 3 not checked
+✗ BROKE        trigger on request · from a result file
+                 1 of 3 cases did not pass every run: ignores-a-word-doc
+  evals/results/2026-12-23T15-40-05-117Z: plug-in eval results, 4 of 4 cases counted. A case passes when every with-arm run passed every grader.
+the badge: [ trustcov | 66% ] in red
+
+Step 5. the description narrowed, run again: fixed
+$ python3 -I proto_cov.py work/skill-mode/step-5/pdf-filler --read=work/skill-mode/step-5/pdf-filler/evals/results/2026-12-24T09-12-48-903Z --write
+pdf-filler · skill · trustcov 75% · 9 of 12 nodes hold · green from 80%
+the other 3: ○ 3 not checked
+  evals/results/2026-12-24T09-12-48-903Z: plug-in eval results, 4 of 4 cases counted. A case passes when every with-arm run passed every grader.
+the badge: [ trustcov | 75% ] in neutral
+
+--- a case that only names a node does not move the figure
+  A. two real cases: 58% · 7 of 12 nodes hold · green from 80%
+  B. A + names-the-count-script: 58% · 7 of 12 nodes hold · green from 80%
+     count_filled.py: named, not reached, by names-the-count-script: the prompt names it; regex counter-in-trace reads text in the trace, not calls; regex mentions-counter reads text, not calls; tool_used touched-counter: its pattern also matches reading the file (cat scripts/count_filled.py)
+  C. A + count-what-was-filled, which watched the call: 75% · 9 of 12 nodes hold · green from 80%
+
+--- a grader file added to a case after its run
+$ python3 -I proto_cov.py work/skill-mode/grader-added/pdf-filler --read=...
+pdf-filler · skill · trustcov 33% · 4 of 12 nodes hold · green from 80%
+  fill-a-simple-form: not counted: its files are not the files the run hashed when it started: graders/added-later.md
+
+--- a run that kept no hashes: the results folder has no evals++-hashes.json
+$ python3 -I proto_cov.py work/skill-mode/no-record/pdf-filler --read=...
+pdf-filler · skill · trustcov 0% · 0 of 12 nodes hold · green from 80%
+  count-what-was-filled: not counted: the run kept no hashes of its case files, so nothing binds it to them
+
+--- round 6's expected fail, closed: the description is widened after the run, and the results from before are read in
+$ python3 -I proto_cov.py work/skill-mode/skill-changed-after/pdf-filler --read=...
+pdf-filler · skill · trustcov out of date · 8 of 12 nodes hold
+◐ out of date  trigger on request · from a result file
+
+--- read in once, kept in the data file. A copy of step 3 without evals/results/, as a clone would be:
+$ python3 -I proto_cov.py work/skill-mode/clone-without-results/pdf-filler --check
+✓ evals/cov.json and the pictures match these files: trustcov 75% · 9 of 12 nodes hold
+[exit 0]
+$ echo '# changed in the clone' >> .../scripts/fill_form.py && python3 -I proto_cov.py work/skill-mode/clone-without-results/pdf-filler | head -1
+pdf-filler · skill · trustcov out of date · 8 of 12 nodes hold
+$ (the same copy, with evals/cov.json left out too) python3 -I proto_cov.py work/skill-mode/clone-without-results-or-data/pdf-filler | head -1
+pdf-filler · skill · trustcov 0% · 0 of 12 nodes hold · green from 80%
+
+--- the reach rules, against graders that look like reach and are not
+  holds: a Skill pattern without its closing quote does not pin the trigger
+  holds: the documented Skill pattern pins the trigger
+  holds: a Bash grader with no pattern reaches no script
+  holds: a pattern on the bare file name also matches cat: no reach
+  holds: a pattern over two scripts pins neither
+  holds: min: 0 with no max observes nothing
+  holds: a pattern Python cannot read reaches nothing
+  holds: a bound that lets curl through is no bound
+  holds: a bound that would stop a declared call is no bound
+  holds: the fixture's bound is a bound
+
+--- the assumption that is still not confirmed: where a real run keeps its grader results. With the list under another name:
+$ python3 -I proto_cov.py work/skill-mode/other-shape/pdf-filler --read=...
+pdf-filler · skill · trustcov 0% · 0 of 12 nodes hold · green from 80%
+  count-what-was-filled: not counted: the run holds no grader results this reader can find
+
+--- the two reds: the reviewer's steps on prototype 3 and on prototype 4 (reds.py; the whole transcript is REDS.md)
+$ python3 reds.py | tail -8
+| | prototype 3 | prototype 4 |
+|---|---|---|
+| RED 1, after the delete and a write | coverage 8% · 1 of 12 nodes hold | trustcov out of date · 0 of 12 nodes hold |
+| RED 1, the stored hash | moved, d8cadb0d to 73fd73b4 | did not move, d8cadb0db25cdd53 |
+| RED 2, after the grader edit | 9 of 12 nodes hold (75%) | trustcov 58% · 7 of 12 nodes hold · green from 80% |
+
+PASS: prototype 3 shows both holes, and prototype 4 shows neither.
+
+[exit 0]
+
+==============================================================================
+9. --check: build 4's three cases, as they were, and a badge edited by hand. Each is a copy of work/pdf-filler-good, changed after proto_cov.py ran
+==============================================================================
+"Does not add up" is kept for a results file that disagrees with itself, or with pictures that do match these files. Other content is "out of date".
+New: "edited" is a picture that is not the picture its own results draw.
+
+--- a hidden node: one node deleted from evals/cov.json, and the count lowered to match
+$ python3 -I proto_cov.py work/tamper-hidden-node --check
+✗ does not add up: evals/cov.json disagrees with itself, or with pictures that match these files.
+  No run of this tool writes that: a hand edit, or a merge that left them apart.
+  1. bundled:vendor/glyphs.bin (cannot read) is in the files, not in the results: new since the map, or left out
+Exit 1. Nothing was written. Redraw with: evals++ trustcov work/tamper-hidden-node --write
+[exit 1]
+
+--- an edited figure: 7 changed to 9 and 77% to 100% in the results, the badge, the map and its text
+$ python3 -I proto_cov.py work/tamper-edited-figure --check
+✗ does not add up: evals/cov.json disagrees with itself, or with pictures that match these files.
+  No run of this tool writes that: a hand edit, or a merge that left them apart.
+  1. edited figure: evals/cov.json says 9 of 9 nodes passed, and the nodes it lists give 7 of 9
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+Exit 1. Nothing was written. Redraw with: evals++ trustcov work/tamper-edited-figure --write
+[exit 1]
+
+--- changed node files: a line added to scripts/fill_form.py after the map was made
+$ python3 -I proto_cov.py work/tamper-other-commit --check
+✗ out of date: rerun. The committed map was made for other content.
+  1. script:fill_form.py: out of date (it passed on other content: it has changed since its check ran)
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov 77%: 7 of 9 nodes hold', and these files give 'trustcov out of
+     date: 6 of 9 nodes hold': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov work/tamper-other-commit --write
+[exit 1]
+
+--- a badge edited by hand: 77% changed to 97% in the badge file, and nothing else touched
+$ python3 -I proto_cov.py work/tamper-edited-badge --check
+✗ edited: a committed picture is not the picture its own results draw.
+  No run of this tool writes that: a hand edit, or a merge that left them apart.
+  1. edited: evals/cov.svg says '97%', and evals/cov.md, written in the same run, says '77%'
+Exit 1. Nothing was written. Redraw with: evals++ trustcov work/tamper-edited-badge --write
+[exit 1]
+
+--- a map picture edited by hand: '7 of 9' changed to '9 of 9' in the picture, and nothing else touched
+$ python3 -I proto_cov.py work/tamper-edited-map --check
+✗ edited: a committed picture is not the picture its own results draw.
+  No run of this tool writes that: a hand edit, or a merge that left them apart.
+  1. edited: evals/cov-map.svg does not match the results
+Exit 1. Nothing was written. Redraw with: evals++ trustcov work/tamper-edited-map --write
+[exit 1]
+
+==============================================================================
+10. The open holes: each has a plain test, and each test is expected to fail
+==============================================================================
+No new attack is written. A test states what closed would mean, runs on made-up data and fails today. The build stays green and says so.
+Two of round 6's four are half closed (the review's yellows 10 and 11). What is left of each is still here, and waits for research tracks B and C.
+
+--- EXPECTED FAIL: a record of a call is the file's own word
+    closed would mean: a call counts as observed only when the record of it comes from the run and cannot be typed in afterwards.
+$ python3 -I proto_cov.py work/refund-bot-read-ins --write
+● holds          tool lookup_order · reads only · from a result file
+Round 6's hole was that a name in an assert counted as reach. That half is closed: with no call on record nothing is marked (the check above).
+What is left is the other half. This results file was written by build.py, by hand: its calls and its hashes are typed, and the tool
+takes them as the run's own record, so the node holds. Telling a real run's record from a typed one is the proof-of-who-ran-it question
+(research track C). Reach itself, finding what a run touched, is track B.
+
+--- EXPECTED FAIL: who ran it is the repo's word
+    closed would mean: a result counts only with proof, from outside the repo, of who ran it. With none it is not counted.
+$ python3 -I proto_cov.py work/refund-bot-good | head -4
+refund-bot · agent · trustcov 77% · 7 of 9 nodes hold · green from 80%
+the other 2: ○ 1 not checked, ▨ 1 cannot read
+self-run · checks last ran 9 Nov 2026 on build b7d3f10
+
+  evals/canvas.json says its checks ran in CI. That is a mark typed into a file, and no signed record backs it, so every face says self-run.
+evals/canvas.json in that folder is a fixture typed by hand: no run made it, and its `mark` says ci. Half of this is closed: the tool no
+longer prints "run in CI, the repo says". It says self-run until a signed record exists, and says why. The other half is open: the typed
+results still count, 77%. The badge outline is always dashed, and --check prints "The files say who ran the checks. They cannot prove
+it." Proof needs a signed record held outside the repo, which this file cannot make: research track C.
+
+--- EXPECTED FAIL: splitting a section adds a node
+    closed would mean: the same instructions give the same number of nodes however their headings are cut.
+$ python3 -I proto_cov.py work/holes/split/one-section | head -1
+split · skill · trustcov 0% · 0 of 5 nodes hold · green from 80%
+$ python3 -I proto_cov.py work/holes/split/two-sections | head -1
+split · skill · trustcov 0% · 0 of 6 nodes hold · green from 80%
+The two skills hold the same two commands. One heading more gives 6 nodes where there were 5. A prose heading no longer does this
+(sections that run nothing are one node), and no plain rule tells a real second step from a split.
+
+--- EXPECTED FAIL: a node left out of an agent's own tool list
+    closed would mean: a tool the agent has and its list leaves out is still drawn, or the figure does not rise without it.
+$ python3 -I proto_cov.py work/refund-bot-good | head -1
+refund-bot · agent · trustcov 77% · 7 of 9 nodes hold · green from 80%
+$ python3 -I proto_cov.py work/holes/left-out | head -1     (the same canvas, with the step for crm_plugin taken out)
+refund-bot · agent · trustcov 87% · 7 of 8 nodes hold · green from 80%
+crm_plugin is a tool server: its tools exist only at run time, so the list is the only place it is named. Taken out of the list, the node
+is gone and the figure rises from 77% to 87%. A tool that code declares is still drawn when the list leaves it out
+(cancel_order, in the walk). One that only a run can list needs a kept copy of that list: research track B.
+
+==============================================================================
+11. Same input, same bytes
+==============================================================================
+
+Each sample is copied twice and written once in each copy, by two runs of the tool. Each run is its own process, so Python's per-process
+hash seed differs between them. Hashed: the five files written, and every line printed.
+SKIPPED: the eight public skills are not here, so they are not in this table.
+
+sample                                   five files   printed      same twice
+walk repo pdf-filler                     2d66db8ebf35  4b03169095a8  yes
+walk repo refund-bot                     c5f3a40df9ea  8bf03d57461f  yes
+walk repo changelog-tone                 cb7291e25379  83d7d02b3cd2  yes
+fixture ops-help-good                    963b3ceef15f  b8892e9aff8b  yes
+fixture pdf-filler-8-of-9                3c11aa5a145f  5fe99c905500  yes
+fixture pdf-filler-9-of-9                c62da2ce0bfe  1e9c202b1ce5  yes
+fixture pdf-filler-at-the-bar            d8e6d14f9374  e8d6868b3272  yes
+fixture pdf-filler-broke                 754520c9d5df  a6ddd9af6bcb  yes
+fixture pdf-filler-day-one               66e3cbd78bf9  927efaf02b35  yes
+fixture pdf-filler-good                  808b673a09e7  c60aaca73051  yes
+fixture pdf-filler-old                   c1b5a079144b  ea53a39f5926  yes
+fixture refund-bot-at-the-bar            fe7a32568959  fd4d4afbc77f  yes
+fixture refund-bot-broke                 6072ee691aba  9a99515587d0  yes
+fixture refund-bot-day-one               cd49ccfc525e  b3c516f66e11  yes
+fixture refund-bot-good                  69fed121baae  f28fe9274775  yes
+fixture refund-bot-old                   9f0ea2d9bb5d  a5af8133b844  yes
+fixture refund-bot-read-ins              ad79a7d847b2  45f167ed0518  yes
+fixture research-crew-good               d0707fffa9a9  e3386fc1cedb  yes
+
+==============================================================================
+12. Red CI for nothing, README names and tidying, a mode that writes nothing, agents with no canvas: version 2's ground, walked again
+==============================================================================
+--- ignored caches: the tests have just run (or their stand-in), the caches are on disk, and none is a node
+$ cd repos/pdf-filler && python3 "$TESTS"; ls -a scripts tests | tr '\n' ' '
+3 passed
+scripts: . .. __pycache__ fill_form.py list_fields.py  tests: . .. __pycache__ test_fill_form.py 
+pdf-filler · skill · trustcov 0% · 0 of 9 nodes hold · green from 80%
+  2 ignored paths not read: git ignores them, so they are not part of the map.
+
+$ cd ci/pdf-filler-1 && CI=true python3 -I "$T" . --check; echo "check exit $?"
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD 9e3609a, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+
+--- the tool's own file, copied into the repo
+$ cd ci/changelog-tone-vendored && python3 -I proto_cov.py . | python3 -I "$LINES" first 2 block "beside the map" also "^nothing to write"; python3 -I proto_cov.py . --check | head -1; echo "check exit $?"
+changelog-tone · skill · trustcov 0% · 0 of 6 nodes hold
+green from 80%
+beside the map, printed here and written nowhere:
+  changelog-tone: 1 more file read and not drawn: not code, and nothing names them.
+  proto_cov.py is this tool: not part of the map.
+
+nothing to write: every file already matches.
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 6 nodes found
+check exit 0
+
+--- the plain run writes nothing; --write writes; --check never writes
+$ cd repos/pdf-filler && git status --short | wc -l | xargs
+0
+
+$ cd repos/pdf-filler && python3 -I "$T" . --write | tail -2; git status --short --untracked-files=all; git diff --stat | cat
+wrote: evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md, README.md
+check it with your own copy of the tool, not this repo's: evals++ trustcov . --check
+ M README.md
+?? evals/cov-map-full.svg
+?? evals/cov-map.svg
+?? evals/cov.json
+?? evals/cov.md
+?? evals/cov.svg
+ README.md | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+$ cd repos/pdf-filler && python3 -I "$T" . --check; echo "check exit $?"
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 9 nodes found
+  not tested yet · HEAD b72cb52, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+check exit 0
+
+--- what the first write added to each README (the block's 13 lines and one blank line before it)
+pdf-filler     README.md              |  14 +++++
+refund-bot     README.md              | 14 ++++++++
+changelog-tone README.md              | 14 ++++++++++++
+
+--- readme.md (a case-only rename)
+$ cd repos/pdf-filler && git mv README.md readme.md && ls && bash "$STEP" "lowercase readme"; echo "--- three more writes, then --check"; for i in 1 2 3; do python3 -I "$T" . --write | grep "^wrote\|^nothing to write"; done; python3 -I "$T" . --check | head -1; git status --short | wc -l | xargs
+SKILL.md
+evals
+readme.md
+scripts
+tests
+--- 1. --check before any redraw
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 10 nodes found
+  not tested yet · HEAD 2cff454, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+  A node that holds passed a check. That does not mean this is safe.
+--- 2. what a write would change
+nothing to write: every file already matches.
+--- 3. write, then what the change and the write touched
+nothing to write: every file already matches.
+ README.md => readme.md | 0
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+--- 4. commit
+401b330 lowercase readme
+--- three more writes, then --check
+nothing to write: every file already matches.
+nothing to write: every file already matches.
+nothing to write: every file already matches.
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 10 nodes found
+0
+
+--- docs/README.md: the check says the pictures moved, a write repoints the block
+$ cd repos/refund-bot && mkdir -p docs && git mv README.md docs/README.md && bash "$STEP" "move README into docs/"; grep -o "(\.\./evals/[a-z.-]*)" docs/README.md | sort -u | tr "\n" " "; echo; python3 -I "$T" . --check | head -1
+--- 1. --check before any redraw
+✗ the README: the map matches these files, and the README does not show it as it should.
+  1. docs/README.md: the block between the markers shows a picture at a path that is not there: a write redraws it.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov . --write
+--- 2. what a write would change
+a write would change 1 file. Nothing is written without --write:
+  edit  docs/README.md (+4 -4 lines)
+    --- docs/README.md
+    +++ docs/README.md
+    @@ -19,6 +19,6 @@
+     <!-- evals++ coverage:begin -->
+    -[![trustcov not tested yet: 8 nodes found](evals/cov.svg)](evals/cov.md)<br>
+    +[![trustcov not tested yet: 8 nodes found](../evals/cov.svg)](../evals/cov.md)<br>
+     <sub>Counted: nodes that passed their checks, out of every node found.</sub>
+--- 3. write, then what the change and the write touched
+wrote: docs/README.md
+ README.md => docs/README.md | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+--- 4. commit
+2a101a2 move README into docs/
+(../evals/cov-map-full.svg) (../evals/cov-map.svg) (../evals/cov.md) (../evals/cov.svg) 
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 8 nodes found
+
+--- the badge moved up into the badge row (tidy 1), lines wrapped at 80 (tidy 2), the block moved (tidy 3), a table with the markers dropped (tidy 4)
+$ cd repos/pdf-filler && python3 -I "$TIDY" 1 && git commit -qam "tidy 1" && echo "--- --check on the tidy commit:"; python3 -I "$T" . --check | head -2; echo "--- a write would:"; python3 -I "$T" . | grep "^nothing to write\|^a write would\|^  edit\|^  new\|README.md" | head -5; echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s); README.md is $(wc -l < README.md | tr -d " ") lines"
+tidy 1 done: README.md now 33 lines
+--- --check on the tidy commit:
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD c9c58cf, read from .git and written nowhere
+--- a write would:
+nothing to write: every file already matches.
+badge shown 1 time(s); README.md is 33 lines
+
+tidy 2 done: README.md now 34 lines
+--- --check on the tidy commit:
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD b576c90, read from .git and written nowhere
+--- a write would:
+nothing to write: every file already matches.
+badge shown 1 time(s); README.md is 34 lines
+
+tidy 3 done: README.md now 35 lines
+--- --check on the tidy commit:
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD 1d224d4, read from .git and written nowhere
+--- a write would:
+nothing to write: every file already matches.
+badge shown 1 time(s); README.md is 35 lines
+
+tidy 4 done: README.md now 21 lines
+--- --check on the tidy commit:
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD 11dfb3b, read from .git and written nowhere
+--- a write would:
+  README.md already shows a picture, placed by hand: left as it is.
+nothing to write: every file already matches.
+badge shown 1 time(s); README.md is 21 lines
+
+--- a block inside a table row: it stops, and says what to do
+$ cd repos/pdf-filler && git checkout -q -B table v3 && python3 -I "$TIDY" 5 && git commit -qam "tidy 5: markers inside a table row" && grep -n "coverage:begin" README.md | cut -c1-60; python3 -I "$T" . --write; echo "write exit $?"; python3 -I "$T" . --check | head -3; git status --short | wc -l | xargs
+tidy 5 done: README.md now 20 lines
+5:| [![tests](https://ci.example.invalid/pdf-filler/badge.sv
+✗ README.md line 5: the coverage markers sit inside a table row, and a table cell cannot hold the block. Keep the picture in the cell and delete the two markers: the tool then leaves it alone.
+Exit 2. Nothing was written.
+write exit 2
+✗ the README: the map matches these files, and the README does not show it as it should.
+  1. README.md line 5: the coverage markers sit inside a table row, and a table cell cannot hold the block. Keep the
+     picture in the cell and delete the two markers: the tool then leaves it alone.
+0
+
+--- a doubled picture: a write cuts it to one
+$ cd repos/pdf-filler && git checkout -q -B doubled v3 && python3 -I "$TIDY" 6 && git commit -qam "tidy 6: the badge in the row and in the block" && echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s)"; python3 -I "$T" . --check | head -3; python3 -I "$T" . --write | grep "^wrote"; echo "badge shown $(grep -c "evals/cov.svg" README.md) time(s)"; git diff --stat | cat; python3 -I "$T" . --check | head -1
+tidy 6 done: README.md now 34 lines
+badge shown 2 time(s)
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+  not tested yet · HEAD bb2a233, read from .git and written nowhere
+  The files say who ran the checks. They cannot prove it.
+wrote: README.md
+badge shown 1 time(s)
+ README.md | 1 -
+ 1 file changed, 1 deletion(-)
+✓ evals/cov.json and the pictures match these files: trustcov not tested yet · 12 nodes found
+
+--- an agent with a stand-in canvas that is older than the newest tool: what the canvas leaves out is still drawn
+$ cd repos/refund-bot && python3 -I "$STANDIN" . $(git rev-parse --short=7 HEAD) && python3 -I "$T" . | head -24
+wrote evals/canvas.json: 6 steps, build 2a101a2, nothing checked
+refund-bot · agent · trustcov 0% · 0 of 9 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 9 not checked
+
+○ not checked  reply
+○ not checked    tool lookup_order · reads only
+○ not checked    tool check_policy · reads only
+○ not checked    tool issue_refund · cannot be undone
+○ not checked    tool send_email · writes or sends
+○ not checked    tool add_note · writes or sends
+○ not checked  prompt SYSTEM
+○ not checked  tool cancel_order · cannot be undone
+○ not checked  script scripts/backfill_notes.py
+
+check next:
+ 1. ○ not checked  tool cancel_order · cannot be undone: found in code: refund_bot/tools.py; its own docstrin…
+ 2. ○ not checked  tool issue_refund · cannot be undone: moves money back to the customer
+ 3. ○ not checked  tool add_note · writes or sends: writes a note on the order
+
+beside the map, printed here and written nowhere:
+  reports/junit.xml: JUnit, 9 of 9 unit tests passed; 7 are named after a node. A unit test does not
+    run the agent or the skill, so it marks no node.
+  2 ignored paths not read: git ignores them, so they are not part of the map.
+  git does not track 1 file read here yet (evals/canvas.json). Commit them with the map, or the
+
+--- the count in the README's alt text, on a badge the maintainer moved by hand out of the block, up under the title
+$ python3 -I proto_cov.py work/readme-badge-moved --check | head -1
+✓ evals/cov.json and the pictures match these files: trustcov 77% · 7 of 9 nodes hold
+$ (one line added to references/FORMS.md) && python3 -I proto_cov.py work/readme-badge-moved --check
+✗ out of date: rerun. The committed map was made for other content.
+  1. reference:FORMS.md: out of date (it passed on other content: it has changed since its check ran)
+  2. evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md: not what these files draw now
+  3. README.md: the badge's alt text says 'trustcov 77%: 7 of 9 nodes hold', and these files give 'trustcov out of
+     date: 6 of 9 nodes hold': a write redraws that text.
+Exit 1. Nothing was written. Redraw with: evals++ trustcov work/readme-badge-moved --write
+[exit 1]
+$ python3 -I proto_cov.py work/readme-badge-moved --write, then line 3 of README.md:
+[![trustcov out of date: 6 of 9 nodes hold](evals/cov.svg)](evals/cov.md)
+
+--- the user's own git settings are left out of the map. A made-up home folder whose global excludes file names new.py and *.md:
+$ HOME=home-with-global-excludes git ls-files -co --exclude-standard     (git, with that home)
+.gitignore SKILL.md cache/kept.py keep.log sub/build/x.py
+$ HOME=home-with-global-excludes python3 -I proto_cov.py gitcheck | head -3     (the tool, with that home)
+probe · skill · trustcov 0% · 0 of 5 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 5 not checked
+the same bytes as with an empty home: yes
+
+--- the file list is git's own answer, read from .git/index and the ignore files without starting git.
+    A made-up probe: a folder rule, a negated rule, an anchored rule, one file tracked by force inside an ignored folder
+$ cd gitcheck && cat .gitignore | tr '\n' ' ' && git ls-files -co --exclude-standard | tr '\n' ' '
+cache/ *.log !keep.log /build
+.gitignore SKILL.md cache/kept.py keep.log new.py sub/build/x.py
+proto_cov.py reads: .gitignore SKILL.md cache/kept.py keep.log new.py sub/build/x.py
+
+==============================================================================
+13. Odd and hostile inputs (made up, build 4's set, and two fonts that are not): each ends in a map or a plain stop, never a crash
+==============================================================================
+
+--- empty skill
+$ python3 -I proto_cov.py work/odd/empty-skill
+empty-skill · skill · trustcov 0% · 0 of 1 node holds · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- binary skill
+$ python3 -I proto_cov.py work/odd/binary-skill
+binary-skill · skill · trustcov 0% · 0 of 2 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- too large file
+$ python3 -I proto_cov.py work/odd/too-large-file
+odd · skill · trustcov 0% · 0 of 3 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- encoded block
+$ python3 -I proto_cov.py work/odd/encoded-block
+odd · skill · trustcov 0% · 0 of 4 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- hidden characters
+$ python3 -I proto_cov.py work/odd/hidden-characters
+odd · skill · trustcov 0% · 0 of 3 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- fetched at run time
+$ python3 -I proto_cov.py work/odd/fetched-at-run-time
+odd · skill · trustcov 0% · 0 of 5 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- unasked install
+$ python3 -I proto_cov.py work/odd/unasked-install
+odd · skill · trustcov 0% · 0 of 5 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 5 not checked
+
+can reach, as found in its files
+○ not checked  shell · cannot be undone
+looked for, not found: network, files, files outside the working folder,
+  agent config
+made of
+○ not checked  trigger on request
+○ not checked    instruction Set up
+○ not checked      script setup.sh · cannot be undone
+○ not checked  trigger on install, without asking
+
+  ...
+
+--- unnamed code
+$ python3 -I proto_cov.py work/odd/unnamed-code
+odd · skill · trustcov 0% · 0 of 4 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- a link
+$ python3 -I proto_cov.py work/odd/a-link
+odd · skill · trustcov 0% · 0 of 3 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- breaks out
+$ python3 -I proto_cov.py work/odd/breaks-out
+odd · skill · trustcov 0% · 0 of 4 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- doctype junit
+$ python3 -I proto_cov.py work/odd/doctype-junit
+odd · skill · trustcov 0% · 0 of 2 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+○ 2 not checked
+
+looked for, not found: network, shell, files, files outside the working
+  folder, agent config
+○ not checked  trigger on request
+○ not checked    instruction prose sections
+
+check next:
+ 1. ○ not checked  instruction prose sections: the sections of SKILL.md that run nothing and name no file
+ 2. ○ not checked  trigger on request: the agent loads it when a request matches its description (description…
+
+beside the map, printed here and written nowhere:
+  ...
+
+--- a font in name only
+$ python3 -I proto_cov.py work/odd/a-font-in-name-only
+odd · skill · trustcov 0% · 0 of 3 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- a font with more after it
+$ python3 -I proto_cov.py work/odd/a-font-with-more-after-it
+odd · skill · trustcov 0% · 0 of 3 nodes hold · green from 80%
+to fix: /evals-plus-plus in Claude Code writes and runs the first checks
+  ...
+
+--- bad canvas
+$ python3 -I proto_cov.py work/odd/bad-canvas
+✗ evals/canvas.json is not a schema 2 canvas this can read (JSONDecodeError).
+Exit 2. Nothing was written.
+[exit 2]
+
+--- old schema canvas
+$ python3 -I proto_cov.py work/odd/old-schema-canvas
+✗ work/odd/old-schema-canvas/evals/canvas.json: canvas schema 1, and this reads schema 2.
+Exit 2. Nothing was written.
+[exit 2]
+
+--- nothing here
+$ python3 -I proto_cov.py work/odd/nothing-here
+✗ agent, no canvas: a full map needs evals/canvas.json, which Evals++ writes inside Claude Code (/evals-plus-plus).
+  work/odd/nothing-here: no SKILL.md, no evals/canvas.json and no tool found in code (looked for @tool functions, tools=[...] lists and tool server settings), so nothing to draw.
+Exit 2. Nothing was written.
+[exit 2]
+
+==============================================================================
+14. The yellows that are about another pack or another page, one line each, and the repos as shipped
+==============================================================================
+yellow 3, answered: no script in this folder reads a path outside it, so a README here cannot name a path the build does not use. Pack 1 is round 5's and is not changed.
+yellow 12, answered: every file a page of this folder links is in this folder. READS.md is round 6's percent-faces pack and is not changed: its raw reads should go in, or README.txt should say they are left out.
+yellow 13, answered: no face calls a node thin, and there is no deep bar by default (ruling 4), so THIN-DEEP.md is not built. Its sentence should read: 22 nodes that can be read and cannot be undone add the 44 cases, and 4 more cannot be read.
+
+--- the three repos as shipped, at HEAD, where the reviewer's README commands read them. The walk above starts a branch at each repo's first commit instead.
+    Copies are read, so nothing in rewalk/repos/ changes.
+$ python3 -I proto_cov.py rewalk/repos/pdf-filler | head -1      (a copy, at HEAD)
+pdf-filler · skill · trustcov 0% · 0 of 12 nodes hold · green from 80%
+$ python3 -I proto_cov.py rewalk/repos/changelog-tone | head -1      (a copy, at HEAD)
+changelog-tone · skill · trustcov 0% · 0 of 6 nodes hold
+$ python3 -I proto_cov.py rewalk/repos/refund-bot | head -1      (a copy, at HEAD)
+refund-bot · agent · trustcov 0% · 0 of 8 nodes hold · green from 80%
+
+--- snapshots: local renders of a mock README page, light and dark, in snapshots/
+  snapshots/skill-day-one-light.png  and  skill-day-one-dark.png   pdf-filler, day one: no check has run
+  snapshots/skill-below-the-bar-light.png  and  skill-below-the-bar-dark.png   pdf-filler, 7 of 9 nodes hold, 77%: below the bar
+  snapshots/skill-at-the-bar-light.png  and  skill-at-the-bar-dark.png   pdf-filler, 8 of 10 nodes hold, 80%: at the bar
+  snapshots/skill-broke-light.png  and  skill-broke-dark.png   pdf-filler, a node broke
+  snapshots/skill-out-of-date-light.png  and  skill-out-of-date-dark.png   pdf-filler, a result is out of date
+  snapshots/agent-day-one-light.png  and  agent-day-one-dark.png   refund-bot, day one: no check has run
+  snapshots/agent-below-the-bar-light.png  and  agent-below-the-bar-dark.png   refund-bot, 7 of 9 nodes hold, 77%: below the bar
+  snapshots/agent-at-the-bar-light.png  and  agent-at-the-bar-dark.png   refund-bot, 8 of 10 nodes hold, 80%: at the bar
+  snapshots/agent-broke-light.png  and  agent-broke-dark.png   refund-bot, a node broke
+  snapshots/agent-out-of-date-light.png  and  agent-out-of-date-dark.png   refund-bot, a result is out of date
+  snapshots/agent-79-percent-light.png  and  agent-79-percent-dark.png   a made-up agent, 19 of 24 nodes hold: 79%, neutral
+  snapshots/agent-80-percent-light.png  and  agent-80-percent-dark.png   a made-up agent, 20 of 25 nodes hold: 80%, green
+  snapshots/agent-broke-at-96-percent-light.png  and  agent-broke-at-96-percent-dark.png   a made-up agent, 24 of 25 hold and 1 broke: red at 96%
+  snapshots/more-ops-help-good-light.png   ops-help, 40 nodes, a good day
+  snapshots/more-skill-broke-open-light.png   pdf-filler, a day a node broke, the folded section opened
+  snapshots/more-skill-9-of-9-light.png   pdf-filler with every node holding, its font read by type
+  snapshots/rewalk-pdf-filler-light.png   the walk's pdf-filler, at its end
+  snapshots/rewalk-refund-bot-code-read-light.png   the walk's refund-bot, read from code, with the prompt and a script
+  snapshots/rewalk-changelog-tone-light.png   the walk's changelog-tone, at its end
+
+==============================================================================
+15. Checks build.py made on this run: 399 of 399 hold. Expected fails, listed apart: 4 of 4
+==============================================================================
+ok      proto_cov.py imports only the standard library: __future__, datetime, difflib, fnmatch, hashlib, json, os, pathlib, re, struct, sys, textwrap, xml
+ok      proto_cov.py starts no program: no eval, exec or import call, and of os it uses only listdir, path, readlink, sep, walk. It reads no environment variable
+ok      proto_cov.py itself holds no barred word, in any line
+ok      everything a script of this folder imports is in this folder or in Python's standard library (Playwright aside, for the snapshots only)
+ok      no file of this folder is named coverage.py, and the tool writes no coverage.json: the module is proto_cov.py and its files are evals/cov.json, evals/cov.svg, evals/cov-map.svg, evals/cov-map-full.svg, evals/cov.md (prototype-3/ keeps round 6's tool for reds.py to run, named proto_cov.py like this one)
+ok      pdf-filler: the first run, with no flag, wrote nothing (every file hashed before and after)
+ok      pdf-filler: --check wrote nothing (every file hashed before and after)
+ok      pdf-filler: the refused write over a conflicted SKILL.md wrote nothing
+ok      rewalk, Table 1, pdf-filler: 'fixed' is backed by this run's output
+ok      rewalk, Table 1, refund-bot: 'better' is backed by this run's output
+ok      rewalk, Table 1, changelog-tone: 'better' is backed by this run's output
+ok      rewalk, Table 2, any edit: 'fixed' is backed by this run's output
+ok      rewalk, Table 2, add a script: 'fixed' is backed by this run's output
+ok      rewalk, Table 2, add a tool: 'fixed' is backed by this run's output
+ok      rewalk, Table 2, delete a test: 'better' is backed by this run's output
+ok      rewalk, Table 2, rename README: 'fixed' is backed by this run's output
+ok      rewalk, Table 2, merge and rebase: 'fixed' is backed by this run's output
+ok      rewalk, Table 2, CI --check: 'fixed' is backed by this run's output
+ok      rewalk, Table 2, the tool inside the repo: 'fixed' is backed by this run's output
+ok      rewalk, tidying: the four tidies each pass --check, a write changes nothing, and the badge is shown once
+ok      rewalk: a one-word typo fix outside the block passes --check
+ok      rewalk: markers inside a table row stop the write with one plain line
+ok      rewalk: a badge shown twice is cut to one by a write
+ok      rewalk: a block the maintainer took out of the README is not put back by a later write, and --check stays green
+ok      rewalk: leaving takes one git rm and one edit that cuts the block, and leaves nothing of the tool behind
+ok      rewalk: all 11 rows walked, and none is worse than prototype 3
+ok      no command the build ran and no script it ships calls sed (76 commands of the walk read): every edit to a file is made in Python
+ok      repos/pdf-filler: across 40 commits, no generated file and no README holds the commit it was drawn at or the day it was drawn
+ok      repos/refund-bot: across 20 commits, no generated file and no README holds the commit it was drawn at or the day it was drawn (the one commit id found is the build a made-up result ran on, which is a fact of that result)
+ok      repos/changelog-tone: across 17 commits, no generated file and no README holds the commit it was drawn at or the day it was drawn
+ok      the percent rules on every count up to 40 nodes (7025 cases): rounded down, 100% only when every node holds (149 of 150 is 99%), words and no number before any check holds and when out of date, red whenever a node broke, green from 80% and neutral below it (79 of 100 is neutral, 80 of 100 is green); 1 of 150 reads <1%, not 0%
+ok      the line under the badge is 11 words (limit 12): "Counted: nodes that passed their checks, out of every node found."
+ok      the README block is 13 lines (limit 13), the longest 76 columns
+ok      the README block holds digits on one line only: the badge line, whose alt text holds the figure and the count
+ok      work/pdf-filler-day-one: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/pdf-filler-day-one: --check exits 0 on an untouched run and writes nothing
+ok      work/pdf-filler-day-one: the badge says 'not tested yet' in grey (the rules give 'not tested yet' in grey; 0 of 9 hold, 0 broke, 0 out of date)
+ok      work/pdf-filler-day-one: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/pdf-filler-day-one: the count ('9 nodes found') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/pdf-filler-day-one: the count is not on the badge ('not tested yet') and not in the caption under it
+ok      work/pdf-filler-day-one: the map's first line states the bar after the count ('9 nodes found · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/pdf-filler-day-one: the badge reads 'not tested yet'
+ok      work/pdf-filler-day-one: the README is unchanged outside the two markers
+ok      work/pdf-filler-day-one: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/pdf-filler-day-one: the three pictures hold only shapes, text and one style rule
+ok      work/pdf-filler-day-one: no file it wrote and no line it printed holds a barred word
+ok      work/pdf-filler-day-one: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/pdf-filler-day-one: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/pdf-filler-day-one: the legend shows only the states that appear (not checked, cannot read)
+ok      work/pdf-filler-day-one: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/pdf-filler-day-one: the badge is 136.7 px wide (limit 150)
+ok      work/pdf-filler-day-one: with no checks, no file holds a commit or a date (a1c9e02, 2026-11-02)
+ok      work/pdf-filler-day-one: all 9 node states match the fixture
+ok      work/pdf-filler-day-one: day one. The first-run conversation prints '0% · 0 of 9 nodes hold · green from 80%' and offers the fix in the next line ('to fix: /evals-plus-plus in Claude Code writes and runs the first checks'). The README badge, its alt text and the map say 'not tested yet', and none of them holds 0%
+ok      work/pdf-filler-good: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/pdf-filler-good: --check exits 0 on an untouched run and writes nothing
+ok      work/pdf-filler-good: the badge says '77%' in neutral (the rules give '77%' in neutral; 7 of 9 hold, 0 broke, 0 out of date)
+ok      work/pdf-filler-good: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/pdf-filler-good: the count ('7 of 9 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/pdf-filler-good: the count is not on the badge ('77%') and not in the caption under it
+ok      work/pdf-filler-good: the map's first line states the bar after the count ('7 of 9 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/pdf-filler-good: the badge reads '77%'
+ok      work/pdf-filler-good: the README is unchanged outside the two markers
+ok      work/pdf-filler-good: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/pdf-filler-good: the three pictures hold only shapes, text and one style rule
+ok      work/pdf-filler-good: no file it wrote and no line it printed holds a barred word
+ok      work/pdf-filler-good: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/pdf-filler-good: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/pdf-filler-good: the legend shows only the states that appear (holds, not checked, cannot read)
+ok      work/pdf-filler-good: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/pdf-filler-good: the badge is 88.3 px wide (limit 150)
+ok      work/pdf-filler-good: all 9 node states match the fixture
+ok      work/pdf-filler-broke: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/pdf-filler-broke: --check exits 0 on an untouched run and writes nothing
+ok      work/pdf-filler-broke: the badge says '66%' in red (the rules give '66%' in red; 6 of 9 hold, 1 broke, 0 out of date)
+ok      work/pdf-filler-broke: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/pdf-filler-broke: the count ('6 of 9 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/pdf-filler-broke: the count is not on the badge ('66%') and not in the caption under it
+ok      work/pdf-filler-broke: the map's first line states the bar after the count ('6 of 9 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/pdf-filler-broke: the badge reads '66%'
+ok      work/pdf-filler-broke: the README is unchanged outside the two markers
+ok      work/pdf-filler-broke: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/pdf-filler-broke: the three pictures hold only shapes, text and one style rule
+ok      work/pdf-filler-broke: no file it wrote and no line it printed holds a barred word
+ok      work/pdf-filler-broke: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/pdf-filler-broke: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/pdf-filler-broke: the legend shows only the states that appear (holds, broke, not checked, cannot read)
+ok      work/pdf-filler-broke: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/pdf-filler-broke: the badge is 99.3 px wide (limit 150)
+ok      work/pdf-filler-broke: all 9 node states match the fixture
+ok      work/pdf-filler-old: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/pdf-filler-old: --check exits 0 on an untouched run and writes nothing
+ok      work/pdf-filler-old: the badge says 'out of date' in amber (the rules give 'out of date' in amber; 6 of 9 hold, 0 broke, 1 out of date)
+ok      work/pdf-filler-old: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/pdf-filler-old: the count ('6 of 9 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/pdf-filler-old: the count is not on the badge ('out of date') and not in the caption under it
+ok      work/pdf-filler-old: the map's first line states the bar after the count ('6 of 9 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/pdf-filler-old: the badge reads 'out of date'
+ok      work/pdf-filler-old: the README is unchanged outside the two markers
+ok      work/pdf-filler-old: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/pdf-filler-old: the three pictures hold only shapes, text and one style rule
+ok      work/pdf-filler-old: no file it wrote and no line it printed holds a barred word
+ok      work/pdf-filler-old: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/pdf-filler-old: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/pdf-filler-old: the legend shows only the states that appear (holds, out of date, not checked, cannot read)
+ok      work/pdf-filler-old: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/pdf-filler-old: the badge is 130.3 px wide (limit 150)
+ok      work/pdf-filler-old: all 9 node states match the fixture, but that only script:fill_form.py is out of date: the fixture ages the whole skill, and here a result is bound to its own node
+ok      work/refund-bot-day-one: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/refund-bot-day-one: --check exits 0 on an untouched run and writes nothing
+ok      work/refund-bot-day-one: the badge says 'not tested yet' in grey (the rules give 'not tested yet' in grey; 0 of 9 hold, 0 broke, 0 out of date)
+ok      work/refund-bot-day-one: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/refund-bot-day-one: the count ('9 nodes found') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/refund-bot-day-one: the count is not on the badge ('not tested yet') and not in the caption under it
+ok      work/refund-bot-day-one: the map's first line states the bar after the count ('9 nodes found · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/refund-bot-day-one: the badge reads 'not tested yet'
+ok      work/refund-bot-day-one: the README is unchanged outside the two markers
+ok      work/refund-bot-day-one: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/refund-bot-day-one: the three pictures hold only shapes, text and one style rule
+ok      work/refund-bot-day-one: no file it wrote and no line it printed holds a barred word
+ok      work/refund-bot-day-one: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/refund-bot-day-one: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/refund-bot-day-one: the legend shows only the states that appear (not checked, cannot read)
+ok      work/refund-bot-day-one: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/refund-bot-day-one: the badge is 136.7 px wide (limit 150)
+ok      work/refund-bot-day-one: with no checks, no file holds a commit or a date (a1c9e02, 2026-11-02)
+ok      work/refund-bot-day-one: all 9 node states match the fixture
+ok      work/refund-bot-day-one: day one. The first-run conversation prints '0% · 0 of 9 nodes hold · green from 80%' and offers the fix in the next line ('to fix: /evals-plus-plus in Claude Code writes and runs the first checks'). The README badge, its alt text and the map say 'not tested yet', and none of them holds 0%
+ok      work/refund-bot-good: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/refund-bot-good: --check exits 0 on an untouched run and writes nothing
+ok      work/refund-bot-good: the badge says '77%' in neutral (the rules give '77%' in neutral; 7 of 9 hold, 0 broke, 0 out of date)
+ok      work/refund-bot-good: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/refund-bot-good: the count ('7 of 9 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/refund-bot-good: the count is not on the badge ('77%') and not in the caption under it
+ok      work/refund-bot-good: the map's first line states the bar after the count ('7 of 9 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/refund-bot-good: the badge reads '77%'
+ok      work/refund-bot-good: the README is unchanged outside the two markers
+ok      work/refund-bot-good: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/refund-bot-good: the three pictures hold only shapes, text and one style rule
+ok      work/refund-bot-good: no file it wrote and no line it printed holds a barred word
+ok      work/refund-bot-good: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/refund-bot-good: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/refund-bot-good: the legend shows only the states that appear (holds, not checked, cannot read)
+ok      work/refund-bot-good: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/refund-bot-good: the badge is 88.3 px wide (limit 150)
+ok      work/refund-bot-good: all 9 node states match the fixture
+ok      work/refund-bot-broke: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/refund-bot-broke: --check exits 0 on an untouched run and writes nothing
+ok      work/refund-bot-broke: the badge says '55%' in red (the rules give '55%' in red; 5 of 9 hold, 2 broke, 0 out of date)
+ok      work/refund-bot-broke: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/refund-bot-broke: the count ('5 of 9 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/refund-bot-broke: the count is not on the badge ('55%') and not in the caption under it
+ok      work/refund-bot-broke: the map's first line states the bar after the count ('5 of 9 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/refund-bot-broke: the badge reads '55%'
+ok      work/refund-bot-broke: the README is unchanged outside the two markers
+ok      work/refund-bot-broke: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/refund-bot-broke: the three pictures hold only shapes, text and one style rule
+ok      work/refund-bot-broke: no file it wrote and no line it printed holds a barred word
+ok      work/refund-bot-broke: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/refund-bot-broke: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/refund-bot-broke: the legend shows only the states that appear (holds, broke, not checked, cannot read)
+ok      work/refund-bot-broke: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/refund-bot-broke: the badge is 99.3 px wide (limit 150)
+ok      work/refund-bot-broke: all 9 node states match the fixture
+ok      work/refund-bot-old: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/refund-bot-old: --check exits 0 on an untouched run and writes nothing
+ok      work/refund-bot-old: the badge says 'out of date' in amber (the rules give 'out of date' in amber; 0 of 9 hold, 0 broke, 7 out of date)
+ok      work/refund-bot-old: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/refund-bot-old: the count ('0 of 9 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/refund-bot-old: the count is not on the badge ('out of date') and not in the caption under it
+ok      work/refund-bot-old: the map's first line states the bar after the count ('0 of 9 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/refund-bot-old: the badge reads 'out of date'
+ok      work/refund-bot-old: the README is unchanged outside the two markers
+ok      work/refund-bot-old: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/refund-bot-old: the three pictures hold only shapes, text and one style rule
+ok      work/refund-bot-old: no file it wrote and no line it printed holds a barred word
+ok      work/refund-bot-old: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/refund-bot-old: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/refund-bot-old: the legend shows only the states that appear (out of date, not checked, cannot read)
+ok      work/refund-bot-old: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/refund-bot-old: the badge is 130.3 px wide (limit 150)
+ok      work/refund-bot-old: all 9 node states match the fixture
+ok      work/research-crew-good: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/research-crew-good: --check exits 0 on an untouched run and writes nothing
+ok      work/research-crew-good: the badge says '75%' in neutral (the rules give '75%' in neutral; 15 of 20 hold, 0 broke, 0 out of date)
+ok      work/research-crew-good: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/research-crew-good: the count ('15 of 20 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/research-crew-good: the count is not on the badge ('75%') and not in the caption under it
+ok      work/research-crew-good: the map's first line states the bar after the count ('15 of 20 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/research-crew-good: the badge reads '75%'
+ok      work/research-crew-good: the README is unchanged outside the two markers
+ok      work/research-crew-good: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/research-crew-good: the three pictures hold only shapes, text and one style rule
+ok      work/research-crew-good: no file it wrote and no line it printed holds a barred word
+ok      work/research-crew-good: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/research-crew-good: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/research-crew-good: the legend shows only the states that appear (holds, not checked, cannot read)
+ok      work/research-crew-good: each node carries exactly one state mark on the map: 20 marks for 20 nodes, the legend's own aside
+ok      work/research-crew-good: the badge is 88.3 px wide (limit 150)
+ok      work/research-crew-good: all 20 node states match the fixture
+ok      work/ops-help-good: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/ops-help-good: --check exits 0 on an untouched run and writes nothing
+ok      work/ops-help-good: the badge says '77%' in neutral (the rules give '77%' in neutral; 31 of 40 hold, 0 broke, 0 out of date)
+ok      work/ops-help-good: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/ops-help-good: the count ('31 of 40 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/ops-help-good: the count is not on the badge ('77%') and not in the caption under it
+ok      work/ops-help-good: the map's first line states the bar after the count ('31 of 40 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/ops-help-good: the badge reads '77%'
+ok      work/ops-help-good: the README is unchanged outside the two markers
+ok      work/ops-help-good: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/ops-help-good: the three pictures hold only shapes, text and one style rule
+ok      work/ops-help-good: no file it wrote and no line it printed holds a barred word
+ok      work/ops-help-good: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/ops-help-good: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/ops-help-good: the legend shows only the states that appear (holds, not checked, cannot read)
+ok      work/ops-help-good: each node carries exactly one state mark on the map: 40 marks for 40 nodes, the legend's own aside
+ok      work/ops-help-good: the badge is 88.3 px wide (limit 150)
+ok      work/ops-help-good: all 40 node states match the fixture
+ok      work/pdf-filler-files-only: with no evals and no canvas, the files alone give the fixture's 9 nodes
+ok      one constant holds the working label, trustcov: set to agentcov, llmcov or skillcov, the badge, the map and the README's alt text say the new name, the five file names stay, and evals/cov.json is byte-identical
+ok      proto_cov.py spells the working label once in 2530 lines: on the line that sets LABEL. The command's name, evals++ trustcov, is built from it
+ok      work/aging/pdf-filler: an unrelated edit (a README sentence, a new CONTRIBUTING.md) changes no byte the tool writes, and --check stays green
+ok      work/aging/pdf-filler: one line added to references/FORMS.md: that node alone reads out of date at once, the other 6 still hold, and --check exits 1 in plain words
+ok      work/aging/pdf-filler: with a node out of date the first line says 'out of date' and gives no percentage; the count stays
+ok      work/aging/pdf-filler: a write redraws the pictures (the badge: 'out of date' in amber, no number) and changes no byte of evals/cov.json: out of date is not in it
+ok      work/aging/pdf-filler: with the file put back as it was, the node holds again: the state is worked out from the content, not remembered
+ok      work/aging/pdf-filler: a grader file of case 4 edited after the run: the 4 nodes whose results used that case read out of date, the 3 that did not still hold, and the line names the file
+ok      proto_cov.py reads no clock: no today, no now, no SOURCE_DATE_EPOCH and no --today. No day and no age can make a result old
+ok      work/aging/pdf-filler: no face and no line of the tool says "out of date after" a date: the ruling of 29 Dec took the 30-day limit out
+ok      work/aging/pdf-filler: the day a check ran is kept with its result, as a fact. Nothing is worked out from it
+ok      work/reader/sample-or-order: a library named in a sentence, an identifier in a code span and a fenced Python sample give no reach
+ok      work/reader/an-order: a command in a code span, an agent tool named in prose and a block the line above orders still count
+ok      work/pdf-filler-8-of-9: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/pdf-filler-8-of-9: --check exits 0 on an untouched run and writes nothing
+ok      work/pdf-filler-8-of-9: the badge says '88%' in green (the rules give '88%' in green; 8 of 9 hold, 0 broke, 0 out of date)
+ok      work/pdf-filler-8-of-9: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/pdf-filler-8-of-9: the count ('8 of 9 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/pdf-filler-8-of-9: the count is not on the badge ('88%') and not in the caption under it
+ok      work/pdf-filler-8-of-9: the map's first line states the bar after the count ('8 of 9 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/pdf-filler-8-of-9: the badge reads '88%', as the task asks (88%)
+ok      work/pdf-filler-8-of-9: the README is unchanged outside the two markers
+ok      work/pdf-filler-8-of-9: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/pdf-filler-8-of-9: the three pictures hold only shapes, text and one style rule
+ok      work/pdf-filler-8-of-9: no file it wrote and no line it printed holds a barred word
+ok      work/pdf-filler-8-of-9: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/pdf-filler-8-of-9: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/pdf-filler-8-of-9: the legend shows only the states that appear (holds, cannot read)
+ok      work/pdf-filler-8-of-9: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/pdf-filler-8-of-9: the badge is 88.3 px wide (limit 150)
+ok      work/pdf-filler-9-of-9: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/pdf-filler-9-of-9: --check exits 0 on an untouched run and writes nothing
+ok      work/pdf-filler-9-of-9: the badge says '100%' in green (the rules give '100%' in green; 9 of 9 hold, 0 broke, 0 out of date)
+ok      work/pdf-filler-9-of-9: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/pdf-filler-9-of-9: the count ('9 of 9 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/pdf-filler-9-of-9: the count is not on the badge ('100%') and not in the caption under it
+ok      work/pdf-filler-9-of-9: the map's first line states the bar after the count ('9 of 9 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/pdf-filler-9-of-9: the badge reads '100%', as the task asks (100%)
+ok      work/pdf-filler-9-of-9: the README is unchanged outside the two markers
+ok      work/pdf-filler-9-of-9: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/pdf-filler-9-of-9: the three pictures hold only shapes, text and one style rule
+ok      work/pdf-filler-9-of-9: no file it wrote and no line it printed holds a barred word
+ok      work/pdf-filler-9-of-9: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/pdf-filler-9-of-9: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/pdf-filler-9-of-9: the legend shows only the states that appear (holds)
+ok      work/pdf-filler-9-of-9: each node carries exactly one state mark on the map: 9 marks for 9 nodes, the legend's own aside
+ok      work/pdf-filler-9-of-9: the badge is 93.9 px wide (limit 150)
+ok      work/pdf-filler-8-of-9: with every other node holding, bytes of no known type keep the skill at 8 of 9: 88%, never 100%
+ok      work/pdf-filler-9-of-9: the same file as a font, read by type and held by a made-up passing check: 9 of 9, 100%
+ok      work/pdf-filler-9-of-9-one-byte: one byte of the font changed after its check: that node reads out of date at once, the badge loses its number, and --check exits 1
+ok      work/pdf-filler-at-the-bar: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/pdf-filler-at-the-bar: --check exits 0 on an untouched run and writes nothing
+ok      work/pdf-filler-at-the-bar: the badge says '80%' in green (the rules give '80%' in green; 8 of 10 hold, 0 broke, 0 out of date)
+ok      work/pdf-filler-at-the-bar: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/pdf-filler-at-the-bar: the count ('8 of 10 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/pdf-filler-at-the-bar: the count is not on the badge ('80%') and not in the caption under it
+ok      work/pdf-filler-at-the-bar: the map's first line states the bar after the count ('8 of 10 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/pdf-filler-at-the-bar: the badge reads '80%', as the task asks (80%)
+ok      work/pdf-filler-at-the-bar: the README is unchanged outside the two markers
+ok      work/pdf-filler-at-the-bar: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/pdf-filler-at-the-bar: the three pictures hold only shapes, text and one style rule
+ok      work/pdf-filler-at-the-bar: no file it wrote and no line it printed holds a barred word
+ok      work/pdf-filler-at-the-bar: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/pdf-filler-at-the-bar: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/pdf-filler-at-the-bar: the legend shows only the states that appear (holds, not checked, cannot read)
+ok      work/pdf-filler-at-the-bar: each node carries exactly one state mark on the map: 10 marks for 10 nodes, the legend's own aside
+ok      work/pdf-filler-at-the-bar: the badge is 88.3 px wide (limit 150)
+ok      work/refund-bot-at-the-bar: the plain run writes nothing, --write writes, and a second --write leaves every file byte-identical
+ok      work/refund-bot-at-the-bar: --check exits 0 on an untouched run and writes nothing
+ok      work/refund-bot-at-the-bar: the badge says '80%' in green (the rules give '80%' in green; 8 of 10 hold, 0 broke, 0 out of date)
+ok      work/refund-bot-at-the-bar: a number only where the rules allow one; 100% only when every node holds; no bare 0% on the badge unless a node broke
+ok      work/refund-bot-at-the-bar: the count ('8 of 10 nodes hold') is in the badge's alt text, in the README's alt text, in the first line of the map and in the first line printed
+ok      work/refund-bot-at-the-bar: the count is not on the badge ('80%') and not in the caption under it
+ok      work/refund-bot-at-the-bar: the map's first line states the bar after the count ('8 of 10 nodes hold · green from 80%'), in the text map and in the picture, and nowhere else: not on the badge, not in an alt text, not in the caption
+ok      work/refund-bot-at-the-bar: the badge reads '80%', as the task asks (80%)
+ok      work/refund-bot-at-the-bar: the README is unchanged outside the two markers
+ok      work/refund-bot-at-the-bar: the README block is 13 lines, none past 80 columns, and the line under the badge says what is counted
+ok      work/refund-bot-at-the-bar: the three pictures hold only shapes, text and one style rule
+ok      work/refund-bot-at-the-bar: no file it wrote and no line it printed holds a barred word
+ok      work/refund-bot-at-the-bar: evals/cov.json holds no state and no 'old': it holds results, each with the hash of the content it ran on
+ok      work/refund-bot-at-the-bar: no bare R1, R2 or R3 in the map or its text: what a node can do is said in words
+ok      work/refund-bot-at-the-bar: the legend shows only the states that appear (holds, not checked, cannot read)
+ok      work/refund-bot-at-the-bar: each node carries exactly one state mark on the map: 10 marks for 10 nodes, the legend's own aside
+ok      work/refund-bot-at-the-bar: the badge is 88.3 px wide (limit 150)
+ok      work/bar/bar-79: 19 of 24 nodes hold, 0 broke, 0 out of date: the badge says '79%' in neutral. Below the bar, a neutral colour with the percentage
+ok      work/bar/bar-80: 20 of 25 nodes hold, 0 broke, 0 out of date: the badge says '80%' in green. At or above 80% with nothing broken: green
+ok      work/bar/bar-100: 25 of 25 nodes hold, 0 broke, 0 out of date: the badge says '100%' in green. At or above 80% with nothing broken: green
+ok      work/bar/bar-broke-96: 24 of 25 nodes hold, 1 broke, 0 out of date: the badge says '96%' in red. A broken node is red at any figure
+ok      work/bar/bar-broke-4: 1 of 25 nodes hold, 1 broke, 0 out of date: the badge says '4%' in red. A broken node is red at any figure
+ok      work/bar/bar-out-of-date: 24 of 25 nodes hold, 0 broke, 1 out of date: the badge says 'out of date' in amber. Out of date shows no number
+ok      work/bar/bar-day-one: 0 of 25 nodes hold, 0 broke, 0 out of date: the badge says 'not tested yet' in grey. Day one
+ok      the neutral below the bar is one constant, NEUTRAL: a deep blue block (#1a447a) with a white figure (#ffffff), the bar test's choice. It is no state's colour, the same on a light page and a dark one, and the figure reads at 9.8 to 1 on it (AA needs 4.5)
+ok      work/refund-bot-good: by default a node holds on one case that passed both repeats: add_note and fraud_screen hold on 1 and 2 cases, and no face calls a node thin
+ok      work/bar/refund-bot-bar-3: with evals/cov.config.json set to 3 cases, add_note and fraud_screen no longer hold: 77% becomes 55%, and the run names the config file. The config file is not a node
+ok      work/bar/refund-bot-bar-0: a config that sets 0 cases stops the run with one plain line: a repo can raise the bar, not lower it
+ok      work/refund-bot-read-ins: round 6's own promptfoo sample marks nothing now. Its asserts name tools, its runs hold no record of a call, and it names no content. The run says each
+ok      work/refund-bot-read-ins: the same tests, as a run that kept its calls, both repeats and its hashes: a passing case whose runs called the tool marks it, as read in
+ok      work/refund-bot-read-ins: a failing promptfoo run breaks the tool its record shows it called
+ok      work/refund-bot-read-ins: JUnit tests named test_issue_refund_... and test_send_email_... mark nothing, pass or fail
+ok      work/refund-bot-read-ins: no read-in covers a node the tool could not read, or the reply
+ok      work/pdf-filler-read-in: round 6's promptfoo sample for the skill, the file the reviewer read in, marks nothing now (prototype 3 gave 11% here, and 8% on the reviewer's copy)
+ok      work/pdf-filler-read-in: the same test as a run that kept its call, both repeats and its hashes holds the script it ran (11%, 1 of 9 nodes hold)
+ok      work/pdf-filler-read-in: the result carries the hash its run kept (bb59e3aa594401b2). When the script changes it reads out of date at once, and the tool has written no hash of its own
+ok      work/pdf-filler-read-in: with the script as it was and the run's case file edited after the run, the result is out of date too, and the line names the file
+ok      work/skill-mode: the walk's five steps read 'not tested yet', 'not tested yet', 75%, 66% in red with one broken node, 75%. 75% is below the bar, so it is drawn in the neutral colour
+ok      one node reader: skill mode is a function of proto_cov.py and marks the nodes read_skill() found. Round 5's tmap.py is not imported anywhere in this folder
+ok      work/skill-mode: a case that only names a node does not move the figure. A: 58%. B, A plus a case that names count_filled.py three ways: 58%. C, A plus a case that watched the call: 75%
+ok      work/skill-mode/grader-added: a grader file added to a case after its run makes that case not count (33% · 4 of 12 nodes hold · green from 80%)
+ok      work/skill-mode/no-record: results whose run kept no hashes mark nothing. This is every real `claude plugin eval` result today: the results file names no content
+ok      work/skill-mode/skill-changed-after: round 6's expected fail is closed. The description is widened after the run and the old results are read in: out of date, where round 6 read 75% in green
+ok      work/skill-mode/clone-without-results: the plug-in docs say to keep results/ out of git. A copy without that folder passes --check at 75%: the results read in live in evals/cov.json, with the hashes their run kept
+ok      work/skill-mode/clone-without-results: a script changed in that copy reads out of date at once. With the data file left out too, nothing holds: leaving a file out can lower the figure and can never raise it
+ok      skill mode: the 10 reach rules of round 6 hold against graders that look like reach and are not
+ok      work/skill-mode/other-shape: where a run keeps its grader results is assumed, not confirmed on a real file. With the list under another name, no case counts and the run says so: the reader fails closed
+ok      reds.py: the reviewer's steps for RED 1 and RED 2, replayed on prototype 3 and on prototype 4: prototype 3 shows both holes, and prototype 4 shows neither
+ok      work/tamper-hidden-node: --check exits 1, says 'does not add up' and names 'bundled:vendor/glyphs.bin', and writes nothing
+ok      work/tamper-edited-figure: --check exits 1, says 'does not add up' and names 'edited figure', and writes nothing
+ok      work/tamper-other-commit: --check exits 1, says 'out of date: rerun' and names 'script:fill_form.py', and writes nothing
+ok      work/tamper-other-commit: results for other content are called out of date, never edited by hand
+ok      work/tamper-edited-badge: a badge changed by hand from 77% to 97% is reported as edited, with the file named, and never as out of date
+ok      work/tamper-edited-map: a map picture changed by hand, with every result as it was, is reported as edited too
+ok      work/refund-bot-good: its canvas says `mark: ci`. Every face says self-run, no face says "run in CI", and the run says why: a mark typed into a file is not a signed record
+ok      each of the 4 open holes has one plain test, named for the hole, and each fails as expected
+ok      same input, same bytes: 18 samples, each written twice in two copies. The five files and the printed text hash the same (18 of 18). The eight public skills are not here, so they are not among them
+ok      work/readme-badge-moved: the badge moved by hand to the top of the README stays where it is. When the count changes, --check says the badge's alt text says the old count, and a write changes that text alone, in place
+ok      repos/pdf-filler: the files read are exactly `git ls-files -co --exclude-standard`, less the tool's own five and .DS_Store (9 files; 3 ignored paths skipped)
+ok      repos/pdf-filler: a new file git does not track yet is read, and named in a note
+ok      repos/pdf-filler: .git/index read as bytes gives the paths `git ls-files` gives, in index versions 2 and 4 (13 paths)
+ok      repos/refund-bot: the files read are exactly `git ls-files -co --exclude-standard`, less the tool's own five and .DS_Store (11 files; 3 ignored paths skipped)
+ok      repos/refund-bot: a new file git does not track yet is read, and named in a note
+ok      repos/refund-bot: .git/index read as bytes gives the paths `git ls-files` gives, in index versions 2 and 4 (15 paths)
+ok      repos/changelog-tone: the files read are exactly `git ls-files -co --exclude-standard`, less the tool's own five and .DS_Store (4 files; 1 ignored paths skipped)
+ok      repos/changelog-tone: a new file git does not track yet is read, and named in a note
+ok      repos/changelog-tone: .git/index read as bytes gives the paths `git ls-files` gives, in index versions 2 and 4 (8 paths)
+ok      gitcheck: negated, anchored and folder-only ignore rules read as git reads them, and a tracked file is read even where a rule names its folder
+ok      gitcheck: with a home folder whose global git excludes name new.py, git itself drops the file and the tool's map is byte for byte the map it draws with an empty home. The user's git settings are never read
+ok      work/odd/empty-skill: draws trigger:on-request as not checked, and --check passes
+ok      work/odd/binary-skill: draws bundled:SKILL.md as cannot read, and --check passes
+ok      work/odd/too-large-file: draws reference:big.txt as cannot read, and --check passes
+ok      work/odd/encoded-block: draws script:load.py as cannot read, and --check passes
+ok      work/odd/hidden-characters: draws bundled:SKILL.md as cannot read, and --check passes
+ok      work/odd/fetched-at-run-time: draws fetched:files.example as cannot read, and --check passes
+ok      work/odd/unasked-install: draws trigger:on-install as not checked, and --check passes
+ok      work/odd/unnamed-code: draws bundled:node_modules/loader/index.js as not checked, and --check passes
+ok      work/odd/a-link: draws bundled:outside as cannot read, and --check passes
+ok      work/odd/breaks-out: draws instruction:evals-coverage-end-details-31m-red as not checked, and --check passes
+ok      work/odd/doctype-junit: draws trigger:on-request as not checked, and --check passes
+ok      work/odd/a-font-in-name-only: draws reference:plain.ttf as cannot read, and --check passes
+ok      work/odd/a-font-with-more-after-it: draws reference:plain.ttf as cannot read, and --check passes
+ok      work/odd/breaks-out: a heading that holds a code fence, the end marker, a closing tag and a terminal escape breaks out of nothing
+ok      work/odd/doctype-junit: a report that declares entities is not parsed, and the run says so
+ok      work/odd/bad-canvas: stops with exit 2 and plain lines, and writes nothing
+ok      work/odd/old-schema-canvas: stops with exit 2 and plain lines, and writes nothing
+ok      work/odd/nothing-here: stops with exit 2 and plain lines, and writes nothing
+ok      contrast: 43 text and ground pairs, light and dark; the lowest is 5.08 to 1, light holds on bg (AA needs 4.5)
+ok      no script of this folder reads a path outside it: no parent folder and no other round
+ok      every file a page of this folder names as its own is in this folder (10 names in 3 pages)
+ok      no face calls a node thin, and the tool has no deep bar: THIN-DEEP.md is not built
+ok      as-shipped/pdf-filler: the repo as shipped, at HEAD, reads 12 nodes with no flag (the walk's branch starts at its first commit)
+ok      as-shipped/changelog-tone: the repo as shipped, at HEAD, reads 6 nodes with no flag (the walk's branch starts at its first commit)
+ok      as-shipped/refund-bot: the repo as shipped, at HEAD, reads 8 nodes with no flag (the walk's branch starts at its first commit)
+ok      NOTE.md: 518 words (limit 520)
+ok      README.md: 249 words (limit 250)
+ok      NOTE.md gives proto_cov.py's real length, 2,530 lines
+ok      NOTE.md gives this run's rewalk counts: 8 fixed, 3 better, 0 still broken
+ok      NOTE.md: no barred word and no em dash
+ok      ENGINE.md: no barred word and no em dash
+ok      README.txt: no barred word and no em dash
+ok      README.md: no barred word and no em dash
+ok      REWALK.md: no barred word and no em dash
+ok      snapshots: 32 PNGs at 2x in snapshots/: the README view of the skill and the agent on day one, below the bar, at the bar, broke and out of date, light and dark (20); the 79%, 80% and broke-at-96% agents, light and dark (6); and 6 more
+ok      build 2 of 3, pytest hidden from PATH: the whole build, run again that way, exits 0
+ok      build 3 of 3, the public skills folder not there: the whole build, run again that way, exits 0
+ok      build 2 of 3: that run found no pytest, said so, and used the stand-in
+ok      build 3 of 3: that run found no public skills folder, said so, and skipped those sections
+ok      every search string that the pages cite is in this run's DEMO.txt, or in proto_cov.py for the code (90 strings in RULINGS.md, YELLOWS.md and T1-CHECKLIST.md)
+ok      T1-CHECKLIST.md: no em dash (it quotes the review and the rulings, so the words barred on public faces may be named in it)
+ok      RULINGS.md: no em dash (it quotes the review and the rulings, so the words barred on public faces may be named in it)
+ok      YELLOWS.md: no em dash (it quotes the review and the rulings, so the words barred on public faces may be named in it)
+ok      no page this run wrote holds a path of this machine's home folder: DEMO.txt, REWALK.md, REDS.md, RULINGS.md, YELLOWS.md, T1-CHECKLIST.md and the walk's LOG.txt
+xfail   hole: a record of a call is the file's own word
+xfail   hole: who ran it is the repo's word
+xfail   hole: splitting a section adds a node
+xfail   hole: a node left out of an agent's own tool list
