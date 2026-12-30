@@ -49,6 +49,14 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   says, outside any round: a tool with a mock gets its mock, a tool with none runs for real, and
   nothing checks the mocks first or stops on a tool the list does not hold. promptfoo runs its
   file only once you add it to your config.
+- In a repo with none of a framework's tests, `evals++ keep --new <framework> --write` starts
+  them, never over a file that is there: that Python file in `tests/`, or
+  `evals-plus-plus.tests.yaml` with `promptfooconfig.yaml`, which lists it, and
+  `evals-plus-plus.provider.mjs`, code that promptfoo runs to call your agent as
+  `evals-plus-plus.json` says. Evals++ prints the framework's install command and runs neither it
+  nor the suite. It asks for no key and reads none. When you run them, DeepEval and promptfoo
+  send usage data of their own unless you turn it off (`DEEPEVAL_TELEMETRY_OPT_OUT=YES`,
+  `PROMPTFOO_DISABLE_TELEMETRY=1`).
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
   agent that has none. In the first round, `evals-plus-plus.json` alone, written by the engine on
   your `Go`, never over one that is there.

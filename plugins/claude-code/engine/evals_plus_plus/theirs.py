@@ -2,8 +2,9 @@
 
 promptfoo gets a YAML list of test cases; pytest, DeepEval and LangSmith's pytest plugin get a
 Python test file, each test marked xfail. The file is ours, beside theirs: their files are never
-changed. The same failures go in evals/cases/ too, so `run` and `fix` see them. It prints the
-diff of every file first and writes only with --write. Standard library only.
+changed. With --new, a repo that has none of a framework's tests gets the smallest setup for it
+first (starter.py). The same failures go in evals/cases/ too, so `run` and `fix` see them. It
+prints the diff of every file first and writes only with --write. Standard library only.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from evals_plus_plus import screens, suites, yamlish
+from evals_plus_plus import screens, starter, suites, yamlish
 from evals_plus_plus.engine import (
     REFUSALS,
     Stop,
@@ -68,7 +69,7 @@ def _result_for(drafts: Path, cases: list) -> dict:
     raise Stop(
         f"No result file in .evals-plus-plus/runs/ is a run of {drafts.as_posix()} as it is now. "
         "Nothing was written.",
-        "Run the round first: evals++ run --cases <drafts file>. " + HINT,
+        f"Run the round first: evals++ run --cases {drafts.as_posix()}. " + HINT,
     )
 
 
@@ -114,13 +115,43 @@ def confirmed(drafts: Path, names: list[str]) -> list[Kept]:
 # promptfoo ------------------------------------------------------------------------------------
 
 
-def _js_string(text: str) -> str:
-    return json.dumps(text)
+def _js_string(value: object) -> str:
+    return json.dumps(value)
 
 
-def promptfoo_assert(check: dict) -> dict:
-    """One of our checks as a promptfoo assertion, in its documented shape."""
+# Whether two JSON values are equal, whatever order their keys are in.
+JS_SAME = """\
+const same = (a, b) =>
+  a === b ||
+  (!!a && !!b && typeof a === 'object' && typeof b === 'object' &&
+    Array.isArray(a) === Array.isArray(b) &&
+    Object.keys(a).length === Object.keys(b).length &&
+    Object.keys(a).every((k) => k in b && same(a[k], b[k])));
+"""
+
+
+def called_assert(check: dict) -> dict:
+    """A tool check on the calls our provider gives back, so it needs no tracing. With another
+    provider there are none to read: the check then fails, and never passes unread."""
+    kind, value = check["type"], check["value"]
+    calls = "context.providerResponse.metadata.tool_calls"
+    if kind != "tool_called_with":
+        made = f"{calls}.some((c) => c.name === {_js_string(value)})"
+        return {"type": "javascript", "value": made if kind == "tool_called" else f"!{made}"}
+    return {
+        "type": "javascript",
+        "value": f"{JS_SAME}const asked = {_js_string(value['args'])};\n"
+        f"return {calls}.some((c) => c.name === {_js_string(value['name'])} &&\n"
+        "  Object.keys(asked).every((k) => k in (c.args ?? {}) && same(c.args[k], asked[k])));",
+    }
+
+
+def promptfoo_assert(check: dict, calls_agent: bool = False) -> dict:
+    """One of our checks as a promptfoo assertion, in its documented shape. `calls_agent` is
+    whether the config calls the agent through our provider."""
     kind, value = check["type"], check.get("value")
+    if calls_agent and kind in ("tool_called", "tool_called_with", "tool_not_called"):
+        return called_assert(check)
     if kind == "contains":
         return {"type": "icontains", "value": value}
     if kind == "not_contains":
@@ -153,12 +184,12 @@ def promptfoo_assert(check: dict) -> dict:
     raise ValueError(f"no promptfoo assertion for {kind}")
 
 
-def promptfoo_test(k: Kept, var: str) -> dict:
+def promptfoo_test(k: Kept, var: str, calls_agent: bool = False) -> dict:
     return {
         "description": f"{clean(k.key)}: known failure, {HOW[k.how]}",
         "vars": {var or "input": k.case["input"]},
         "options": {"repeat": 2},
-        "assert": [promptfoo_assert(c) for c in k.case["checks"]],
+        "assert": [promptfoo_assert(c, calls_agent) for c in k.case["checks"]],
         "metadata": {
             "evals_plus_plus": k.key,
             "known_failure": HOW[k.how],
@@ -167,14 +198,23 @@ def promptfoo_test(k: Kept, var: str) -> dict:
     }
 
 
-def promptfoo_head(config: str, ours: str) -> str:
+TRACING = "# trajectory checks need tracing on, with tool spans that carry tool.name.\n"
+
+
+def promptfoo_head(suite: suites.Suite, ours: str) -> str:
+    config = suite.config
+    if suite.listed:
+        return (
+            f"# {MARK}: failures a round confirmed, kept on a yes.\n"
+            f"# {config} lists this file. promptfoo has no known-failure mark, so each shows red\n"
+            "# while it fails.\n"
+        ) + ("" if suite.calls_agent else TRACING)
     rel = os.path.relpath(ours, os.path.dirname(config) or ".")
     return (
         f"# {MARK}: failures a round confirmed, kept on a yes.\n"
         "# promptfoo has no known-failure mark, so these stay out of your config until you add\n"
         f"# file://{rel} to tests: in {config}. Then each shows red while it fails.\n"
-        "# trajectory checks need tracing on, with tool spans that carry tool.name.\n"
-    )
+    ) + TRACING
 
 
 def add_lines(suite: suites.Suite, ours: str) -> list[str]:
@@ -202,10 +242,10 @@ def add_lines(suite: suites.Suite, ours: str) -> list[str]:
 
 
 def promptfoo_text(old: str | None, kept: list[Kept], suite: suites.Suite, path: str) -> str:
-    items = [promptfoo_test(k, suite.var) for k in kept]
+    items = [promptfoo_test(k, suite.var, suite.calls_agent) for k in kept]
     body = yamlish.dump(items)
     if old is None:
-        return promptfoo_head(suite.config, path) + body
+        return promptfoo_head(suite, path) + body
     return old + ("" if old.endswith("\n") else "\n") + body
 
 
@@ -326,6 +366,29 @@ def _trajectory(text, calls):
 ''',
 }
 
+HELPERS["_no_model"] = '''
+
+def _no_model():
+    """The model ToolCorrectnessMetric asks for and, with no available_tools, never calls. With
+    none given it builds OpenAI's, which stops on a missing key."""
+    from deepeval.models import DeepEvalBaseLLM
+
+    class NoModel(DeepEvalBaseLLM):
+        def load_model(self):
+            return self
+
+        def generate(self, *args, **kwargs):
+            raise RuntimeError("this check calls no model")
+
+        async def a_generate(self, *args, **kwargs):
+            raise RuntimeError("this check calls no model")
+
+        def get_model_name(self):
+            return "none"
+
+    return NoModel()
+'''
+
 IMPORTS = {
     "pytest": "",
     "deepeval": (
@@ -370,7 +433,11 @@ def _plain_asserts(checks: list[dict], kind: str, agentevals: bool) -> tuple[lis
         elif t == "max_ms":
             lines.append(f"assert ms <= {int(v)}")
         elif t == "tool_called" and kind == "deepeval":
-            lines.append("assert_test(case, [ToolCorrectnessMetric(threshold=1.0)])")
+            lines += [
+                "metric = ToolCorrectnessMetric(threshold=1.0, model=_no_model())",
+                "assert_test(case, [metric])",
+            ]
+            needs.add("_no_model")
         elif t == "tool_called" and kind == "langsmith" and agentevals:
             lines += [
                 "from agentevals.trajectory.match import create_trajectory_match_evaluator",
@@ -582,6 +649,10 @@ def _write(path: Path, text: str, new: bool) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+        # mkstemp makes the file private; a test file is shared like any file in the repo.
+        mask = os.umask(0)
+        os.umask(mask)
+        os.chmod(tmp, 0o666 & ~mask if new else path.stat().st_mode & 0o777)
         if new:
             os.link(tmp, path)
             os.unlink(tmp)
@@ -593,11 +664,19 @@ def _write(path: Path, text: str, new: bool) -> None:
         raise
 
 
-def keep(drafts: str, names: list[str], to: str | None, write: bool, no_color: bool) -> int:
+def keep(
+    drafts: str,
+    names: list[str],
+    to: str | None,
+    write: bool,
+    no_color: bool,
+    new: str | None = None,
+) -> int:
     """`evals++ keep <drafts file> <case> ...`: the diff of our file beside theirs; --write
-    writes it. Exit 2, with nothing written, on anything it cannot do."""
+    writes it. `new` names a framework this repo has none of: the diff then starts it. Exit 2,
+    with nothing written, on anything it cannot do."""
     try:
-        return _keep(Path(drafts), names, to, write)
+        return _keep(Path(drafts), names, to, write, new)
     except Stop as stop:
         look = Look.for_stream(sys.stderr, no_color=no_color)
         say(screens.error(look, stop.message, stop.hint), sys.stderr)
@@ -614,6 +693,13 @@ def known_lines(suite: suites.Suite, rel: str) -> list[str]:
         # The names promptfoo loads with no -c, from the folder it runs in.
         default = suite.config in DEFAULT_CONFIGS
         config = "" if default else f" -c {suite.config}"
+        if suite.listed:
+            return [
+                "promptfoo has no known-failure mark: each shows red while it fails.",
+                "It may pass now and then: answers vary.",
+                FIX_LINE,
+                "Run them in your suite: " + RUN["promptfoo"].format(config=config),
+            ]
         return [
             f"promptfoo has no known-failure mark, so {suite.config} is left as it is.",
             *add_lines(suite, rel),
@@ -639,15 +725,14 @@ DEFAULT_CONFIGS = (
 )
 
 
-def _keep(drafts: Path, names: list[str], to: str | None, write: bool) -> int:
-    cfg = Path("evals-plus-plus.json")
-    if not cfg.is_file():
-        raise Stop("No evals-plus-plus.json here: it says how to call your agent.", HINT)
-    agent = load_agent(cfg)
-    if not drafts.is_file():
-        raise Stop(f"No drafts file at {clean(drafts.as_posix())}. Nothing was written.", HINT)
-    kept = confirmed(drafts, list(dict.fromkeys(names)))
+def _suite(to: str | None, new: str | None, agent: dict) -> tuple[suites.Suite, dict[str, str]]:
+    """Where the kept failures go, and the text of each file a new suite needs besides, by path."""
     found = suites.find(Path.cwd(), list(agent["tools"]), agent["command"])
+    if new is not None:
+        try:
+            return starter.begin(new, found)
+        except starter.Taken as e:
+            raise Stop(e.message, f"{e.hint} {HINT}".strip()) from None
     writable = {s.kind: s for s in found if s.writable}
     if to is not None and to not in writable:
         have = ", ".join(sorted(writable)) or "none"
@@ -660,8 +745,43 @@ def _keep(drafts: Path, names: list[str], to: str | None, write: bool) -> int:
         raise Stop(
             "No promptfoo, DeepEval, pytest or LangSmith tests here to write beside. Nothing was "
             "written.",
-            "Keep these as cases in evals/cases/, as a round does. " + HINT,
+            "Keep these as cases in evals/cases/, as a round does. Or start a suite here with "
+            "--new and one of: " + ", ".join(suites.KINDS) + ". " + HINT,
         )
+    return suite, {}
+
+
+def _and(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _save(files: list[tuple[str, str, bool]]) -> None:
+    """Write each (path, text, whether it is new), in order. What stops it says what was written
+    before it."""
+    done: list[str] = []
+    for where, text, new in files:
+        try:
+            Path(where).parent.mkdir(parents=True, exist_ok=True)
+            _write(Path(where), text, new)
+        except OSError as e:
+            written = f"Written before it: {', '.join(done)}." if done else "Nothing was written."
+            if isinstance(e, FileExistsError):
+                said = f"{where} appeared after the diff was made."
+            else:
+                said = f"{where} could not be written: {e.strerror or e}."
+            raise Stop(f"{said} {written}", HINT) from None
+        done.append(where)
+
+
+def _keep(drafts: Path, names: list[str], to: str | None, write: bool, start: str | None) -> int:
+    cfg = Path("evals-plus-plus.json")
+    if not cfg.is_file():
+        raise Stop("No evals-plus-plus.json here: it says how to call your agent.", HINT)
+    agent = load_agent(cfg)
+    if not drafts.exists():  # a round's drafts file, or the folder of cases already saved
+        raise Stop(f"No drafts file at {clean(drafts.as_posix())}. Nothing was written.", HINT)
+    kept = confirmed(drafts, list(dict.fromkeys(names)))
+    suite, setup = _suite(to, start, agent)
     rel = suites.ours(suite)
     path = Path(rel)
     if path.is_symlink() or (path.exists() and not path.is_file()):
@@ -671,6 +791,14 @@ def _keep(drafts: Path, names: list[str], to: str | None, write: bool) -> int:
     for folder in (CASES.parent, CASES):
         if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
             raise Stop(f"{folder.as_posix()} is not a plain folder. Nothing was written.", HINT)
+    for k in kept if suite.kind == "promptfoo" else []:
+        # promptfoo reads such a value as the path of a file to send, and runs one that is code.
+        if k.case["input"].startswith("file://"):
+            raise Stop(
+                f"{clean(k.key)} starts with file://, which promptfoo opens as a file. Nothing was "
+                "written.",
+                "Leave it out here: it can still be a case in evals/cases/. " + HINT,
+            )
     agentevals = suite.kind == "langsmith" and suite.tool_check
     try:
         old, new, plan = render(kept, suite, path, agentevals)
@@ -683,38 +811,40 @@ def _keep(drafts: Path, names: list[str], to: str | None, write: bool) -> int:
         say("Nothing new to write.\nEvals++ sent nothing.")
         return 0
     cases = [(f"{CASES.as_posix()}/{k.key}.json", case_text(k.case)) for k in plan.cases]
+    install = f"Evals++ installs nothing. To get {suite.name}: {starter.INSTALL[suite.kind]}"
     if not write:
-        say(
-            f"Evals++ · keep · {plan.count} for {suite.name} and evals/cases/ · nothing written yet"
-        )
-        shown = [diff(old, new, rel)] if plan.theirs else []
+        what = f"a new {suite.name} suite" if start else suite.name
+        say(f"Evals++ · keep · {plan.count} for {what} and evals/cases/ · nothing written yet")
+        shown = [diff(None, text, where) for where, text in setup.items()]
+        shown += [diff(old, new, rel)] if plan.theirs else []
         say("\n".join(shown + [diff(None, text, where) for where, text in cases]))
-        say(f"Written only with --write, to {rel} and evals/cases/ alone. Evals++ sent nothing.")
+        if start:
+            say(install)
+        places = _and([*setup, rel, "evals/cases/"])
+        say(f"Written only with --write, to {places} alone. Evals++ sent nothing.")
         return 0
-    done: list[str] = []
-    try:
-        if plan.cases:
-            CASES.mkdir(parents=True, exist_ok=True)
-        for where, text in cases:
-            _write(Path(where), text, True)
-            done.append(where)
-        if plan.theirs:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            _write(path, new, old is None)
-    except FileExistsError as e:
-        late = clean(str(e.filename2 or rel))
-        written = f"Written before it: {', '.join(done)}." if done else "Nothing was written."
-        raise Stop(f"{late} appeared after the diff was made. {written}", HINT) from None
+    files = [(where, text, True) for where, text in cases]
+    if plan.theirs:
+        files.append((rel, new, old is None))
+    # A new config goes in last, once each file it names is there.
+    files += [(where, text, True) for where, text in reversed(list(setup.items()))]
+    _save(files)
     if plan.theirs:
         kept = "test" if suite.kind == "promptfoo" else "known failure"
         say(f"Evals++ · keep · saved {_plural(len(plan.theirs), kept)} in {rel}")
+        if setup:
+            say(f"New beside it: {_and(list(setup))}.")
         if plan.cases:
             n = len(plan.cases)
             say(
                 f"{n} saved as {'a case' if n == 1 else 'cases'} in evals/cases/ too, "
                 "for /evals++ run and fix."
             )
-        for line in known_lines(suite, rel):
+        lines = known_lines(suite, rel)
+        if start:
+            # Beside the command it is for, which the skill reads as the last line of these.
+            lines.insert(-1, install)
+        for line in lines:
             say(line)
     else:
         say(

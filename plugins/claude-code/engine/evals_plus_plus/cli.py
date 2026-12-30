@@ -29,25 +29,35 @@ def _refuse(message: str, no_color: bool) -> int:
 
 
 def _keep(args: list[str], no_color: bool) -> int:
-    """`evals++ keep <drafts file> <case> ... [--to <kind>] [--write]`."""
+    """`evals++ keep <drafts file> <case> ... [--to <kind> | --new <kind>] [--write]`."""
     from evals_plus_plus import suites, theirs
 
-    write, to, words = False, None, []
+    kinds = ", ".join(suites.KINDS)
+    write, to, new, words = False, None, None, []
     while args:
         word = args.pop(0)
         if word == "--write":
             write = True
         elif word == "--to":
             if not args or args[0] not in suites.KINDS:
-                return _refuse("--to needs one of: " + ", ".join(suites.KINDS) + ".", no_color)
+                return _refuse(f"--to needs one of: {kinds}.", no_color)
             to = args.pop(0)
+        elif word == "--new":
+            # One framework: a second name right after it is a second choice, not a case.
+            named = args[:1] + [a for a in args[1:2] if a in suites.KINDS]
+            if new or len(named) != 1 or named[0] not in suites.KINDS:
+                return save.refuse(f"--new takes one of: {kinds}. Nothing ran.", no_color)
+            new = args.pop(0)
         elif word.startswith("--"):
             return _refuse(f"evals++ keep does not take {word!r}.", no_color)
         else:
             words.append(word)
+    if new and to:
+        return save.refuse("--new and --to do not go together. Nothing ran.", no_color)
     if len(words) < 2:
-        return _refuse("evals++ keep takes a drafts file and the cases to keep.", no_color)
-    return theirs.keep(words[0], words[1:], to, write, no_color)
+        said = "evals++ keep takes a drafts file, or evals/cases, and the cases to keep."
+        return _refuse(said, no_color)
+    return theirs.keep(words[0], words[1:], to, write, no_color, new)
 
 
 def main() -> int:

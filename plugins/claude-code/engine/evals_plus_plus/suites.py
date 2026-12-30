@@ -34,6 +34,8 @@ OURS = {
     "pytest": "test_evals_plus_plus.py",
     "langsmith": "test_evals_plus_plus_langsmith.py",
 }
+# How a promptfoo config that `keep --new` made calls the agent.
+PROVIDER = "evals-plus-plus.provider.mjs"
 SKIP = {
     ".git",
     "node_modules",
@@ -168,6 +170,10 @@ class Suite:
     # one string it holds when it is a string.
     tests_shape: str = "list"
     tests_ref: str = ""
+    # promptfoo only: the config's tests: lists our file, and a provider of its is ours, which
+    # gives back the agent's tool calls.
+    listed: bool = False
+    calls_agent: bool = False
 
     @property
     def name(self) -> str:
@@ -339,6 +345,11 @@ def _evaluated(tree: ast.AST) -> tuple[int, bool] | None:
     return n, exact
 
 
+def _names_file(refs: list, name: str) -> bool:
+    """Whether a promptfoo list names the file `name` beside the config."""
+    return any(r in (f"file://{name}", f"file://./{name}") for r in refs)
+
+
 def _strings(node: ast.AST) -> set[str]:
     return {
         n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)
@@ -414,6 +425,8 @@ class _Finder:
         self.suites = {k: Suite(k) for k in KINDS}
         self.files = _walk(root)
         self.patterns = python_files(root)
+        # Our promptfoo files, counted once every config is read: a config may list one.
+        self.kept: list[tuple[Path, list]] = []
         self.tables = {p.stem: p for p in self.files if p.suffix.lower() in (".csv", ".jsonl")}
 
     def run(self) -> list[Suite]:
@@ -431,6 +444,11 @@ class _Finder:
                 self.javascript(path)
             if name in COMMAND_FILES + CONFIGS or suffix == ".sh" or ".github" in path.parts:
                 self.commands(path)
+        suite = self.suites["promptfoo"]
+        for path, data in self.kept:
+            if _rel(path, self.root) not in suite.files:
+                suite.files.append(_rel(path, self.root))
+                self.tests(suite, data, path.parent, depth=0)
         for suite in self.suites.values():
             self.exports(suite)
         found = [s for s in self.suites.values() if s.files or s.remote]
@@ -444,7 +462,10 @@ class _Finder:
             return
         rel = _rel(path, self.root)
         deepeval, langsmith = _DEEPEVAL.search(text), _LANGSMITH.search(text)
-        test_file = any(fnmatch.fnmatch(path.name, p) for p in self.patterns)
+        # Our own file counts whatever names the repo's pytest looks for: its command names it.
+        test_file = path.name in OURS.values() or any(
+            fnmatch.fnmatch(path.name, p) for p in self.patterns
+        )
         if not (deepeval or langsmith or test_file):
             return
         try:
@@ -517,9 +538,7 @@ class _Finder:
         except (yamlish.YamlError, ValueError, RecursionError):
             data = None
         if isinstance(data, list) and path.name == OURS["promptfoo"]:
-            suite = self.suites["promptfoo"]
-            suite.files.append(_rel(path, self.root))
-            self.tests(suite, data, path.parent, depth=0)
+            self.kept.append((path, data))
             return
         if not isinstance(data, dict):
             if named:
@@ -539,6 +558,12 @@ class _Finder:
                 suite.tests_shape, suite.tests_ref = "string", tests
             elif tests is None:
                 suite.tests_shape = "none"
+            refs = tests if isinstance(tests, list) else [tests]
+            suite.listed = _names_file(refs, OURS["promptfoo"])
+            called = data.get("providers", data.get("targets"))
+            called = called if isinstance(called, list) else [called]
+            ids = [c.get("id") if isinstance(c, dict) else c for c in called]
+            suite.calls_agent = _names_file(ids, PROVIDER)
         for key in ("evaluateOptions", "commandLineOptions"):
             options = data.get(key)
             if isinstance(options, dict) and isinstance(options.get("repeat"), int):

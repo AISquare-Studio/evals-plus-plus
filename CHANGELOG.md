@@ -6,6 +6,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Start a new eval suite with `evals++ keep --new`.** In a repo with none of a framework's
+  tests, `--new pytest`, `promptfoo`, `deepeval` or `langsmith` prints the diff of the smallest
+  setup that runs the failures you keep, and `--write` writes it. promptfoo gets a config and a
+  provider that calls your agent as `evals-plus-plus.json` says. It installs nothing, prints the
+  one install command, and changes no file that is there. A repo that has the framework is pointed
+  to plain `keep`. Both take `evals/cases` in place of a drafts file, for failures saved before.
+
+### Fixed
+
+- **A kept DeepEval tool check needs no key.** `ToolCorrectnessMetric` builds an OpenAI model
+  even when it calls none, so with no `OPENAI_API_KEY` a kept `tool_called` case stopped with an
+  error and failed the suite. It is now given a model that is never called.
+- **A promptfoo config that lists the kept file already is read as it is.** Its cases are counted
+  once, not twice, and `keep` no longer says to add the line that is there.
+- **`keep` refuses an input that starts with `file://` for promptfoo**, which would open the file
+  it names, or run it if it is code, in place of sending the text.
+- **A file `keep` writes has ordinary permissions**, not ones private to you, and a folder it
+  cannot write in is one plain line, not a traceback.
+
 ## [0.3.0]
 
 ### Changed
