@@ -12,7 +12,7 @@ import pytest
 from evals_plus_plus import coverage, scorecard, screens
 from evals_plus_plus.canvas import build_canvas
 from evals_plus_plus.look import Look, cells, plain
-from results_fixtures import GENAI, LANGSMITH, OPENINFERENCE, run, span
+from results_fixtures import GENAI, LANGSMITH, OPENINFERENCE, promptfoo, row, run, span
 from test_canvas import (
     BUILD,
     PLANTED,
@@ -542,6 +542,7 @@ def test_a_call_in_an_exported_file_covers_its_tool_and_an_unknown_name_is_only_
         "format": "OpenInference spans",
         "calls": {"refund": 1},
         "not_on_the_list": {"search_docs": 1},
+        "answers_stripped": 0,
     }
     text = coverage.draw(Look(), canvas, None, own)
     assert "your results (2 calls)" in text
@@ -605,6 +606,15 @@ def test_their_own_evals_fit_the_screen_and_no_word_says_pass_or_broken(tmp_path
         assert cells(line) <= min(width, 120), line
     theirs_ = text[text.index("COVERED, NOT RUN HERE") : text.index("Your results")]
     assert "✓" not in theirs_ and "✗" not in theirs_ and "broke" not in theirs_
+
+
+def test_answers_promptfoo_stripped_are_said_and_not_taken_for_no_call(tmp_path):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    held = promptfoo([row("[output stripped]", i) for i in range(2)])
+    canvas, own = own_block(folder, exported(folder, held=held))
+    assert "2 answers stripped by promptfoo: a tool call there cannot be counted" in " ".join(
+        coverage.draw(Look(), canvas, None, own).split()
+    )
 
 
 def test_json_shows_each_source_apart_and_no_input_or_answer(tmp_path, monkeypatch, capsys):

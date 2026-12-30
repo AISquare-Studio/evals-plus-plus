@@ -60,6 +60,10 @@ _OPENINFERENCE_ASKED = re.compile(
     r"llm\.output_messages\.\d+\.message\."
     r"(?:tool_calls\.\d+\.tool_call\.function\.name|function_call_name)"
 )
+# The same calls again, where a message keeps its parts in order.
+_OPENINFERENCE_PART = re.compile(
+    r"llm\.output_messages\.\d+\.message\.contents\.\d+\.tool_call\.function\.name"
+)
 _GENAI_PART = re.compile(r"(gen_ai\.output\.messages\.\d+\.parts\.\d+\.)type")
 _OPENINFERENCE_KINDS = (
     "LLM",
@@ -74,6 +78,10 @@ _OPENINFERENCE_KINDS = (
     "PROMPT",
     "DECISION",
 )
+
+
+# What promptfoo writes for an answer under PROMPTFOO_STRIP_RESPONSE_OUTPUT.
+STRIPPED = "[output stripped]"
 
 
 class Unread(Exception):
@@ -236,6 +244,7 @@ class _File:
         self.ran: list[tuple] = []  # (trace, span, parent, tool)
         self.asked: dict = {}
         self.seen: set[tuple] = set()
+        self.stripped: set = set()
 
     def ask(self, trace: object, calls: Counter) -> None:
         self.asked[trace] = self.asked.get(trace, Counter()) + calls
@@ -299,7 +308,10 @@ class _File:
         metadata = response.get("metadata")
         if isinstance(metadata, dict):
             calls |= _named(metadata.get("toolCalls"))
-        self.ask(_first(row, "traceId") or ("row", id(row)), calls)
+        trace = _first(row, "traceId") or ("row", id(row))
+        if response.get("output") == STRIPPED and not calls:
+            self.stripped.add(trace)
+        self.ask(trace, calls)
 
     def run(self, run: dict, trace: object) -> None:
         self.formats.add(LANGSMITH)
@@ -331,7 +343,9 @@ class _File:
         kind = kind.upper() if isinstance(kind, str) else None
         kind = kind if kind in _OPENINFERENCE_KINDS else None
         does = said.get("gen_ai.operation.name")
-        if kind or any(_OPENINFERENCE_ASKED.fullmatch(k) for k in said):
+        listed = [v for k, v in said.items() if _OPENINFERENCE_ASKED.fullmatch(k)]
+        parts = [v for k, v in said.items() if _OPENINFERENCE_PART.fullmatch(k)]
+        if kind or listed or parts:
             self.formats.add(OPENINFERENCE)
         elif any(k.startswith(("gen_ai.", "ai.toolCall.")) for k in said):
             self.formats.add(GENAI)
@@ -354,13 +368,12 @@ class _File:
         if _name(tool):
             parent = _first(span, "parentSpanId", "parent_span_id", "parent_id", "parentId")
             self.ran.append((trace, own, parent, _name(tool)))
+        found = [(_GENAI_PART.fullmatch(k), v) for k, v in said.items()]
+        genai = [said.get(part.group(1) + "name") for part, v in found if part and v in _CALL_TYPES]
+        # One span may give the same calls in all three places.
         calls = Counter()
-        for path, value in said.items():
-            part = _GENAI_PART.fullmatch(path)
-            if _OPENINFERENCE_ASKED.fullmatch(path):
-                calls += _one(value)
-            elif part and value in _CALL_TYPES:
-                calls += _one(said.get(part.group(1) + "name"))
+        for names in (listed, parts, genai):
+            calls |= sum((_one(name) for name in names), Counter())
         self.ask(trace, calls)
 
 
@@ -380,8 +393,9 @@ def _values(text: str, shown: str) -> list:
 
 
 def read(path: str) -> dict:
-    """The file's `format` and its tool `calls`, a count for each name. Raises Unread, one line,
-    for a file that cannot be read or holds none of the formats."""
+    """The file's `format`, its tool `calls`, a count for each name, and how many answers were
+    `stripped` from it, whose calls nobody can count. Raises Unread, one line, for a file that
+    cannot be read or holds none of the formats."""
     shown = clean(path)
     try:
         with open(path, "rb") as f:
@@ -412,4 +426,5 @@ def read(path: str) -> dict:
     return {
         "format": next(f for f in FORMATS if f in found.formats),
         "calls": dict(sorted(calls.items())),
+        "stripped": len(found.stripped - {trace for trace, *_ in found.ran}),
     }

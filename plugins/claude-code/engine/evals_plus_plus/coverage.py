@@ -66,6 +66,7 @@ def own_evals(folder: Path, agent: dict, files: list[str] | tuple = ()) -> dict:
                 "format": exported["format"],
                 "calls": {t: calls[t] for t in tools if t in calls},
                 "not_on_the_list": {t: n for t, n in calls.items() if t not in agent["tools"]},
+                "answers_stripped": exported["stripped"],
             }
         )
     return {
@@ -251,6 +252,10 @@ def _own_lines(look: Look, own: dict) -> list[str]:
                 names.append(f"and {len(missing) - NAMED} more, in --json")
             head = f"not on the agent's list, not counted ({len(missing)}): "
             out += look.prose(screens.PAD, head + ", ".join(names), 8)
+        if read["answers_stripped"]:
+            gone = screens._many(read["answers_stripped"], "answer")
+            said = f"{gone} stripped by promptfoo: a tool call there cannot be counted"
+            out += look.prose(screens.PAD, said, 8)
     if out:
         out = ["", look.paint("strong", "Your results, read here, not run"), *out]
     if own["found_not_read"]:

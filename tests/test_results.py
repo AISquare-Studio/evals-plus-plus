@@ -73,7 +73,7 @@ def calls(tmp_path, held: object) -> dict:
 )
 def test_each_format_gives_tool_names_and_counts_and_nothing_else(tmp_path, held, form, said):
     found = read(tmp_path, held)
-    assert found == {"format": form, "calls": said}
+    assert found == {"format": form, "calls": said, "stripped": 0}
     assert not [word for word in PLANTED if word in json.dumps(found)]
 
 
@@ -158,6 +158,13 @@ def test_langsmith_nested_runs_are_counted_once_and_a_chains_copy_is_not(tmp_pat
     tool = run("r3", "tool", "refund", "r1")
     root = run("r1", "chain", "agent", None, copied, child_runs=[tool])
     assert calls(tmp_path, [root, tool]) == {"refund": 1}
+    # A chain gives back its whole conversation, earlier turns' calls with it: none is its own.
+    assert calls(tmp_path, [run("r9", "chain", "agent", None, copied)]) == {}
+
+
+@pytest.mark.parametrize("name", ["x" * 129, "two\nlines", " ", 7, None, ["refund"]])
+def test_what_cannot_be_a_tools_name_is_not_taken_for_one(tmp_path, name):
+    assert calls(tmp_path, [run("r1", "tool", name)]) == {}
 
 
 def test_spans_from_a_data_frame_and_nested_attributes_are_read(tmp_path):
@@ -213,7 +220,34 @@ def test_a_tool_span_with_no_name_uses_a_one_word_title_and_never_a_sentence(tmp
 
 
 def test_a_file_with_no_tool_call_is_read_as_none(tmp_path):
-    assert read(tmp_path, promptfoo([])) == {"format": "promptfoo results", "calls": {}}
+    empty = {"format": "promptfoo results", "calls": {}, "stripped": 0}
+    assert read(tmp_path, promptfoo([])) == empty
+
+
+def test_an_answer_promptfoo_stripped_is_told_apart_from_one_with_no_call(tmp_path):
+    gone = "[output stripped]"
+    spans = [{"spanId": "a", "name": "tool", "attributes": {"tool.name": "refund"}}]
+    rows = [row(gone, 0), row(gone, 1, traceId="t1"), row(SAID, 2)]
+    held = promptfoo(rows, traces=[{"traceId": "t1", "spans": spans}])
+    # The second row's trace still shows its call, so nothing is missing there.
+    assert read(tmp_path, held) == {
+        "format": "promptfoo results",
+        "calls": {"refund": 1},
+        "stripped": 1,
+    }
+
+
+def test_one_span_that_gives_a_call_in_three_places_is_one_call(tmp_path):
+    part = "llm.output_messages.0.message.contents.1."
+    said = {
+        ASKS_REFUND + "name": "refund",
+        part + "message_content.type": "tool_use",
+        part + "tool_call.function.name": "refund",
+        "gen_ai.output.messages": GENAI_ASKS,
+    }
+    assert calls(tmp_path, [span("s1", "llm", said)]) == {"refund": 1}
+    del said[ASKS_REFUND + "name"], said["gen_ai.output.messages"]
+    assert calls(tmp_path, [span("s1", "llm", said)]) == {"refund": 1}
 
 
 # ----- every other file ------------------------------------------------------------------------
