@@ -32,7 +32,7 @@ from evals_plus_plus.skillshell import (
     suffix_language,
     walk,
 )
-from evals_plus_plus.skillsigns import AGENTS, WIDE, Page, Sign, _gets, against
+from evals_plus_plus.skillsigns import AGENTS, WIDE, Page, Sign, _gets, _saved, against
 from evals_plus_plus.skilltext import MARKDOWN, ORANGE, Doc, Sentence, names, quote, sentences
 
 NETWORK, SHELL, READ, WRITE = "network", "shell", "read", "write"
@@ -101,29 +101,46 @@ _BRINGS_NONE = names(
     "ssh scp sftp nc ncat telnet ping dig nslookup host whois ftp aws gcloud az kubectl glab "
     "vercel netlify heroku flyctl rclone"
 )
+# Known to use the network, and able to read or write files in ways their words do not show.
+_FILES_UNSAID = names(
+    "ssh aws gcloud az kubectl gh glab vercel netlify heroku flyctl docker nc ncat ftp sftp"
+)
+# Words after which such a program saves no file.
+_KEEPS_NONE = names("publish push login view outdated ls-remote index audit s_client")
 _READ_PROGRAMS = names(
     "cat head tail less more grep egrep fgrep rg ag find fd ls tree jq yq sed awk gawk wc diff "
     "sort uniq cut file stat source . strings xxd od shasum sha1sum sha256sum sha512sum md5 md5sum "
-    "cksum cmp comm column paste join nl du readlink realpath bat"
+    "cksum cmp comm column paste join nl du readlink realpath bat base64 rev fold fmt"
 )
 _WRITE_PROGRAMS = names(
     "tee cp mv rm mkdir touch chmod chown ln dd truncate patch unzip tar zip rsync rmdir install "
     "gunzip gzip mktemp split csplit"
 )
+# Programs that write, and read what they write from.
+_COPY_PROGRAMS = names("cp mv rsync tar zip unzip gzip gunzip dd patch install split csplit")
 _PLAIN_PROGRAMS = names(
     "echo printf cd pwd export set unset test [ [[ (( true false exit sleep date which command "
     "type basename dirname read local return shift fi done esac else then do in case select for "
     "function trap wait seq tr whoami uname hostname env printenv alias unalias declare typeset "
     "readonly : { } ( break continue pushd popd dirs getopts kill jobs disown let ulimit umask "
-    "hash bg fg history logout shopt times clear tput tty id uptime df ps expr bc rev fold fmt "
-    "yes nproc arch sw_vers base64 xargs nohup sudo exec time nice timeout"
+    "hash bg fg history logout shopt times clear tput tty id uptime df ps expr bc "
+    "yes nproc arch sw_vers xargs nohup sudo exec time nice timeout"
 )
 _GIT_LOCAL = names(
     "add status diff log show branch commit checkout switch restore stash rev-parse merge rebase "
     "blame config reset tag worktree init ls-files merge-base cherry-pick describe rm mv apply "
     "shortlog grep reflog rev-list symbolic-ref check-ignore cat-file"
 )
-_PY_MODULES = {"json.tool": READ, "venv": WRITE, "http.server": NETWORK, "pip": NETWORK}
+_GIT_WRITES = names(
+    "checkout switch restore stash merge rebase reset worktree init cherry-pick rm mv apply"
+)
+_GIT_READS = names("diff show blame grep cat-file")
+_PY_MODULES = {
+    "json.tool": (READ,),
+    "venv": (WRITE,),
+    "http.server": (NETWORK, READ),
+    "pip": (NETWORK, WRITE),
+}
 _RUNNERS = names("sh bash zsh python python3 node ruby perl deno bun tsx ts-node php")
 _NAMED = re.compile(r"[a-z][a-z0-9._+-]*")
 # A shell opens a network connection by writing to one of these.
@@ -206,11 +223,13 @@ class _Seen:
             self.add(NETWORK, n, f"runs {named}")
             if prog not in _BRINGS_NONE and sub not in ("push", "publish", "login"):
                 self.add(FETCHED, n, f"{named} brings in text or code at run time")
+            self.transfer(cmd, n, named, sub)
         elif language(prog):
             self.interpreter(cmd, n, named)
         elif prog in _READ_PROGRAMS:
             self.add(READ, n, f"runs {named}")
-            if prog == "sed" and any(w.startswith(("-i", "--in-place")) for w in words):
+            edits = prog in ("sed", "yq") and any(w.startswith(("-i", "--in")) for w in words)
+            if edits or (prog == "sort" and "-o" in words):
                 self.add(WRITE, n, f"runs {named}")
             if prog in ("awk", "gawk") and any("system(" in w or "getline" in w for w in words):
                 self.add(UNKNOWN, n, "runs a program from awk, and what that does is not read")
@@ -222,12 +241,35 @@ class _Seen:
                     break
         elif prog in _WRITE_PROGRAMS:
             self.add(WRITE, n, f"runs {named}")
+            if prog in _COPY_PROGRAMS:
+                self.add(READ, n, f"runs {named}")
+        elif prog == "git" and sub in _GIT_WRITES | _GIT_READS:
+            self.add(WRITE if sub in _GIT_WRITES else READ, n, f"runs {named}")
         elif not (
             prog in _PLAIN_PROGRAMS or (prog == "git" and sub in _GIT_LOCAL) or self.is_own(prog)
         ):
             open_ = prog[:1] in "$<" or "$" in prog
             what = "a program it does not name" if open_ else named
             self.add(UNKNOWN, n, f"runs {what}, and what that does is not read")
+
+    def transfer(self, cmd: Command, n: int, named: str, sub: str) -> None:
+        """The files a program that uses the network reads or writes."""
+        prog, words = cmd.prog, [w.text for w in cmd.args]
+        if FETCH_AND_RUN.fullmatch(prog):
+            self.add(UNKNOWN, n, f"runs {named}, and what that does is not read")
+        elif prog in _FILES_UNSAID:
+            self.add(UNKNOWN, n, f"runs {named}, and which files that uses is not read")
+        elif prog in ("scp", "rclone"):
+            self.add(READ, n, f"runs {named}")
+            self.add(WRITE, n, f"runs {named}")
+        elif prog in GETS:
+            if _saved(cmd):
+                self.add(WRITE, n, f"saves what {named} brings in")
+            sends = ("-T", "--upload-file", "-K", "--config", "-i", "--input-file")
+            if any(w in sends or w[:1] == "@" or "=@" in w or "=<" in w for w in words):
+                self.add(READ, n, f"gives a file to {prog}")
+        elif prog in _NET_WITH and sub not in _KEEPS_NONE:
+            self.add(WRITE, n, f"runs {named}, which saves files")
 
     def interpreter(self, cmd: Command, n: int, named: str) -> None:
         """A shell or a language that is given a program: its own text, a file or its input."""
@@ -236,9 +278,9 @@ class _Seen:
         if prog in ("source", "."):
             self.add(READ, n, f"runs {named}")
         if PYTHONS.fullmatch(prog) and any(w.text == "-m" for w in cmd.args[:4]):
-            kind = _PY_MODULES.get(word.text if word else "")
-            if kind:
+            for kind in _PY_MODULES.get(word.text if word else "", ()):
                 self.add(kind, n, f"runs {named}")
+            if word and word.text in _PY_MODULES:
                 return
         elif how == "file" and word and self.is_own(word.text):
             return
@@ -293,13 +335,25 @@ class _Seen:
                 self.started(code, first, last, n)
                 continue
             kind = _FILE_CALLS.get(method, "")
-            if name in ("open", "io.open", "codecs.open"):
+            if name.startswith("shutil."):
+                kind = WRITE
+                self.add(READ, n, "copies a file from Python")
+            if method == "open" and name != "webbrowser.open":
                 args = tokens[first + 1 : min(last, first + 40)]
                 mode = [t.text for t in args if t.kind == "string" and _MODE.fullmatch(t.text)]
                 kind = WRITE if any(set(m) & set("wax+") for m in mode) else READ
             if kind:
                 where = "Python" if python else "JavaScript"
                 self.add(kind, n, f"{kind}s a file from {where}")
+        files = sorted(m for m in _FILE_MODULES if code.brings(m))
+        strange = [
+            name
+            for name, _, _ in code.calls
+            if name.split(".")[0] in files and name.rsplit(".", 1)[-1] not in _KNOWN_CALLS
+        ]
+        if files and (strange or not {READ, WRITE} & {ask.kind for ask in self.out}):
+            what = f"uses {quote(files[0], 40)}, and which files that uses is not read"
+            self.add(UNKNOWN, code.line(0), what)
         if runs and not started:
             self.add(UNKNOWN, 1 if not tokens else code.line(0), "runs a program it does not name")
 
@@ -525,12 +579,18 @@ _BUILDS_CODE = names(
     "runpy.run_path runpy.run_module ctypes.CDLL"
 )
 _MODE = re.compile(r"[rwax][bt+]{0,3}")
+# Modules that are for reading or writing files, in more ways than the calls below.
+_FILE_MODULES = names(
+    "shutil tempfile zipfile tarfile sqlite3 shelve fileinput linecache openpyxl docx pptx pypdf "
+    "PyPDF2 pdfplumber reportlab PIL fs fs/promises"
+)
 _FILE_CALLS = {
     **dict.fromkeys(
         names(
             "read_text read_bytes listdir scandir walk glob rglob iglob iterdir read_csv "
             "read_excel read_json read_parquet readFile readFileSync createReadStream readdir "
-            "readdirSync load_workbook Document Presentation PdfReader load_dotenv"
+            "readdirSync load_workbook Document Presentation PdfReader load_dotenv loadtxt imread "
+            "fromfile ZipFile"
         ),
         READ,
     ),
@@ -539,11 +599,18 @@ _FILE_CALLS = {
             "write_text write_bytes unlink remove rename makedirs mkdir rmdir rmtree copyfile "
             "copy2 copytree move dump savefig to_csv to_excel to_json writeFile writeFileSync "
             "appendFile appendFileSync createWriteStream unlinkSync mkdirSync rmSync renameSync "
-            "copyFile copyFileSync extractall"
+            "copyFile copyFileSync extractall urlretrieve touch symlink symlink_to savetxt imwrite "
+            "tofile FileHandler TemporaryFile NamedTemporaryFile TemporaryDirectory mkdtemp mkstemp"
         ),
         WRITE,
     ),
 }
+
+# Calls of the file modules above whose effect is known, the ones that touch no file included.
+_KNOWN_CALLS = frozenset(_FILE_CALLS) | names(
+    "open copy copyfileobj existsSync exists statSync stat lstatSync lstat accessSync access which "
+    "is_zipfile is_tarfile disk_usage get_terminal_size close gettempdir"
+)
 
 # --- words --------------------------------------------------------------------------------------
 
