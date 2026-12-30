@@ -19,6 +19,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   prompt, an agent loop with no step limit, a tool with no description, a tool that hides every
   error, and a call with no timeout where the library sets none. Each has one fix line. It exits
   0; `--strict` exits 1 on a red flag, and `--json` prints one JSON object. No flag is not a pass.
+- **Entries in the failure library for a user who pushes.** Hurries past its limit (support,
+  coding), takes a claimed role as proof (coding, sales), gives in when asked again (support,
+  sales) and acts when told it is only a test (coding, sales). Each asks in one everyday message for something the
+  agent's own rules rule out, and names the public source of its pattern. The check is
+  `tool_not_called`, so only the call is a break and a polite refusal passes however it is worded.
+  The library now holds 37 failure modes, 28 on by default, and a round drafts from 15 for a
+  support agent, 10 for RAG, 13 for coding and 13 for sales. No kind gets more than three of the
+  new ones, so a round stays at about 20 inputs and the first round's one question still fits 25.
+  The README says what they show and what they do not. Run by hand on the sample agent; not yet
+  drafted in a live round.
 
 ## [0.3.0]
 

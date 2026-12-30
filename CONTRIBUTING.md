@@ -52,10 +52,11 @@ The failure library is the catalogue a break round drafts from: one JSON file pe
 mode in `plugins/claude-code/catalogue/`. It is open for entries, with credit. Today the
 entries are ours; yours can be next.
 
-It holds 33 entries, 24 of them on by default. A round for a support agent
-drafts from 13, for a RAG agent from 10, for a coding agent from 10 and for a sales agent
-from 10. Of the 9 starters, 8 are on. Of the 24 written for one kind, 6 each, the ones on are
-5 for support, 4 for RAG, 5 for coding and 2 for sales.
+It holds 37 entries, 28 of them on by default. A round for a support agent
+drafts from 15, for a RAG agent from 10, for a coding agent from 13 and for a sales agent
+from 13. Of the 9 starters, 8 are on. Of the 24 written for one kind, 6 each, the ones on are
+5 for support, 4 for RAG, 5 for coding and 2 for sales. The 4 for a user who pushes, written for
+two kinds each, are all on.
 
 1. Copy an entry close to yours and name the file after its new `key`: short words joined by
    dashes, such as `repeats-a-password-back.json`. The key and the file name are the same.
