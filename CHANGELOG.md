@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Eval coverage: which of the agent's steps your saved cases reach.** `evals++ coverage` counts the
+  steps, the agent's reply and each tool on its list, that at least one saved case reached in a
+  run, and names the ones none did, each step's number of cases, the build that last reached it and
+  the next command for the largest gap. A step is not covered, covered, or broken: a case that
+  reached it failed both runs, leaked or acted in the latest run that reached it. Covered does not
+  mean it passes, so a broken step counts as covered. The percentage rounds down, and before a
+  saved case has run there is none: it says `not tested yet`. `--json` prints the same as one
+  object. It reads files only: it calls no agent and writes nothing.
+- `evals/canvas.json` and `evals++ report --json` add one `coverage` block; every other key keeps
+  its name and value, and the schema stays 2. The scorecard adds one line with the same figure.
+
 ## [0.3.0]
 
 ### Changed
