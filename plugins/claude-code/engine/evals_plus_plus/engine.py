@@ -465,13 +465,26 @@ def call_agent(
     return out, report, ms, "", [out] if parsed else readings(out)
 
 
-def new_run_id() -> str:
-    """A run's id, which sorts as the runs were made, since every reader takes the newest run by
-    its id: the second, then four hex digits of how far into it (a 65,536th), then two at
-    random."""
+def new_id() -> str:
+    """A run's or a fix's id, which sorts as they were made, since every reader takes the newest
+    by its id: the second in UTC, so no time zone or clock change reorders them, then four hex
+    digits of how far into it (a 65,536th), then two at random."""
     second, rest = divmod(time.time_ns(), 10**9)
-    stamp = time.strftime("%Y%m%dT%H%M%S", time.localtime(second))
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(second))
     return f"{stamp}-{rest * 65536 // 10**9:04x}{secrets.token_hex(1)}"
+
+
+def id_order(name: str) -> str:
+    """What an id, or a file named by one, sorts by. Up to 0.3.0 an id held local time and no Z:
+    it is read as this machine's local time, so it sorts among the ids made since."""
+    stamp = re.match(r"\d{8}T\d{6}(?=-)", name)
+    if stamp is None:
+        return name
+    try:
+        second = time.mktime(time.strptime(stamp[0], "%Y%m%dT%H%M%S"))
+        return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(second)) + name[stamp.end() :]
+    except (ValueError, OverflowError, OSError):
+        return name
 
 
 def git_build() -> str | None:
@@ -1233,7 +1246,7 @@ def _run(
     mocks = mocks_of(agent)
     if mocks:
         confirm_mocks(cmd, timeout, mocks)
-    run_id = new_run_id()
+    run_id = new_id()
     build = git_build()
     agent_files = changed.state()
     # Before the first call: a break round's drafts under it stay out of git if the run stops.

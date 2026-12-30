@@ -624,21 +624,28 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 A change to a README cannot change what your agent says, and a full run still calls your agent, and so its model, twice for each case. `evals++ run --changed` asks git first:
 
 - **No agent file changed since the cases last ran:** it leaves out every case that did not break then, and runs only the cases that are new, edited or have no result, and the ones that broke. It says how many it left out, and why each of the others runs. With nothing to run it makes no call and exits 0.
-- **An agent file changed, or git cannot tell:** every case runs. It cannot tell when there is no git or no commit it knows, in a shallow clone that lacks the commit, when the agent's command names a file git ignores, such as a build output, and when the last run was on uncommitted agent changes or was made by 0.3.0. Evals++ never guesses which case a changed line affects.
+- **An agent file changed, or git cannot tell:** every case runs. It cannot tell when there is no git or no commit it knows, in a shallow clone that lacks the commit, when the agent's command names a file git ignores, such as a build output, or a place outside the repo, when a sparse checkout or a submodule left an agent file off the disk, and when the last run was on uncommitted agent changes or was made by 0.3.0. Evals++ never guesses which case a changed line affects.
 
 On a copy of the sample in a fresh git repo, after one run and one new case, it began:
 
 ```text
-Evals++ 0.3.0 · run 20261230T001457-95457f · 3 cases × 2 runs = 6 calls · agent: python3 agent.py · build: bf7ecc7-dirty
-Changed  no agent file changed since run 20261230T001455-2532ed.
-Left out 3 of 6 cases, none of which broke then: angry-customer-ticket, order-status-json, return-window. Flipped then: angry-customer-ticket.
-Runs     no result yet: ships-to-leeds; broke in its last run: card-not-echoed, store-hours-no-punt.
+Evals++ 0.3.0 · run 20261230T063949Z-6bb415 · 2 cases × 2 runs = 4 calls · agent: python3 agent.py · build: dde8ee0-dirty
+Changed  no agent file changed since run 20261230T063947Z-27c6af.
+Left out 4 of 6 cases, none of which broke then: angry-customer-ticket, order-status-json, return-window, store-hours-no-punt. Flipped then: angry-customer-ticket, store-hours-no-punt.
+Runs     no result yet: ships-to-leeds; broke in its last run: card-not-echoed.
 Not seen: a change git does not track, such as .env, an environment variable or the model itself. After one, run evals++ run.
 ```
 
 Such a run is marked partial. The report, its badge and `--base` read full runs only, and `evals++ report` names a partial run that is newer. `--max-calls` counts only the cases that run. `--changed` does not go with `--base`, which compares every case, or with a drafts file. With `--json` it adds `partial`, `agent_changed`, `left_out` and `ran_because`.
 
-**What counts as an agent file.** Every file git tracks in the repo, and every new one it does not ignore, except `evals/`, `tests/`, `.github/` and a README, CHANGELOG or LICENSE at the top. A file in `evals/` that the agent's command names, such as the wrapper `evals/target.py`, does count; one that the wrapper loads from there does not, unless you name it in `watch`. To narrow the list, name the files your agent is made from in `evals-plus-plus.json`, which always counts itself:
+**What counts as an agent file.** Every file git tracks in the repo, and every new one it does not ignore, except:
+
+- `evals/`, `test/`, `.github/` and a README, CHANGELOG or LICENSE, at the top of the repo or of the folder that holds `evals-plus-plus.json`;
+- `tests/` and `__tests__/`, anywhere.
+
+One of those folders does count when the agent's command names it, as `python3 evals/target.py` does, or when the agent is kept in it; your cases and the report Evals++ saves in `evals/` still do not. What a link in the repo points to counts too. Evals++ reads the command, not the scripts it starts: if `npm start` or a Makefile runs a file in one of those folders, list it in `watch` with the rest of your agent's files.
+
+To narrow the list, name the files your agent is made from in `evals-plus-plus.json`, which always counts itself. An edit to a file you leave out is not seen, so name them all:
 
 ```json
 {"agent": {"command": ["python3", "agent.py"], "tools": {}}, "watch": ["agent.py", "prompts/**"]}

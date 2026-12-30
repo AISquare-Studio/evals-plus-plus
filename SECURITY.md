@@ -115,8 +115,10 @@ anything from anywhere. The local page's one script only switches which case sho
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
 a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with
 the input); and `git rev-parse` and `git status` in that folder, to record which commit was tested,
-with `git ls-files` and `git diff`, before the first call and after the last, to record whether an
-agent file had uncommitted changes. `evals++ changed` and `evals++ run --changed` run the same git
+with `git ls-files` (in each submodule too) and `git diff`, before the first call and after the
+last, to record whether an agent file had uncommitted changes. It also looks up whether each path
+your agent's command names is there, one outside the repo too, and where links lead, without
+reading those files. `evals++ changed` and `evals++ run --changed` run the same git
 commands to list the agent files that differ from a commit. They read file names, never print a
 file's text, and tell git to fetch nothing (`GIT_NO_LAZY_FETCH`; an older git ignores it, and
 there a partial clone may ask its own server for a missing object). Git may run a filter your own

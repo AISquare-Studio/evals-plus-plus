@@ -38,7 +38,7 @@ Next     evals++ run again after a fix
 Evals++ sent nothing.
 """
 HEADER = re.compile(
-    r"^Evals\+\+ (\S+) · run (\d{8}T\d{6}-[0-9a-f]{6}) · 5 cases × 2 runs = 10 calls · "  # noqa: RUF001
+    r"^Evals\+\+ (\S+) · run (\d{8}T\d{6}Z-[0-9a-f]{6}) · 5 cases × 2 runs = 10 calls · "  # noqa: RUF001
     r"agent: .+ agent\.py · build: .+\n"
 )
 

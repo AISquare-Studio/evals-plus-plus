@@ -20,6 +20,7 @@ from evals_plus_plus.engine import (
     Stop,
     _strict,
     fix_for,
+    id_order,
     load_agent,
     load_cases,
     load_catalogue,
@@ -53,6 +54,11 @@ def _run_id(data: dict, path: Path) -> str:
     return rid if isinstance(rid, str) and rid else path.stem
 
 
+def _made(run_id: str, path: Path) -> tuple[str, str]:
+    """What orders result files by when they were made."""
+    return id_order(run_id), path.name
+
+
 def _rows(data: dict) -> dict[str, dict[int, dict]]:
     """Each case's rows by repeat, for the cases with every repeat."""
     by: dict[str, dict[int, dict]] = {}
@@ -84,7 +90,7 @@ def result_files(folder: Path) -> list[tuple[str, Path, dict]]:
         data = _load(path)
         if data is not None:
             found.append((_run_id(data, path), path, data))
-    found.sort(key=lambda t: (t[0], t[1].name), reverse=True)
+    found.sort(key=lambda t: _made(t[0], t[1]), reverse=True)
     return found
 
 
@@ -242,12 +248,12 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
             )
         rows = _rows(data)
         keys = sorted(rows)
-        me = (_run_id(data, path), path.name)
+        rid = _run_id(data, path)
         shown_as = run_file
     else:
         picked = next(((rid, p, d) for rid, p, d in files if set(_rows(d)) & set(saved)), None)
         for rid, p, d in every:
-            newer = picked is None or (rid, p.name) > (picked[0], picked[1].name)
+            newer = picked is None or _made(rid, p) > _made(picked[0], picked[1])
             if newer and is_partial(d) and set(_rows(d)) & set(saved):
                 card["newer_partial"] = p.relative_to(folder).as_posix()
                 break
@@ -256,7 +262,6 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         rid, path, data = picked
         rows = {k: v for k, v in _rows(data).items() if k in saved}
         keys = sorted(rows)
-        me = (rid, path.name)
         shown_as = path.relative_to(folder).as_posix()
     once = (
         set(data.get("broke_in_one_run") or [])
@@ -270,11 +275,12 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         for k in keys
     ]
     cases.sort(key=lambda c: (c["n"], c["key"]))
+    mine = _made(rid, path)
     before = next(
-        (d for rid, p, d in files if (rid, p.name) < me and set(_rows(d)) & set(keys)), None
+        (d for r, p, d in files if _made(r, p) < mine and set(_rows(d)) & set(keys)), None
     )
     card["run"] = {
-        "run_id": me[0],
+        "run_id": rid,
         "file": shown_as,
         "build": data.get("build") if isinstance(data.get("build"), str) else None,
         "drafts": not set(keys) <= set(saved),

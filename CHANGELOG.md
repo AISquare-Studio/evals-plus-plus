@@ -12,6 +12,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   since the cases last ran, only the cases that are new, edited, have no result or broke in their
   last run run again; it says how many it left out and why. When an agent file changed, or git
   cannot tell, every case runs. It works with `--max-calls`, and refuses `--base` and a drafts file.
+  `evals/`, tests and `.github/` are left out unless the agent's command names them or the agent is
+  kept in one.
 - **`evals++ changed --base REF`** lists the agent files that differ from a commit and exits 0, with
   `--json` for a CI step: `changed` is `true`, `false`, or `null` when git cannot tell. Neither
   command has run in CI yet.
@@ -37,9 +39,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **Two runs that start in the same second are read in order.** A run id ended in six random
-  digits, so the report and `keep` could take the earlier of the two for the newest. The digits
-  after the second now begin with how far into it the run started; the id looks the same.
+- **Runs are read in the order they were made.** A run id held local time and six random digits, so
+  after a change of time zone, in the hour when clocks go back, or for two runs in one second, the
+  report and `keep` could take an earlier run for the newest. An id now holds UTC, marked `Z`, as in
+  `20261230T090500Z-95457f`, and its last six digits begin with how far into the second it started.
+  Fix ids do too. An id from 0.3.0 is read as local time on the machine that reads it.
 
 ## [0.3.0]
 

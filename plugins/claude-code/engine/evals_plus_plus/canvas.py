@@ -27,6 +27,7 @@ from evals_plus_plus.engine import (
     Stop,
     _halt,
     _strict,
+    id_order,
     load_agent,
     load_cases,
     say,
@@ -147,7 +148,7 @@ def _read_runs(folder: Path, keys: set[str]) -> tuple[list[_Run], int]:
     for path in sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []:
         run = _read_run(path, keys)
         if run is not None:
-            found.append((run.run_id, path.name, run))
+            found.append((id_order(run.run_id), path.name, run))
     found.sort(key=lambda t: (t[0], t[1]), reverse=True)
     return [run for _, _, run in found], len(found)
 
