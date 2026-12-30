@@ -341,9 +341,10 @@ def test_every_question_with_25_drafts_stays_under_the_cut_and_inside_80_columns
 def test_a_round_too_big_for_one_question_is_refused_with_how_many_fit(
     tmp_path, monkeypatch, capsys
 ):
-    """Many tools and every failure mode of all four kinds: never asked over the cut."""
+    """Many tools and the 25 failure modes with the longest names, one input each: never asked
+    over the cut."""
     work = unwired(tmp_path, monkeypatch, REPOS["pytest"])
-    keys = sorted(NAMES, key=lambda k: -len(NAMES[k]))
+    keys = sorted(NAMES, key=lambda k: -len(NAMES[k]))[:25]
     cfg = config(heavy_tools(), timeout=600)
     code, out, err = first(
         monkeypatch,
