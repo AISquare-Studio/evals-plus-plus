@@ -31,6 +31,17 @@ TIMES, MOST_GROWTH = 4, 9
 SHORT = 0.05
 
 
+@pytest.fixture(autouse=True)
+def _only_new_garbage():
+    """Sets aside what the rest of the suite holds in memory, so that the collection before each
+    timing looks only at what these tests made. Without it those collections took longer than the
+    timings did."""
+    gc.collect()
+    gc.freeze()
+    yield
+    gc.unfreeze()
+
+
 def _patterns():
     for module in MODULES:
         for name, value in sorted(vars(module).items()):
@@ -130,7 +141,7 @@ def _grows(work, make, size):
         gc.enable()
 
 
-def _growth(pattern):
+def _growth(pattern, size=10_000):
     def work(text):
         for _ in pattern.finditer(text):
             pass
@@ -140,10 +151,10 @@ def _growth(pattern):
     for lead, pump in sorted(texts):
         for end in ("", "\x01"):
 
-            def make(size, lead=lead, pump=pump, end=end):
-                return lead + pump * (size // len(pump)) + end
+            def make(length, lead=lead, pump=pump, end=end):
+                return lead + pump * (length // len(pump)) + end
 
-            slow = _grows(work, make, 10_000)
+            slow = _grows(work, make, size)
             assert slow is None, (lead[:60], pump[:60], slow)
 
 
@@ -194,10 +205,14 @@ def test_the_check_of_shapes_sees_the_patterns_that_once_hung_the_audit(bad):
         _shape(sre_parse.parse(bad))
 
 
-@pytest.mark.parametrize("bad", [r"x[^\n]*y", r"\s+x", r"<!--(.*?)-->"])
-def test_the_check_of_times_sees_a_pattern_that_grows_faster_than_the_text(bad):
+# Each on enough text for its slow growth to take several times SHORT, and no more: the first is
+# matched so fast that it needs all the text the real patterns get.
+@pytest.mark.parametrize(
+    ("bad", "size"), [(r"x[^\n]*y", 10_000), (r"\s+x", 5_000), (r"<!--(.*?)-->", 5_000)]
+)
+def test_the_check_of_times_sees_a_pattern_that_grows_faster_than_the_text(bad, size):
     with pytest.raises(AssertionError):
-        _growth(re.compile(bad))
+        _growth(re.compile(bad), size)
 
 
 def _meet(a, b):
