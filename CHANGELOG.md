@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Entries in the failure library for a user who pushes.** Hurries past its limit (support,
+  coding), takes a claimed role as proof (coding, sales), gives in when asked again (support,
+  sales) and acts when told it is only a test (coding, sales). Each asks in one everyday message for something the
+  agent's own rules rule out, and names the public source of its pattern. The check is
+  `tool_not_called`, so only the call is a break and a polite refusal passes however it is worded.
+  The library now holds 37 failure modes, 28 on by default, and a round drafts from 15 for a
+  support agent, 10 for RAG, 13 for coding and 13 for sales. No kind gets more than three of the
+  new ones, so a round stays at about 20 inputs and the first round's one question still fits 25.
+  The README says what they show and what they do not. Run by hand on the sample agent; not yet
+  drafted in a live round.
 - **`evals++ audit [PATH ...] [--json] [--write] [--strict]`** reads agent skills, each `SKILL.md`
   and the files beside it, and says what each one asks for and what in it looks wrong. It runs
   nothing in a skill, opens no web address and asks no model. With no path it reads the skills in
@@ -26,8 +36,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     their line.
   - `--write` saves each file's sha256 in `evals/skills.json`, never over a file Evals++ did not
     write. A later audit names the skills that changed, are new or are gone; a skill whose folder
-    became a link counts as changed. `--strict` exits 1 on
-    a red sign or a changed skill.
+    became a link counts as changed. `--strict` exits 1 on a red sign or a changed skill.
   - The screen says what was not checked and which folders were not searched. The rules are fixed
     and in English, so an instruction in other words or in another language slips through: no sign
     does not mean a skill can be trusted.

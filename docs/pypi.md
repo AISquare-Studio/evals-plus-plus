@@ -61,7 +61,7 @@ no model.
   is exit 2, before any call. `--max-calls N` refuses a run that needs more than N calls: exit 2,
   before any call, with the number it needs. Not run as a CI gate yet: see
   [Use it as a gate](https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate).
-- `evals++ catalogue` lists the 33 failure modes of the failure library; `--json` prints them whole.
+- `evals++ catalogue` lists the 37 failure modes of the failure library; `--json` prints them whole.
 - It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode
   labelled `leaks`, such as the card entry), or acted in one run (a call to a tool that changes
   something, which a `tool_not_called` check forbids), 0 when none did, 2 on a setup error,
