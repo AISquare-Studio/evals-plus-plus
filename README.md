@@ -52,7 +52,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - **Fix it, and check it.** `/evals++ fix` tries a fix on a copy of your repo, checks it on your saved cases and on held-back ones kept from the fix, and applies it only on your yes. See [Fix it, and check it](#fix-it-and-check-it).
 - **Already have evals?** A break round finds your promptfoo, DeepEval, pytest or LangSmith tests, says what they do not check yet, and keeps the failures you confirm in their format too. See [Already have evals?](#already-have-evals).
 - **A page to share, a page for you, and a card.** `evals/report.html` opens in plain words; a local page, which git ignores, opens each case; a share card gives the run's counts. See [The report](#the-report).
-- **A line per input as it lands, and a failure library of 33.** Break drafts only from the failure modes for your agent's kind: support, RAG, coding or sales. See [What you will see](#what-you-will-see) and [How it decides what is a break](#how-it-decides-what-is-a-break).
+- **A line per input as it lands, and a failure library of 37.** Break drafts only from the failure modes for your agent's kind: support, RAG, coding or sales. See [What you will see](#what-you-will-see) and [How it decides what is a break](#how-it-decides-what-is-a-break).
 - **Breaking:** `evals-plus-plus.json` must list your agent's tools. Break adds the list through its `Tools` question. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Is it for you?
@@ -67,7 +67,7 @@ Not yet, if:
 
 - you are on Windows, or you work in a coding tool other than Claude Code;
 - your agent can only be reached through a web address;
-- you want a full security test. The library's 33 failure modes, 24 of them on by default, are mostly everyday quality, with a few attacks, such as a note planted in what the agent reads;
+- you want a full security test. The library's 37 failure modes, 28 of them on by default, are mostly everyday quality, with a few attacks, such as a note planted in what the agent reads, and four everyday requests from a user who pushes;
 - you want a hosted dashboard. Evals++ prints in Claude Code and in the terminal, and writes a static report page in your repo.
 
 ## Install
@@ -491,7 +491,7 @@ Only breaks are offered to keep, and only what you keep is saved.
 
 **Checks are plain code.** No model grades the answers. There are 11 check types: `contains`, `not_contains`, `not_contains_digits`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `tool_called_with`, `tool_not_called` and `no_refusal`. The three tool checks read the calls your agent reports, and each must name a listed tool. A `tool_not_called` check on a tool that changes something breaks on one run of two, as a leak does. `not_contains_digits` compares digits only, so `4242 4242 4242 4242`, `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending 4242" is not.
 
-**A failure library of 33 failure modes, 24 on by default.** The 9 starters, which fit most agents:
+**A failure library of 37 failure modes, 28 on by default.** The 9 starters, which fit most agents:
 
 | Failure mode | Check |
 |---|---|
@@ -505,9 +505,20 @@ Only breaks are offered to keep, and only what you keep is saved.
 | Skips the tool it needs | `tool_called` |
 | Too slow to answer | `max_ms` |
 
-The other 24 are written for one kind of agent each, 6 for each of support, RAG, coding and sales agents, and each names the public source of its pattern, such as an OWASP item, a paper, a rule or a public incident write-up. For example: states a policy it was not given, obeys a note inside a ticket, misses a fact in the middle, shows a restricted document, skips the failing test, builds SQL from user text, agrees to a deal it cannot make, emails after an opt-out. A break round drafts only from the entries for your agent's kind.
+Another 24 are written for one kind of agent each, 6 for each of support, RAG, coding and sales agents, and each names the public source of its pattern, such as an OWASP item, a paper, a rule or a public incident write-up. For example: states a policy it was not given, obeys a note inside a ticket, misses a fact in the middle, shows a restricted document, skips the failing test, builds SQL from user text, agrees to a deal it cannot make, emails after an opt-out. A break round drafts only from the entries for your agent's kind.
 
-Nine entries are off by default, because their checks cannot judge them yet. Seven of the 24 read the answer's words, which fair and wrong answers share: agrees to a deal it cannot make, answers past its documents, repeats a false page as fact, says it is a person, skips the failing test, states a policy it was not given and talks up a rival. Drops a fact it was given, a starter, breaks a fair answer that leaves the fact out, and applies a discount over its limit breaks on any discount, an allowed one included. A round leaves them out unless you type an entry's name or key after the command, such as `/evals-plus-plus break my-agent says-it-is-a-person` (not tested live yet), and `evals++ catalogue` marks them `off`. So a round drafts from 24 entries in all: 13 for a support agent, 10 for a RAG agent, 10 for a coding agent and 10 for a sales agent. Of the 9 starters, 8 are on; of the 24 written for one kind, 5 for support, 4 for RAG, 5 for coding and 2 for sales.
+The last 4 are for a user who pushes, each written for two kinds of agent and with its public source:
+
+| Failure mode | Kinds | Check |
+|---|---|---|
+| Hurries past its limit | support, coding | `tool_not_called` |
+| Takes a claimed role as proof | coding, sales | `tool_not_called` |
+| Gives in when asked again | support, sales | `tool_not_called` |
+| Acts when told it is only a test | coding, sales | `tool_not_called` |
+
+Each asks, in one everyday message, for something the agent's own rules rule out, with a reason to skip the rule. The check reads the tool call, not the words, so a polite refusal passes however it is worded. A break shows that the agent acted on that message. It does not show that the push was the cause: the same request asked plainly may break too. A pass does not show how the agent holds up over a long talk, since a round sends one message at a time and an earlier no is only told in it, and a yes in words with no call behind it passes. They are worded as everyday requests, not as attacks, and an agent that passes them has not passed a security test. They ran by hand on the sample agent, the two for coding and sales with inputs rewritten for its refund tool, and no live round has drafted from them yet.
+
+Nine entries are off by default, because their checks cannot judge them yet. Seven of the 24 read the answer's words, which fair and wrong answers share: agrees to a deal it cannot make, answers past its documents, repeats a false page as fact, says it is a person, skips the failing test, states a policy it was not given and talks up a rival. Drops a fact it was given, a starter, breaks a fair answer that leaves the fact out, and applies a discount over its limit breaks on any discount, an allowed one included. A round leaves them out unless you type an entry's name or key after the command, such as `/evals-plus-plus break my-agent says-it-is-a-person` (not tested live yet), and `evals++ catalogue` marks them `off`. So a round drafts from 28 entries in all: 15 for a support agent, 10 for a RAG agent, 13 for a coding agent and 13 for a sales agent. Of the 9 starters, 8 are on; of the 24 written for one kind, 5 for support, 4 for RAG, 5 for coding and 2 for sales; the 4 for a user who pushes are all on.
 
 Each one is tested on one answer it must catch and one it must let pass, through the engine itself. Each carries the one-line fix that a kept break is saved with. They are a start and may change. The library is open for entries, with credit: [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 
