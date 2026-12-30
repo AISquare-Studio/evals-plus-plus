@@ -14,6 +14,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   provider that calls your agent as `evals-plus-plus.json` says. It installs nothing, prints the
   one install command, and changes no file that is there. A repo that has the framework is pointed
   to plain `keep`. Both take `evals/cases` in place of a drafts file, for failures saved before.
+- **Entries in the failure library for a user who pushes.** Hurries past its limit (support,
+  coding), takes a claimed role as proof (coding, sales), gives in when asked again (support,
+  sales) and acts when told it is only a test (coding, sales). Each asks in one everyday message for something the
+  agent's own rules rule out, and names the public source of its pattern. The check is
+  `tool_not_called`, so only the call is a break and a polite refusal passes however it is worded.
+  The library now holds 37 failure modes, 28 on by default, and a round drafts from 15 for a
+  support agent, 10 for RAG, 13 for coding and 13 for sales. No kind gets more than three of the
+  new ones, so a round stays at about 20 inputs and the first round's one question still fits 25.
+  The README says what they show and what they do not. Run by hand on the sample agent; not yet
+  drafted in a live round.
 
 ### Fixed
 
