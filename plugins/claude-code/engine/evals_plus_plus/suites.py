@@ -14,6 +14,7 @@ import fnmatch
 import json
 import os
 import re
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -126,14 +127,14 @@ RUNS_ONCE_SHORT = {
     "pytest": "runs once",
     "langsmith": "runs once",
 }
-PROMPTFOO_YAML = ("promptfooconfig.yaml", "promptfooconfig.yml", "redteam.yaml", "redteam.yml")
-PROMPTFOO_JSON = ("promptfooconfig.json",)
-PROMPTFOO_JS = (
-    "promptfooconfig.js",
-    "promptfooconfig.cjs",
-    "promptfooconfig.mjs",
-    "promptfooconfig.ts",
+# The names promptfoo loads with no -c, in its order: DEFAULT_CONFIG_EXTENSIONS in its source.
+PROMPTFOO_DEFAULTS = tuple(
+    f"promptfooconfig.{ext}"
+    for ext in ("yaml", "yml", "json", "cjs", "cts", "js", "mjs", "mts", "ts")
 )
+PROMPTFOO_YAML = (*PROMPTFOO_DEFAULTS[:2], "redteam.yaml", "redteam.yml")
+PROMPTFOO_JSON = PROMPTFOO_DEFAULTS[2:3]
+PROMPTFOO_JS = PROMPTFOO_DEFAULTS[3:]
 _SECRET = re.compile(r"(^\.env)|(\.env$)|(\.(pem|key|p12|pfx)$)", re.IGNORECASE)
 _DEEPEVAL = re.compile(r"^\s*(from|import)\s+deepeval\b", re.MULTILINE)
 _LANGSMITH = re.compile(r"^\s*(from|import)\s+langsmith\b|@pytest\.mark\.langsmith\b", re.MULTILINE)
@@ -189,7 +190,9 @@ class Suite:
 
 def _read(path: Path) -> str | None:
     try:
-        if path.stat().st_size > MAX_BYTES:
+        held = path.stat()
+        # A pipe or a device under a file's name would keep the reader waiting.
+        if not stat.S_ISREG(held.st_mode) or held.st_size > MAX_BYTES:
             return None
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:

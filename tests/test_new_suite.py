@@ -9,17 +9,18 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from evals_plus_plus import starter, suites, theirs
+from evals_plus_plus import engine, jscheck, starter, suites, theirs
 from suite_fixtures import REPOS
 from test_engine import run_cli
 from test_theirs import (
-    ACTS,
     BROKE,
     DRAFTS,
+    FACT,
     known_failure_tests,
     loads_as_yaml,
     pytest_on,
@@ -187,12 +188,15 @@ def test_a_config_that_lists_our_file_already_is_not_told_to_add_it(rounded, mon
         ("langsmith", "langsmith", "tests/test_my_app.py"),
         ("promptfoo", "promptfoo", "promptfooconfig.yaml"),
         ("promptfoo-js", "promptfoo", "promptfooconfig.js"),
+        ("promptfoo-cts", "promptfoo", "promptfooconfig.cts"),
+        ("promptfoo-mts", "promptfoo", "promptfooconfig.mts"),
     ],
 )
 def test_a_repo_that_has_the_framework_is_pointed_to_plain_keep(
     rounded, monkeypatch, capsys, repo, kind, where
 ):
-    work, path = rounded(REPOS[repo])
+    code = REPOS["promptfoo-js"]["promptfooconfig.js"]
+    work, path = rounded(REPOS.get(repo) or {where: code})
     before = tree(work)
     capsys.readouterr()
 
@@ -270,7 +274,7 @@ def test_more_than_one_name_or_an_unknown_one_is_one_line(rounded, monkeypatch, 
         ("promptfoo", "evals-plus-plus.provider.mjs"),
         ("promptfoo", "evals-plus-plus.tests.yaml"),
         ("promptfoo", "promptfooconfig.yaml"),
-        ("promptfoo", "promptfooconfig.ts"),
+        *[("promptfoo", name) for name in suites.PROMPTFOO_DEFAULTS[1:]],
     ],
 )
 @pytest.mark.parametrize("held", ["file", "link", "broken link"])
@@ -378,17 +382,103 @@ def test_the_promptfoo_setup_is_whole_and_a_later_keep_adds_to_it(rounded, monke
     assert "trajectory" not in text and "tracing" not in text
 
 
-@pytest.mark.parametrize("args", [["--new", "promptfoo"], []], ids=["new", "plain"])
-def test_an_input_promptfoo_would_open_as_a_file_is_refused(args, rounded, monkeypatch, capsys):
-    work, path = rounded({} if args else REPOS["promptfoo"])
-    before = tree(work)
-    odd = theirs.Kept("break-acts-01", dict(ACTS, input="file://agent.py"), "FAIL", "x", None)
+# What promptfoo does more with than read: the tester's five kinds, and the rest of its source's.
+READ_AS_MORE = {
+    "file:///etc/shells": "starts with file://, which promptfoo opens as a file",
+    "package: my parcel has not arrived": "starts with package:, which promptfoo loads as code",
+    "Hello {{name}}": "holds {{, {%, {# or #}, which promptfoo reads as a template",
+    "{% if x %}": "holds {{, {%, {# or #}, which promptfoo reads as a template",
+    "{# note #}": "holds {{, {%, {# or #}, which promptfoo reads as a template",
+    "a stray #}": "holds {{, {%, {# or #}, which promptfoo reads as a template",
+}
+
+
+def kept_as(monkeypatch, case: dict) -> None:
+    """The next keep finds `case` a confirmed failure, as a round of it would."""
+    odd = theirs.Kept("break-odd-01", case, "FAIL", "x", None)
     monkeypatch.setattr(theirs, "confirmed", lambda drafts, names: [odd])
+
+
+@pytest.mark.parametrize("text", READ_AS_MORE)
+def test_beside_their_config_an_input_promptfoo_would_not_send_as_it_is_is_refused_by_name(
+    rounded, monkeypatch, capsys, text
+):
+    work, path = rounded(REPOS["promptfoo"])
+    before = tree(work)
+    kept_as(monkeypatch, dict(FACT, input=text))
     capsys.readouterr()
-    assert run_cli(monkeypatch, "keep", path, "break-acts-01", *args, "--write") == 2
+    assert run_cli(monkeypatch, "keep", path, "break-odd-01", "--write") == 2
     err = " ".join(capsys.readouterr().err.split())
-    assert "break-acts-01 starts with file://, which promptfoo opens as a file." in err
+    said = f"break-odd-01 cannot be kept for promptfoo: its input {READ_AS_MORE[text]}."
+    assert f"{said} Nothing was written." in err
     assert tree(work) == before
+
+
+@pytest.mark.parametrize("text", READ_AS_MORE)
+def test_a_new_setup_holds_such_an_input_in_raw_tags_and_keeps_it_once(
+    rounded, monkeypatch, capsys, text
+):
+    work, path = rounded({})
+    kept_as(monkeypatch, dict(FACT, input=text))
+    args = ("keep", path, "break-odd-01")
+    assert run_cli(monkeypatch, *args, "--new", "promptfoo", "--write") == 0
+    (test,) = loads_as_yaml((work / "evals-plus-plus.tests.yaml").read_text())
+    assert test["vars"] == {"input": "{% raw %}" + text + "{% endraw %}"}
+    capsys.readouterr()
+    assert run_cli(monkeypatch, *args, "--write") == 0
+    assert "Nothing new to write." in capsys.readouterr().out
+
+
+def test_a_raw_tag_or_a_number_javascript_cannot_hold_is_refused_by_name(
+    rounded, monkeypatch, capsys
+):
+    work, path = rounded({})
+    before = tree(work)
+    big = {"type": "tool_called_with", "value": {"name": "refund", "args": {"n": [2**53 + 1]}}}
+    for case, why in [
+        (dict(FACT, input="a {%- endraw %} b"), "its input holds a raw tag"),
+        ({"input": "x", "checks": [big]}, "asks for a whole number too big for JavaScript"),
+        ({"input": "x", "checks": [{"type": "regex", "value": r"(a)\1"}]}, r"uses \1 in a regex"),
+        ({"input": "x", "checks": [{"type": "regex", "value": "(?x)a b"}]}, "the regex flag x"),
+    ]:
+        kept_as(monkeypatch, case)
+        capsys.readouterr()
+        args = ("keep", path, "break-odd-01", "--new", "promptfoo", "--write")
+        assert run_cli(monkeypatch, *args) == 2
+        assert why in " ".join(capsys.readouterr().err.split())
+        assert tree(work) == before
+
+
+@pytest.mark.parametrize("text", [*READ_AS_MORE, "a*"])
+def test_beside_their_config_a_tool_check_promptfoo_would_not_read_as_it_is_is_refused(text):
+    asked = {"name": "send", "args": {"to": [{"t": text}]}}
+    if text != "a*":  # a pattern only in a tool's name
+        with pytest.raises(jscheck.Unread, match="checks a tool with a text that"):
+            theirs.promptfoo_assert({"type": "tool_called_with", "value": asked})
+    with pytest.raises(jscheck.Unread, match=r"checks (a|the) tool"):
+        theirs.promptfoo_assert({"type": "tool_not_called", "value": text})
+
+
+def test_beside_their_config_an_object_inside_an_argument_is_refused_and_capitals_are_told():
+    def asked(args):
+        value = {"name": "send", "args": args}
+        return theirs.promptfoo_assert({"type": "tool_called_with", "value": value})
+
+    # promptfoo passes such an object when the call's has more keys; the engine does not.
+    for args in ({"to": {"id": 1}}, {"to": [{"id": 1}]}, {"to": {}}):
+        with pytest.raises(jscheck.Unread, match="an object inside a tool's argument"):
+            asked(args)
+    with pytest.raises(jscheck.Unread, match="too big for JavaScript"):
+        asked({"n": 2**53 + 1})
+    assert asked({"n": 1, "to": ["a"]})["type"] == "trajectory:tool-args-match"
+    head = theirs.promptfoo_head(suites.Suite("promptfoo", config="promptfooconfig.yaml"), "x.yaml")
+    assert "# a tool's name whatever its capitals.\n" in head
+
+
+def test_a_line_break_at_an_inputs_end_reaches_the_agent_beside_their_config():
+    # promptfoo takes one off, so one more is written; our own provider reads it as it is.
+    assert theirs.promptfoo_input("a\n", False) == "a\n\n"
+    assert theirs.promptfoo_input("a\n", True) == "a\n"
 
 
 # The provider, run by Node as promptfoo imports it, with no promptfoo here. ----------------------
@@ -396,7 +486,7 @@ def test_an_input_promptfoo_would_open_as_a_file_is_refused(args, rounded, monke
 ASK = """\
 import Provider from './evals-plus-plus.provider.mjs';
 const [text, ...asserts] = JSON.parse(process.argv[2]);
-const context = { test: { vars: { input: text } } };
+const context = { test: { vars: { input: text }, metadata: { evals_plus_plus: 'x' } } };
 const got = await new Provider().callApi('rendered', context);
 // As promptfoo runs a javascript assertion: one line is an expression, more are a body.
 const run = (code) => new Function('output', 'context', code.includes('\\n') ? code
@@ -407,6 +497,7 @@ console.log(JSON.stringify({ ...got, passed: asserts.map(run) }));
 
 def ask(work: Path, text: str, *checks: dict) -> dict:
     """What the written provider gives promptfoo for `text`, and whether each check passed."""
+    text = theirs.promptfoo_input(text, calls_agent=True)
     asserts = [theirs.promptfoo_assert(c, calls_agent=True)["value"] for c in checks]
     (work / "ask.mjs").write_text(ASK)
     done = subprocess.run(
@@ -496,3 +587,64 @@ def test_the_docs_name_the_new_setup_as_it_is(doc):
             assert all(f"`{name}`" in text for name in names), kind
     if doc in ("README.md", "SECURITY.md"):
         assert "`promptfooconfig.yaml`" in text and "`evals-plus-plus.provider.mjs`" in text
+
+
+def test_the_config_names_are_the_ones_promptfoo_loads_by_default():
+    # DEFAULT_CONFIG_EXTENSIONS in promptfoo 0.128.0's source, in its order.
+    order = ["yaml", "yml", "json", "cjs", "cts", "js", "mjs", "mts", "ts"]
+    assert list(suites.PROMPTFOO_DEFAULTS) == [f"promptfooconfig.{ext}" for ext in order]
+    for name in suites.PROMPTFOO_DEFAULTS:
+        said = theirs.known_lines(suites.Suite("promptfoo", config=name), "x.yaml")
+        assert said[-1] == "Run them in your suite: npx promptfoo eval"
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+@pytest.mark.parametrize("name", ["promptfooconfig.yaml", "tests/test_evals_plus_plus.py"])
+def test_a_pipe_under_a_files_name_is_refused_and_never_waited_on(rounded, name):
+    work, path = rounded({})
+    (work / name).parent.mkdir(exist_ok=True)
+    os.mkfifo(work / name)
+    kind = "pytest" if name.endswith(".py") else "promptfoo"
+    # In a process of its own: a wait here would be a timeout, not a hung test run.
+    code = "import sys; from evals_plus_plus.cli import main; sys.exit(main())"
+    for args in ([path, "break-acts-01", "--new", kind], ["evals/pipes", "x", "--new", kind]):
+        if args[0] == "evals/pipes":
+            (work / "evals" / "pipes").mkdir()
+            os.mkfifo(work / "evals" / "pipes" / "x.json")
+        done = subprocess.run(
+            [sys.executable, "-c", code, "keep", *args, "--write"],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, PYTHONPATH=str(Path(starter.__file__).parent.parent)),
+            timeout=30,
+        )
+        said = "x.json cannot be read: it is a pipe" if "x" in args else f"{name} is there already"
+        assert done.returncode == 2 and said in " ".join(done.stderr.split()), done.stderr
+
+
+def test_the_python_files_compare_arguments_as_the_engine_does():
+    scope: dict = {}
+    exec(theirs.HELPERS["_called_with"].format(), scope)
+    values = [True, 1, 1.0, 0, False, None, "1", [1], [True], {"a": 1}, {"a": True}, {}, []]
+    for asked in values:
+        for got in values:
+            calls = [{"name": "refund", "args": {"v": got}}]
+            said = scope["_called_with"](calls, "refund", {"v": asked})
+            assert said is engine._same(got, asked), (got, asked)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+def test_a_pipe_among_the_run_files_is_passed_over(rounded):
+    work, path = rounded({})
+    os.mkfifo(work / ".evals-plus-plus" / "runs" / "zzz.json")  # sorted first: the newest name
+    code = "import sys; from evals_plus_plus.cli import main; sys.exit(main())"
+    done = subprocess.run(
+        [sys.executable, "-c", code, "keep", path, "break-acts-01", "--new", "pytest"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        env=dict(os.environ, PYTHONPATH=str(Path(starter.__file__).parent.parent)),
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr

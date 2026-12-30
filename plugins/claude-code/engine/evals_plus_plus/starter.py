@@ -43,6 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const NAME = 'evals-plus-plus.json';
+const RAW = ['{% raw %}', '{% endraw %}'];
 
 function agentFolder() {
   let folder = path.dirname(fileURLToPath(import.meta.url));
@@ -91,6 +92,15 @@ function ask(text) {
   });
 }
 
+// A kept failure's input as the test file holds it, out of the raw tags that keep promptfoo from
+// reading it as a file, a package or a template. A test of yours is sent as promptfoo renders it.
+function inputOf(test) {
+  if (!test?.metadata?.evals_plus_plus) return undefined;
+  const { input } = test.vars;
+  const wrapped = input.startsWith(RAW[0]) && input.endsWith(RAW[1]);
+  return wrapped ? input.slice(RAW[0].length, -RAW[1].length) : input;
+}
+
 export default class EvalsPlusPlusProvider {
   id() {
     return 'your agent';
@@ -99,8 +109,7 @@ export default class EvalsPlusPlusProvider {
   async callApi(prompt, context) {
     let printed;
     try {
-      // The input as the test file holds it: promptfoo reads {{ }} in a prompt as a template.
-      printed = await ask(context?.test?.vars?.input ?? prompt);
+      printed = await ask(inputOf(context?.test) ?? prompt);
     } catch (e) {
       return { error: e.message };
     }
@@ -152,8 +161,8 @@ def begin(kind: str, found: list[suites.Suite]) -> tuple[suites.Suite, dict[str,
     path. Raises Taken when the repo has that framework, or a file or link is in the way."""
     _there(kind, found)
     if kind == "promptfoo":
-        # promptfoo loads whichever of these names it meets first, a link too.
-        names = (*suites.PROMPTFOO_YAML[:2], *suites.PROMPTFOO_JSON, *suites.PROMPTFOO_JS)
+        # promptfoo loads the first of these names that is there, a link too.
+        names = suites.PROMPTFOO_DEFAULTS
         suite = suites.Suite(kind, config=CONFIG, var="input", listed=True, calls_agent=True)
         setup = {CONFIG: PROMPTFOO_CONFIG, suites.PROVIDER: PROMPTFOO_PROVIDER}
     else:

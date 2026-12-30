@@ -446,9 +446,16 @@ It installs nothing, and never edits a dependency file, a CI file or any file th
 
 DeepEval and promptfoo send usage data of their own when you run them, unless you set `DEEPEVAL_TELEMETRY_OPT_OUT=YES` or `PROMPTFOO_DISABLE_TELEMETRY=1`. The LangSmith command Evals++ prints turns its tracking off.
 
-**What was run.** The tests here run the pytest file on the sample agent, as it fails, as it passes now and then, and with the agent broken. They install none of the other three, and check those files' shape only. By hand, with no key set, the new setups for DeepEval 4.3.7, LangSmith 0.18.4 and promptfoo 0.128.0 ran on the sample on a Mac, and every check type gave the engine's own verdict in each. LangSmith ran with its tracking off, so nothing was seen in LangSmith itself. A promptfoo file beside a config of your own, whose tool checks need tracing, was not run.
+**What was run.** The tests here run the pytest file on the sample agent, as it fails, as it passes now and then, and with the agent broken. They install none of the other three, and check those files' shape only. By hand, with no key set, the new setups for DeepEval 4.3.7, LangSmith 0.18.4 and promptfoo 0.128.0 ran on the sample on a Mac. So did 1,576 made-up cases of 10 of the 11 check types, with values and inputs chosen to be misread: pytest, DeepEval and LangSmith gave the engine's own verdict on all of them, and promptfoo on the 1,571 that `keep` writes for it; it refuses the other 5. `max_ms` was run in promptfoo on two cases, neither near its limit. Beside a promptfoo config of your own, the checks on the answer were run the same way; the tool checks, which need tracing, were not. LangSmith ran with its tracking off, so nothing was seen in LangSmith itself.
 
-Known limit: a `regex` check kept into the promptfoo file uses Python's inline flags, such as `(?is)`, which promptfoo cannot read, so that test reports `Invalid regex pattern` on every run. Every regex check in the failure library has them. And promptfoo opens an input that starts with `file://` as a file, so `keep` refuses to write one there.
+**Known limits with promptfoo.** promptfoo opens a text that starts with `file://`, loads one that starts with `package:` as code, and fills in `{{ }}`, `{% %}` and `{# #}`. It also reads a regex by JavaScript's rules, not Python's. `keep` writes a check so that promptfoo reads it as the engine does. Where it cannot, it says which case and why, and writes nothing:
+
+- A `regex` check with syntax JavaScript has no match for, such as a backreference, a condition, `\B`, a comment, the `x` or `a` flag, a possessive or atomic part, or a repeated lookaround.
+- A tool check that asks for a whole number of 2^53 or more.
+- In a new setup, an input that holds promptfoo's own raw tag, such as `{% endraw %}`.
+- Beside a config of your own, an input that starts with `file://` or `package:` or holds a template tag; a tool check with such a text, or with an object inside an argument; and a tool's name with `*` or `?` in it.
+
+Beside a config of your own, promptfoo matches a tool's name whatever its capitals, so `Refund` also counts as `refund`. promptfoo times `max_ms` itself, so a case close to its limit can differ. A file kept with 0.3.0 keeps its old checks: delete it and keep those cases again to get these.
 
 ## What it does to your code and your data
 

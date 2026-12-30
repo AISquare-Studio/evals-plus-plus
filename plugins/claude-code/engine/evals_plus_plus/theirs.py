@@ -19,7 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from evals_plus_plus import screens, starter, suites, yamlish
+from evals_plus_plus import jscheck, screens, starter, suites, yamlish
 from evals_plus_plus.engine import (
     REFUSALS,
     Stop,
@@ -30,6 +30,7 @@ from evals_plus_plus.engine import (
     load_catalogue,
     say,
 )
+from evals_plus_plus.jscheck import Unread, resolved
 from evals_plus_plus.look import Look, clean
 
 MARK = "Evals++ known failures"
@@ -57,6 +58,8 @@ def _result_for(drafts: Path, cases: list) -> dict:
     shas = {key: hashlib.sha256(raw).hexdigest() for key, raw, _c, _n in cases}
     runs = Path(".evals-plus-plus/runs")
     for path in sorted(runs.glob("*.json"), reverse=True) if runs.is_dir() else []:
+        if not path.is_file():
+            continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -115,79 +118,105 @@ def confirmed(drafts: Path, names: list[str]) -> list[Kept]:
 # promptfoo ------------------------------------------------------------------------------------
 
 
-def _js_string(value: object) -> str:
-    return json.dumps(value)
+RAW = ("{% raw %}", "{% endraw %}")
 
 
-# Whether two JSON values are equal, whatever order their keys are in.
-JS_SAME = """\
-const same = (a, b) =>
-  a === b ||
-  (!!a && !!b && typeof a === 'object' && typeof b === 'object' &&
-    Array.isArray(a) === Array.isArray(b) &&
-    Object.keys(a).length === Object.keys(b).length &&
-    Object.keys(a).every((k) => k in b && same(a[k], b[k])));
-"""
+def promptfoo_input(text: str, calls_agent: bool) -> str:
+    """The input as the test file holds it. Our provider takes it out of raw tags, which keep
+    promptfoo off it. In another setup a prompt may show those tags, so there it is Unread."""
+    why = resolved(text)
+    if not why:
+        # Outside our provider, promptfoo takes one line break off the end.
+        return text + "\n" if text.endswith("\n") and not calls_agent else text
+    if not calls_agent:
+        raise Unread(f"its input {why}")
+    if re.search(r"\{%-?\s*(end)?raw\b", text):
+        raise Unread("its input holds a raw tag, which promptfoo takes out")
+    return text.join(RAW)
 
 
-def called_assert(check: dict) -> dict:
-    """A tool check on the calls our provider gives back, so it needs no tracing. With another
-    provider there are none to read: the check then fails, and never passes unread."""
-    kind, value = check["type"], check["value"]
-    calls = "context.providerResponse.metadata.tool_calls"
-    if kind != "tool_called_with":
-        made = f"{calls}.some((c) => c.name === {_js_string(value)})"
-        return {"type": "javascript", "value": made if kind == "tool_called" else f"!{made}"}
-    return {
-        "type": "javascript",
-        "value": f"{JS_SAME}const asked = {_js_string(value['args'])};\n"
-        f"return {calls}.some((c) => c.name === {_js_string(value['name'])} &&\n"
-        "  Object.keys(asked).every((k) => k in (c.args ?? {}) && same(c.args[k], asked[k])));",
-    }
+def trajectory_assert(kind: str, value: object) -> dict:
+    """A tool check as promptfoo's own trajectory assertion, on its traces. It takes a name as a
+    pattern, opens a file:// text anywhere in the arguments and passes an object inside one that
+    has more keys than asked, so such a value is Unread."""
+    name = value["name"] if kind == "tool_called_with" else value
+    if "*" in name or "?" in name:
+        raise Unread(f"checks the tool {clean(name)}, which promptfoo reads as a pattern")
+    for text in _texts(value):
+        if resolved(text):
+            raise Unread(f"checks a tool with a text that {resolved(text)}")
+    if kind == "tool_called_with":
+        jscheck.whole(value["args"])
+        if any(map(_holds_object, value["args"].values())):
+            raise Unread(
+                "checks an object inside a tool's argument, which promptfoo matches in part"
+            )
+        asked = {"name": name, "args": value["args"]}
+        return {"type": "trajectory:tool-args-match", "value": asked}
+    no = "not-" if kind == "tool_not_called" else ""
+    return {"type": f"{no}trajectory:tool-used", "value": name}
+
+
+def _holds_object(value: object) -> bool:
+    return isinstance(value, dict) or (isinstance(value, list) and any(map(_holds_object, value)))
+
+
+def _texts(value: object):
+    """Every text in a JSON value, its keys too."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, held in value.items():
+            yield key
+            yield from _texts(held)
+    elif isinstance(value, list):
+        for held in value:
+            yield from _texts(held)
 
 
 def promptfoo_assert(check: dict, calls_agent: bool = False) -> dict:
-    """One of our checks as a promptfoo assertion, in its documented shape. `calls_agent` is
-    whether the config calls the agent through our provider."""
+    """One of our checks as a promptfoo assertion that gives the engine's verdict. `calls_agent`
+    is whether the config calls the agent through our provider. Raises Unread for a value that
+    promptfoo cannot be given to read as the engine does."""
     kind, value = check["type"], check.get("value")
-    if calls_agent and kind in ("tool_called", "tool_called_with", "tool_not_called"):
-        return called_assert(check)
-    if kind == "contains":
-        return {"type": "icontains", "value": value}
-    if kind == "not_contains":
-        return {"type": "not-icontains", "value": value}
-    if kind == "not_contains_digits":
-        joined = r"output.replace(/(?<=\d)[\s\-\u2010-\u2015\u2212]+(?=\d)/g, '')"
-        return {"type": "javascript", "value": f"!{joined}.includes({_js_string(digits(value))})"}
-    if kind == "regex":
-        return {"type": "regex", "value": value}
-    if kind == "json_keys":
-        return {"type": "is-json", "value": {"type": "object", "required": list(value)}}
-    if kind == "max_chars":
-        return {"type": "javascript", "value": f"output.length <= {int(value)}"}
+    if kind in ("tool_called", "tool_called_with", "tool_not_called"):
+        if not calls_agent:
+            return trajectory_assert(kind, value)
+        return {"type": "javascript", "value": jscheck.tool(kind, value)}
     if kind == "max_ms":
         return {"type": "latency", "threshold": int(value)}
-    if kind == "tool_called":
-        return {"type": "trajectory:tool-used", "value": value}
-    if kind == "tool_called_with":
-        return {
-            "type": "trajectory:tool-args-match",
-            "value": {"name": value["name"], "args": value["args"]},
-        }
-    if kind == "tool_not_called":
-        return {"type": "not-trajectory:tool-used", "value": value}
     if kind == "no_refusal":
         phrases = [
             p.replace("'", c) for p in REFUSALS for c in ("'", *CURLY) if "'" in p or c == "'"
         ]
         return {"type": "not-icontains-any", "value": phrases}
-    raise ValueError(f"no promptfoo assertion for {kind}")
+    if kind in ("contains", "not_contains") and not resolved(value):
+        no = "not-" if kind == "not_contains" else ""
+        return {"type": f"{no}icontains", "value": value}
+    if kind == "contains":
+        code = jscheck.contains(value)
+    elif kind == "not_contains":
+        code = jscheck.not_contains(value)
+    elif kind == "not_contains_digits":
+        code = jscheck.not_contains_digits(digits(value))
+    elif kind == "regex":
+        code = jscheck.regex(value)
+    elif kind == "json_keys":
+        code = jscheck.json_keys(value)
+    elif kind == "max_chars":
+        code = jscheck.max_chars(int(value))
+    else:
+        raise ValueError(f"no promptfoo assertion for {kind}")
+    return {"type": "javascript", "value": code}
 
 
 def promptfoo_test(k: Kept, var: str, calls_agent: bool = False) -> dict:
+    if resolved(k.key):
+        raise Unread(f"its name {resolved(k.key)}")
+    sent = promptfoo_input(k.case["input"], calls_agent)
     return {
         "description": f"{clean(k.key)}: known failure, {HOW[k.how]}",
-        "vars": {var or "input": k.case["input"]},
+        "vars": {"input" if calls_agent else var or "input": sent},
         "options": {"repeat": 2},
         "assert": [promptfoo_assert(c, calls_agent) for c in k.case["checks"]],
         "metadata": {
@@ -198,7 +227,10 @@ def promptfoo_test(k: Kept, var: str, calls_agent: bool = False) -> dict:
     }
 
 
-TRACING = "# trajectory checks need tracing on, with tool spans that carry tool.name.\n"
+TRACING = (
+    "# trajectory checks need tracing on, with tool spans that carry tool.name. promptfoo matches\n"
+    "# a tool's name whatever its capitals.\n"
+)
 
 
 def promptfoo_head(suite: suites.Suite, ours: str) -> str:
@@ -347,12 +379,21 @@ def _refused(text):
     "_called_with": '''
 
 def _called_with(calls, name, args):
-    """Whether one call to `name` has every asked argument, with its asked value."""
-    return any(
-        c.get("name") == name and all(k in (c.get("args") or {{}}) and c["args"][k] == v
-        for k, v in args.items())
-        for c in calls
-    )
+    """Whether one call to `name` has every asked argument, with its asked value. true is not 1."""
+
+    def same(got, want):
+        if isinstance(got, bool) or isinstance(want, bool):
+            return got is want
+        if isinstance(got, dict) and isinstance(want, dict):
+            return got.keys() == want.keys() and all(same(got[k], want[k]) for k in want)
+        if isinstance(got, list) and isinstance(want, list):
+            return len(got) == len(want) and all(map(same, got, want))
+        return got == want
+
+    def has(got):
+        return all(k in got and same(got[k], v) for k, v in args.items())
+
+    return any(c.get("name") == name and has(c.get("args") or {{}}) for c in calls)
 ''',
     "_trajectory": '''
 
@@ -597,10 +638,13 @@ class Plan:
         self.already: list[str] = []
         claimed: set[str] = set()
         for k in kept:
+            sent = k.case["input"]
+            if promptfoo:
+                sent = promptfoo_input(sent, suite.calls_agent)
             for name in _names(k.key):
                 key = name if promptfoo else _name(name)
                 there = "free" if key not in have else "other"
-                if key in have and have[key] == k.case["input"]:
+                if key in have and have[key] in (sent, k.case["input"]):
                     there = "same"
                 ours = _in_cases(name, k.case)
                 if key in claimed or "other" in (there, ours):
@@ -691,7 +735,7 @@ def known_lines(suite: suites.Suite, rel: str) -> list[str]:
     """What the mark does in their suite, said plainly, and the one command that runs them."""
     if suite.kind == "promptfoo":
         # The names promptfoo loads with no -c, from the folder it runs in.
-        default = suite.config in DEFAULT_CONFIGS
+        default = suite.config in suites.PROMPTFOO_DEFAULTS
         config = "" if default else f" -c {suite.config}"
         if suite.listed:
             return [
@@ -717,12 +761,6 @@ def known_lines(suite: suites.Suite, rel: str) -> list[str]:
 
 
 FIX_LINE = "/evals++ fix is what checks a fix, run by run."
-DEFAULT_CONFIGS = (
-    "promptfooconfig.yaml",
-    "promptfooconfig.yml",
-    "promptfooconfig.json",
-    "promptfooconfig.js",
-)
 
 
 def _suite(to: str | None, new: str | None, agent: dict) -> tuple[suites.Suite, dict[str, str]]:
@@ -780,7 +818,7 @@ def _keep(drafts: Path, names: list[str], to: str | None, write: bool, start: st
     if not cfg.is_file():
         raise Stop("No evals-plus-plus.json here: it says how to call your agent.", HINT)
     agent = load_agent(cfg)
-    if not drafts.exists():  # a round's drafts file, or the folder of cases already saved
+    if not (drafts.is_file() or drafts.is_dir()):  # a drafts file, or the folder of saved cases
         raise Stop(f"No drafts file at {clean(drafts.as_posix())}. Nothing was written.", HINT)
     kept = confirmed(drafts, list(dict.fromkeys(names)))
     suite, setup = _suite(to, start, agent)
@@ -794,13 +832,13 @@ def _keep(drafts: Path, names: list[str], to: str | None, write: bool, start: st
         if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
             raise Stop(f"{folder.as_posix()} is not a plain folder. Nothing was written.", HINT)
     for k in kept if suite.kind == "promptfoo" else []:
-        # promptfoo reads such a value as the path of a file to send, and runs one that is code.
-        if k.case["input"].startswith("file://"):
+        try:
+            promptfoo_test(k, suite.var, suite.calls_agent)
+        except Unread as e:
             raise Stop(
-                f"{clean(k.key)} starts with file://, which promptfoo opens as a file. Nothing was "
-                "written.",
+                f"{clean(k.key)} cannot be kept for promptfoo: {e}. Nothing was written.",
                 "Leave it out here: it can still be a case in evals/cases/. " + HINT,
-            )
+            ) from None
     agentevals = suite.kind == "langsmith" and suite.tool_check
     try:
         old, new, plan = render(kept, suite, path, agentevals)

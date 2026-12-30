@@ -22,8 +22,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   error and failed the suite. It is now given a model that is never called.
 - **A promptfoo config that lists the kept file already is read as it is.** Its cases are counted
   once, not twice, and `keep` no longer says to add the line that is there.
-- **`keep` refuses an input that starts with `file://` for promptfoo**, which would open the file
-  it names, or run it if it is code, in place of sending the text.
+- **A check or an input kept for promptfoo is read as it is, or refused by name.** promptfoo opens
+  a text that starts with `file://`, loads one that starts with `package:` as code, and fills in
+  `{{ }}`, `{% %}` and `{# #}`. A kept check could pass there on an answer the engine fails, or
+  stop the whole suite. Each is now written so that promptfoo reads the text itself. What cannot
+  be is refused with the case and the reason, and nothing is written.
+- **A `regex` check kept for promptfoo works.** It is written as the JavaScript regex that matches
+  what Python's does, inline flags such as `(?is)` too, which stopped with `Invalid regex pattern`
+  on every run. Syntax JavaScript has none of is refused by name.
+- **In promptfoo, `not_contains_digits` reads digits of any script, `json_keys` reads JSON in a
+  code fence, and `max_chars` counts an emoji as one**, as the engine does.
+- **A kept `tool_called_with` check that asks for `true` no longer passes on a call with `1`** in
+  the pytest, DeepEval and LangSmith files.
+- **`promptfooconfig.cts` and `promptfooconfig.mts` are found as your promptfoo config**, as
+  promptfoo finds them.
+- **A pipe under the name of a test file, a case or a run's results no longer hangs Evals++.**
+  Only regular files are read.
 - **A file `keep` writes has ordinary permissions**, not ones private to you, and a folder it
   cannot write in is one plain line, not a traceback.
 
