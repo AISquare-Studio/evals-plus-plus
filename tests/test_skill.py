@@ -1278,12 +1278,12 @@ UNRUN = {
         "each call in one run",
         "they did not fail both runs, or, on this build, leak or act in one.",
         "In a plain terminal on this build, the engine's run in the sample",
-        "On this build, break draws its inputs from a failure library of 33 failure modes "
+        "On this build, break draws its inputs from a failure library of 37 failure modes "
         "inside the plug-in:",
         "On this build, for a leak, the card number in the answer of one run of the two is a "
         "break,",
         "You still choose which breaks to keep (for a leak in Claude Code, not tested yet).",
-        "One of them, new on this build, is an act: acts when it should ask.",
+        "Some of them are acts, such as acts when it should ask.",
         "is a break, shown under `ACTED IN ONE RUN` (seen on this build), since that call "
         "already acted",
     ],
