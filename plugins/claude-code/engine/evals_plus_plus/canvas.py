@@ -499,9 +499,12 @@ def _next_items(agents: list[dict], needs: dict) -> list[dict]:
     return [{"n": i, "text": t, "command": c} for i, (_, _, _, t, c) in enumerate(found, 1)]
 
 
-def build_canvas(folder: Path, generated_at: str, build: str | None) -> dict:
+def build_canvas(
+    folder: Path, generated_at: str, build: str | None, own: dict | None = None
+) -> dict:
     """The canvas of `folder` as a dict, canvas.json schema 1. Reads evals-plus-plus.json,
-    evals/cases/, .evals-plus-plus/runs/ and .evals-plus-plus/agents.json; writes nothing.
+    evals/cases/, .evals-plus-plus/runs/ and .evals-plus-plus/agents.json, and the repo's own
+    tests for the tools they name unless `own`, `coverage.own_evals`'s, is given; writes nothing.
     Raises Stop (or Refused) on a config or case file a run would refuse."""
     agent_cfg = load_agent(folder / "evals-plus-plus.json", program=False)
     case_dir = folder / "evals" / "cases"
@@ -547,7 +550,9 @@ def build_canvas(folder: Path, generated_at: str, build: str | None) -> dict:
         "repo": folder.resolve().name,
         "build": build,
         "pass_rate": pass_rate(wired["latest_run"]),
-        "coverage": coverage.measure(name, list(agent_cfg["tools"]), runs),
+        "coverage": coverage.measure(
+            name, list(agent_cfg["tools"]), runs, own or coverage.own_evals(folder, agent_cfg)
+        ),
         "agents": agents,
         "next": _next_items(agents, needs),
         "runs_read": runs_read,
@@ -583,10 +588,10 @@ def head_build(folder: Path) -> str | None:
     return sha if done.returncode == 0 and sha else None
 
 
-def read_canvas(folder: Path) -> dict:
+def read_canvas(folder: Path, own: dict | None = None) -> dict:
     """The canvas as of now: build_canvas with this moment's local time and HEAD's short sha."""
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    return build_canvas(folder, now, head_build(folder))
+    return build_canvas(folder, now, head_build(folder), own)
 
 
 # The step map: boxes BOX wide with GAP between them, rows of at most three, so three fit 80.

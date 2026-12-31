@@ -2,20 +2,24 @@
 one saved case reached in a run, as a count and a percentage. `measure` makes the canvas's
 `coverage` block from the runs the canvas read; `command` is `evals++ coverage`.
 
+A tool the repo's own tests name, or a result file they exported calls, is covered too, under a
+source of its own: Evals++ ran none of them, so it never says such a step passes or broke.
+
 It says what the cases touch, not how well the agent does there: a covered step may be broken.
-It reads result files only, so it calls nothing, and it holds names, counts and builds, never an
-input or an answer.
+It reads files only, so it calls nothing, and it holds names, counts and builds, never an input
+or an answer.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import screens
-from evals_plus_plus.look import Look, cells, shown
+from evals_plus_plus import results, screens
+from evals_plus_plus.look import Look, cells, clean, shown
 
 # What this is called wherever a person reads it.
 LABEL = "eval coverage"
@@ -23,23 +27,76 @@ RULE = (
     "A step is covered when at least one saved case reached it in a run. Covered does not mean "
     "it passes."
 )
-# Who reached a step. Each step lists its own, so another source can stand beside this one.
-SOURCE = "evals++"
+# Who reached a step, in the order a step lists them: a saved case in a run, the repo's own tests
+# by naming the tool, and a result file given with --results by a call in it.
+SOURCE, TESTS, RESULTS = "evals++", "your tests", "your results"
+OWN_RULE = (
+    "A tool your own tests name, or your results call, counts too. Evals++ did not run them, so "
+    "it does not say how they did."
+)
 NOT_TESTED, MEASURED = "not tested yet", "measured"
 NOT_COVERED, COVERED, BROKEN = "not covered", "covered", "broken"
 # The width of the screen: as the scorecard's, 80 columns piped less Claude Code's gutter.
 PIPED_WIDTH, MAX_WIDTH = 78, 120
+# The tools of an exported file that are not on the agent's list, named on the screen.
+NAMED = 20
 
 
-def measure(agent: str, tools: list[str], runs: list) -> dict:
+def own_evals(folder: Path, agent: dict, files: list[str] | tuple = ()) -> dict:
+    """What the repo's own evals say of the agent's tools, none of it run: `your_tests`, the
+    kinds of test that name each tool; `your_results`, for each exported file its format and its
+    calls, the tools not on the agent's list apart; `found_not_read`, the evals tools whose files
+    are not read. The files Evals++ keeps failures in are left out: a saved case counts when it
+    runs. Raises results.Unread on a file of `files` that cannot be counted."""
+    from evals_plus_plus import suites
+
+    tools = list(agent["tools"])
+    try:
+        found, others = suites.look(folder, tools, agent["command"], ours=False)
+    except (OSError, ValueError, RecursionError):
+        # As the first screen does, a repo that cannot be read never stops the count.
+        found, others = [], []
+    named = {t: [s.name for s in found if t in s.reached] for t in tools}
+    read = []
+    # A file given twice is counted once, under the name given first, however each names it.
+    given: dict = {}
+    for path in files:
+        given.setdefault(os.path.realpath(path), path)
+    for path in given.values():
+        exported = results.read(path)
+        calls = exported["calls"]
+        read.append(
+            {
+                "file": path,
+                "format": exported["format"],
+                "calls": {t: calls[t] for t in tools if t in calls},
+                "not_on_the_list": {t: n for t, n in calls.items() if t not in agent["tools"]},
+                "answers_stripped": exported["stripped"],
+                "events_not_read": exported["events"],
+            }
+        )
+    return {
+        "your_tests": {t: kinds for t, kinds in named.items() if kinds},
+        "your_results": read,
+        "found_not_read": others,
+    }
+
+
+def measure(agent: str, tools: list[str], runs: list, own: dict | None = None) -> dict:
     """The `coverage` block. `runs` are the canvas's, newest first: each says which saved cases
-    ran in it (`ran`), the tools each called (`called`) and which cases broke (`broke`). Before
-    a saved case has run there is no figure: `percent` is None and every state says so."""
-    tested = any(run.ran for run in runs)
-    steps = [_step("reply", "reply", "reply", tested, [(r, r.ran) for r in runs])]
+    ran in it (`ran`), the tools each called (`called`) and which cases broke (`broke`). `own` is
+    `own_evals`'s. Before a saved case has run, and with no tool covered by the repo's own evals,
+    there is no figure: `percent` is None and every state says so."""
+    own = own or {"your_tests": {}, "your_results": []}
+    theirs = {t: [TESTS] * (t in own["your_tests"]) for t in tools}
+    for tool in tools:
+        if any(tool in read["calls"] for read in own["your_results"]):
+            theirs[tool].append(RESULTS)
+    tested = any(run.ran for run in runs) or any(theirs.values())
+    steps = [_step("reply", "reply", "reply", tested, [(r, r.ran) for r in runs], [])]
     for tool in tools:
         on = [(r, {key for key, names in r.called.items() if tool in names}) for r in runs]
-        steps.append(_step(f"tool:{tool}", "tool", tool, tested, on))
+        steps.append(_step(f"tool:{tool}", "tool", tool, tested, on, theirs[tool]))
     covered = sum(1 for s in steps if s["sources"])
     return {
         "agent": agent,
@@ -52,14 +109,16 @@ def measure(agent: str, tools: list[str], runs: list) -> dict:
     }
 
 
-def _step(sid: str, kind: str, name: str, tested: bool, runs: list) -> dict:
+def _step(sid: str, kind: str, name: str, tested: bool, runs: list, theirs: list) -> dict:
     """One step, from each run with the cases that reached the step in it. Whether it is broken
-    is read from the latest run that reached it, and from the cases that reached it there."""
+    is read from the latest run that reached it, and from the cases that reached it there: a step
+    only `theirs`, the repo's own sources, reach is covered and never broken."""
     on = [(run, keys) for run, keys in runs if keys]
     latest, there = on[0] if on else (None, set())
     broke = sorted(there & latest.broke) if latest else []
     names = sorted(set().union(*(keys for _, keys in on)))
-    state = BROKEN if broke else COVERED if on else NOT_COVERED if tested else NOT_TESTED
+    sources = [SOURCE] * bool(on) + theirs
+    state = BROKEN if broke else COVERED if sources else NOT_COVERED if tested else NOT_TESTED
     return {
         "id": sid,
         "kind": kind,
@@ -70,23 +129,29 @@ def _step(sid: str, kind: str, name: str, tested: bool, runs: list) -> dict:
         "broken_by": broke,
         "run_id": latest.run_id if latest else None,
         "build": latest.build if latest else None,
-        "sources": [SOURCE] if on else [],
+        "sources": sources,
     }
+
+
+def _only_theirs(step: dict) -> bool:
+    return bool(step["sources"]) and SOURCE not in step["sources"]
 
 
 def next_step(canvas: dict) -> dict | None:
     """The largest gap and the command that closes it: no saved case, then none run, then a step
-    no case reached, then a broken one. A tool that changes something goes before the reply and
-    the tools that only read. None when every step is covered and none is broken."""
+    nothing reached, then a broken one, then one only the repo's own evals reach. A tool that
+    changes something goes before the reply and the tools that only read. None when every step is
+    covered by a saved case and none is broken."""
     block = canvas["coverage"]
     wired = next(a for a in canvas["agents"] if a["wired"])
     changes = {s["id"]: s["changes"] is True for s in wired["steps"]}
     draft = f"/evals++ break {block['agent']}"
-    if block["state"] == NOT_TESTED:
-        saved = wired["steps"][0]["cases"]
-        if not saved:
-            return {"text": "no saved case yet: draft hard inputs", "command": draft}
+    saved = wired["steps"][0]["cases"]
+    # Every case that runs reaches the reply, the first step.
+    if saved and SOURCE not in block["by_step"][0]["sources"]:
         return {"text": f"run {screens._many(saved, 'saved case')}", "command": "/evals++ run"}
+    if block["state"] == NOT_TESTED:
+        return {"text": "no saved case yet: draft hard inputs", "command": draft}
     for state in (NOT_COVERED, BROKEN):
         found = [s for s in block["by_step"] if s["state"] == state]
         if not found:
@@ -96,7 +161,11 @@ def next_step(canvas: dict) -> dict | None:
             return {"text": f"{step['name']}: no case reached it", "command": draft}
         n = screens._many(len(step["broken_by"]), "case")
         return {"text": f"{step['name']}: {n} broke there", "command": "/evals++ fix"}
-    return None
+    found = [s for s in block["by_step"] if _only_theirs(s)]
+    if not found:
+        return None
+    step = next((s for s in found if changes[s["id"]]), found[0])
+    return {"text": f"{step['name']}: no saved case reached it", "command": draft}
 
 
 def _share(block: dict) -> str:
@@ -115,26 +184,46 @@ def line(look: Look, block: dict) -> str:
     else:
         broken, share = _broken(block), f"{_share(block)} ({block['percent']}%)"
         tail = f", {broken} broken" if broken else ""
+        theirs = sum(1 for s in block["by_step"] if _only_theirs(s))
         forms = [f"your saved cases reach {share}{tail}", share + tail, share]
+        if theirs:
+            forms = [f"{share}, {theirs} by your own tests only{tail}", *forms[1:]]
     said = next((f for f in forms if cells(head + f) <= look.width), forms[-1])
     return head + said
 
 
-def _rows(look: Look, steps: list[dict]) -> list[str]:
-    """Each step's mark, name, number of cases and the build of the latest run that reached it;
-    the facts go under the name when a name leaves them no room."""
+def _theirs(look: Look, step: dict, own: dict) -> str:
+    """How the repo's own evals reach a step: each source, with the kinds of test that name it or
+    the number of calls to it."""
+    said = []
+    if TESTS in step["sources"]:
+        kinds = ", ".join(own["your_tests"].get(step["name"], []))
+        said.append(TESTS + (f" ({kinds})" if kinds else ""))
+    if RESULTS in step["sources"]:
+        calls = sum(read["calls"].get(step["name"], 0) for read in own["your_results"])
+        said.append(f"{RESULTS} ({screens._many(calls, 'call')})")
+    return look.g("sep").join(said)
+
+
+def _rows(look: Look, steps: list[dict], own: dict) -> list[str]:
+    """Each step's mark, name, number of cases and the build of the latest run that reached it,
+    or how the repo's own evals reach it; the facts go under the name when a name leaves them no
+    room."""
     marks = {BROKEN: "bad", COVERED: "ok"}
     rows = []
     for s in steps:
-        built = f"last reached at {s['build'] or 'no git commit'}" if s["sources"] else ""
-        rows.append((s, screens._many(s["cases"], "case"), built))
+        built = f"last reached at {s['build'] or 'no git commit'}" if SOURCE in s["sources"] else ""
+        facts = _theirs(look, s, own) if _only_theirs(s) else screens._many(s["cases"], "case")
+        rows.append((s, facts, built))
     name_w = max(cells(s["name"]) for s in steps)
     count_w = max(cells(count) for _, count, _ in rows)
     under = 4 + name_w + 2 + count_w + 2 + max(cells(b) for *_, b in rows) > look.width
     out = []
     for step, count, built in rows:
-        kind = marks.get(step["state"])
-        mark = look.paint(kind or "dim", look.g(kind or "none"))
+        theirs = _only_theirs(step)
+        # Neither the mark of a pass nor of a break: Evals++ saw neither.
+        kind = None if theirs else marks.get(step["state"])
+        mark = look.paint(kind or "dim", look.g(kind or ("theirs" if theirs else "none")))
         facts = (count.ljust(count_w) + "  " + built).rstrip()
         if under:
             out.append(f"  {mark} " + look.cut(step["name"], look.width - 4))
@@ -145,10 +234,49 @@ def _rows(look: Look, steps: list[dict]) -> list[str]:
         if step["broken_by"]:
             broke = "broke: " + ", ".join(step["broken_by"])
             out.append(screens.PAD + look.paint("dim", look.cut(broke, look.width - 8)))
+        if SOURCE in step["sources"] and len(step["sources"]) > 1:
+            also = "also " + _theirs(look, step, own)
+            out.append(screens.PAD + look.paint("dim", look.cut(also, look.width - 8)))
     return out
 
 
-# The screen's groups in order: a state, its head and what the head means.
+def _own_lines(look: Look, own: dict) -> list[str]:
+    """The exported files read, each with the tools it calls that are not on the agent's list,
+    and the evals tools found whose files are not read."""
+    out = []
+    for read in own["your_results"]:
+        n = sum(read["calls"].values()) + sum(read["not_on_the_list"].values())
+        out.append(look.cut(f"  {read['file']}", look.width))
+        said = f"{read['format']}, {screens._many(n, 'tool call')}"
+        out.append(screens.PAD + look.paint("dim", look.cut(said, look.width - 8)))
+        missing = read["not_on_the_list"]
+        if missing:
+            names = [
+                look.cut(t, look.width - 20) + f" ({k})" for t, k in list(missing.items())[:NAMED]
+            ]
+            if len(missing) > NAMED:
+                names.append(f"and {len(missing) - NAMED} more, in --json")
+            head = f"not on the agent's list, not counted ({len(missing)}): "
+            out += look.prose(screens.PAD, head + ", ".join(names), 8)
+        if read["answers_stripped"]:
+            gone = screens._many(read["answers_stripped"], "answer")
+            said = f"{gone} stripped by promptfoo: a tool call there cannot be counted"
+            out += look.prose(screens.PAD, said, 8)
+        if read["events_not_read"] and not n:
+            event = look.cut(results.EVENT, look.width - 8)
+            said = f"it holds no tool call --results can read: {event} events are not read"
+            out += look.prose(screens.PAD, said, 8)
+    if out:
+        out = ["", look.paint("strong", "Your results, read here, not run"), *out]
+    if own["found_not_read"]:
+        said = f"Also found, not read ({len(own['found_not_read'])}): "
+        out += ["", *look.prose("", said + ", ".join(own["found_not_read"]), 2)]
+    return out
+
+
+# The screen's groups in order: a state, its head and what the head means. The steps only the
+# repo's own evals reach come after these, under THEIRS.
+THEIRS = ("COVERED, NOT RUN HERE", "only your own tests or results reach it")
 GROUPS = (
     (NOT_TESTED, "NOT TESTED YET", "no saved case has run"),
     (NOT_COVERED, "NOT COVERED", "no saved case reached it in a run"),
@@ -158,9 +286,11 @@ GROUPS = (
 
 
 @shown
-def draw(look: Look, canvas: dict, step: dict | None) -> str:
+def draw(look: Look, canvas: dict, step: dict | None, own: dict | None = None) -> str:
     """The screen of `evals++ coverage`: the figure, the rule, every step under its state with
-    the ones not covered first, then the next command. `step` is `next_step`'s."""
+    the ones not covered first and the ones only the repo's own evals reach last, then the next
+    command. `step` is `next_step`'s and `own` is `own_evals`'s."""
+    own = own or {"your_tests": {}, "your_results": [], "found_not_read": []}
     width = min(look.width, MAX_WIDTH) if look.fit else PIPED_WIDTH
     look = Look(look.colour, look.g("cut") == "...", True, width)
     block = canvas["coverage"]
@@ -175,22 +305,32 @@ def draw(look: Look, canvas: dict, step: dict | None) -> str:
         broken = _broken(block)
         if broken:
             figure.append(f"{broken} of them broken")
+        theirs = sum(1 for s in block["by_step"] if _only_theirs(s))
+        if theirs:
+            figure.append(f"{theirs} of them not run here")
         room = width - 18
         # Rounded down, as the percentage is: a full bar means every step.
         full = block["covered"] * room // block["steps"]
         bar = look.paint("ok", look.g("fill") * full) + look.g("track") * (room - full)
         out += [look.paint("strong", part) for part in screens._pack(look, figure)] + [bar]
     out += look.prose("", RULE, 0)
+    if any(set(s["sources"]) - {SOURCE} for s in block["by_step"]):
+        out += look.prose("", OWN_RULE, 0)
     if block["steps"] == 1:
         out += look.prose("", screens.NO_TOOLS, 0)
-    for state, title, why in GROUPS:
-        steps = [s for s in block["by_step"] if s["state"] == state]
+    groups = [
+        (title, why, [s for s in block["by_step"] if s["state"] == state and not _only_theirs(s)])
+        for state, title, why in GROUPS
+    ]
+    groups.append((*THEIRS, [s for s in block["by_step"] if _only_theirs(s)]))
+    for title, why, steps in groups:
         if steps:
             head = f"{title} ({len(steps)})  "
             first, *rest = look.prose(head, why, 2)
             out += ["", look.paint("strong", head) + look.paint("dim", first[len(head) :])]
             out += [look.paint("dim", more) for more in rest]
-            out += _rows(look, steps)
+            out += _rows(look, steps, own)
+    out += _own_lines(look, own)
     unwired = [a["name"] for a in canvas["agents"] if not a["wired"]]
     if unwired:
         said = f"Not counted, found but not wired ({len(unwired)}): " + ", ".join(unwired)
@@ -208,13 +348,14 @@ def draw(look: Look, canvas: dict, step: dict | None) -> str:
     return "\n".join([*out, "", screens.SENT_NOTHING])
 
 
-def command(as_json: bool = False, no_color: bool = False) -> int:
+def command(as_json: bool = False, no_color: bool = False, files: list[str] | tuple = ()) -> int:
     """`evals++ coverage`: the wired agent's eval coverage on stdout, or with --json the canvas's
-    `coverage` block with what it was read from. Reads files, writes and calls nothing. Exit 2,
-    as a report is, with no config or a file it cannot read."""
+    `coverage` block with what it was read from. `files` are results other tools exported, counted
+    for this one answer. Reads files, writes and calls nothing. Exit 2, as a report is, with no
+    config or a file it cannot read."""
     # The canvas takes its block from here, so it is loaded only when the command runs.
     from evals_plus_plus.canvas import read_canvas
-    from evals_plus_plus.engine import Refused, Stop, _halt, say
+    from evals_plus_plus.engine import Refused, Stop, _halt, load_agent, say
 
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
     if not Path("evals-plus-plus.json").is_file():
@@ -222,7 +363,15 @@ def command(as_json: bool = False, no_color: bool = False) -> int:
         say(screens.empty(err_look, VERSION, missing), sys.stderr)
         return 2
     try:
-        canvas = read_canvas(Path("."))
+        own = own_evals(Path("."), load_agent(Path("evals-plus-plus.json"), program=False), files)
+        canvas = read_canvas(Path("."), own)
+    except results.Unread as unread:
+        # One line, so no hint: the line says what the flag takes.
+        if as_json:
+            return _halt(err_look, True, 2, str(unread), "evals++ --help lists what it takes.")
+        said = err_look.paint("bad", err_look.g("bad")) + " " + clean(str(unread))
+        say(said, sys.stderr)
+        return 2
     except Refused as refused:
         return _halt(err_look, as_json, 2, refused.message, refused.hint)
     except Stop as stop:
@@ -231,7 +380,8 @@ def command(as_json: bool = False, no_color: bool = False) -> int:
     step = next_step(canvas)
     if as_json:
         top = ("tool", "schema", "version", "generated_at", "repo", "build", "coverage")
-        say(json.dumps({**{k: canvas[k] for k in top}, "next": step, "sent": []}, indent=2))
+        said = {**{k: canvas[k] for k in top}, **own, "next": step, "sent": []}
+        say(json.dumps(said, indent=2))
         return 0
-    say(draw(Look.for_stream(sys.stdout, False, no_color), canvas, step))
+    say(draw(Look.for_stream(sys.stdout, False, no_color), canvas, step, own))
     return 0

@@ -288,6 +288,7 @@ In a plain terminal, the report is one command:
 | `evals++ report --json` | Prints the report's data as one JSON object, for machines. |
 | `evals++ coverage` | Prints which of the agent's steps your saved cases reached, and the next command for the largest gap. Writes nothing. |
 | `evals++ coverage --json` | Prints the same as one JSON object, for machines. |
+| `evals++ coverage --results <file>` | Counts the tool calls in a file another tool exported as well. Repeat it for more files. Keeps nothing of them. |
 
 On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
@@ -375,10 +376,10 @@ Evals++ sent nothing.
 | State | What it means |
 |---|---|
 | not covered | no saved case reached it in a run |
-| covered | at least one did, and none of the cases that reached it broke in the latest run that reached it |
+| covered | at least one did, and none of the cases that reached it broke in the latest run that reached it; or only your own tests or results reach it (below), and then the screen lists it apart, as not run here |
 | broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
 
-The percentage counts covered and broken steps, over every run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. Before a saved case has run there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped:
+The percentage counts covered and broken steps, over every run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped:
 
 ```text
 $ evals++ coverage
@@ -405,7 +406,7 @@ Next
 Evals++ sent nothing.
 ```
 
-`--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` before a saved case has run), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `["evals++"]` when a saved case reached it, empty when none did.
+`--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` while there is no figure), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `evals++` when a saved case reached it, `your tests` and `your results` when those do, and empty when nothing did. Beside `coverage`, `your_tests` names the kinds of test that name each tool, `your_results` holds each exported file's `format`, its `calls`, the tools `not_on_the_list`, the `answers_stripped` and the `events_not_read`, and `found_not_read` the evals tools it found and does not read.
 
 **Regressed** names the cases that passed both runs in the run before and do not now; with no run before, the line is left out. `evals++ report` reads the latest run of your saved cases. After a break round, Claude shows the round's own scorecard with `evals++ report --run <result file>`, flips and drafts you did not keep included. The page, the badge and `canvas.json` hold no input and no answer.
 
@@ -449,7 +450,55 @@ Each new report commit does not follow the one pushed before, so a plain push is
 
 ## Already have evals?
 
-If your repo already has promptfoo, DeepEval, pytest or LangSmith tests, a break round finds them first and says so at the end of its `Go?` question: which of the four it found, how many cases, and what they do not check yet, in that tool's own words. That is whether any case checks a tool call, whether anything runs twice, and, from your tools list, the tools no case reaches. It finds them from file names, imports and config keys only: promptfoo configs in YAML, JSON or JS (a JS config's cases are not counted); a pytest file, by pytest's own file names, only when it imports a model client or your agent's module, or names `evals-plus-plus.json`, so a test that only runs your agent as a command is not found; DeepEval and LangSmith tests by their imports; and a DeepEval script that calls `evaluate()`. It runs none of your tests, imports none of your code, reads no key and sends nothing. A dataset kept in LangSmith or Confident AI needs a key to read, so it is named and not counted; export it into the repo under the dataset's name and it is counted.
+If your repo already has promptfoo, DeepEval, pytest or LangSmith tests, a break round finds them first and says so at the end of its `Go?` question: which of the four it found, how many cases, and what they do not check yet, in that tool's own words. That is whether any case checks a tool call, whether anything runs twice, and, from your tools list, the tools no case reaches. It finds them from file names, imports and config keys only: promptfoo configs in YAML, JSON or JS (a JS config's cases are not counted); a pytest file, by pytest's own file names, only when it imports a model client or your agent's module, or names `evals-plus-plus.json`, so a test that only runs your agent as a command is not found; DeepEval and LangSmith tests by their imports; and a DeepEval script that calls `evaluate()`. It runs none of your tests, imports none of your code, reads no key and sends nothing. It also names Phoenix/Arize, ragas, inspect_ai and braintrust when your Python or JavaScript imports one, as found, not read. A dataset kept in LangSmith or Confident AI needs a key to read, so it is named and not counted; export it into the repo under the dataset's name and it is counted.
+
+**Coverage from the evals you already have.** `evals++ coverage` also counts what your own evals reach, with nothing run again. Two sources, each shown apart from `evals++`, on the screen and in `--json`:
+
+- `your tests`: a tool that your promptfoo, DeepEval, pytest or LangSmith tests name, in a file that checks tool calls. The scorecard and `evals/canvas.json` count these too. The files Evals++ keeps failures in beside your tests are left out: a saved case counts when it runs.
+- `your results`: a tool called in a file you give with `--results`, which counts for that one answer.
+
+Evals++ ran neither, so it never says such a step passes or is broken, and the agent's reply is covered only by a saved case. A test that names a tool to say it must not be called counts as naming it.
+
+| `--results` reads | Such as | What counts as a call |
+|---|---|---|
+| promptfoo's output JSON or JSONL | `promptfoo eval -o results.json` | a tool call in a row's answer (in text, by the rule below), its `metadata.toolCalls` or its trace |
+| LangSmith runs, JSON or JSONL | `langsmith runs export runs.jsonl --full` | a `tool` run, or a tool call an `llm` run asks for |
+| OpenInference spans, JSON or JSONL | `px span list spans.json` (Phoenix), `ax spans export` (Arize) | a `TOOL` span, or a tool call an `LLM` span asks for |
+| OpenTelemetry GenAI spans, JSON or JSONL | a collector's file exporter, in OTLP JSON | an `execute_tool` span, or a `tool_call` in `gen_ai.output.messages` |
+
+A call a model asks for and the tool then runs is one call, and a file given twice is read once. In a promptfoo answer that is text, only what promptfoo's own `tool-call-f1` check takes for a call counts: JSON that starts and ends on its own line, outside a Markdown fence. A call named inside a sentence or shown in a Markdown fence does not count. An example on a line of its own with no fence does, as it does in promptfoo. A tool name that is not on your agent's list is named and not counted, as it may be another agent's. Any other file is one line and exit 2. OpenTelemetry can also record a model's messages in a log event, `gen_ai.client.inference.operation.details`, and that event is not read: when a file holds one and no call that can be read, one line says so. When promptfoo stripped the answers from its export (`PROMPTFOO_STRIP_RESPONSE_OUTPUT`), the screen says how many, since a call there cannot be counted. Evals++ keeps and prints only tool names and counts from the file, never its inputs, arguments or answers. Evals++'s own tests check the four formats against each tool's public docs only, with made-up files and no real export. On a made-up shop agent with a promptfoo and a pytest test of its own, piped:
+
+```text
+$ evals++ coverage --results export.json
+Evals++ 0.3.0 · eval coverage · agent
+
+2 of 4 steps covered (50%) · 2 of them not run here
+██████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+A step is covered when at least one saved case reached it in a run. Covered
+does not mean it passes.
+A tool your own tests name, or your results call, counts too. Evals++ did not
+run them, so it does not say how they did.
+
+NOT COVERED (2)  no saved case reached it in a run
+  - reply          0 cases
+  - create_ticket  0 cases
+
+COVERED, NOT RUN HERE (2)  only your own tests or results reach it
+  ○ refund        your tests (promptfoo, pytest) · your results (1 call)
+  ○ lookup_order  your results (1 call)
+
+Your results, read here, not run
+  export.json
+        LangSmith runs, 3 tool calls
+        not on the agent's list, not counted (1): search_docs (1)
+
+Also found, not read (2): Phoenix/Arize, ragas
+
+Next
+  create_ticket: no case reached it  →  /evals++ break agent
+
+Evals++ sent nothing.
+```
 
 The breaks you keep then go in two places, both shown to you as one diff before you say yes: in your format, in a new file of ours beside your tests, and in `evals/cases/`, so `/evals++ run` and `/evals++ fix` see them.
 
@@ -696,7 +745,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 
 - On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at `b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. CI ran it again at `4c8a2c1`, started by hand: 1,842 passed on each Linux test job, and 1,841 passed and 1 skipped on each macOS test job, with Python 3.10 to 3.13.
-- On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome; `evals++ coverage` on a copy of the sample, at 40 and 80 columns and piped, and not in Claude Code yet.
+- On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome; `evals++ coverage` on a copy of the sample, at 40 and 80 columns and piped, and not in Claude Code yet; `evals++ coverage --results` on made-up files in the shapes promptfoo, LangSmith, OpenInference and OpenTelemetry document.
 - On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
 - On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal; the report question after a run; once, at `ff01e73`, the analysis's scorecard in Claude's reply, with the report question after it.
 
