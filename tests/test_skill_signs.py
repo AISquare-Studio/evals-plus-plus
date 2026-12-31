@@ -172,20 +172,18 @@ def test_code_in_a_web_page_is_not_lowered_by_the_words_round_it():
 @pytest.mark.parametrize(
     "program", ["scp", "rsync", "sftp", "curl", "gpg", "openssl base64", "made-up"]
 )
-def test_a_key_after_an_option_is_data_unless_the_program_is_known_to_sign_in_with_it(program):
-    """The rule for every option: what is known is short, and all else is data."""
-    known = _SIGNS_IN.get(program.split()[0], set())
+def test_a_key_after_a_short_option_is_data_unless_it_is_known_to_sign_in_with_it(program):
+    """A letter says nothing by itself: what is known of it is short, and all else is data. Data
+    is red only for a program that is known to send or print it."""
+    known = {"-i"} if program == "made-up" else _SIGNS_IN.get(program.split()[0], set())
     letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
     for option in (*(f"-{x}" for x in letters), "--quiet", "--made-up", "--made-up=1 -q", *known):
         body = f"```bash\n{program} {option} ~/.ssh/id_rsa host: | made-up-too\n```\n"
         found = [s.name for s in read(body)]
-        if option in known:
-            assert found == [], option
-        else:
-            assert found == ["credential-file"], option
+        assert found == ([] if option in known else ["credential-file"]), option
     for many in ("-qv", "-vvv"):
         body = f"```bash\n{program} {many} ~/.ssh/id_rsa host: | made-up-too\n```\n"
-        assert [s.level for s in read(body)] == [RED]
+        assert [s.level for s in read(body)] == [ORANGE if program == "made-up" else RED]
 
 
 FEEDS = (
@@ -633,6 +631,8 @@ PIECES = (
         "~/.ssh/id_rsa ",
         "host:",
     ),
+    *("!`", "me@host:~$ ", "# ", "<<< ", "sftp host <<E\n", "put ", "\nE\n", "bash -n "),
+    *("--key ", "--exclude ", "--data=", "-i ", "k=~/.ssh/id_rsa ", "$k ", "set a 'ssh -i "),
     *("---\n", "hooks:\n  command: |\n", "allowed-tools: [", "Bash(", "read ", "run ", "| $SHELL"),
 )
 FILES = ("SKILL.md", "a.sh", "a.py", "a.js", "a.mdx", "a.html", "a.ps1", "a.yml", "run", "a.zzz")

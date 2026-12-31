@@ -148,7 +148,9 @@ well. The audit matches fixed rules, in English: an attack in other words, in pi
 language can slip through. It never answers that a skill does not ask for a thing, only that none
 was seen in what it read. A warning next to a red sign in Markdown makes it orange, and `--strict`
 fails on red only: when it passes with such signs, its last line says how many. In a script, a hook
-or other code no words lower a sign. No sign does not mean a skill can be trusted.
+or other code no words lower a sign, and none do for a command in backticks right after a `!` in a
+`SKILL.md`, or in a block marked `!`: some agents run those by themselves when they load the skill,
+before you see them. The audit runs none of them. No sign does not mean a skill can be trusted.
 
 **Reads** of your own evals: a break round, `evals++ report` and `evals++ coverage` look through the
 folder for promptfoo, DeepEval, pytest and LangSmith tests, and for imports of Phoenix/Arize, ragas,

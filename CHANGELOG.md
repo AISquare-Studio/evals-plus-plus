@@ -82,8 +82,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `allowed-tools` wider than the text needs. Red is only a download, or decoded or unpacked
     text, that is run as a command or as code; a credential file whose content is printed, piped
     on or sent; and orders to the agent that a reader cannot see. In Markdown, words near a red
-    sign that warn or forbid make it orange; in a script, a hook or other code they do not. None
-    take it away.
+    sign that warn or forbid make it orange; in a script, a hook, other code or a command that
+    runs when the skill loads (in backticks after a `!`) they do not. None take it away. A key
+    file that a command only signs in with, or leaves out, is no sign.
   - `--write` saves each file's sha256 in `evals/skills.json`, never over a file Evals++ did not
     write. A later audit names the skills that changed, are new or are gone; a skill whose folder
     became a link, or that was renamed by letter case only, counts as changed. `--strict` exits 1

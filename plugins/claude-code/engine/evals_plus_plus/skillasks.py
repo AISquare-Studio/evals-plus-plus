@@ -21,6 +21,7 @@ from evals_plus_plus.skillshell import (
     SESSIONS,
     SHELL_FILES,
     SHELL_LANGS,
+    SOCKETS,
     TEXT_LANGS,
     Command,
     Script,
@@ -136,7 +137,6 @@ _PY_MODULES = {
 _RUNNERS = names("sh bash zsh python python3 node ruby perl deno bun tsx ts-node php")
 _NAMED = re.compile(r"[a-z][a-z0-9._+-]*")
 # A shell opens a network connection by writing to one of these.
-_SOCKETS = tuple(f"/dev/{kind}/" for kind in ("tcp", "udp"))
 
 
 class _Seen:
@@ -191,7 +191,7 @@ class _Seen:
         subs = [w for w in words[:2] if not w.startswith("-")]
         sub = subs[0] if subs else ""
         named = quote(" ".join([prog, sub]).strip(), 40)
-        if any(w.text.startswith(_SOCKETS) for w in (*cmd.to, *cmd.reads)):
+        if any(w.text.startswith(SOCKETS) for w in (*cmd.to, *cmd.reads)):
             self.add(NETWORK, n, "opens a network connection from the shell")
         if any(not w.text.startswith("/dev/") and w.text != ">()" for w in cmd.to):
             self.add(WRITE, n, "sends a command's output to a file")
@@ -428,6 +428,9 @@ class _Seen:
             doc.clock.check()
             if script.kind == "span":
                 self.span(script)
+            elif script.kind == "load":
+                text = doc.text[script.at : script.at + 200].split("`")[0].strip()
+                self.script(script.commands, script.functions, said=text)
             elif script.kind == "line":
                 self.script([c for c in script.commands if c.prog in GETS], set())
             elif script.unsure:

@@ -314,6 +314,8 @@ HOSTILE = (
         "\u0e2a\u200b",
     ),
     *("- > ", "> - ", "> ", "\t", "- a\n", "<b>\n```\n", "import a\n", "{", "}", "{} "),
+    *("(a) a$ ls\n", "me@a:~$ ls\n", "!`a` ", "!`", "a # curl b\n", "--key=.ssh/a ", "a=.ssh/b;"),
+    *("sftp h <<< 'put .ssh/a'\n", "cat .ssh/a | ", "x=.ssh/a ", "bash <<< $x\n", "-x .ssh/a "),
     *("< <(", "< <(a) ", ">(a) ", "$ a |\n> b\n", "scp -q ~/.ssh/a h: ", 'ssh "ssh -i ', "-f - "),
     *("for f in ~/.ssh/a; do ", "read f < <(cat .ssh/a)\n", "x.then(eval).", "cat <(a) | "),
     *("fetch https://a ", "use the x tool ", "/*", "a.", " ", "\n", "for x\n", "done\n", "[[ "),

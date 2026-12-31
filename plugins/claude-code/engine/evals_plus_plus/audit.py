@@ -92,6 +92,9 @@ ARCHIVES += (b"\x28\xb5\x2f\xfd",)
 PICTURES = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\x00\x00\x01\x00", b"wOFF", b"wOF2", b"OTTO")
 PICTURES += (b"\x00\x01\x00\x00\x00",)
 PICTURE = "a picture or a font"
+# A licence asks for nothing: "to copy, modify and distribute the files" is no order to an agent.
+# Its text is read for signs like any other.
+LICENCES = re.compile(r"(?:licen[sc]e|copying|notice)(?:\.(?:txt|md))?")
 NOT_CHECKED = (
     '"None seen" is about what the audit read, and is not a "no": wording it does not know may '
     "still ask for the thing.",
@@ -464,6 +467,7 @@ def _judge(skill: Skill, texts: dict[str, str], clock: Clock) -> None:
         late = False
         try:
             docs[rel] = doc = Doc(rel, texts[rel], clock)
+            doc.entry = doc.entry or rel == first
             for one in (doc, *parts(doc, clock)):
                 late = not _one(skill, one, best) or late
         except OutOfTime:
@@ -498,7 +502,8 @@ def _one(skill: Skill, doc: Doc, best: dict[tuple, Sign]) -> bool:
             key = (doc.rel, sign.name, sign.line)
             if key not in best or (best[key].level, sign.level) == (ORANGE, RED):
                 best[key] = sign
-        asks(doc, page, asked)
+        if not LICENCES.fullmatch(doc.name) or doc.shebang:
+            asks(doc, page, asked)
     except OutOfTime:
         doc.cut = True
     for ask in asked:

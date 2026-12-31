@@ -305,6 +305,8 @@ class Doc:
         self.suffix = kind or ending(self.name)
         first = raw[:200].split("\n", 1)[0]
         self.shebang = first if first.startswith("#!") else ""
+        # Whether this is the file an agent loads as the skill.
+        self.entry = self.name == "skill.md"
         self.markdown = self.suffix in MARKDOWN and not self.shebang
         # A file with no ending that is not one people write prose in may be a script.
         self.unnamed = self.markdown and not self.suffix and self.name not in PROSE

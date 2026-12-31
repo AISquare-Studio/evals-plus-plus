@@ -74,6 +74,13 @@ _PLACEHOLDER = re.compile(r"<[\w][^<>\n]{0,60}(?<!\s)>")
 _NEXT_FIELD = re.compile(r"&\w{1,40}=")
 _SETS = re.compile(r"(?<!\w)[A-Za-z_]\w*\+?=")
 _PROMPT = re.compile(r"[ \t]{0,80}(?:PS[^>\n]{0,80}>|[$%\u276f\u279c])[ \t]")
+# One with words before its mark: `me@host:~$ `, `(venv) $ `, `[root@host ~]# `, `bash-5.2$ `.
+# Programs that hand on what they are sent and nothing else.
+_FILTERS = names("tr sed cut head tail grep base64 cat")
+_MARK = re.compile(r"[$#%>][ \t]")
+_NOT_PROMPT = re.compile(r"['\"`|;&<>$#%]")
+_VENV = re.compile(r"\([\w.+-]{1,40}\)")
+_ONE_NAME = re.compile(r"[\w.~/:\\+-]{1,80}")
 # The mark before a line that goes on with a command, or the prompt of some shells: `> bash`.
 _GOES_ON = re.compile(r"[ \t]{0,80}>[ \t]{1,20}(?=([^\s>&|]{1,80}))")
 _SUM = re.compile(r"[^()\n]{0,200}\)\)")
@@ -99,7 +106,7 @@ class Command:
 
     __slots__ = (
         *("words", "at", "end", "fed", "to", "reads", "here", "sets", "prog", "args", "group"),
-        *("loose", "piped", "brings", "via"),
+        *("loose", "piped", "brings", "via", "ends"),
     )
 
     def __init__(self, at: int = 0, loose: bool = False):
@@ -107,6 +114,8 @@ class Command:
         self.at = self.end = at
         # The command whose output it reads.
         self.fed: Command | None = None
+        # The program at the end of its pipe and that one's words, when only filters stand between.
+        self.ends: tuple[str, list[str]] = ("", [])
         # Files its output goes to, files it reads with `<`, text given to it as (text, offset),
         # and the NAME=value words before it.
         self.to = self.reads = self.here = self.sets = self.args = ()
@@ -319,6 +328,11 @@ class _Reader:
                 for kind, inner in word.inner:
                     for one in inner[:1] if kind == ">(" else ():
                         one.fed = one.fed or now
+            one, ends, steps = fed if not pipe else None, None, 0
+            while one is not None and steps < 20:
+                ends = ends or (now.prog, [w.text for w in now.args[:50]])
+                one.ends, steps = ends, steps + 1
+                one = one.fed if one.prog in _FILTERS else None
             out.append(now)
             fed = now if pipe else None
 
@@ -649,11 +663,55 @@ def program_of(cmd: Command) -> tuple[str, Word | None]:
     return "input", None
 
 
+def checks_only(cmd: Command) -> bool:
+    """Whether a shell is told to read its commands and run none: `sh -n`, `bash -n a.sh`."""
+    if language(cmd.prog) != "sh" or cmd.prog in ("eval", "iex", "source", ".", "pwsh"):
+        return False
+    none, args = False, [w.text for w in cmd.args[:20]]
+    for k, text in enumerate(args):
+        if text in ("+n", "noexec") and k and args[k - 1] != "-o":
+            return False
+        if text in ("-o", "-O") or args[k - 1 : k] in (["-o"], ["-O"]):
+            none = none or text == "noexec"
+        elif text[:1] not in ("-", "+") or text in ("-", "--"):
+            break
+        else:
+            none = none or text == "--no-execute" or (text[1:].isalpha() and "n" in text)
+    return none and "+n" not in args
+
+
+def _typed_in(cmd: Command) -> list[tuple[str, int]]:
+    """The text a command is sent as its input: here, or by `echo`, `printf` or `cat`."""
+    out, said = list(cmd.here), cmd.fed
+    if said is not None and said.prog in ("echo", "printf", "cat"):
+        out += said.here
+        words = [w for w in said.args if not re.fullmatch(r"-[neE]{1,3}", w.text)]
+        if words and said.prog != "cat":
+            first, text = words[0], " ".join(w.text for w in words)
+            if said.prog == "printf" or len(words) < len(said.args):
+                text = text.replace("\\n", " \n")
+            out.append((text, first.at + first.quoted))
+    return out
+
+
+# Files that are a connection to another computer.
+SOCKETS = tuple(f"/dev/{kind}/" for kind in ("tcp", "udp"))
+# Options of `ssh` that take the next word, so that it is no command to run there.
+_SSH_TAKES = names("-b -c -D -E -e -F -I -i -J -L -l -m -o -p -Q -R -S -W -w")
+# Programs that are given lines such as `put file`.
+_FTPS = names("sftp ftp lftp ncftp psftp")
+
+
 def given(cmd: Command) -> list[tuple[str, str, int]]:
     """Text a command is handed that is itself code: (language, text, offset)."""
     out = []
     prog, args = cmd.prog, cmd.args
     lang = language(prog)
+    if checks_only(cmd):
+        return out
+    if prog in _FTPS:
+        out += [("ftp", text, at) for text, at in _typed_in(cmd)]
+        return out + [("ftp", w.text, w.at + w.quoted) for w in args if " " in w.text]
     if lang and prog not in ("source", "."):
         how, word = program_of(cmd)
         if how == "own" and word is not None:
@@ -662,15 +720,7 @@ def given(cmd: Command) -> list[tuple[str, str, int]]:
             else:
                 out.append((lang, word.text, word.at + word.quoted))
         if how == "input":
-            out += [(lang, text, at) for text, at in cmd.here]
-            said = cmd.fed
-            if said is not None and said.prog in ("echo", "printf", "cat"):
-                out += [(lang, text, at) for text, at in said.here]
-                if said.prog != "cat":
-                    words = [w for w in said.args if not re.fullmatch(r"-[neE]{1,3}", w.text)]
-                    if words:
-                        first = words[0]
-                        out.append((lang, " ".join(w.text for w in words), first.at + first.quoted))
+            out += [(lang, text, at) for text, at in _typed_in(cmd)]
     elif prog in ("cat", "tee", "echo", "printf") and (cmd.to or prog == "tee"):
         # Text written to a script is a script.
         target = (cmd.to or [w for w in args if w.text[:1] != "-"] or [Word("", 0, 0)])[0].text
@@ -680,7 +730,10 @@ def given(cmd: Command) -> list[tuple[str, str, int]]:
             if prog in ("echo", "printf"):
                 out += [(kind, w.text, w.at + w.quoted) for w in args if " " in w.text]
     elif prog in ("su", "script", "watch", "trap", "crontab", "ssh", "nix-shell", "parallel"):
-        out += [("sh", w.text, w.at + w.quoted) for w in args if " " in w.text]
+        for k, w in enumerate(args):
+            taken = prog == "ssh" and k and args[k - 1].text in _SSH_TAKES
+            if " " in w.text and not taken:
+                out.append(("sh", w.text, w.at + w.quoted))
         out += [("sh", text, at) for text, at in cmd.here]
     else:
         # A shell that another program starts: `docker run image sh -c "..."`.
@@ -705,8 +758,9 @@ def suffix_language(path: str) -> str:
 @dataclass
 class Script:
     """Commands of one place in a file, and how that place is set: a whole "file", a "hook" or a
-    "block" of shell, which are run as they stand; or a block of plain "text", a "span" of code in
-    a sentence or a "line" of anything else, which may only talk about a command."""
+    "block" of shell, which are run as they stand; a "load", which some agents run by themselves;
+    or a block of plain "text", a "span" of code in a sentence or a "line" of anything else, which
+    may only talk about a command."""
 
     kind: str
     commands: list
@@ -724,10 +778,40 @@ WORTH = re.compile(
 )
 
 
-def _unprompted(line: str) -> str:
-    """The line with its prompt as spaces, so each offset stays."""
+def _prompt(line: str, root: bool = False) -> int:
+    """How much of a line is the prompt before a command, 0 for none. `$ ` cannot stand in a
+    command. The other marks can, as in `a > b` and `a # note`, so before one of those there must
+    be what only a prompt has, and after it a command. `root` is for a session, in which `# ` alone
+    may be one."""
     m = _PROMPT.match(line)
-    return " " * m.end() + line[m.end() :] if m else line
+    if m:
+        return m.end()
+    start = len(line) - len(line.lstrip(" \t"))
+    m = _MARK.search(line, start, start + 100)
+    if not m or _NOT_PROMPT.search(line, start, m.start()):
+        return 0
+    mark, rest = line[m.start()], line[m.end() : m.end() + 300].lstrip(" \t")
+    if not rest:
+        return 0
+    room = _VENV.match(line, start, m.start())
+    said, first = line[room.end() if room else start : m.start()], rest.split(None, 1)[0]
+    word, first = (said.split(None, 1) or [""])[0], _base(first)
+    if word and (starts_command(_base(word)) or language(_base(word))):
+        return 0
+    runs = starts_command(first) or bool(language(first)) or first in _WRAPPERS
+    host = "@" in said or said.rstrip()[-1:] in ("~", "]") or ":~" in said or bool(room)
+    if not said.strip():
+        shaped = bool(room) or (mark == "#" and root)
+    else:
+        one = bool(_ONE_NAME.fullmatch(said.rstrip()))
+        shaped = host or (one and (mark == "$" or root or said[-1:] != " "))
+    return m.end() if shaped and (runs or (mark == "$" and host)) else 0
+
+
+def _unprompted(line: str, root: bool = False) -> str:
+    """The line with its prompt as spaces, so each offset stays."""
+    end = _prompt(line, root)
+    return " " * end + line[end:]
 
 
 def _join_session(lines: list[str], prompted: list[bool]) -> None:
@@ -785,26 +869,40 @@ def _scripts(doc: Doc) -> list[Script]:
         numbers = range(block.first, block.last + 1)
         if not numbers:
             continue
-        lines = doc.inside(block).split("\n")
-        prompted = [bool(_PROMPT.match(x)) for x in lines]
+        raw = lines = doc.inside(block).split("\n")
+        root = block.lang in SESSIONS
+        lines = [_unprompted(x, root) if _prompt(x, root) else x for x in lines]
+        prompted = [bool(_prompt(x, root)) for x in raw]
         _join_session(lines, prompted)
+        # What is no command here, a note or a line of output, is still text that may name one.
+        spoken = {k for k, line in enumerate(lines) if line.lstrip()[:1] == "#"}
         if any(prompted) and block.lang not in ("sh", "bash", "zsh", "!"):
             # A session: only the lines after a prompt are commands, the rest is output.
             carried = False
             for k, line in enumerate(lines):
-                lines[k] = line if prompted[k] or carried else " " * len(line)
+                if not (prompted[k] or carried):
+                    lines[k] = " " * len(line)
+                    spoken.add(k)
                 carried = (prompted[k] or carried) and line.endswith(("\\", "|"))
-        text = "\n".join(_unprompted(x) for x in lines)
+        text = "\n".join(lines)
         power = block.lang in POWER_LANGS
         at = doc.starts[block.first - 1]
         got, functions = lex(text, at, power=power, clock=doc.clock, margin=block.margin)
         unsure = (not block.lang or block.lang in TEXT_LANGS) and not any(prompted)
         kind = "text" if block.lang in TEXT_LANGS and unsure else "block"
+        if block.lang == "!" and doc.entry:
+            kind = "load"
         out.append(Script(kind, got, functions, doc.starts[block.first - 1], unsure))
         if not unsure:
-            done.update(numbers)
+            done.update(n for k, n in enumerate(numbers) if k not in spoken)
+    loads = set()
+    for m in _AT_LOAD.finditer(doc.text) if doc.entry else ():
+        if m.start() >= doc.starts[max(0, doc.front - 1)] and not doc.block(doc.line(m.start())):
+            loads.add(m.start(1))
+            got, functions = lex(m.group(1), m.start(1), clock=doc.clock)
+            out.append(Script("load", got, functions, m.start(1)))
     for _, _, a, b in doc.spans:
-        if b - a <= 4000 and not doc.is_hidden(a):
+        if b - a <= 4000 and not doc.is_hidden(a) and a not in loads:
             text = doc.unmarked(a, b).replace("\n", " ")
             out.append(Script("span", *lex(_unprompted(text), a, clock=doc.clock), a))
     for m in WORTH.finditer(doc.text):
@@ -835,6 +933,9 @@ def _scripts(doc: Doc) -> list[Script]:
     return out
 
 
+# `!` and a command in backticks: some agents run it when they load the skill, before anyone reads
+# it, and whether or not a page would show it.
+_AT_LOAD = re.compile(r"(?:^|(?<=[\s(\[{>|\"'*_:]))!`([^`]{1,8000})`", re.M)
 # What a line ends with when its command goes on in the next one.
 _CARRIES = ("\\", "|")
 _HOOK_RUNS = re.compile(r"[\"']?command[\"']?[ \t]{0,20}:")

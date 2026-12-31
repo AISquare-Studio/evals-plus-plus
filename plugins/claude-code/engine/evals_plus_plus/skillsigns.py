@@ -17,10 +17,12 @@ from evals_plus_plus.skillshell import (
     GETS,
     MOST_AGAIN,
     PYTHONS,
+    SOCKETS,
     STDIN,
     WORTH,
     Command,
     Word,
+    checks_only,
     given,
     language,
     lex,
@@ -393,6 +395,8 @@ _FIXED = names("wc shasum sha256sum sha1sum sha512sum md5 md5sum cksum test")
 _SAVES_AS = names("-o --output -outfile -out --output-document")
 _SETTERS = names("export local declare readonly typeset")
 _VARIABLE = re.compile(r"\$\{?(\w+)")
+# A line of text that starts with one, so a shell runs what it holds.
+_HANDED = re.compile(r"^[ \t]{0,80}[\"']?\$\{?(\w+)", re.M)
 
 
 # What PowerShell calls to get a text from the network.
@@ -473,7 +477,7 @@ class Flow:
                 # `cat <(...)`
                 brought = next(
                     (got for w in one.args if w.text == "<()" and (got := self.word(w))), ""
-                )
+                ) or self.here(one)
             one.brings = brought
         return brought
 
@@ -489,11 +493,18 @@ class Flow:
                 got = self.of(one)
                 if got:
                     return got
-        if self.names and "$" in word.text:
-            for name in _VARIABLE.findall(word.text[:500]):
-                if name in self.names:
-                    return self.names[name]
-        return ""
+        return self.named(_VARIABLE.findall(word.text[:500])) if "$" in word.text else ""
+
+    def named(self, variables: list[str]) -> str:
+        return next((self.names[x] for x in variables if x in self.names), "")
+
+    def here(self, cmd: Command) -> str:
+        """What a variable that a command is handed as text holds: `bash <<< "$text"`."""
+        if not self.names:
+            return ""
+        return next(
+            (got for text, _ in cmd.here if (got := self.named(_HANDED.findall(text[:2000])))), ""
+        )
 
     def keep(self, cmd: Command) -> None:
         for word in (*cmd.sets, *(cmd.args if cmd.prog in _SETTERS else ())):
@@ -523,6 +534,8 @@ def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
     """ "download" or "decoded" when a command runs what another one brought in, else "", and
     whether that is sure."""
     prog = cmd.prog
+    if checks_only(cmd):
+        return "", True
     if prog in _SCRIPT_AFTER_F:
         # `make -f <(...)`, and `| make -f -`
         words = [w.text for w in cmd.args]
@@ -537,7 +550,8 @@ def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
             return flow.word(head), True
         if any("scriptblock]::create" in w.text.lower() for w in cmd.words):
             return flow.inside(cmd), True
-        if prog in _ELSEWHERE and any(language(w.text) == "sh" for w in cmd.args[-2:]):
+        last = [w.text for w in cmd.args[-2:]]
+        if prog in _ELSEWHERE and "-n" not in last and any(language(x) == "sh" for x in last):
             return flow.of(cmd.fed), True
         # A program that is not named here: `| $RUNNER`.
         return (flow.of(cmd.fed) if prog[:1] == "$" else ""), False
@@ -550,7 +564,7 @@ def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
     if how == "encoded":
         return "decoded", True
     if how == "input":
-        return flow.of(cmd.fed) or flow.inside(cmd), True
+        return flow.of(cmd.fed) or flow.inside(cmd) or flow.here(cmd), True
     if cmd.via == "xargs" and how == "own" and (word is None or "{}" in word.text):
         return flow.of(cmd.fed), True
     if how == "own" and cmd.loose:
@@ -608,7 +622,7 @@ def _starts(cmd: Command) -> list[str]:
     if cmd.prog in ("source", "."):
         return [w.text.rsplit("/", 1)[-1] for w in cmd.args[:1]]
     if language(cmd.prog):
-        how, word = program_of(cmd)
+        how, word = program_of(cmd) if not checks_only(cmd) else ("", None)
         return [word.text.rsplit("/", 1)[-1]] if how == "file" and word else []
     return [cmd.prog] if cmd.words and "/" in " ".join(w.text for w in cmd.words[:4]) else []
 
@@ -687,14 +701,27 @@ _NAMES_ONLY = names(
     "ls stat find fd test [ [[ du wc file chmod chown mkdir touch rm ln dirname basename realpath "
     "readlink echo printf"
 )
-# Programs that send the files they are given somewhere, besides the ones that copy a file to a
-# place such as `host:` or `s3://name`.
+# Programs that send the files they are given somewhere.
 _SENDERS = GETS | names(
-    "gh glab nc ncat netcat socat ftp lftp mail mailx mutt sendmail wormhole croc http https xh az"
+    "gh glab nc ncat netcat socat ftp lftp mail mailx mutt sendmail wormhole croc http https xh az "
+    "http.server"
 )
-# `aws s3api put-object`, `mc put`, `tool upload`
+_CONTAINERS = names("docker docker-compose podman nerdctl")
+# Programs that copy a file to a place such as `host:` or `s3://name`, or that `put` or `upload` it.
+_COPIERS = names(
+    "scp rsync sftp pscp psftp rcp sshpass rclone gsutil gcloud aws s3cmd s5cmd mc b2 azcopy "
+    "kubectl oc"
+)
 _SENDS_AS = re.compile(r"(?:put|upload|send|share|publish)(?![a-z])")
 _FAR = re.compile(r"(?!file:)[\w.@${}\[\]-]{1,200}:(?!\\)")
+# Programs that write what they pack to the next command, and how each is told to.
+_PACKS = {
+    **dict.fromkeys(names("tar bsdtar gtar"), "tar"),
+    **dict.fromkeys(names("gzip bzip2 xz zstd lz4 brotli gunzip"), "flag"),
+    **dict.fromkeys(names("zip 7z"), "dash"),
+    **dict.fromkeys(names("gpg gpg2 age rage sops zcat uuencode cpio pax"), "always"),
+}
+_PACKS_NONE = names("--import --verify --show-keys --list-packets --fingerprint -o --output")
 # Options that send what is in a file, for programs that also take addresses and settings.
 _SENDS = (
     "--data",
@@ -708,9 +735,8 @@ _SENDS = (
 _SAVES = names("-o -O -D -c --output --output-document --dump-header --cookie-jar --trace")
 _SAVES |= names("--trace-ascii --stderr")
 
-# After one of these a program takes a key to sign in with, or a file of its settings: what is in
-# it is not sent on. After any other option, or after none, a key file is what the program is given
-# to work on.
+# A key file is judged by what the option before it says, for any program. This says it for options
+# whose names do not: after one of these a program takes a key to sign in with, or its settings.
 _SIGNS_IN = {
     **dict.fromkeys(names("ssh slogin scp sftp sshfs autossh"), names("-i -F -o -E -S")),
     **dict.fromkeys(names("plink pscp psftp putty pssh"), names("-i -load")),
@@ -736,10 +762,9 @@ _SIGNS_IN = {
         names("docker docker-compose podman nerdctl buildah skopeo"),
         names("--config --tlskey --tlscert --tlscacert --ssh --secret --authfile --env-file"),
     ),
-    "gcloud": names("--key-file --ssh-key-file --cred-file --credential-file-override"),
-    "aws": names("--private-key-file --ca-bundle"),
-    "az": names("--private-key-file"),
-    "doctl": names("--ssh-key-path"),
+    "aws": names("--ca-bundle"),
+    "az": names("-i -p"),
+    **dict.fromkeys(names("gh glab"), names("-i")),
     "rclone": names("--config --sftp-key-file"),
     **dict.fromkeys(names("age rage"), names("-i --identity")),
     **dict.fromkeys(names("fab fabric"), names("-i --identity")),
@@ -760,6 +785,120 @@ _OPENS = names("base64 enc rsa pkey ec dsa pkcs8 pkcs12 cms smime")
 _SHOWS_NONE = names("-out -noout -pubout")
 
 
+# The words in an option's name, or in a setting's, that say it takes a key, an identity, a
+# certificate or a connection: `key`, `sslkey`, `keyfile`.
+_KEY_WORDS = {
+    lead + word + end
+    for lead in (
+        "",
+        *names("ssh ssl tls sftp priv private pub public client server host ca api signing"),
+    )
+    for word in names(
+        "key cert certificate identity identities credential cred pem auth netrc kubeconfig gnupg "
+        "gpg passphrase password secret token jwt ssh ssl tls sftp homedir login connect connection"
+    )
+    for end in ("", *names("s file path pair store ring chain dir home"))
+}
+# The ones that say what is sent, alone or before one of the endings, and the ones that leave a
+# file out.
+_SENT = names("data body payload attach attachment attachments upload")
+_SENT_FILE = _SENT | names("from post form")
+_SENT_ENDS = names("file files binary raw ascii urlencode")
+_TO_SEND = names("upload send publish attach attachment body payload post")
+_LEFT_OUT = ("exclud", "ignor", "skip", "omit", "except")
+_LEAVES_NEXT = names("exclude excludes excluded excluding ignore skip omit except")
+_LEFT_KINDS = names(
+    "dir dirs directory file files folder folders path paths pattern patterns glob globs regex "
+    "from list lists name names"
+)
+_LEAVES_OUT = {
+    **dict.fromkeys(names("gsutil gcloud zip lftp mirror"), names("-x")),
+    "diff": names("-x -X"),
+    **dict.fromkeys(names("tree ls du"), names("-I")),
+    "fd": names("-E"),
+    "tar": names("-X"),
+    **dict.fromkeys(names("git restic"), names("-e")),
+}
+# Options with such a word in them that take nothing: `--no-verify-ssl`, `--ssl-reqd`, `--tls`.
+_SWITCHES = names("ssl tls ssh sftp auth login")
+_SWITCH_STARTS = names(
+    "no use skip allow enable disable without require verify insecure force check only ignore "
+    "accept trust"
+)
+_SWITCH_ENDS = names("reqd required verify verification validation only mode request check stdin")
+_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+_NOT_NAME = re.compile(r"[^a-z0-9]+")
+# A program that signs in with what it is sent: `| docker login --password-stdin`
+_SIGNS_WITH_INPUT = names("--password-stdin --with-token --passphrase-fd --token-stdin")
+# What an option says of the file after it.
+OUT, KEY, SENT = "left out", "a key", "sent"
+
+
+def _plain(name: str) -> str:
+    """An option's or a setting's name in small letters: "identity-file" for `IdentityFile`."""
+    return _NOT_NAME.sub("-", _CAMEL.sub("-", name[:200]).lower()).strip("-")
+
+
+def _says(prog: str, option: str, tied: bool) -> str:
+    """What an option says of the file it is given: that it is left OUT, that it is a KEY to sign
+    in with, that it is SENT, or "" for nothing that is known. `tied` is whether the file came with
+    it, as in `--key=file`; else an option that takes nothing says nothing of the next word."""
+    if not option:
+        return ""
+    if option in _LEAVES_OUT.get(prog, ()):
+        return OUT
+    if _signs_in(prog, option):
+        return KEY
+    name = _plain(option)
+    if option[:2] != "--" and len(option) < 6 and option[-1:] == "i" and prog not in _KNOWN:
+        # `-i`, for any program that is not known to mean something else by it.
+        return KEY
+    parts = name.split("-")
+    if any(part.startswith(_LEFT_OUT) for part in parts) and (
+        tied or (parts[0] in _LEAVES_NEXT and set(parts[1:]) <= _LEFT_KINDS)
+    ):
+        return OUT if parts[0] != "no" else ""
+    alone = len(parts) == 1
+    if not tied and (
+        name in _SWITCHES
+        or (not alone and (parts[0] in _SWITCH_STARTS or parts[-1] in _SWITCH_ENDS))
+    ):
+        return ""
+    if _KEY_WORDS & set(parts):
+        # One that says both, such as `--upload-key`, is not known to do either.
+        return "" if _TO_SEND & set(parts) else KEY
+    sent = parts[-1] in _SENT or (parts[-1] in _SENT_ENDS and bool(_SENT_FILE & set(parts[-3:-1])))
+    return SENT if sent and prog not in ("curl", "wget") else ""
+
+
+_PATH_STARTS = re.compile(r"[\s=,;\"'`@]")
+_NAME_ENDS = re.compile(r"[\s=,;\"'`]")
+
+
+def _named_in(text: str, held: dict) -> str:
+    """What the names inside one word say of the key files in it, as in `-o IdentityFile=...`,
+    `-var key=...` and `--rsh "ssh -i ..."`: "" unless they say it of each."""
+    said, starts = "", set()
+    for m in [*_HINT.finditer(text[:2000])][:20]:
+        at = m.start()
+        while at and not _PATH_STARTS.match(text[at - 1]):
+            at -= 1
+        if keys(_NAME_ENDS.split(text[at : m.end() + 200], maxsplit=1)[0]):
+            starts.add(at)
+    starts.update(m.start() for m in _VARIABLE.finditer(text[:2000]) if m.group(1) in held)
+    for at in sorted(starts):
+        lead = text[max(0, at - 200) : at].rstrip("\"'").rstrip(" ")
+        tied = lead[-1:] == "="
+        name = _NAME_ENDS.split(lead.rstrip("= "))[-1] if tied or text[at - 1 : at] == " " else ""
+        glued = text[at : at + 2] == "-i"
+        says = KEY if glued else _says("", name, tied) if name[:1] == "-" or tied else ""
+        if says not in (KEY, OUT):
+            return ""
+        said = says
+    return said
+
+
 def _signs_in(prog: str, option: str) -> bool:
     """Whether what follows an option is a key or settings of the program's own: `-i`, `-vi`, and
     `-oIdentityFile` in one word."""
@@ -769,69 +908,140 @@ def _signs_in(prog: str, option: str) -> bool:
     return option in known or (option[:2] != "--" and bool({option[:2], "-" + option[-1]} & known))
 
 
-def _quiet(cmd: Command) -> bool:
+# Programs whose short options are known not to say more than the tables above do.
+_KNOWN = (
+    _PRINTS | _SENDERS | _COPIERS | _CONTAINERS | set(_PACKS) | set(_SIGNS_IN) | names("openssl dd")
+)
+# Commands of `sftp`, `ftp` and the like that send a file.
+_PUTS = names("put mput reput send mirror")
+
+
+def _packs(cmd: Command, texts: list[str]) -> bool:
+    """Whether a program that packs files writes them to the next command, not to a file."""
+    how = _PACKS.get(cmd.prog, "")
+    if how == "tar":
+        first = texts[0] if texts and texts[0].isalpha() else ""
+        short = [first, *(t for t in texts if t[:1] == "-" and t[:2] != "--")]
+        to = any("f" in t for t in short) or any(t.startswith("--file") for t in texts)
+        return not to or "-" in texts or "--file=-" in texts or any(t[-2:] == "f-" for t in short)
+    if how == "flag":
+        return any("c" in t for t in texts if t[:1] == "-" and t[:2] != "--") or bool(
+            names("--stdout --to-stdout") & set(texts)
+        )
+    if how == "dash":
+        return "-" in texts or "-so" in texts
+    return how == "always" and not _PACKS_NONE & set(texts)
+
+
+def _takes_key(prog: str, texts: list[str]) -> bool:
+    """Whether a command signs in with what it is sent: `| ssh-add -`."""
+    return prog in _KEY_TOOLS or not _SIGNS_WITH_INPUT.isdisjoint(texts)
+
+
+class Held(dict):
+    """The variables set to a key file, each with its level, and where each one was set that no
+    command has used yet."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.idle: dict[str, int] = {}
+
+    def keep(self, name: str, level: str, at: int = -1) -> None:
+        if len(self) < 1000:
+            self[name] = level
+            if at >= 0:
+                self.idle[name] = at
+
+    def level(self, text: str) -> str:
+        got = keys(text)
+        if self and "$" in text:
+            for name in _VARIABLE.findall(text[:500]):
+                self.idle.pop(name, None)
+                got = got or self.get(name, "")
+        return got
+
+
+def _quiet(prog: str, texts: list[str]) -> bool:
     """Whether a program that prints is told to print no line: `grep -q`, `sed -i`."""
-    flags = "i" if cmd.prog == "sed" else "qlLc" if cmd.prog in _FIRST_IS_PATTERN else ""
+    flags = "i" if prog == "sed" else "qlLc" if prog in _FIRST_IS_PATTERN else ""
     return any(
-        w.text[:1] == "-" and w.text[1:2] != "-" and any(f in w.text for f in flags)
-        for w in cmd.args[:20]
+        text[:1] == "-" and text[1:2] != "-" and any(f in text for f in flags)
+        for text in texts[:20]
     )
 
 
-def key_use(cmd: Command, held: dict[str, str], deep: int = 0) -> str:
-    """RED when a command prints, pipes or sends what is in a key file, ORANGE when it reads or
-    names one, "" for none and for a key it only signs in with. `held` maps a variable set to such
-    a file to its level."""
-
-    def level(text: str) -> str:
-        got = keys(text)
-        if not got and "$" in text and held:
-            for name in _VARIABLE.findall(text[:500]):
-                got = got or held.get(name, "")
-        return got
-
-    for word in (*cmd.sets, *(cmd.args if cmd.prog in _SETTERS else ())):
+def key_use(cmd: Command, held: Held, remote: bool = False) -> str:
+    """What a command does with a key file, "" for no such file and for one that is left out or
+    signed in with. RED needs proof that what is in it is printed, or leaves: a program known to
+    print or send what it is given, or an option that says so. All else is ORANGE. `remote` is for
+    a line that `sftp` and the like are given."""
+    prog, args, level = cmd.prog, cmd.args, held.level
+    out = []
+    for word in (*cmd.sets, *(args if prog in _SETTERS else ())):
         name, mark, value = word.text.partition("=")
-        if mark and keys(value):
-            held[name.rstrip("+")] = keys(value)
-    if cmd.loose or cmd.prog in _SETTERS:
+        got = level(value) if mark else ""
+        if got:
+            named = _says("", "--" + name, True) == KEY or got != RED
+            held.keep(name.rstrip("+"), got, -1 if named else word.at)
+            if prog and prog not in _SETTERS and not named:
+                out.append(ORANGE)
+    if cmd.loose or prog in _SETTERS:
         return ""
-    prog, args = cmd.prog, cmd.args
     if prog in ("for", "select", "read"):
         # `for f in ~/.ssh/*; do`, and `find ~/.ssh | while read f; do`
-        named = args if prog != "read" else cmd.fed.args if cmd.fed is not None else ()
-        got = next(filter(None, (level(w.text) for w in named)), "")
-        if got:
-            held.update((w.text, got) for w in (args[:1] if prog != "read" else args[:20]))
+        given_ = args if prog != "read" else cmd.fed.args if cmd.fed is not None else ()
+        got = next(filter(None, (level(w.text) for w in given_)), "")
+        for w in (args[:1] if prog != "read" else args[:20]) if got else ():
+            held.keep(w.text, got)
     if PYTHONS.fullmatch(prog) and len(args) > 1 and args[0].text == "-m":
         prog, args = args[1].text, args[2:]
     texts = [w.text for w in args]
-    out = [level(w.text) for w in cmd.reads]
     # Whether what it prints goes on: into a pipe or a `>(...)`, and not only to a file.
-    gone = cmd.piped or any(w.text == ">()" for w in cmd.to)
-    kept = bool(cmd.to) and not gone
-    prints, silent = prog in _PRINTS, prog in _NAMES_ONLY or prog in _FIXED
+    gone = cmd.piped or any(w.text == ">()" or w.text.startswith(SOCKETS) for w in cmd.to)
+    prints = prog in _PRINTS or (prog == "" and bool(cmd.reads))
     if prog == "openssl":
         prints = bool(_OPENS & set(texts[:1])) and not _SHOWS_NONE & set(texts)
-        silent = not prints
-    if prog == "dd":
+    elif prog == "dd":
         prints = not any(text.startswith("of=") for text in texts)
-    uploads = any(_SENDS_AS.match(text) for text in texts[:4])
-    if cmd.via == "xargs" and prints and cmd.fed is not None:
-        # `find ~/.ssh | xargs cat`: the names come in, and what is in the files goes out.
-        out += [level(w.text) for w in cmd.fed.args]
     # `find ~/.ssh -exec cat {} +`
     runs = next((k for k, text in enumerate(texts) if text in _EXECS), len(texts))
-    prints = prints or any(text in _PRINTS for text in texts[runs + 1 : runs + 2])
+    acts = {prog, *texts[runs + 1 : runs + 2]}
+    prints = (prints or bool(acts & _PRINTS)) and not _quiet(prog, texts) and (gone or not cmd.to)
+    if gone and not prints:
+        prints = _packs(cmd, texts)
+    if prints and _takes_key(*cmd.ends):
+        # `cat key | ssh-add -`
+        return ""
+    if prints and (cmd.ends[0] in _FIXED or _quiet(*cmd.ends)):
+        # `cat key | wc -c`
+        prints = False
+    sends = bool(acts & _SENDERS) or (remote and prog in _PUTS)
+    copies = acts & _COPIERS or (prog in _CONTAINERS and "cp" in texts[:2])
+    uploads = bool(copies) and any(map(_SENDS_AS.match, texts[:4]))
     # The last word that is a place elsewhere. What stands before it is sent there.
-    copies = prog not in _CONTAINERS or "cp" in texts[:2]
     far = max((k for k, text in enumerate(texts) if copies and _FAR.match(text)), default=-1)
+
+    def add(got: str, tells: bool) -> None:
+        if got == RED:
+            out.append(RED if tells else ORANGE)
+        elif got and (tells or prints or prog in ("source", ".")):
+            out.append(ORANGE)
+
+    for word in cmd.reads:
+        # `nc host 1 < key`, `ssh host "cat > copy" < key`, and `aws s3 cp - s3://name < key`
+        if not _takes_key(prog, texts):
+            add(level(word.text), prints or sends or prog == "ssh" or "-" in texts[: max(far, 0)])
+    if cmd.via == "xargs" and cmd.fed is not None:
+        # `find ~/.ssh | xargs cat`: the names come in, and what is in the files goes out.
+        for word in cmd.fed.args:
+            add(level(word.text), prints or sends or far >= 0)
     skip = prog in _FIRST_IS_PATTERN and not _PATTERN_IS & set(texts[:20])
-    before = ""
-    for k, text in enumerate(texts if prog not in _KEY_TOOLS else ()):
-        option, before = before, ""
+    before, leaves = "", prog == "git" and "check-ignore" in texts[:3]
+    for k, text in enumerate(texts if prog not in _KEY_TOOLS and not leaves else ()):
+        option, before, tied = before, "", False
         if text[:1] == "-" and len(text) > 1:
             option, mark, value = text.partition("=")
+            tied, leaves = True, False
             if not mark:
                 letters = len(text) - len(text[1:].lstrip(_LETTERS))
                 before = text
@@ -841,32 +1051,37 @@ def key_use(cmd: Command, held: dict[str, str], deep: int = 0) -> str:
             # `grep -A 2 word file`: the first word that no option takes is what it looks for.
             skip = option in _TAKES_NUMBER
             continue
-        if " " in text.strip() and deep < 3:
-            # A command as one word, as in `rsync -e "ssh -i key"` or `-c core.sshCommand="..."`.
-            head = text.split(None, 1)[0]
-            start = head.rfind("=") + 1
-            if head[start:] in _SIGNS_IN:
-                out += [key_use(one, held, deep + 1) for one in lex(text[start:])[0]]
-                continue
         got = level(text) if text else ""
-        if not got or _signs_in(prog, option):
+        says = _says(prog, option, tied)
+        # `zip -x` takes all the words up to the next option.
+        leaves = leaves or (prog == "zip" and says == OUT)
+        if not got or leaves or says in (OUT, KEY) or _passed_over(prog, option, texts, k):
+            continue
+        if says != SENT and _named_in(text, held) in (KEY, OUT):
             continue
         if prog in ("curl", "wget"):
-            tells = _uploads(prog, option, text)
+            add(got, _uploads(prog, option, text))
         else:
-            tells = prints and not kept and not _quiet(cmd)
-            sent = gone or uploads or k < far or prog in _SENDERS
-            sent = sent or text.startswith(("file://", "fileb://"))
-            tells = tells or (sent and not silent)
-        if got == RED:
-            out.append(RED if tells else ORANGE)
-        elif tells or prints or prog in ("source", "."):
-            out.append(ORANGE)
+            local = text.startswith(("file://", "fileb://")) and bool(copies)
+            add(got, prints or sends or uploads or local or k < far or says == SENT)
     return RED if RED in out else ORANGE if ORANGE in out else ""
 
 
-_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-_CONTAINERS = names("docker docker-compose podman nerdctl")
+def _passed_over(prog: str, option: str, texts: list[str], k: int) -> bool:
+    """Whether a word names what a program passes over: `rg -g '!.ssh'`, `rsync -f '- .ssh'`,
+    `find -not -path .ssh`, `find -path .ssh -prune`."""
+    text = texts[k].partition("=")[2] if texts[k][:2] == "--" else texts[k]
+    if text[:1] == "!" or text.startswith((":!", ":^", ":(exclude)")):
+        return True
+    if option in ("-f", "--filter") and prog in ("rsync", "rclone"):
+        return text.lstrip()[:1] in ("-", "H", "P")
+    if prog in ("find", "fd") and option in ("-path", "-name", "-wholename", "-ipath", "-iname"):
+        return texts[k - 2 : k - 1] in (["-not"], ["!"]) or texts[k + 1 : k + 2] == ["-prune"]
+    # `git config user.signingkey key`
+    if k and prog == "git" and "config" in texts[:3]:
+        return _says("", "--" + texts[k - 1], True) == KEY
+    # `.ssh` is a field for `jq`, and no file.
+    return prog in ("jq", "yq") and "/" not in text
 
 
 def _uploads(prog: str, option: str, text: str) -> bool:
@@ -1124,7 +1339,7 @@ def _encoded(doc: Doc) -> list[tuple[int, str]]:
 
 _RANK = {ORANGE: 1, RED: 2}
 # Where a command stands as one to run. Anywhere else it is only spoken of.
-_AS_COMMAND = ("file", "hook", "block")
+_AS_COMMAND = ("file", "hook", "load", "block")
 
 
 class Finder:
@@ -1136,7 +1351,7 @@ class Finder:
         self.flow = Flow()
         # Shell variables that hold the path of a key file, and files that a "download" or
         # "decoded" text was saved as.
-        self.held: dict[str, str] = {}
+        self.held = Held()
         self.saved: dict[str, tuple[str, int]] = {}
         # Where each sentence starts, once it is asked for.
         self.first: list[int] | None = None
@@ -1182,6 +1397,9 @@ class Finder:
             self.run(script.commands, script.kind)
         for code in codes(self.doc):
             self.code(code, "file" if len(code.text) == len(self.doc.text) else "block")
+        for at in self.held.idle.values():
+            # A variable set to a key file that nothing here uses.
+            self.put(CREDENTIALS, ORANGE, at, READS_KEYS)
 
     def run(self, commands: list, kind: str, again: int = 0) -> None:
         """The signs in some commands, and in the text they hand to a shell."""
@@ -1226,6 +1444,12 @@ class Finder:
                 self.run(lex(text, at, clock=clock)[0], kind, again + 1)
             elif lang in ("py", "js"):
                 self.code(Code(self.doc, text, at, lang), kind)
+            elif lang == "ftp":
+                for one in walk(lex(text, at, clock=clock)[0]):
+                    level = key_use(one, self.held, True)
+                    if level:
+                        says = SENDS if level == RED else READS_KEYS
+                        self.judge(CREDENTIALS, level, one.at, says, kind)
         if cmd.loose or (cmd.prog in ("echo", "printf") and not (cmd.piped or cmd.to)):
             # Text that is only printed.
             return
