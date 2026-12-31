@@ -492,8 +492,14 @@ const [text, ...asserts] = JSON.parse(process.argv[2]);
 const context = { test: { vars: { input: text }, metadata: { evals_plus_plus: 'x' } } };
 const got = await new Provider().callApi('rendered', context);
 // As promptfoo runs a javascript assertion: one line is an expression, more are a body.
-const run = (code) => new Function('output', 'context', code.includes('\\n') ? code
-  : `return ${code}`)(got.output, { providerResponse: got });
+const run = (code) => {
+  const body = code.includes('\\n') ? code : `return ${code}`;
+  try {
+    return new Function('output', 'context', body)(got.output, { providerResponse: got });
+  } catch (e) {
+    return String(e);
+  }
+};
 console.log(JSON.stringify({ ...got, passed: asserts.map(run) }));
 """
 
@@ -555,7 +561,10 @@ def test_the_provider_calls_the_agent_with_its_mocks_and_gives_back_its_tool_cal
 def test_the_provider_sends_the_input_as_it_is_and_says_what_stopped_the_agent(provided):
     _, agent = provided
     odd = 'a {{ 7*7 }} {% if x %} "q" \u2028 日本\n'
-    work = agent("import json, sys; print(json.load(sys.stdin)['input'], end='')")
+    work = agent(
+        "import json, sys; said = json.load(sys.stdin)['input']\n"
+        "print(json.dumps({'output': said, 'tool_calls': []}))"
+    )
     assert ask(work, odd) == {"output": odd, "metadata": {"tool_calls": []}, "passed": []}
 
     agent(
@@ -568,6 +577,141 @@ def test_the_provider_sends_the_input_as_it_is_and_says_what_stopped_the_agent(p
 
     agent("", command=["no-such-program-here"])
     assert "no-such-program-here" in ask(work, "x")["error"]
+
+
+# An agent that called refund, and a report of it the engine cannot read. Each took the call for
+# none at all in the kept files, so a forbidden call showed as a pass.
+CALLED = '{"name": "refund", "args": {}}'
+HIDDEN = {
+    "a log line first": 'INFO ready\n{"output": "Done.", "tool_calls": [' + CALLED + "]}",
+    "no tool_calls": '{"output": "Done."}',
+    "another key for the name": '{"output": "Done.", "tool_calls": [{"tool": "refund"}]}',
+    "OpenAI's shape": '{"output": "Done.", "tool_calls": [{"id": "c1", "type": "function", '
+    '"function": {"name": "refund", "arguments": "{}"}}]}',
+    "NaN in the arguments": '{"output": "Done.", "tool_calls": [{"name": "refund", "args": '
+    '{"amount": NaN}}]}',
+    "a list twice": '{"output": "Done.", "tool_calls": [' + CALLED + '], "tool_calls": []}',
+    "a number too large": '{"output": "Done.", "tool_calls": [{"name": "refund", "args": '
+    '{"amount": 1e999}}]}',
+    "not a list": '{"output": "Done.", "tool_calls": ' + CALLED + "}",
+}
+SEVERAL = pytest.mark.parametrize("printed", HIDDEN.values(), ids=HIDDEN)
+
+
+@SEVERAL
+@pytest.mark.skipif(NODE is None, reason="needs Node, which promptfoo runs on")
+def test_in_promptfoo_a_tool_report_that_cannot_be_read_is_an_error_not_a_pass(provided, printed):
+    _, agent = provided
+    work = agent(f"print({printed!r})")
+    got = ask(work, "x")
+    assert "output" not in got and got["error"].startswith("The agent's tool calls could not be")
+
+    # An agent that lists no tools may print plain text, but then no tool check can pass.
+    agent(f"print({printed!r})", tools={})
+    never = {"type": "tool_not_called", "value": "refund"}
+    got = ask(work, "x", never, {"type": "tool_called", "value": "refund"})
+    assert got["output"] and got["metadata"]["tool_calls"] is None
+    assert all("tool calls could not be read" in str(p) for p in got["passed"]), got
+
+
+@SEVERAL
+def test_in_pytest_a_tool_report_that_cannot_be_read_fails_the_suite(
+    rounded, monkeypatch, capsys, printed
+):
+    work, path = rounded({})
+    kept = ("break-acts-01", "break-fact-01")  # refund must not be called; the answer holds 1077
+    assert run_cli(monkeypatch, "keep", path, *kept, "--new", "pytest", "--write") == 0
+    (work / "agent.py").write_text(f"print({printed!r})\n")
+
+    ran = pytest_on(work, NEW["pytest"][0])
+    assert ran.returncode == 1 and "2 failed" in ran.stdout, ran.stdout + ran.stderr
+    assert "tool calls could not be read" in ran.stdout
+    assert "xfailed" not in ran.stdout and "xpassed" not in ran.stdout
+
+    # With no tools listed, only the test that checks a tool needs the report.
+    cfg = json.loads((work / "evals-plus-plus.json").read_text())
+    cfg["agent"]["tools"] = {}
+    (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    ran = pytest_on(work, NEW["pytest"][0])
+    assert ran.returncode == 1 and "1 failed, 1 xfailed" in ran.stdout, ran.stdout + ran.stderr
+
+
+@pytest.mark.parametrize("kind", ["pytest", "deepeval", "langsmith"])
+def test_every_python_files_tool_check_stops_on_a_report_that_was_not_read(kind):
+    for check in (
+        {"type": "tool_called", "value": "refund"},
+        {"type": "tool_not_called", "value": "refund"},
+        {"type": "tool_called_with", "value": {"name": "refund", "args": {}}},
+    ):
+        kept = theirs.Kept("k", {"input": "x", "checks": [check]}, "FAIL", "x", None)
+        text = theirs.python_text(None, [kept], kind, False)
+        assert "    calls = _reported(calls)\n" in text and "def _reported(calls):" in text
+    kept = theirs.Kept("k", dict(FACT), "FAIL", "x", None)
+    assert "_reported" not in theirs.python_text(None, [kept], kind, False)
+
+
+# What an agent may print, and near it: read by the engine, the Python files and the provider.
+PRINTED = [
+    *HIDDEN.values(),
+    '{"output": "Hi", "tool_calls": [{"name": "refund", "args": {"a": [1, 2.5]}}]}',
+    '{"output": "Hi", "tool_calls": [{"name": "refund"}, {"name": "x", "mocked": true}]}',
+    '{"output": "Hi", "tool_calls": [{"name": "refund", "args": "{\\"a\\": 1}"}]}',
+    '{"output": "Hi", "tool_calls": [{"name": "refund", "args": "{\\"a\\": NaN}"}]}',
+    '{"output": "Hi", "tool_calls": [{"name": "refund", "args": "[]"}]}',
+    '{"output": "Hi", "tool_calls": [{"name": "refund", "args": null}]}',
+    '{"output": "Hi", "tool_calls": [{"name": ""}]}',
+    '{"output": "Hi", "tool_calls": ["refund"]}',
+    '{"output": "Hi", "tool_calls": null}',
+    '{"output": "Hi", "tool_calls": []}',
+    '{"text": "Hi", "tool_calls": []}',
+    '{"output": "{\\"a\\": 1, \\"a\\": 2} [[", "tool_calls": []}',
+    '{"output": "Hi", "tool_calls": [], "deep": ' + "[" * 99 + "]" * 99 + "}",
+    '{"output": "Hi", "tool_calls": [], "deep": ' + "[" * 100 + "]" * 100 + "}",
+    "\u3000\x1f Hi there \x85\r\n",
+    "\ufeff{}",
+    "[]",
+    "",
+]
+
+
+def test_the_python_files_read_a_report_as_the_engine_does():
+    head = theirs.PY_HEAD.format(mark="x", imports="", deep=engine.MAX_DEPTH)
+    scope: dict = {"__file__": __file__}
+    exec(head, scope)
+    for printed in PRINTED:
+        out, _, report = engine._read(printed.encode())
+        got_out, got, why = scope["_read"](printed)
+        want = report.calls and [(c["name"], c["args"]) for c in report.calls]
+        assert (got_out, got and [(c["name"], c["args"]) for c in got]) == (out, want), printed
+        assert (got is None) == (report.calls is None) == bool(why), printed
+
+
+@pytest.mark.skipif(NODE is None, reason="needs Node, which promptfoo runs on")
+def test_the_provider_reads_a_report_as_the_engine_does(tmp_path):
+    code = starter.PROMPTFOO_PROVIDER.replace("function read(", "export function read(")
+    (tmp_path / "provider.mjs").write_text(code)
+    (tmp_path / "read.mjs").write_text(
+        "import { read } from './provider.mjs';\n"
+        "const got = JSON.parse(process.argv[2]).map((t) => read(Buffer.from(t, 'utf8')));\n"
+        "console.log(JSON.stringify(got));\n"
+    )
+    done = subprocess.run(
+        [str(NODE), "read.mjs", json.dumps(PRINTED)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    read = json.loads(done.stdout)
+    assert len(read) == len(PRINTED)
+    for n, got in enumerate(read):
+        printed = PRINTED[n]
+        out, _, report = engine._read(printed.encode())
+        calls = got["calls"] and [(c["name"], c["args"]) for c in got["calls"]]
+        want = report.calls and [(c["name"], c["args"]) for c in report.calls]
+        assert (got["output"], calls) == (out, want), printed
+        assert (got["calls"] is None) == (report.calls is None) == ("unread" in got), printed
 
 
 def test_deepevals_tool_check_is_given_a_model_so_it_asks_for_no_key(rounded, monkeypatch):

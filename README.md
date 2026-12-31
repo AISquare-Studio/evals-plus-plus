@@ -460,7 +460,7 @@ The breaks you keep then go in two places, both shown to you as one diff before 
 | LangSmith, pytest plugin | `test_evals_plus_plus_langsmith.py` | the same | `agentevals` if you use it, else an assert |
 | promptfoo | `evals-plus-plus.tests.yaml` | not possible: promptfoo has no such mark | `trajectory:tool-used`, with tracing on |
 
-Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. A pass in your suite does not prove a fix: `/evals++ fix` is what checks one, run by run. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
+Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. So does a report of its tool calls that cannot be read, such as a log line printed before the JSON, when your agent lists tools or the test checks one: a call it must not make could be hidden there. In a new promptfoo setup that is an error too, not a pass. A pass in your suite does not prove a fix: `/evals++ fix` is what checks one, run by run. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
 
 Only a case that failed both runs, or leaked or acted in one, is written, and none of your own files is changed. A later round's break that holds another input under a name already kept takes the next number. With none of the four found, kept breaks go in `evals/cases/` only, unless you start a suite, as below.
 
@@ -497,7 +497,9 @@ DeepEval and promptfoo send usage data of their own when you run them, unless yo
 
 These are kept, and the verdict can differ. Beside a config of your own, promptfoo matches a tool's name whatever its capitals, so `Refund` also counts as `refund`. promptfoo times `max_ms` itself, so a case close to its limit can go either way. And `json_keys` can pass there on JSON that Python will not read: nested many thousands deep, or with a number of more than 4,300 digits. There may be others we have not met.
 
-A file kept with 0.3.0 keeps its old checks: delete it and keep those cases again to get these.
+The new setup hands promptfoo an `output` that is not text as JSON, where the engine reads it as Python prints it. Beside a config of your own, a tool check reads your traces, so a call that is not traced counts as not made.
+
+**Files kept with 0.3.0 stay as they are**, in every format, also when you keep more cases in them. In the pytest, DeepEval and LangSmith files, a `tool_not_called` check can still pass there when the agent's tool calls could not be read. To get the checks above, delete the file and keep those cases again.
 
 ## What it does to your code and your data
 

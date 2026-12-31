@@ -133,9 +133,12 @@ def whole(args: dict) -> None:
 
 
 def tool(kind: str, value: object) -> str:
-    """A tool check on the calls our provider gives back. With another provider there are none to
-    read: the check then fails, and never passes unread."""
-    calls = "const calls = context.providerResponse.metadata.tool_calls;"
+    """A tool check on the calls our provider gives back. With none read it stops with an error,
+    and never passes: the agent's report could hide the call."""
+    calls = (
+        "const { tool_calls: calls, unread } = context.providerResponse.metadata;\n"
+        "if (!calls) throw new Error(`The agent's tool calls could not be read (${unread}).`);"
+    )
     if kind != "tool_called_with":
         no = "!" if kind == "tool_not_called" else ""
         return f"{calls}\nreturn {no}calls.some((c) => c.name === {literal(value)});"

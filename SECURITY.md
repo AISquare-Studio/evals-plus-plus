@@ -47,8 +47,9 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   when a break round found those tests (`evals++ keep --write` writes the same file). From then
   on each run of your suite calls your agent once for each kept case, as `evals-plus-plus.json`
   says, outside any round: a tool with a mock gets its mock, a tool with none runs for real, and
-  nothing checks the mocks first or stops on a tool the list does not hold. promptfoo runs its
-  file only once you add it to your config.
+  nothing checks the mocks first or stops on a tool the list does not hold. A report of the tool
+  calls that cannot be read is an error there, not a pass. promptfoo runs its file only once you
+  add it to your config.
 - In a repo with none of a framework's tests, `evals++ keep --new <framework> --write` starts
   them, never over a file that is there: that Python file in `tests/`, or
   `evals-plus-plus.tests.yaml` with `promptfooconfig.yaml`, which lists it, and

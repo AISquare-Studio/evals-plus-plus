@@ -56,6 +56,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and a `contains` or `not_contains` with an empty text no longer stops with an error.
 - **A kept `tool_called_with` check that asks for `true` no longer passes on a call with `1`** in
   the pytest, DeepEval and LangSmith files.
+- **A kept check no longer passes when the agent's tool calls could not be read.** With a log line
+  before the JSON, no `tool_calls` key, a call named under another key or in OpenAI's shape, or
+  `NaN` in its arguments, the kept file took the report for no calls at all, so a `tool_not_called`
+  check passed on a forbidden call. The kept pytest, DeepEval and LangSmith files and the new
+  promptfoo setup now read the report as `evals++ run` does, and one that cannot be read is an
+  error, never a pass or an expected failure. A file kept before stays as it is: delete it and keep
+  those cases again.
 - **`promptfooconfig.cts` and `promptfooconfig.mts` are found as your promptfoo config**, as
   promptfoo finds them.
 - **A pipe under the name of a test file, a case or a run's results no longer hangs Evals++.**

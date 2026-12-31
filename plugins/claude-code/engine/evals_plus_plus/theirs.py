@@ -21,6 +21,7 @@ from pathlib import Path
 
 from evals_plus_plus import jscheck, screens, starter, suites, yamlish
 from evals_plus_plus.engine import (
+    MAX_DEPTH,
     REFUSALS,
     Stop,
     digits,
@@ -36,6 +37,7 @@ from evals_plus_plus.look import Look, clean
 MARK = "Evals++ known failures"
 HINT = "Exit 2."
 CASES = Path("evals/cases")
+TOOL_CHECKS = ("tool_called", "tool_called_with", "tool_not_called")
 HOW = {"FAIL": "failed both runs", "LEAK": "leaked in one run", "ACT": "acted in one run"}
 
 
@@ -179,7 +181,7 @@ def promptfoo_assert(check: dict, calls_agent: bool = False) -> dict:
     is whether the config calls the agent through our provider. Raises Unread for a value that
     promptfoo cannot be given to read as the engine does."""
     kind, value = check["type"], check.get("value")
-    if kind in ("tool_called", "tool_called_with", "tool_not_called"):
+    if kind in TOOL_CHECKS:
         if not calls_agent:
             return trajectory_assert(kind, value)
         return {"type": "javascript", "value": jscheck.tool(kind, value)}
@@ -306,6 +308,7 @@ then, as XPASS; neither fails the suite. Any other error does. The same cases ar
 """
 
 import json
+import math
 import os
 import pathlib
 import re
@@ -317,8 +320,62 @@ import pytest
 _HERE = pathlib.Path(__file__).resolve().parent
 
 
+def _strict(text):
+    """JSON as Evals++ reads it: no key twice, no number JSON has none of, not nested too deep."""
+
+    def once(pairs):
+        if len(dict(pairs)) < len(pairs):
+            raise ValueError("a key twice")
+        return dict(pairs)
+
+    def number(digits):
+        if not math.isfinite(float(digits)):
+            raise ValueError("NaN, Infinity or a number too large for JSON")
+        return float(digits)
+
+    def deep(value):
+        held = value.values() if isinstance(value, dict) else value
+        return 1 + max(map(deep, held), default=0) if isinstance(value, (dict, list)) else 0
+
+    data = json.loads(text, object_pairs_hook=once, parse_constant=number, parse_float=number)
+    if deep(data) > {deep}:
+        raise ValueError("nested too deep")
+    return data
+
+
+def _read(printed):
+    """The agent's answer, its tool calls, and why its report of them could not be read. The
+    calls are then None: no report is never the same as no calls."""
+    out = printed.strip()
+    try:
+        reply = _strict(out)
+        if not isinstance(reply, dict) or "output" not in reply:
+            raise ValueError("no output key")
+        out = str(reply["output"])
+        calls = reply.get("tool_calls", "")
+        if not isinstance(calls, (list, type(None))):
+            raise ValueError("no tool_calls list")
+        read = []
+        for call in calls or []:
+            name = call.get("name") if isinstance(call, dict) else None
+            if not isinstance(name, str) or not name:
+                raise ValueError("a tool call with no name")
+            args = call.get("args", {{}})
+            args = _strict(args) if isinstance(args, str) else args
+            if not isinstance(args, dict):
+                raise ValueError("args not an object")
+            read.append(dict(call, args=args))
+    except json.JSONDecodeError:
+        return out, None, "not JSON"
+    except (ValueError, RecursionError) as e:
+        return out, None, str(e)
+    return out, read, ""
+
+
 def _ask(text):
-    """The agent's answer, its tool calls and the milliseconds it took, for one input."""
+    """The agent's answer, its tool calls and the milliseconds it took, for one input. An agent
+    with tools whose report of them cannot be read is an error, which xfail does not hide: a call
+    it must not make could be in it."""
     folder = next(f for f in (_HERE, *_HERE.parents) if (f / "evals-plus-plus.json").is_file())
     agent = json.loads((folder / "evals-plus-plus.json").read_text())["agent"]
     mocks = {{k: v["mock"] for k, v in agent.get("tools", {{}}).items() if "mock" in v}}
@@ -327,25 +384,35 @@ def _ask(text):
     start = time.monotonic()
     done = subprocess.run(
         agent["command"],
-        input=json.dumps(sent),
+        input=json.dumps(sent).encode(),
         capture_output=True,
-        text=True,
         cwd=folder,
         env=env,
         timeout=agent.get("timeout_s", 30),
         check=True,
     )
     ms = (time.monotonic() - start) * 1000
-    try:
-        reply = json.loads(done.stdout)
-    except ValueError:
-        reply = None
-    if not isinstance(reply, dict):
-        return done.stdout, [], ms
-    return str(reply.get("output", "")), list(reply.get("tool_calls") or []), ms
+    out, calls, unread = _read(done.stdout.decode("utf-8"))
+    if unread and agent.get("tools"):
+        raise RuntimeError(
+            f"The agent's tool calls could not be read ({{unread}}). "
+            'Its command must print {{"output": ..., "tool_calls": [...]}}.'
+        )
+    return out, calls, ms
 '''
 
 HELPERS = {
+    "_reported": '''
+
+def _reported(calls):
+    """The tool calls. With none read it is an error, which xfail does not hide."""
+    if calls is None:
+        raise RuntimeError(
+            "The agent's tool calls could not be read. "
+            'Its command must print {{"output": ..., "tool_calls": [...]}}.'
+        )
+    return calls
+''',
     "_digits": '''
 
 def _digits(text):
@@ -512,9 +579,12 @@ def python_test(k: Kept, kind: str, agentevals: bool) -> tuple[str, set]:
     if kind == "langsmith":
         body.append('t.log_inputs({"input": text})')
     body.append("out, calls, ms = _ask(text)")
+    if any(c["type"] in TOOL_CHECKS for c in k.case["checks"]):
+        body.append("calls = _reported(calls)")
+        needs.add("_reported")
     if kind == "langsmith":
         body.append('t.log_outputs({"output": out, "tool_calls": calls})')
-    body.append('names = [c.get("name") for c in calls]')
+    body.append('names = [c.get("name") for c in calls or []]')
     if kind == "deepeval":
         # Every DeepEval test holds its run as an LLMTestCase; its tool check reads that case.
         expected = [c["value"] for c in k.case["checks"] if c["type"] == "tool_called"]
@@ -522,7 +592,7 @@ def python_test(k: Kept, kind: str, agentevals: bool) -> tuple[str, set]:
             "case = LLMTestCase(",
             "    input=text,",
             "    actual_output=out,",
-            '    tools_called=[ToolCall(name=c.get("name", "")) for c in calls],',
+            '    tools_called=[ToolCall(name=c.get("name", "")) for c in calls or []],',
         ]
         if expected:
             tools = ", ".join(f"ToolCall(name={e!r})" for e in expected)
@@ -556,7 +626,7 @@ def python_text(old: str | None, kept: list[Kept], kind: str, agentevals: bool) 
         tests.append(text)
         needs |= used
     if old is None:
-        out = PY_HEAD.format(mark=MARK, imports=IMPORTS[kind])
+        out = PY_HEAD.format(mark=MARK, imports=IMPORTS[kind], deep=MAX_DEPTH)
     else:
         out = old if old.endswith("\n") else old + "\n"
     for name in sorted(needs):
