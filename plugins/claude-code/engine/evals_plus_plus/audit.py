@@ -706,7 +706,8 @@ def report(found: Found, since: dict | None, problem: str) -> dict:
     """Everything the audit says, as the `--json` object; the screen is drawn from it."""
     skills = []
     for s in found.skills:
-        ranked = sorted(s.signs, key=lambda x: x[1].level != RED)
+        # Red first, then what words near it made orange.
+        ranked = sorted(s.signs, key=lambda x: (x[1].level != RED, not x[1].lowered))
         state = None
         if since is not None:
             state = "new" if s.path in since["new"] else "same"
@@ -730,6 +731,7 @@ def report(found: Found, since: dict | None, problem: str) -> dict:
         "skills": skills,
         "red": levels.count(RED),
         "orange": levels.count(ORANGE),
+        "lowered": sum(x["lowered"] for s in skills for x in s["signs"]),
         "files_read": sum(s.read for s in found.skills),
         "files_not_read": sum(len(s.unread) for s in found.skills),
         "saved_file": SAVED,
@@ -850,7 +852,7 @@ def _skill_lines(look: Look, s: dict) -> list[str]:
 
 
 @shown
-def screen(look: Look, r: dict, wrote: bool, failed: str | None) -> str:
+def screen(look: Look, r: dict, wrote: bool, failed: str | None, passed: bool = False) -> str:
     """The whole audit: each skill, what changed, the count of signs and what was not checked."""
     skills = r["skills"]
     head = [look.paint("strong", "Evals++") + f" {r['version']}", "audit"]
@@ -921,6 +923,10 @@ def screen(look: Look, r: dict, wrote: bool, failed: str | None) -> str:
         said = "evals++ audit --write saves each file's sha256, to name what changes later"
         out += look.prose(look.paint("dim", "Next    ") + " ", said, 9)
     out.append(screens.SENT_NOTHING)
+    if passed and r["lowered"]:
+        it = "it" if r["lowered"] == 1 else "them"
+        said = f"Strict passed, but {many(r['lowered'], 'orange sign')} would be red without the "
+        out += look.prose("", f"{said}words near {it}: read {it}.", 0)
     return "\n".join(out)
 
 
@@ -1009,5 +1015,5 @@ def audit(
         if not bad:
             failed += ", and no skill it compared changed since the saved file." if since else "."
     look = Look.for_stream(sys.stdout, no_color=no_color)
-    say(screen(look, _spell(r), write, failed))
+    say(screen(look, _spell(r), write, failed, strict and not bad))
     return 1 if bad else 0

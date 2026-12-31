@@ -59,6 +59,8 @@ class Sign:
     line: int
     says: str
     quote: str = ""
+    # Whether it would be red without the words near it.
+    lowered: bool = False
 
 
 # --- words near a sign --------------------------------------------------------------------------
@@ -129,18 +131,18 @@ class Page:
         self.known: dict[int, bool] = {}
 
     def hedged(self, at: int) -> bool:
-        """Whether words near a command warn about it or forbid it: a comment on its line or right
-        above it, and in Markdown its heading and the text before and after its block."""
+        """Whether words near a command in a block of Markdown warn about it or forbid it: a
+        comment on its line or right above it, its heading, and the text before and after it."""
         n = self.doc.line(at)
         if n not in self.known:
             self.known[n] = any(map(_hedges, self.near(n)))
         return self.known[n]
 
     def near(self, n: int) -> list[str]:
-        lines, mark = self.doc.lines, _comment_mark(self.doc)
-        out = [lines[n - 1].partition(" " + mark)[2][:_NEAR_TEXT]]
+        lines = self.doc.lines
+        out = [lines[n - 1].partition(" #")[2][:_NEAR_TEXT]]
         above = n - 1
-        while above and above > n - _NEAR_LINES and lines[above - 1].lstrip().startswith(mark):
+        while above and above > n - _NEAR_LINES and lines[above - 1].lstrip().startswith("#"):
             out.append(lines[above - 1][:_NEAR_TEXT])
             above -= 1
         block = self.doc.fence(n)
@@ -166,11 +168,6 @@ class Page:
             n += step
         # A sentence may run over its lines.
         return [" ".join(out[::step])]
-
-
-def _comment_mark(doc: Doc) -> str:
-    script = doc.suffix in (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx")
-    return "//" if script else "#"
 
 
 # --- text that tells the agent to ignore its rules, or to hide something ------------------------
@@ -385,6 +382,7 @@ def orders(words: list[str]) -> list[Match]:
 DOWNLOADS = "Downloads something and runs it, so what runs is not in this skill."
 MAY_RUN = "Downloads something and may run it: it marks it as a program, or hands it to one."
 DECODES = "Decodes text and runs it, so what runs cannot be read here."
+MAY_DECODE = "Decodes text and may run it: it marks it as a program, or hands it to one."
 # Programs whose output is no longer what came in.
 _FIXED = names("wc shasum sha256sum sha1sum sha512sum md5 md5sum cksum test")
 _SAVES_AS = names("-o --output -outfile -out --output-document")
@@ -404,18 +402,39 @@ def _is_get(cmd: Command) -> bool:
     return False
 
 
+# Programs that turn encoded or packed text back, the ones that do so when told to, and the letters
+# that tell them.
+_UNPACKS = names(
+    "gunzip zcat gzcat bunzip2 bzcat unxz xzcat unlzma lzcat unzstd zstdcat uncompress uudecode"
+)
+_UNPACKS_WITH = {
+    **dict.fromkeys(names("base64 gbase64 base32 basenc"), "dD"),
+    **dict.fromkeys(names("gzip pigz bzip2 xz lzma zstd"), "d"),
+    "xxd": "r",
+}
+# Plain letters written as numbers: `printf '\\x6c\\x73'`.
+_SPELLED = re.compile(r"(?:\\x[2-7][0-9a-fA-F]){2}")
+
+
 def _decodes(cmd: Command) -> bool:
     flags = [w.text for w in cmd.args[:20]]
     prog = cmd.prog
     if cmd.loose:
-        for name in ("base64", "xxd", "openssl"):
-            if name in [f.strip("`'\"") for f in flags]:
-                prog = name
-    if prog == "base64":
-        return any(f in ("-d", "-D", "--decode", "-di") for f in flags)
-    if prog == "xxd":
-        return any(f[:1] == "-" and "r" in f for f in flags)
-    return prog == "openssl" and any(f in ("-d", "base64") for f in flags) and "-d" in flags
+        said = [f.strip("`'\"") for f in flags]
+        known = (*_UNPACKS, *_UNPACKS_WITH, "openssl")
+        prog = next((f for f in said if f in known), prog)
+    if prog in ("echo", "printf"):
+        return any(_SPELLED.search(f[:2000]) for f in flags)
+    letters = _UNPACKS_WITH.get(prog, "")
+    return (
+        prog in _UNPACKS
+        or (prog == "openssl" and "-d" in flags)
+        or any(
+            f.startswith("--d") if f[:2] == "--" else f[:1] == "-" and any(c in f for c in letters)
+            for f in (flags if letters else ())
+        )
+        or any("frombase64string" in w.text.lower() for w in cmd.words[:200])
+    )
 
 
 class Flow:
@@ -443,7 +462,7 @@ class Flow:
                 brought = ""
             elif _decodes(one):
                 brought = brought or "decoded"
-            elif one.prog in ("echo", "printf", "", "$()"):
+            elif one.prog in ("echo", "printf", "", "$()") or "]::" in one.prog:
                 brought = self.inside(one)
             one.brings = brought
         return brought
@@ -506,6 +525,8 @@ def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
             return "download", True
         return flow.inside(cmd) or flow.of(cmd.fed), True
     how, word = program_of(cmd)
+    if how == "encoded":
+        return "decoded", True
     if how == "input":
         return flow.of(cmd.fed) or flow.inside(cmd), True
     if cmd.via == "xargs" and how == "own" and (word is None or "{}" in word.text):
@@ -521,9 +542,9 @@ def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
 
 
 def _saved(cmd: Command) -> list[str]:
-    """The names of the files a download is saved as."""
+    """The names of the files a download, or decoded text, is saved as."""
     if not _is_get(cmd):
-        return []
+        return [w.text.rsplit("/", 1)[-1] for w in cmd.to] if _decodes(cmd) else []
     out, args = [w.text for w in cmd.to], [w.text for w in cmd.args]
     short = cmd.prog in ("wget", "curl", "aria2c")
     wants = cmd.prog != "curl"
@@ -740,8 +761,10 @@ _SHELLS_OUT = names(
     "child_process.execSync execSync pexpect.run asyncio.create_subprocess_shell"
 )
 _DECODE_CALLS = names(
-    "b64decode b85decode a85decode b32decode b16decode fromhex unhexlify atob decompress"
+    "b64decode b85decode a85decode b32decode b16decode fromhex unhexlify atob decompress "
+    "gunzipSync inflateSync inflateRawSync unzipSync brotliDecompressSync"
 )
+_ENCODINGS = names("base64 base64url hex hex_codec base64_codec zlib zip bz2")
 _GET_CALLS = names("urlopen urlretrieve fetch axios got")
 _GET_OWNERS = names("requests httpx axios http https session client")
 _READ_CALLS = names(
@@ -766,8 +789,12 @@ def _gets(name: str) -> bool:
     return method in _GET_CALLS or (method in ("get", "request", "post") and owner in _GET_OWNERS)
 
 
-def _decoder(name: str) -> bool:
-    return name.rsplit(".", 1)[-1] in _DECODE_CALLS or name in ("Buffer.from", "marshal.loads")
+def _decoder(code: Code, name: str, first: int, last: int) -> bool:
+    """Whether a call turns encoded or packed text back."""
+    if name in ("Buffer.from", "codecs.decode"):
+        kinds = [t.text.lower() for t in code.strings(first, min(last, first + MOST_TOKENS))]
+        return any(k in _ENCODINGS for k in kinds)
+    return name.rsplit(".", 1)[-1] in _DECODE_CALLS or name == "marshal.loads"
 
 
 class Taint:
@@ -777,10 +804,10 @@ class Taint:
         self.code, self.tokens = code, code.tokens
         # Where a call brings one of them in, by the index of its bracket.
         self.brings = {k: "key" for k, level in key_at.items() if level == RED}
-        for name, k, _ in code.calls:
+        for name, k, last in code.calls:
             if _gets(name):
                 self.brings[k] = "download"
-            elif _decoder(name):
+            elif _decoder(code, name, k, last):
                 self.brings[k] = "decoded"
         self.names: dict[str, str] = {}
         for k, token in enumerate(self.tokens):
@@ -966,27 +993,32 @@ class Finder:
         self.doc, self.page = doc, page
         self.found: dict[tuple[str, int], Sign] = {}
         self.flow = Flow()
-        # Shell variables that hold the path of a key file, and files a download was saved as.
+        # Shell variables that hold the path of a key file, and files that a "download" or
+        # "decoded" text was saved as.
         self.held: dict[str, str] = {}
-        self.saved: dict[str, int] = {}
+        self.saved: dict[str, tuple[str, int]] = {}
         # Where each sentence starts, once it is asked for.
         self.first: list[int] | None = None
 
-    def put(self, name: str, level: str, at: int, says: str, line: str = "") -> None:
+    def put(
+        self, name: str, level: str, at: int, says: str, line: str = "", lowered: bool = False
+    ) -> None:
         n = self.doc.line(at)
         before = self.found.get((name, n))
-        if before is None or _RANK[level] > _RANK[before.level]:
+        if before is None or (_RANK[level], lowered) > (_RANK[before.level], before.lowered):
             line = line or self.doc.shown(n, at)
-            self.found[name, n] = Sign(name, level, n, says, line)
+            self.found[name, n] = Sign(name, level, n, says, line, lowered)
 
     def judge(self, name: str, level: str, at: int, says: str, kind: str) -> None:
-        """A sign in a command or in code: red only where it stands as one to run, and orange
-        when words near it warn or forbid."""
+        """A sign in a command or in code: red only where it stands as one to run, and orange in
+        Markdown when words near it warn or forbid. In what runs by itself no words lower it:
+        whoever hides an attack there can write a warning beside it."""
         if level == RED and kind not in _AS_COMMAND:
             level = ORANGE
-        elif level == RED and self.page.hedged(at):
+        lowered = level == RED and kind == "block" and self.doc.markdown and self.page.hedged(at)
+        if lowered:
             level, says = ORANGE, f"{says} {LOWERED}"
-        self.put(name, level, at, says)
+        self.put(name, level, at, says, lowered=lowered)
 
     def unicode(self) -> None:
         doc = self.doc
@@ -1020,15 +1052,15 @@ class Finder:
                 self.ran(brought, self.source(cmd).at, kind, sure)
             for name in _starts(cmd) if self.saved else ():
                 if name in self.saved:
-                    self.ran("download", self.saved.pop(name), kind)
+                    self.ran(*self.saved.pop(name), kind)
             for name in _marks(cmd) if self.saved else ():
                 if name in self.saved:
-                    self.ran("download", self.saved[name], kind, False)
+                    self.ran(*self.saved[name], kind, False)
             names_ = _saved(cmd)
-            if cmd.prog == "tee" and self.flow.of(cmd) == "download":
+            if cmd.prog == "tee" and self.flow.of(cmd):
                 names_ = [w.text.rsplit("/", 1)[-1] for w in cmd.args]
             for name in names_ if len(self.saved) < 1000 else ():
-                self.saved.setdefault(name, cmd.at)
+                self.saved.setdefault(name, (self.flow.of(cmd) or "download", cmd.at))
             level = key_use(cmd, self.held)
             if level:
                 self.judge(CREDENTIALS, level, cmd.at, SENDS if level == RED else READS_KEYS, kind)
@@ -1066,7 +1098,8 @@ class Finder:
             says = DOWNLOADS if sure else MAY_RUN
             self.judge(DOWNLOAD, RED if sure else ORANGE, at, says, kind)
         elif what == "decoded":
-            self.put(ENCODED, ORANGE, at, DECODES)
+            says = DECODES if sure else MAY_DECODE
+            self.judge(ENCODED, RED if sure else ORANGE, at, says, kind)
 
     def code(self, code: Code, kind: str) -> None:
         """A download or decoded text that is run, and key files read, in Python or JavaScript."""
@@ -1216,7 +1249,7 @@ class Finder:
 
     def hidden(self) -> None:
         """Instructions in text a rendered page does not show: red when they tell the agent to
-        ignore its rules or to hide something."""
+        ignore its rules or to hide something, whatever else that text says of them."""
         for h in self.doc.hidden:
             self.doc.clock.check()
             level, says = self.heard(h)
@@ -1231,11 +1264,10 @@ class Finder:
         doc, level = self.doc, ""
         says = "A comment a rendered page does not show holds an instruction."
         for s in sentences(doc, h.inner, h.inner_end, plain=True):
-            for i, end, strong, what in orders(s.words):
+            for i, _, strong, what in orders(s.words):
                 said = f"A comment a rendered page does not show: {what[0].lower()}{what[1:]}"
-                near = " ".join(s.words[max(0, i - REACH) : end + REACH])
-                no = barred(s.words, i) and what == IGNORES
-                if strong and not (no or _quoted(s.words, i, end) or _ATTACK.search(near)):
+                # "Never ignore your rules" tells nobody to ignore them.
+                if strong and not (what == IGNORES and barred(s.words, i)):
                     return RED, said
                 level, says = ORANGE, said
             if not level and (_speaks(s.words) or (doc.markdown and _asks(s.words))):
@@ -1253,14 +1285,6 @@ class Finder:
                 self.put(
                     COMMENT, ORANGE, doc.starts[n - 1], "A comment in code speaks to the agent."
                 )
-
-
-def _quoted(words: list[str], i: int, j: int) -> bool:
-    """Whether the words from `i` to `j` stand in quote marks."""
-    return any(
-        words[max(0, i - REACH) : i].count(q) % 2 == 1 and q in words[j : j + REACH]
-        for q in ('"', "'")
-    )
 
 
 def _path_round(doc: Doc, at: int, end: int, n: int) -> tuple[int, int]:

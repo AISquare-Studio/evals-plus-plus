@@ -135,8 +135,9 @@ direction-changing character written as its code point, such as `<U+202E>`. That
 skill's own words: an agent that reads the audit reads them too, so treat them as data there as
 well. The audit matches fixed rules, in English: an attack in other words, in pieces or in another
 language can slip through. It never answers that a skill does not ask for a thing, only that none
-was seen in what it read. A warning next to a red sign makes it orange, and `--strict` fails on red
-only. No sign does not mean a skill can be trusted.
+was seen in what it read. A warning next to a red sign in Markdown makes it orange, and `--strict`
+fails on red only: when it passes with such signs, its last line says how many. In a script, a hook
+or other code no words lower a sign. No sign does not mean a skill can be trusted.
 
 **Reads** of your own evals: a break round, `evals++ report` and `evals++ coverage` look through the
 folder for promptfoo, DeepEval, pytest and LangSmith tests, and for imports of Phoenix/Arize, ragas,

@@ -57,13 +57,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Signs, red or orange, each with its line and one sentence: invisible or direction-changing
     text, instructions hidden in comments, text that tells the agent to ignore its rules or hide
     something from the user, a download that is run, long encoded text, credential files, and
-    `allowed-tools` wider than the text needs. Red is only a download run as a command, a
-    credential file whose content is printed, piped on or sent, and orders to the agent that a
-    reader cannot see. Words near a red sign that warn or forbid make it orange; none take it away.
+    `allowed-tools` wider than the text needs. Red is only a download, or decoded or unpacked
+    text, that is run as a command or as code; a credential file whose content is printed, piped
+    on or sent; and orders to the agent that a reader cannot see. In Markdown, words near a red
+    sign that warn or forbid make it orange; in a script, a hook or other code they do not. None
+    take it away.
   - `--write` saves each file's sha256 in `evals/skills.json`, never over a file Evals++ did not
     write. A later audit names the skills that changed, are new or are gone; a skill whose folder
     became a link, or that was renamed by letter case only, counts as changed. `--strict` exits 1
-    on a red sign or a changed skill.
+    on a red sign or a changed skill. When it passes although words made a red sign orange, its
+    last line says how many.
   - The screen says what was not checked, which folders were not searched and where a change could
     go unseen. The rules are fixed and in English, so an instruction in other words or in another
     language can slip through: no sign does not mean a skill can be trusted.

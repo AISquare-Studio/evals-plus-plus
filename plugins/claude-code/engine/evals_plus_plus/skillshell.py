@@ -568,9 +568,14 @@ def _is_path(text: str) -> bool:
     return "/" in text or "." in text.strip(".,") or text.startswith("$")
 
 
+# Long options, and PowerShell's, that take the next word as their value.
+_TAKES_VALUE = names("rcfile init-file executionpolicy ep require windowstyle w")
+
+
 def program_of(cmd: Command) -> tuple[str, Word | None]:
     """Where an interpreter's program comes from: ("own", its text) with -c or -e, ("file", its
-    path), or ("input", None) when it runs what it is sent."""
+    path), ("encoded", its base64) for PowerShell, or ("input", None) when it runs what it is
+    sent."""
     prog, args, i = cmd.prog, cmd.args, 0
     if prog in ("iex", "invoke-expression", "eval"):
         return ("own", args[0]) if args else ("input", None)
@@ -583,9 +588,11 @@ def program_of(cmd: Command) -> tuple[str, Word | None]:
             return "input", None
         if text[:2] == "--" or (prog in ("pwsh", "powershell") and text[:1] == "-"):
             name = text.lstrip("-").lower()
-            if name in ("eval", "print", "command", "c", "encodedcommand", "enc"):
+            if text[:2] != "--" and (name == "ec" or (name and "encodedcommand".startswith(name))):
+                return "encoded", args[i + 1] if i + 1 < len(args) else None
+            if name in ("eval", "print", "command", "c"):
                 return "own", args[i + 1] if i + 1 < len(args) else None
-            i += 2 if name in ("rcfile", "init-file", "executionpolicy", "require") else 1
+            i += 2 if name in _TAKES_VALUE else 1
             continue
         if text[:1] in ("-", "+") and len(text) > 1:
             flags = text[1:]

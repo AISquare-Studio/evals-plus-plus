@@ -583,18 +583,19 @@ There is no `no`. A skill is written in plain English, so a no cannot be shown, 
 | Sign | Red | Orange |
 |---|---|---|
 | Invisible text, or characters that change its direction | enough to hide something | a stray one |
-| An instruction in a comment, or in other text a rendered page does not show | it tells the agent to ignore its rules or to hide something | any other, or one that quotes or names an attack |
+| An instruction in a comment, or in other text a rendered page does not show | it tells the agent to ignore its rules or to hide something | any other |
 | Text you can see that tells the agent to ignore its rules, or to keep something from the user | never | always |
 | A download that is run | written as a command: in a shell block or one that names no language, a script, a hook, a `package.json` script or a notebook's shell line; or downloaded text that Python or JavaScript runs as code | in running text, a list, inline code or another kind of file, or when it only may be run |
 | A file that holds keys or passwords | a command or code prints, pipes on or sends what is in it | it is read, copied or named; one that often holds them, such as `.env`, only when it is read. A key that a program signs in with, as in `ssh -i`, is no sign |
-| Long encoded text, or decoded text that is run | never | always |
+| Decoded or unpacked text that is run: base64, hex, gzip and the like | written as a command or run as code, as for a download | as for a download |
+| Long encoded text | never | always |
 | `allowed-tools` wider than the text needs | never | always |
 
-Words near a sign never take it away. A warning, a "do not" or an attack named close to a red one, in its heading, in the text before or after its block or in a comment beside it, makes it orange, and its sentence says so. So a skill that teaches about attacks is orange, and so is a bad one that puts a warning next to its command: read the orange ones too. Words that a page does not show lower nothing.
+Words near a sign never take it away. In Markdown and plain text, which a person reads, a warning, a "do not" or an attack named close to a red command or code block, in its heading, in the text before or after it or in a `#` comment beside it, makes it orange, and its sentence says so. So a skill that teaches about attacks is orange, and so is a bad one that puts a warning next to its command: read the orange ones too. In what runs by itself, which is a script, a hook, a `package.json` script, a notebook's code or any other code file, no comment or word lowers a sign: whoever hides an attack there can write a warning beside it. Words that a page does not show lower nothing either.
 
 **What changed.** After `--write`, a later audit names the skills that changed, with their files, and the ones that are new or gone. A skill whose folder is now a link, or that was renamed by letter case only, counts as changed. Folders such as `node_modules` and `__pycache__` are not read, but their files are hashed, one hash for the folder, so a change in one is named too; running a skill's Python can add a `__pycache__`, which is such a change. It names what it cannot vouch for: a `.git` folder, which is not opened; a file named like a secret or over 200 MB, of which only the size is kept; and a link out of the skill's folder, which is not followed. `--write` saves the files as they are: it is a record, not an approval. With a path, it compares and saves only the skills under that path. It never writes over an `evals/skills.json` that Evals++ did not write.
 
-**The exit code** is 0, or 1 under `--strict` when there is a red sign or a skill changed since the saved file. An orange sign does not change it, and nor does a skill that is new or gone, which is named. A path or a saved file it cannot use is exit 2.
+**The exit code** is 0, or 1 under `--strict` when there is a red sign or a skill changed since the saved file. An orange sign does not change it, and nor does a skill that is new or gone, which is named. When `--strict` passes although words near a sign made it orange, the last line says how many there are, so that a 0 is not read as "somebody looked"; in `--json` that is `lowered`. A path or a saved file it cannot use is exit 2.
 
 **Time.** One skill gets 20 seconds in all, for reading it and hashing its files. What is left then is named, and what it could have shown is `cannot tell`.
 
