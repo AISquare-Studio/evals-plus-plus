@@ -52,6 +52,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     go unseen. The rules are fixed and in English, so an instruction in other words or in another
     language can slip through: no sign does not mean a skill can be trusted.
 
+### Fixed
+
+- The layout tests open their page in Chrome with its encoding named. Chrome had to guess it, and
+  when it guessed wrong, arrows and dots became three letters each and the tests failed on a
+  correct report. The CI test job may now take 20 minutes, not 10: on macOS the suite had reached
+  the limit and was cut off with no test failing.
+
 ## [0.3.0]
 
 ### Changed

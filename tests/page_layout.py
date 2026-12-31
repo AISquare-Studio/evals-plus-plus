@@ -113,21 +113,29 @@ addEventListener('load', () => {
 """
 
 
-def measure(pages: dict[str, tuple[str, int]], chrome_path: str) -> dict[str, dict]:
-    """Each page (id: (html, frame width)) measured; returns id: what was found."""
+def write_host(path: str, pages: dict[str, tuple[str, int]], script: str) -> None:
+    """The page Chrome opens: each page (id: (html, frame width)) in its own frame, and the script.
+    It names its encoding first: a file has no header to say it, and a wrong guess by Chrome turns
+    each mark such as an arrow into three letters, which then wrap and spill."""
     frames = "".join(
         f'<iframe id="{key}" style="width:{w}px;height:900px;border:0;display:block" '
         f'srcdoc="{html.escape(page, quote=True)}"></iframe>'
         for key, (page, w) in pages.items()
     )
     host = (
-        f'<!doctype html><html><body style="margin:0"><pre id="found"></pre>{frames}'
-        f"<script>{_JS}</script></body></html>"
+        '<!doctype html><html><head><meta charset="utf-8"></head>'
+        f'<body style="margin:0"><pre id="found"></pre>{frames}'
+        f"<script>{script}</script></body></html>"
     )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(host)
+
+
+def measure(pages: dict[str, tuple[str, int]], chrome_path: str) -> dict[str, dict]:
+    """Each page (id: (html, frame width)) measured; returns id: what was found."""
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "host.html")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(host)
+        write_host(path, pages, _JS)
         done = subprocess.run(
             [
                 chrome_path,
