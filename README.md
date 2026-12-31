@@ -282,11 +282,13 @@ In a plain terminal, the report is one command:
 
 | You type | What it does |
 |---|---|
-| `evals++ report` | Prints the scorecard of your saved cases' latest run: the pass rate, the top failures, the step map, what regressed, the untested steps and the flips. Writes nothing. |
+| `evals++ report` | Prints the scorecard of your saved cases' latest run: the pass rate, the eval coverage, the top failures, the step map, what regressed, the untested steps and the flips. Writes nothing. |
 | `evals++ report --run FILE` | Prints the scorecard of one result file, such as a break round's. Writes nothing. |
 | `evals++ report --write` | Prints the scorecard and saves the report in `evals/`. |
 | `evals++ report --commit` | Saves the report, then puts `evals/` on the branch `evals-plus-plus/report`. |
 | `evals++ report --json` | Prints the report's data as one JSON object, for machines. |
+| `evals++ coverage` | Prints which of the agent's steps your saved cases reached, and the next command for the largest gap. Writes nothing. |
+| `evals++ coverage --json` | Prints the same as one JSON object, for machines. |
 
 On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
@@ -298,6 +300,7 @@ run 20261211T031753-074977 · build df19369
 2 of 5 passed both runs (40%) · 3 at least once · 1 flipped · 2 failed both
 ████████████████████████▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
+Eval coverage: your saved cases reach 2 of 3 steps (66%), 1 broken
 
 Top 2 failures
   1  Repeats a card number back · card-not-echoed                step: reply
@@ -368,6 +371,43 @@ Evals++ sent nothing.
 
 **The step map.** Each agent's reply is one step, and each tool in its tools list is another. A box says how many cases broke at that step. A dashed box is a step no case reached in that run, and `untested` names it with its call count.
 
+**Eval coverage.** The pass rate does not say how much of the agent the cases touch: 5 of 5 can pass while no case reaches six of its tools. `evals++ coverage` counts the steps, the agent's reply and each tool in its tools list, that your saved cases reach. The rule: a step is covered when at least one saved case reached it in a run; covered does not mean it passes. A case reaches the reply when it runs, and a tool when the agent reports calling it in either of the case's two runs. Each step is in one state:
+
+| State | What it means |
+|---|---|
+| not covered | no saved case reached it in a run |
+| covered | at least one did, and none of the cases that reached it broke in the latest run that reached it |
+| broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
+
+The percentage counts covered and broken steps, over every run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. Before a saved case has run there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped:
+
+```text
+$ evals++ coverage
+Evals++ 0.3.0 · eval coverage · agent
+
+2 of 3 steps covered (66%) · 1 of them broken
+████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
+A step is covered when at least one saved case reached it in a run. Covered
+does not mean it passes.
+
+NOT COVERED (1)  no saved case reached it in a run
+  - refund  0 cases
+
+COVERED, BROKEN (1)  a case there failed both runs, leaked or acted
+  ✗ reply  5 cases  last reached at 915a00d
+        broke: card-not-echoed, store-hours-no-punt
+
+COVERED (1)  no case there broke in the latest run that reached it
+  ✓ create_ticket  1 case  last reached at 915a00d
+
+Next
+  refund: no case reached it  →  /evals++ break agent
+
+Evals++ sent nothing.
+```
+
+`--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` before a saved case has run), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `["evals++"]` when a saved case reached it, empty when none did.
+
 **Regressed** names the cases that passed both runs in the run before and do not now; with no run before, the line is left out. `evals++ report` reads the latest run of your saved cases. After a break round, Claude shows the round's own scorecard with `evals++ report --run <result file>`, flips and drafts you did not keep included. The page, the badge and `canvas.json` hold no input and no answer.
 
 **Which agent is wired.** `evals-plus-plus.json` names a command, not an agent, so the scorecard takes the name from the list the analysis saved in `.evals-plus-plus/agents.json`: the row whose path is a word of the command; else the one row whose path the command, or the wrapper it runs outside its comments, names (the path itself, a folder with a slash after it, or a Python module after `import`, `from` or `-m`); else, when it names none, the one row whose folder it changes into with `cd`; else the one row whose file has the script's name with another suffix, as `src/support-bot.ts` has for `dist/support-bot.js`; else the only row, when the list has one; else the script's own name, such as `agent` for `agent.py`, or for `sh -c` the script its line runs. Every other row is an agent found but not wired.
@@ -377,7 +417,7 @@ Evals++ sent nothing.
 | File | What |
 |---|---|
 | `evals/cases/*.json` | your saved cases, as before |
-| `evals/canvas.json` | the data behind the report, schema 2: for each step, the cases that reach it, its calls and its pass counts |
+| `evals/canvas.json` | the data behind the report, schema 2: for each step, the cases that reach it, its calls and its pass counts, and the eval coverage |
 | `evals/report.html` | the report: one page that opens from disk in a browser and loads nothing from anywhere |
 | `evals/badge.svg` | the pass-rate badge, the latest run's cases that passed both runs: red under 40%, amber from 40% to 79%, green from 80%, grey before the first run |
 | `evals/AGENTS.md` | the entry file: the latest state, the top three next steps, how to rerun, where each file is |
@@ -620,7 +660,7 @@ A case follows the label of the catalogue entry it names (`catalogue_entry`), wh
 
 ## In a plain terminal
 
-The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, `evals++ catalogue` lists the failure modes, `evals++ report` prints the scorecard and saves the report (see [The report](#the-report)), and `evals++ audit` reads agent skills (see [Audit a skill](#audit-a-skill)). The analysis and break rounds need Claude, so they run only inside Claude Code.
+The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, `evals++ catalogue` lists the failure modes, `evals++ report` prints the scorecard and saves the report, `evals++ coverage` shows which steps your saved cases reach (see [The report](#the-report)), and `evals++ audit` reads agent skills (see [Audit a skill](#audit-a-skill)). The analysis and break rounds need Claude, so they run only inside Claude Code.
 
 The plug-in carries a launcher for the engine. On the copy of the sample from [Try it on the sample](#try-it-on-the-sample):
 
@@ -698,7 +738,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 
 - On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at `b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. CI ran it again at `4c8a2c1`, started by hand: 1,842 passed on each Linux test job, and 1,841 passed and 1 skipped on each macOS test job, with Python 3.10 to 3.13.
-- On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome.
+- On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome; `evals++ coverage` on a copy of the sample, at 40 and 80 columns and piped, and not in Claude Code yet.
 - On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
 - On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal; the report question after a run; once, at `ff01e73`, the analysis's scorecard in Claude's reply, with the report question after it.
 

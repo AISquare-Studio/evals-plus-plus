@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import save, screens
+from evals_plus_plus import coverage, save, screens
 from evals_plus_plus.engine import (
     REPEATS,
     Refused,
@@ -88,12 +88,21 @@ def _owned(case: dict) -> bool:
 
 
 class _Run:
-    """One result file, cut down to what the canvas reads: each current case's verdict and the
-    tools each case reported calling."""
+    """One result file, cut down to what the canvas reads: each current case's verdict, the
+    tools each case reported calling, the cases that ran at all and the ones that broke."""
 
-    def __init__(self, run_id: str, build: str | None, verdicts: dict, called: dict, counts: dict):
+    def __init__(
+        self,
+        run_id: str,
+        build: str | None,
+        verdicts: dict,
+        called: dict,
+        counts: dict,
+        ran: set[str],
+        broke: set[str],
+    ):
         self.run_id, self.build, self.verdicts, self.called = run_id, build, verdicts, called
-        self.counts = counts
+        self.counts, self.ran, self.broke = counts, ran, broke
 
     def calls(self, tool: str, keys: list[str]) -> int:
         """How many calls to `tool` the cases in `keys` reported in this run, both repeats."""
@@ -102,8 +111,10 @@ class _Run:
 
 def _read_run(path: Path, keys: set[str]) -> _Run | None:
     """A result file's verdicts for the cases in `keys`, from its rows: PASS when both repeats
-    passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has none. None
-    when the file is not a result file."""
+    passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has none. A case
+    broke when it failed both, when the run says one run was enough (a leak or an act), or when
+    the round stopped at it, since a tool may have acted for real there. None when the file is
+    not a result file."""
     try:
         data = _strict(path.read_bytes())
     except (OSError, ValueError):
@@ -119,7 +130,7 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
     counts: dict[str, dict[str, int]] = {}
     for row in rows:
         key = row.get("case_key") if isinstance(row, dict) else None
-        if key not in keys:
+        if not isinstance(key, str) or key not in keys:
             continue
         repeat, ok = row.get("repeat"), row.get("passed")
         if isinstance(repeat, int) and not isinstance(repeat, bool) and isinstance(ok, bool):
@@ -136,7 +147,14 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
         if all(r in by_repeat for r in range(REPEATS)):
             both = [by_repeat[r] for r in range(REPEATS)]
             verdicts[key] = "PASS" if all(both) else "FAIL" if not any(both) else "FLIP"
-    return _Run(run_id, build, verdicts, called, counts)
+    ran = passed.keys() | called.keys()
+    once = data.get("broke_in_one_run")
+    broke = {k for k in once if isinstance(k, str)} if isinstance(once, list) else set()
+    broke |= {k for k, verdict in verdicts.items() if verdict == "FAIL"}
+    if data.get("stopped") and isinstance(rows[-1] if rows else None, dict):
+        last = rows[-1].get("case_key")
+        broke |= {last} if isinstance(last, str) else set()
+    return _Run(run_id, build, verdicts, called, counts, ran, broke & ran)
 
 
 def _read_runs(folder: Path, keys: set[str]) -> tuple[list[_Run], int]:
@@ -529,6 +547,7 @@ def build_canvas(folder: Path, generated_at: str, build: str | None) -> dict:
         "repo": folder.resolve().name,
         "build": build,
         "pass_rate": pass_rate(wired["latest_run"]),
+        "coverage": coverage.measure(name, list(agent_cfg["tools"]), runs),
         "agents": agents,
         "next": _next_items(agents, needs),
         "runs_read": runs_read,
