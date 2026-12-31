@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from evals_plus_plus import report, scorecard, sharecard
-from evals_plus_plus.engine import REPEATS, _strict
+from evals_plus_plus.engine import REPEATS, _strict, id_order
 from evals_plus_plus.fix import NO_TEST, _not_evidence, broken
 from evals_plus_plus.report import _e, _id, _text
 
@@ -117,8 +117,8 @@ def latest_fix(folder: Path, run_id: object) -> dict | None:
             continue
         fid = data.get("fix_id") if isinstance(data, dict) else None
         ok = isinstance(fid, str) and isinstance(data.get("saved"), list)
-        if ok and fid[:15] >= run_id[:15]:
-            found.append((fid, path.name, data))
+        if ok and id_order(fid)[:15] >= id_order(run_id)[:15]:
+            found.append((id_order(fid), path.name, data))
     return max(found, key=lambda t: (t[0], t[1]))[2] if found else None
 
 

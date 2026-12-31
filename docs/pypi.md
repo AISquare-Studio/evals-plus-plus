@@ -61,6 +61,14 @@ no model.
   is exit 2, before any call. `--max-calls N` refuses a run that needs more than N calls: exit 2,
   before any call, with the number it needs. Not run as a CI gate yet: see
   [Use it as a gate](https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate).
+- `evals++ run --changed` leaves out the cases that did not break in their last run when git shows no
+  agent file changed since then. New, edited and broken cases run, and every case does when an agent
+  file changed or it cannot tell: "unchanged" is said only when git shows it, and a command it does
+  not read, as a shell line with a `$` in it, reads "cannot tell". Such a run is marked partial. It sees only what git sees: not
+  `.env`, an environment variable or the model itself.
+- `evals++ changed --base REF` lists the agent files that differ from a commit and exits 0; `--json`
+  gives `changed` as `true`, `false` or, when it cannot tell, `null`. See
+  [Run only when the agent changed](https://github.com/AISquare-Studio/evals-plus-plus#run-only-when-the-agent-changed).
 - `evals++ catalogue` lists the 37 failure modes of the failure library; `--json` prints them whole.
 - It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode
   labelled `leaks`, such as the card entry), or acted in one run (a call to a tool that changes

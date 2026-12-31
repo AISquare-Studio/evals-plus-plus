@@ -15,7 +15,16 @@ from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run,
 from evals_plus_plus.look import Look
 
 FLAGS = {
-    "run": {"--cases", "--json", "--no-color", "--exit-zero", "--base", "--max-calls"},
+    "run": {
+        "--cases",
+        "--json",
+        "--no-color",
+        "--exit-zero",
+        "--base",
+        "--max-calls",
+        "--changed",
+    },
+    "changed": {"--base", "--json", "--no-color"},
     "catalogue": {"--json", "--no-color"},
     "report": {"--json", "--no-color", "--write", "--commit", "--run"},
     "coverage": {"--json", "--no-color", "--results"},
@@ -155,7 +164,7 @@ def _main() -> int:
     if command not in FLAGS:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
-    write = commit = False
+    write = commit = only_changed = False
     run_file = None
     results: list[str] = []
     base, max_calls = None, None
@@ -179,6 +188,13 @@ def _main() -> int:
             if not rest or rest[0].startswith("--"):
                 return _refuse("--run needs a result file after it.", no_color)
             run_file = rest.pop(0)
+        elif flag == "--changed":
+            only_changed = True
+        elif flag == "--base" and command == "changed":
+            if not rest or not rest[0] or rest[0].startswith("-"):
+                said = "--base needs a commit after it: a branch, a tag or a sha."
+                return _refuse(said, no_color)
+            base = rest.pop(0)
         elif flag == "--results":
             if not rest or not rest[0] or rest[0].startswith("--"):
                 return _refuse("--results needs an exported file after it.", no_color)
@@ -207,7 +223,19 @@ def _main() -> int:
             said = "evals++ report --run goes alone: it only prints. Nothing ran."
             return save.refuse(said, no_color)
         return report(as_json, no_color, write, commit, run_file)
-    return run(case_dir, as_json, no_color, exit_zero, base, max_calls)
+    if command == "changed":
+        if base is None:
+            return _refuse("evals++ changed needs --base and a commit to compare with.", no_color)
+        from evals_plus_plus import changed
+
+        return changed.command(base, as_json, no_color)
+    if only_changed and base is not None:
+        said = (
+            "--changed and --base do not go together: --changed can leave cases out, and the "
+            "gate compares every case with the base."
+        )
+        return _refuse(said, no_color)
+    return run(case_dir, as_json, no_color, exit_zero, base, max_calls, only_changed)
 
 
 # `evals++ fix` takes one step at a time: the skill runs them in this order, around its questions.

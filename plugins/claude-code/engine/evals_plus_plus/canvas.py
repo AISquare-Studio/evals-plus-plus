@@ -27,6 +27,7 @@ from evals_plus_plus.engine import (
     Stop,
     _halt,
     _strict,
+    id_order,
     load_agent,
     load_cases,
     say,
@@ -114,13 +115,14 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
     passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has none. A case
     broke when it failed both, when the run says one run was enough (a leak or an act), or when
     the round stopped at it, since a tool may have acted for real there. None when the file is
-    not a result file."""
+    not a result file, or is a partial run's (`evals++ run --changed`): its counts would read as
+    the whole agent's."""
     try:
         data = _strict(path.read_bytes())
     except (OSError, ValueError):
         return None
     rows = data.get("results") if isinstance(data, dict) else None
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or data.get("partial") not in (None, False):
         return None
     run_id = data.get("run_id")
     run_id = run_id if isinstance(run_id, str) and run_id else path.stem
@@ -164,7 +166,7 @@ def _read_runs(folder: Path, keys: set[str]) -> tuple[list[_Run], int]:
     for path in sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []:
         run = _read_run(path, keys)
         if run is not None:
-            found.append((run.run_id, path.name, run))
+            found.append((id_order(run.run_id), path.name, run))
     found.sort(key=lambda t: (t[0], t[1]), reverse=True)
     return [run for _, _, run in found], len(found)
 
