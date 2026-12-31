@@ -76,12 +76,14 @@ def _is_ours(path: Path) -> bool:
 
 
 def theirs(evals: Path) -> list[str]:
-    """The names in OURS that are in `evals` and that Evals++ did not write: a link, or a file
-    without its mark. A folder in their place is left for the write to refuse."""
+    """The names in OURS that are in `evals` and that Evals++ did not write: a link, a pipe, or a
+    file without its mark. A folder in their place is left for the write to refuse."""
     found = []
     for name in OURS:
         path = evals / name
-        if path.is_symlink() or (path.is_file() and not _is_ours(path)):
+        if path.is_symlink() or (
+            path.exists() and not path.is_dir() and not (path.is_file() and _is_ours(path))
+        ):
             found.append(name)
     return found
 

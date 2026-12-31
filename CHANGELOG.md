@@ -17,7 +17,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Evals++ never edits. A save now also stops at an `evals/coverage.svg` that Evals++ did not write.
   `canvas.json`'s `coverage` block gains `fingerprint`, `out_of_date`, `out_of_date_why` and
   `badge`. The fingerprint is a sha256 of the agent files, so a squash merge, a rebase or a shallow
-  clone does not make the figure read out of date.
+  clone does not make the figure read out of date. `evals++ coverage` and the scorecard say `Out of
+  date` and why, too. A pipe in `evals/` under the name of a report file is left alone and never
+  waited on.
 - `evals++ coverage` says to run every case when only a partial run, made by `run --changed`,
   reached a step that is not covered. It said to draft a new case, which would not have helped.
 - **`evals++ run --changed` runs only what can matter.** When git shows that no agent file changed

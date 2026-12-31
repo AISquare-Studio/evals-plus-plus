@@ -39,6 +39,8 @@ NOT_TESTED, MEASURED = "not tested yet", "measured"
 NOT_COVERED, COVERED, BROKEN = "not covered", "covered", "broken"
 # What the coverage badge says: the percentage, or how many of the steps.
 PERCENT, COUNT = "percent", "count"
+# What the badge, the page and the screens call a figure whose agent has changed since.
+OUT_OF_DATE = "out of date"
 # The width of the screen: as the scorecard's, 80 columns piped less Claude Code's gutter.
 PIPED_WIDTH, MAX_WIDTH = 78, 120
 # The tools of an exported file that are not on the agent's list, named on the screen.
@@ -158,10 +160,11 @@ def saved_age(folder: Path, block: object) -> tuple[bool, str]:
     The block may come from anyone: a wrong type is a reason, not an error, no text in it is
     repeated but the reasons written here, and nothing in it is given to git. A figure stays out
     of date once it was saved so. A saved case it counts that is gone makes it so too; a new or an
-    edited one does not, as coverage counts a case's results by its name."""
+    edited one does not, as coverage counts a case's results by its name. So does a step only the
+    repo's own tests reach, once none of them names it."""
     from evals_plus_plus import changed
     from evals_plus_plus.caseline import one_line
-    from evals_plus_plus.engine import Stop
+    from evals_plus_plus.engine import Stop, load_agent
 
     if not isinstance(block, dict):
         return True, _NOT_SAID
@@ -179,30 +182,49 @@ def saved_age(folder: Path, block: object) -> tuple[bool, str]:
         return True, _NOT_SAID
     if not re.fullmatch("[0-9a-f]{64}", files) or not isinstance(steps, list):
         return True, _NOT_SAID
-    names = [s.get("case_names") if isinstance(s, dict) else None for s in steps]
-    if not all(isinstance(n, list) and all(isinstance(k, str) for k in n) for n in names):
+    if not all(isinstance(s, dict) and isinstance(s.get("name"), str) for s in steps):
         return True, _NOT_SAID
-    gone = {key for n in names for key in n}
+    if not all(_all_text(s.get("case_names")) and _all_text(s.get("sources")) for s in steps):
+        return True, _NOT_SAID
+    gone = {key for s in steps for key in s["case_names"]}
+    theirs = {s["name"] for s in steps if TESTS in s["sources"] and SOURCE not in s["sources"]}
+    config = folder / changed.CONFIG
     try:
         gone -= {path.stem for path in (folder / "evals" / "cases").glob("*.json")}
         if gone:
             verb = "is" if len(gone) == 1 else "are"
             return True, f"{screens._many(len(gone), 'saved case')} it counts {verb} gone"
+        if not config.is_file():  # A pipe would never answer.
+            return True, f"{changed.CONFIG} cannot be read"
         now, why = changed.fingerprint(folder)
+        if theirs and now == files:
+            theirs -= own_evals(folder, load_agent(config, program=False))["your_tests"].keys()
     except Stop:
         return True, f"{changed.CONFIG} cannot be read"
     except (OSError, ValueError, RecursionError) as e:
         return True, f"the agent files cannot be looked at ({type(e).__name__})"
     if not now:
         return True, one_line(f"it cannot be told whether the agent changed: {why}")
-    return (False, "") if now == files else (True, f"the agent files {_CHANGED}")
+    if now != files:
+        return True, f"the agent files {_CHANGED}"
+    if theirs:
+        lost, verb = screens._many(len(theirs), "step"), "is" if len(theirs) == 1 else "are"
+        return True, f"{lost} it counts {verb} no longer named in {TESTS}"
+    return False, ""
+
+
+def _all_text(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
 def badge_choice(folder: Path) -> str:
     """What the last saved report's badge says, so the choice holds for the next one: it is kept
-    in evals/canvas.json. The percentage when there is none."""
+    in evals/canvas.json. The percentage when there is none, or only a link or a pipe."""
+    path = folder / "evals" / "canvas.json"
+    if path.is_symlink() or not path.is_file():
+        return PERCENT
     try:
-        said = json.loads((folder / "evals" / "canvas.json").read_text(encoding="utf-8"))
+        said = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return PERCENT
     ours = isinstance(said, dict) and said.get("tool") == "evals-plus-plus"
@@ -328,6 +350,13 @@ def line(look: Look, block: dict) -> str:
             forms = [f"{share}, {theirs} by your own tests only{tail}", *forms[1:]]
     said = next((f for f in forms if cells(head + f) <= look.width), forms[-1])
     return head + said
+
+
+def age_lines(look: Look, block: dict) -> list[str]:
+    """What a screen says under the figure when it is out of date, in the page's words."""
+    if not block["out_of_date"]:
+        return []
+    return look.prose("", f"{OUT_OF_DATE.capitalize()}: {block['out_of_date_why']}.", 0)
 
 
 def _theirs(look: Look, step: dict, own: dict) -> str:
@@ -469,6 +498,7 @@ def draw(
         full = block["covered"] * room // block["steps"]
         bar = look.paint("ok", look.g("fill") * full) + look.g("track") * (room - full)
         out += [look.paint("strong", part) for part in screens._pack(look, figure)] + [bar]
+        out += age_lines(look, block)
     out += look.prose("", RULE, 0)
     if any(set(s["sources"]) - {SOURCE} for s in block["by_step"]):
         out += look.prose("", OWN_RULE, 0)

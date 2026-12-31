@@ -115,8 +115,8 @@ names no file and shows none, but someone who has the very same files can tell t
 same. Evals++ knows its own files by a comment line
 in `report.html`, `badge.svg`, `coverage.svg` and `AGENTS.md`, and by `"tool": "evals-plus-plus"` in
 `canvas.json`. When `canvas.json`,
-`report.html`, `badge.svg` or `coverage.svg` is there and is not Evals++'s, a link included, none
-of the five is written: one line names it, and the command exits 2. Each is written beside the old one and then
+`report.html`, `badge.svg` or `coverage.svg` is there and is not Evals++'s, a link or a pipe
+included, none of the five is written: one line names it, and the command exits 2. Each is written beside the old one and then
 swapped in, so a write never goes through a link. `--commit` also adds one commit to the local
 branch `evals-plus-plus/report`.
 

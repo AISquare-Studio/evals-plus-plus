@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -31,7 +33,8 @@ from evals_plus_plus.report import (
     html_report,
 )
 from test_canvas import RUN_1, WHEN, F, P, make_folder, write_run
-from test_changed import _own_git, commit, git  # noqa: F401
+from test_changed import _own_git, commit, git, put  # noqa: F401
+from test_coverage import THEIR_TEST
 from test_engine import run_cli
 
 GREY, RED = "#6e7781", badge_colour(0)[1]
@@ -278,6 +281,15 @@ print(json.dumps({"output": "ok", "tool_calls": calls}))
 """
 
 
+def pipe(place: Path, linked: bool) -> None:
+    """A pipe at `place`, or a link there to one."""
+    if linked:
+        os.mkfifo(place.parent / "a-pipe")
+        place.symlink_to("a-pipe")
+    else:
+        os.mkfifo(place)
+
+
 def case(said: str) -> dict:
     return {"input": said, "checks": [{"type": "contains", "value": "ok"}]}
 
@@ -336,6 +348,74 @@ def test_a_step_last_reached_before_the_agent_changed_makes_the_figure_out_of_da
     assert saved(monkeypatch, capsys) == "100% · out of date"
 
 
+@pytest.mark.parametrize("breaks", [False, True])
+def test_the_screens_say_out_of_date_and_why_in_the_badges_words(repo, monkeypatch, capsys, breaks):
+    if breaks:
+        saved_case = {**case("hello"), "checks": [{"type": "contains", "value": "never said"}]}
+        (repo / "evals" / "cases" / "a.json").write_text(json.dumps(saved_case))
+        commit(repo)
+
+    def said(*args: str) -> str:
+        assert run_cli(monkeypatch, *args) == 0
+        return " ".join(capsys.readouterr().out.split())
+
+    broke, why = " · 1 broke" * breaks, "1 agent file changed since the runs behind it"
+    for args in (("coverage",), ("report",)):
+        assert "ut of date" not in said(*args), "nothing has run"
+    assert run_cli(monkeypatch, "run") == (1 if breaks else 0)
+    assert saved(monkeypatch, capsys) == f"50%{broke}"
+    for args in (("coverage",), ("report",)):
+        assert "ut of date" not in said(*args)
+    (repo / "agent.py").write_text(AGENT + "# a new line\n")
+    # The badge has room for one of the two; the screens, as the page, say both.
+    assert saved(monkeypatch, capsys) == f"50%{broke or ' · out of date'}"
+    for args in (("coverage",), ("report",)):
+        text = said(*args)
+        assert f"Out of date: {why}." in text
+        assert ("broken" in text.lower()) is breaks
+    assert json.loads(said("coverage", "--json"))["coverage"]["out_of_date_why"] == why
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no pipes here")
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize("name", ["canvas.json", "coverage.svg"])
+def test_a_pipe_in_evals_is_never_waited_on(repo, monkeypatch, capsys, name, linked):
+    assert run_cli(monkeypatch, "run") == 0
+    assert saved(monkeypatch, capsys, "--write", "--badge", "count") == "1 of 2 steps"
+    place = repo / "evals" / name
+    place.unlink()
+    pipe(place, linked)
+    # Each in a process of its own: a wait here would be a timeout, not a hung test run.
+    code = "import sys; from evals_plus_plus.cli import main; sys.exit(main())"
+    env = dict(os.environ, PYTHONPATH=str(Path(coverage.__file__).parents[1]))
+    asked = ["coverage", "coverage --json", "report", "report --json", "changed --base HEAD"]
+    for args in [*asked, "report --write", "report --commit"]:
+        done = subprocess.run(
+            [sys.executable, "-c", code, *args.split()],
+            cwd=repo,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert done.returncode == (0 if args in asked else 2), (args, done.stderr)
+        if args not in asked:
+            assert f"evals/{name} was not written by Evals++" in " ".join(done.stderr.split())
+    assert place.is_fifo() and place.is_symlink() is linked
+
+
+def test_a_link_at_the_canvas_is_not_read_for_the_badges_choice(repo):
+    (repo / "elsewhere.json").write_text(
+        json.dumps({"tool": "evals-plus-plus", "coverage": {"badge": "count"}})
+    )
+    place = repo / "evals" / "canvas.json"
+    place.write_bytes((repo / "elsewhere.json").read_bytes())
+    assert coverage.badge_choice(repo) == "count"
+    place.unlink()
+    place.symlink_to("../elsewhere.json")
+    assert coverage.badge_choice(repo) == "percent"
+
+
 def test_what_cannot_be_told_is_out_of_date_and_no_path_reaches_the_shared_files(
     tmp_path, monkeypatch, capsys
 ):
@@ -360,6 +440,7 @@ def test_what_cannot_be_told_is_out_of_date_and_no_path_reaches_the_shared_files
 
 def test_a_figure_only_their_own_tests_give_rests_on_the_files_of_now(tmp_path):
     folder = make_folder(tmp_path, {"refund": READS}, {})
+    put(folder, "tests/test_agent.py", THEIR_TEST)
     own = {"your_tests": {"refund": ["pytest"]}, "your_results": [], "found_not_read": []}
     block = build_canvas(folder, WHEN, None, own)["coverage"]
     why = "git cannot show what the agent's files are"

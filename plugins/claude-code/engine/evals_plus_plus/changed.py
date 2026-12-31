@@ -740,9 +740,10 @@ class _Repo:
         if any(pattern.takes(rel, True) for pattern in self.watch):
             return False
         here = Path(self._at(path))
-        if here.is_symlink():
-            return False
-        return not os.path.lexists(here) or save.wrote(name, here.read_bytes())
+        if not os.path.lexists(here):
+            return True
+        # A pipe would never answer, and what a link leads to is not ours.
+        return not here.is_symlink() and here.is_file() and save.wrote(name, here.read_bytes())
 
     def _own(self, path: str, mode: str, blob: str) -> bool:
         """What differs is a file Evals++ itself writes in evals/, now and in the commit, or not

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -27,7 +28,8 @@ from test_changed import (
     put,
     submodule,
 )
-from test_coverage_badge import AGENT, READS, case
+from test_coverage import THEIR_TEST
+from test_coverage_badge import AGENT, READS, case, pipe
 from test_engine import run_cli
 
 HEX = re.compile("[0-9a-f]{64}")
@@ -136,13 +138,53 @@ def test_a_case_that_is_gone_is_out_of_date_and_a_new_or_an_edited_one_is_not(
     assert saved_age(shop, block) == (True, "2 saved cases it counts are gone")
 
 
+def test_a_step_only_their_own_test_reached_is_out_of_date_once_no_test_names_it(
+    tmp_path, monkeypatch, capsys
+):
+    tools = {"refund": READS, "send_email": READS}
+    folder = make_folder(
+        tmp_path, tools, {"a": case("hello")}, command=[sys.executable, "agent.py"]
+    )
+    git(folder, "init", "--quiet")
+    commit(folder, **{"agent.py": AGENT, "tests/test_agent.py": THEIR_TEST})
+    monkeypatch.chdir(folder)
+    block = save(monkeypatch, capsys)
+    assert (block["percent"], block["out_of_date"]) == (66, False)
+    commit(folder)
+    clone = tmp_path / "ci"
+    git(tmp_path, "clone", "--quiet", "--depth", "1", f"file://{folder}", str(clone))
+    assert saved_age(clone, block_in(clone)) == (False, "")
+
+    # Another test that names the tool will do; none will not.
+    (clone / "tests" / "test_agent.py").rename(clone / "tests" / "test_other.py")
+    assert saved_age(clone, block_in(clone)) == (False, "")
+    (clone / "tests" / "test_other.py").unlink()
+    why = "1 step it counts is no longer named in your tests"
+    assert saved_age(clone, block_in(clone)) == (True, why)
+
+    git(folder, "rm", "--quiet", "tests/test_agent.py")
+    commit(folder)
+    assert saved_age(folder, block) == (True, why)
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    new = block_in(folder)
+    assert (new["percent"], new["out_of_date"]) == (33, False)
+
+
+def test_a_step_a_saved_case_reached_too_does_not_need_their_test(shop, monkeypatch, capsys):
+    commit(shop, **{"tests/test_agent.py": THEIR_TEST})
+    block = save(monkeypatch, capsys)
+    assert block["by_step"][1]["sources"] == ["evals++", "your tests"]
+    (shop / "tests" / "test_agent.py").unlink()
+    assert saved_age(shop, block) == (False, "")
+
+
 # ----- a block from anyone ---------------------------------------------------------------------
 
 PLANTED = "PLANTED --upload-pack=touch\n::error::x"
 BLOCK = {
     "state": "measured",
     "percent": 100,
-    "by_step": [{"case_names": ["a"]}],
+    "by_step": [{"name": "reply", "case_names": ["a"], "sources": ["evals++"]}],
     "fingerprint": "0" * 64,
     "out_of_date": False,
     "out_of_date_why": "",
@@ -150,6 +192,7 @@ BLOCK = {
 
 
 SHAS = [None, 1, "", PLANTED, "0" * 63, "0" * 64 + "\n", "G" * 64, "A" * 64, ["0" * 64]]
+STEP = {"name": PLANTED, "case_names": ["gone"], "sources": ["evals++"]}
 NAMES = [None, PLANTED, [1], [["a"]], ["a", PLANTED, "../../secret"]]
 WHYS = [None, 1, [PLANTED], PLANTED, f"1 agent file changed since the runs behind it\n{PLANTED}"]
 WRONG = [
@@ -157,7 +200,9 @@ WRONG = [
     *({"fingerprint": v} for v in SHAS),
     *({"out_of_date": v} for v in (None, 0, "", "false", [], {})),
     *({"by_step": v} for v in (None, {}, PLANTED, [None], [[]], [{}])),
-    *({"by_step": [{"case_names": v}]} for v in NAMES),
+    *({"by_step": [{**STEP, key: v}]} for v in NAMES for key in ("case_names", "sources")),
+    *({"by_step": [{**STEP, "name": v}]} for v in (None, 1, ["reply"])),
+    *({"by_step": [{k: v for k, v in STEP.items() if k != key}]} for key in STEP),
     *({"out_of_date": True, "out_of_date_why": v} for v in WHYS),
     {"state": "not tested yet"},
     {"state": ["not tested yet"], "percent": None, "fingerprint": None},
@@ -208,6 +253,27 @@ def test_a_config_that_cannot_be_read_or_names_no_path_is_a_reason_not_an_error(
         (shop / "evals-plus-plus.json").write_text(text)
     old, why = saved_age(shop, BLOCK)
     assert old is True and why
+
+
+PIPE = """import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from evals_plus_plus.coverage import saved_age
+print(saved_age(Path("."), %r))
+"""
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no pipes here")
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_config_that_is_a_pipe_is_a_reason_and_no_wait(shop, tmp_path, linked):
+    # In a process of its own, as a read that waits for ever cannot be stopped from here.
+    place = shop / "evals-plus-plus.json"
+    place.unlink()
+    pipe(place, linked)
+    engine = str(Path(coverage.__file__).parents[1])
+    command = [sys.executable, "-c", PIPE % BLOCK, engine]
+    done = subprocess.run(command, cwd=shop, capture_output=True, text=True, timeout=30)
+    assert done.stdout.strip() == "(True, 'evals-plus-plus.json cannot be read')", done.stderr
 
 
 def test_a_reason_that_quotes_the_config_is_one_line(shop):
@@ -320,6 +386,31 @@ def test_the_reports_own_files_never_change_it_though_the_command_names_evals(
     assert saved_age(shop, block_in(shop)) == (False, "")
     (shop / "evals" / "target.py").write_text(AGENT + "# edit\n")
     assert saved_age(shop, block_in(shop)) == (True, CHANGED)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no pipes here")
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_pipe_in_place_of_a_file_of_ours_that_counts_is_never_read(
+    shop, linked, monkeypatch, capsys
+):
+    # Kept in evals/, the agent counts what is there, but for the report's own files.
+    (shop / "evals" / "target.py").write_text(AGENT)
+    cfg = json.loads((shop / "evals-plus-plus.json").read_text())
+    cfg["agent"]["command"] = [sys.executable, "evals/target.py"]
+    (shop / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    save(monkeypatch, capsys)
+    commit(shop)
+    place = shop / "evals" / "canvas.json"
+    place.unlink()
+    pipe(place, linked)
+    code = "import sys; from evals_plus_plus.cli import main; sys.exit(main())"
+    env = dict(os.environ, PYTHONPATH=str(Path(coverage.__file__).parents[1]))
+    for args in ("changed --base HEAD", "coverage --json"):
+        command = [sys.executable, "-c", code, *args.split()]
+        done = subprocess.run(
+            command, cwd=shop, env=env, capture_output=True, text=True, timeout=30
+        )
+        assert done.returncode == 0, done.stderr
 
 
 def test_it_is_empty_with_the_reason_whenever_a_comparison_cannot_tell(repo, tmp_path):
