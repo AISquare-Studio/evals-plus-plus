@@ -1,4 +1,5 @@
-"""The report's three renderers: the HTML page, the pass-rate badge and the entry file."""
+"""The report's renderers: the HTML page, the pass-rate badge and the entry file. The coverage
+badge and the page's coverage section are in test_coverage_badge.py."""
 
 import copy
 import re
@@ -43,6 +44,7 @@ from evals_plus_plus.report import (
 ALL = pytest.mark.parametrize("canvas_dict", FIXTURES.values(), ids=FIXTURES.keys())
 SECTIONS = {
     "head": None,
+    "coverage": "Eval coverage",
     "canvas": "The step map",
     "change": "This run against the last",
     "next": "Next steps",
@@ -474,8 +476,9 @@ def test_an_empty_next_list_says_nothing_to_raise_only_when_no_step_lacks_anythi
 
 
 def step_row(page: str, name: str) -> str:
-    """The table row whose step is `name`, read as if the page had no line-break marks."""
-    rows = re.findall(r"<tr>.*?</tr>", page, re.S)
+    """The row of the step map's table whose step is `name`, read as if the page had no
+    line-break marks."""
+    rows = re.findall(r"<tr>.*?</tr>", page[page.index('<section id="canvas">') :], re.S)
     return next(r for r in rows if f"<code>{name}</code>" in r.replace("<wbr>", ""))
 
 
@@ -555,7 +558,8 @@ def test_past_the_rows_a_measured_page_lists_one_case_name_per_step_and_says_how
     page = html_report(wide(110, 30))
     assert len(page.encode("utf-8")) < PAGE_LIMIT
     for name in (f"tool_{t:03d}_lookup_customer_orders_by_" for t in (0, 50, 109)):
-        row = next(r for r in re.findall(r"<tr>.*?</tr>", page, re.S) if name in plain(r))
+        steps = page[page.index('<section id="canvas">') :]
+        row = next(r for r in re.findall(r"<tr>.*?</tr>", steps, re.S) if name in plain(r))
         assert len(re.findall(r'<li class="(?:up|down)">', row)) == 1
         assert "and 15 more in canvas.json" in row
 

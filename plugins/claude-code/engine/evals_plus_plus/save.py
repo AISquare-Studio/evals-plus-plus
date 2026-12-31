@@ -1,4 +1,4 @@
-"""`evals++ report --write` and `--commit`: the canvas's four files in `evals/`, then, on
+"""`evals++ report --write` and `--commit`: the canvas's five files in `evals/`, then, on
 --commit, `evals/` on its own branch. Every file is rendered from the canvas dict, so none holds
 an agent's answer, an input's text or a check's seen text."""
 
@@ -23,6 +23,7 @@ WHAT = {
     "canvas.json": "the data, schema 2",
     "report.html": "the report, one page: open it in a browser",
     "badge.svg": "the pass-rate badge",
+    "coverage.svg": "the coverage badge",
     ENTRY: "the entry file an agent with no memory starts from",
     OWN_ENTRY: f"the entry file; the {ENTRY} here is someone else's",
 }
@@ -56,6 +57,7 @@ OURS = {
     "canvas.json": _tool_is_ours,
     "report.html": lambda data: _marked(data, 1),
     "badge.svg": lambda data: _marked(data, 0),
+    "coverage.svg": lambda data: _marked(data, 0),
 }
 # Every name Evals++ writes in evals/, its cases aside.
 WRITES = (*OURS, ENTRY, OWN_ENTRY)
@@ -147,10 +149,10 @@ def _put_all(folder: Path, files: dict[str, bytes]) -> None:
 
 
 def write_report(folder: Path, canvas: dict) -> list[str]:
-    """Write canvas.json, report.html, badge.svg and the entry file into `<folder>/evals/`, all
-    or none: each is rendered and written beside its place before any is swapped in, and none
-    is when one of the first three is there and is not Evals++'s. Returns their names. Raises
-    Unsaved."""
+    """Write canvas.json, report.html, badge.svg, coverage.svg and the entry file into
+    `<folder>/evals/`, all or none: each is rendered and written beside its place before any is
+    swapped in, and none is when one of the first four is there and is not Evals++'s. Returns
+    their names. Raises Unsaved."""
     evals = folder / FOLDER
     if evals.is_symlink():
         raise Unsaved("evals/ here is a link, so the report is not written through it.")
@@ -163,6 +165,7 @@ def write_report(folder: Path, canvas: dict) -> list[str]:
         "canvas.json": json.dumps(canvas, indent=2) + "\n",
         "report.html": report.html_report(canvas),
         "badge.svg": report.badge_svg(canvas),
+        "coverage.svg": report.coverage_svg(canvas),
     }
     try:
         evals.mkdir(exist_ok=True)
@@ -203,16 +206,17 @@ def local_lines(look: Look, names: list[str]) -> list[str]:
     return out
 
 
-def saved_lines(look: Look, names: list[str], rate: object) -> list[str]:
-    """What --write wrote, the line that keeps raw answers out, and the README line. `rate` is
-    the badge's own words: passed both runs, or not run yet."""
+def saved_lines(look: Look, names: list[str], says: dict[str, str]) -> list[str]:
+    """What --write wrote, the line that keeps raw answers out, and the README lines. `says` is
+    each badge's own words: passed both runs, or not run yet; the coverage, or not tested yet."""
     out = [look.paint("strong", "Saved in evals/") + look.g("sep") + f"{len(names)} files"]
     w = max(len(n) for n in names) + 3
     for name in names:
-        what = WHAT[name] + (f", {rate}" if name == "badge.svg" else "")
+        what = WHAT[name] + (f", {says[name]}" if name in says else "")
         out += look.prose("  " + name.ljust(w), what, 2 + w)
     out += [look.paint("dim", line) for line in look.prose("", RAW, 0)]
-    out += ["", "For your README:  " + report.README_LINE]
+    lead = "For your README:  "
+    out += ["", lead + report.README_LINE, " " * len(lead) + report.COVERAGE_LINE]
     return out
 
 
@@ -268,7 +272,10 @@ def write_and_commit(
         if rate
         else "not run yet"
     )
-    lines = [body, "", *saved_lines(look, names, said)]
+    covered, block = report.coverage_badge(canvas)[0], canvas["coverage"]
+    if covered.endswith(report.OUT_OF_DATE):
+        covered += f": {block['out_of_date_why']}"
+    lines = [body, "", *saved_lines(look, names, {"badge.svg": said, "coverage.svg": covered})]
     if local_names:
         lines += ["", *local_lines(look, local_names)]
     elif refused:

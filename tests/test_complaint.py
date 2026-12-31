@@ -545,7 +545,7 @@ def test_the_complaints_words_and_should_never_reach_the_report_files(work, monk
     assert run_cli(monkeypatch, "run", "--exit-zero") == 0
     assert run_cli(monkeypatch, "report", "--write") == 0
     capsys.readouterr()
-    for name in ("canvas.json", "report.html", "badge.svg", "AGENTS.md"):
+    for name in ("canvas.json", "report.html", "badge.svg", "coverage.svg", "AGENTS.md"):
         text = (work / "evals" / name).read_text()
         for words in [SHOULD, *inputs_of(drafts)]:
             assert words not in text, (name, words)

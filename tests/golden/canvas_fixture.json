@@ -83,7 +83,11 @@
         "build": null,
         "sources": []
       }
-    ]
+    ],
+    "fingerprint": null,
+    "out_of_date": true,
+    "out_of_date_why": "git cannot show that the agent is what it was in the runs behind it",
+    "badge": "percent"
   },
   "agents": [
     {

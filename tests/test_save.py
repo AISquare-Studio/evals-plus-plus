@@ -1,4 +1,4 @@
-"""`evals++ report --write` and `--commit`: the four files in evals/, then the report branch."""
+"""`evals++ report --write` and `--commit`: the five files in evals/, then the report branch."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from evals_plus_plus.save import ENTRY, OWN_ENTRY, RAW
 from test_engine import run_cli, seeded_sample
 from test_gitreport import EMAIL, NAME, git, no_machine_git, status  # noqa: F401
 
-FOUR = ["canvas.json", "report.html", "badge.svg", ENTRY]
+FIVE = ["canvas.json", "report.html", "badge.svg", "coverage.svg", ENTRY]
 
 
 def sample_repo(tmp_path: Path, monkeypatch, capsys, runs: int = 1, commit: bool = True) -> Path:
@@ -38,17 +38,18 @@ def files_in(folder: Path) -> dict:
     return {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()}
 
 
-def test_write_saves_the_four_files_from_one_canvas(tmp_path, monkeypatch, capsys):
+def test_write_saves_the_five_files_from_one_canvas(tmp_path, monkeypatch, capsys):
     work = sample_repo(tmp_path, monkeypatch, capsys)
     assert run_cli(monkeypatch, "report", "--write") == 0
     out = capsys.readouterr()
     assert out.err == ""
     evals = work / "evals"
-    assert sorted(files_in(evals)) == sorted(FOUR)
+    assert sorted(files_in(evals)) == sorted(FIVE)
     canvas = json.loads((evals / "canvas.json").read_text())
     assert (canvas["tool"], canvas["schema"]) == ("evals-plus-plus", 2)
     assert (evals / "report.html").read_text() == report.html_report(canvas)
     assert (evals / "badge.svg").read_text() == report.badge_svg(canvas)
+    assert (evals / "coverage.svg").read_text() == report.coverage_svg(canvas)
     assert (evals / ENTRY).read_text() == report.entry_file(canvas)
     assert (evals / ENTRY).read_text().splitlines()[0] == report.MARKER
 
@@ -62,11 +63,14 @@ def test_write_prints_the_scorecard_what_it_saved_and_the_readme_line(
     assert run_cli(monkeypatch, "report", "--write") == 0
     out = capsys.readouterr().out
     canvas = shown.rstrip("\n")[: -len(screens.SENT_NOTHING)].rstrip("\n")
-    assert out.startswith(canvas + "\n\nSaved in evals/ · 4 files\n")
-    for name in FOUR:
+    assert out.startswith(canvas + "\n\nSaved in evals/ · 5 files\n")
+    for name in FIVE:
         assert f"\n  {name}   " in out or f"\n  {name}    " in out, name
     assert RAW in out
-    assert "\nFor your README:  ![evals++ passed both runs](evals/badge.svg)\n" in out
+    assert (
+        "\nFor your README:  ![evals++ passed both runs](evals/badge.svg)\n"
+        "                  ![eval coverage](evals/coverage.svg)\n"
+    ) in out
     assert out.endswith("\n\nEvals++ sent nothing.\n")
     assert out.count(screens.SENT_NOTHING) == 1
     assert "evals-plus-plus/report" not in out
@@ -94,7 +98,7 @@ def test_no_answer_input_or_seen_text_reaches_evals(tmp_path, monkeypatch, capsy
     # Short words ("ok", a number) are in any page; what matters is the agent's own sentences.
     secret = {s for s in secret if isinstance(s, str) and len(s) >= 12}
     assert len(secret) >= 10
-    for name in FOUR:
+    for name in FIVE:
         text = (work / "evals" / name).read_text()
         for words in secret:
             assert words not in text, (name, words)
@@ -108,7 +112,7 @@ def test_a_second_write_replaces_each_file_and_leaves_no_temp_file(tmp_path, mon
     assert run_cli(monkeypatch, "report", "--write") == 0
     capsys.readouterr()
     evals = work / "evals"
-    assert sorted(p.name for p in evals.iterdir() if p.is_file()) == sorted(FOUR)
+    assert sorted(p.name for p in evals.iterdir() if p.is_file()) == sorted(FIVE)
     assert json.loads((evals / "canvas.json").read_text())["agents"][0]["previous_run"]
 
 
@@ -119,7 +123,7 @@ def test_a_written_file_is_readable_by_others_as_any_repo_file(tmp_path, monkeyp
         assert run_cli(monkeypatch, "report", "--write") == 0
     finally:
         os.umask(mask)
-    for name in FOUR:
+    for name in FIVE:
         assert stat.S_IMODE((work / "evals" / name).stat().st_mode) == 0o644, name
 
 
@@ -147,6 +151,7 @@ THEIRS = {
     "canvas.json": b'{"tool": "another-eval-tool", "results": []}\n',
     "report.html": b"<!doctype html>\n<html><body>Our own report</body></html>\n",
     "badge.svg": b'<svg xmlns="http://www.w3.org/2000/svg"><text>ours</text></svg>\n',
+    "coverage.svg": b'<svg xmlns="http://www.w3.org/2000/svg"><text>line coverage</text></svg>\n',
 }
 
 
@@ -176,8 +181,9 @@ def test_one_line_names_every_file_that_is_not_evals_plus_plus_s(tmp_path, monke
         (work / "evals" / name).write_bytes(data)
     assert run_cli(monkeypatch, "report", "--write") == 2
     assert capsys.readouterr().err == (
-        "✗ evals/canvas.json, evals/report.html and evals/badge.svg were not written by Evals++. "
-        "They are left alone and nothing was saved: move or rename them, then save again.\n"
+        "✗ evals/canvas.json, evals/report.html, evals/badge.svg and evals/coverage.svg were not "
+        "written by Evals++. They are left alone and nothing was saved: move or rename them, "
+        "then save again.\n"
     )
     assert {n: (work / "evals" / n).read_bytes() for n in THEIRS} == THEIRS
     assert not (work / "evals" / ENTRY).exists()
@@ -190,7 +196,8 @@ def test_a_report_canvas_and_badge_evals_plus_plus_wrote_are_rewritten(
     assert run_cli(monkeypatch, "report", "--write") == 0
     evals = work / "evals"
     assert (evals / "report.html").read_text().splitlines()[1] == report.MARKER
-    assert (evals / "badge.svg").read_text().splitlines()[0] == report.MARKER
+    for badge in ("badge.svg", "coverage.svg"):
+        assert (evals / badge).read_text().splitlines()[0] == report.MARKER
     assert save.theirs(evals) == []
     (evals / "canvas.json").write_text('{"tool": "evals-plus-plus", "schema": 1}\n')
     assert run_cli(monkeypatch, "run") == 1
@@ -207,7 +214,7 @@ def test_what_0_2_0_wrote_in_evals_never_stops_a_save(tmp_path, monkeypatch, cap
     kept = {p: p.read_bytes() for p in evals.rglob("*") if p.is_file()}
     assert run_cli(monkeypatch, "report", "--write") == 0
     assert {p: p.read_bytes() for p in kept} == kept
-    assert sorted(files_in(evals)) == sorted([*FOUR, "target.py"])
+    assert sorted(files_in(evals)) == sorted([*FIVE, "target.py"])
 
 
 def test_a_link_in_evals_is_never_written_through(tmp_path, monkeypatch, capsys):
@@ -281,8 +288,8 @@ def test_an_answer_cut_mid_emoji_is_saved_with_a_question_mark(tmp_path, monkeyp
     assert run_cli(monkeypatch, "report", "--write") == 0
 
     out = capsys.readouterr()
-    assert out.err == "" and "Saved in evals/ · 4 files" in out.out
-    assert sorted(files_in(work / "evals")) == sorted(FOUR)
+    assert out.err == "" and "Saved in evals/ · 5 files" in out.out
+    assert sorted(files_in(work / "evals")) == sorted(FIVE)
     local = (work / ".evals-plus-plus" / "report.html").read_bytes().decode("utf-8")
     assert "Sure ?" in local and "Sure \ud83d" not in local
 
@@ -293,7 +300,7 @@ def test_a_lone_surrogate_in_the_canvas_is_saved_with_a_question_mark(tmp_path):
     canvas = wide(1, 0)
     canvas["repo"] = "shop \udcff"
 
-    assert save.write_report(tmp_path, canvas) == FOUR
+    assert save.write_report(tmp_path, canvas) == FIVE
 
     page = (tmp_path / "evals" / "report.html").read_bytes().decode("utf-8")
     assert "Evals++ report: shop ?</title>" in page
@@ -356,8 +363,8 @@ def test_commit_saves_then_puts_evals_on_the_branch_and_touches_nothing_else(
     assert message == gitreport.report_message(canvas)
     assert message.startswith("evals++ report: ") and " passed both runs, agent" in message
     listed = git(work, "ls-tree", "--name-only", f"{sha}:evals").split()
-    assert sorted(listed) == sorted(["cases", *FOUR])
-    for name in FOUR:
+    assert sorted(listed) == sorted(["cases", *FIVE])
+    for name in FIVE:
         assert git(work, "show", f"{sha}:evals/{name}") == (work / "evals" / name).read_text()
     assert f"\nOn the branch evals-plus-plus/report · commit {sha[:7]} on HEAD {head[:7]}\n" in (
         out.out
@@ -418,7 +425,7 @@ def test_a_refused_commit_says_so_in_one_line_after_saving(
     out = capsys.readouterr()
     assert len(out.err.splitlines()) == 1 and out.err.startswith("✗ "), out.err
     assert reason in out.err
-    assert sorted(files_in(work / "evals")) == sorted(FOUR)
+    assert sorted(files_in(work / "evals")) == sorted(FIVE)
     assert "\nNot put on the branch evals-plus-plus/report: the next line says why.\n" in out.out
     assert out.out.endswith("\n\nEvals++ sent nothing.\n")
     assert "To push it" not in out.out

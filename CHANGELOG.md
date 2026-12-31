@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A coverage badge, and eval coverage on the report page.** `evals++ report --write` also writes
+  `evals/coverage.svg`: the share of steps covered, how many of them broke, `out of date` when an
+  agent file changed since the runs behind the figure or git cannot show that none did, or `not
+  tested yet`. `--badge count` makes it say `7 of 9 steps`, and later reports keep the choice. The
+  page has a coverage section, the steps not covered first, and its step map marks each step. The
+  entry file gives the figure, and both it and `--write` show the badge's line for a README, which
+  Evals++ never edits. A save now also stops at an `evals/coverage.svg` that Evals++ did not write.
+  `canvas.json`'s `coverage` block gains `fingerprint`, `out_of_date`, `out_of_date_why` and
+  `badge`. The fingerprint is a sha256 of the agent files, so a squash merge, a rebase or a shallow
+  clone does not make the figure read out of date.
+- `evals++ coverage` says to run every case when only a partial run, made by `run --changed`,
+  reached a step that is not covered. It said to draft a new case, which would not have helped.
 - **`evals++ run --changed` runs only what can matter.** When git shows that no agent file changed
   since the cases last ran, only the cases that are new, edited, have no result or broke in their
   last run run again; it says how many it left out and why. When an agent file changed, or it

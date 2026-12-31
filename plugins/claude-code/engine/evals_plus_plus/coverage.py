@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +37,8 @@ OWN_RULE = (
 )
 NOT_TESTED, MEASURED = "not tested yet", "measured"
 NOT_COVERED, COVERED, BROKEN = "not covered", "covered", "broken"
+# What the coverage badge says: the percentage, or how many of the steps.
+PERCENT, COUNT = "percent", "count"
 # The width of the screen: as the scorecard's, 80 columns piped less Claude Code's gutter.
 PIPED_WIDTH, MAX_WIDTH = 78, 120
 # The tools of an exported file that are not on the agent's list, named on the screen.
@@ -109,6 +112,105 @@ def measure(agent: str, tools: list[str], runs: list, own: dict | None = None) -
     }
 
 
+# Why a figure is out of date, in the words the shared files hold: a count, and never a name. The
+# reason git gives can hold a path on this machine.
+_CHANGED = "changed since the runs behind it"
+_UNSHOWN = "git cannot show that the agent is what it was in the runs behind it"
+_NO_FILES = "git cannot show what the agent's files are"
+_NOT_SAID = "it does not say what the agent's files were: run every case and save the report again"
+
+
+def read(folder: Path, agent: str, tools: list[str], runs: list, own: dict) -> dict:
+    """The canvas's whole `coverage` block: `measure`'s, the fingerprint of the agent files its
+    runs ran on, whether it is out of date, and what the badge is to say."""
+    block = measure(agent, tools, runs, own)
+    files, why = _files_behind(folder, block)
+    block = {**block, "fingerprint": files, "out_of_date": bool(why), "out_of_date_why": why}
+    old, _ = saved_age(folder, block)
+    block.update(out_of_date=old, out_of_date_why=(why or _UNSHOWN) if old else "")
+    return {**block, "badge": badge_choice(folder)}
+
+
+def _files_behind(folder: Path, block: dict) -> tuple[str | None, str]:
+    """The fingerprint of the agent files when each run the figure rests on, the latest that
+    reached each step, proved clean and the files are still those; else None and why not."""
+    from evals_plus_plus import changed, scorecard
+
+    if block["state"] == NOT_TESTED:
+        return None, ""
+    behind = {s["run_id"] for s in block["by_step"] if s["run_id"]}
+    if not behind:  # Only the repo's own tests, read just now.
+        found = changed.fingerprint(folder)[0]
+        return (found, "") if found else (None, _NO_FILES)
+    files = {rid: data for rid, _, data in scorecard.result_files(folder) if rid in behind}
+    diff = changed.since_runs(files, folder)
+    if diff.changed:
+        return None, f"{screens._many(len(diff.files), 'agent file')} {_CHANGED}"
+    found = changed.fingerprint(folder)[0] if diff.changed is False else ""
+    return (found, "") if found and files.keys() == behind else (None, _UNSHOWN)
+
+
+def saved_age(folder: Path, block: object) -> tuple[bool, str]:
+    """Whether a saved `coverage` block is out of date for the checkout in `folder`, and why: the
+    one answer the badge, the report page and a check in CI all give. It reads the block and the
+    files, never the runs and never git's history, so a squash or a shallow clone changes nothing.
+
+    The block may come from anyone: a wrong type is a reason, not an error, no text in it is
+    repeated but the reasons written here, and nothing in it is given to git. A figure stays out
+    of date once it was saved so. A saved case it counts that is gone makes it so too; a new or an
+    edited one does not, as coverage counts a case's results by its name."""
+    from evals_plus_plus import changed
+    from evals_plus_plus.caseline import one_line
+    from evals_plus_plus.engine import Stop
+
+    if not isinstance(block, dict):
+        return True, _NOT_SAID
+    if block.get("state") == NOT_TESTED and block.get("percent") is None:
+        return False, ""
+    if block.get("out_of_date") is True:
+        said = block.get("out_of_date_why")
+        said = said if isinstance(said, str) else ""
+        ours = said in (_UNSHOWN, _NO_FILES) or re.fullmatch(
+            rf"[0-9]{{1,9}} agent files? {_CHANGED}", said
+        )
+        return True, said if ours else "it was out of date when the report was saved"
+    files, steps = block.get("fingerprint"), block.get("by_step")
+    if block.get("out_of_date") is not False or not isinstance(files, str):
+        return True, _NOT_SAID
+    if not re.fullmatch("[0-9a-f]{64}", files) or not isinstance(steps, list):
+        return True, _NOT_SAID
+    names = [s.get("case_names") if isinstance(s, dict) else None for s in steps]
+    if not all(isinstance(n, list) and all(isinstance(k, str) for k in n) for n in names):
+        return True, _NOT_SAID
+    gone = {key for n in names for key in n}
+    try:
+        gone -= {path.stem for path in (folder / "evals" / "cases").glob("*.json")}
+        if gone:
+            verb = "is" if len(gone) == 1 else "are"
+            return True, f"{screens._many(len(gone), 'saved case')} it counts {verb} gone"
+        now, why = changed.fingerprint(folder)
+    except Stop:
+        return True, f"{changed.CONFIG} cannot be read"
+    except (OSError, ValueError, RecursionError) as e:
+        return True, f"the agent files cannot be looked at ({type(e).__name__})"
+    if not now:
+        return True, one_line(f"it cannot be told whether the agent changed: {why}")
+    return (False, "") if now == files else (True, f"the agent files {_CHANGED}")
+
+
+def badge_choice(folder: Path) -> str:
+    """What the last saved report's badge says, so the choice holds for the next one: it is kept
+    in evals/canvas.json. The percentage when there is none."""
+    try:
+        said = json.loads((folder / "evals" / "canvas.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return PERCENT
+    ours = isinstance(said, dict) and said.get("tool") == "evals-plus-plus"
+    block = said.get("coverage") if ours else None
+    kept = block.get("badge") if isinstance(block, dict) else None
+    return COUNT if kept == COUNT else PERCENT
+
+
 def _step(sid: str, kind: str, name: str, tested: bool, runs: list, theirs: list) -> dict:
     """One step, from each run with the cases that reached the step in it. Whether it is broken
     is read from the latest run that reached it, and from the cases that reached it there: a step
@@ -137,11 +239,33 @@ def _only_theirs(step: dict) -> bool:
     return bool(step["sources"]) and SOURCE not in step["sources"]
 
 
-def next_step(canvas: dict) -> dict | None:
+def in_partial_runs(folder: Path) -> set[str]:
+    """The tools the saved cases called in the partial runs newer than the last full one. No
+    figure counts those runs, so a tool only they reached still shows as not covered."""
+    from evals_plus_plus import scorecard
+
+    saved = set(scorecard._saved(folder))
+    tools: set[str] = set()
+    for _, _, data in scorecard.result_files(folder):
+        if not saved & set(scorecard._rows(data)):
+            continue
+        if not scorecard.is_partial(data):
+            break
+        for row in data["results"]:
+            if not isinstance(row, dict) or row.get("case_key") not in saved:
+                continue
+            calls = row.get("tool_calls")
+            names = [c.get("name") for c in calls or [] if isinstance(c, dict)]
+            tools.update(n for n in names if isinstance(n, str))
+    return tools
+
+
+def next_step(canvas: dict, partly: set[str] | frozenset = frozenset()) -> dict | None:
     """The largest gap and the command that closes it: no saved case, then none run, then a step
     nothing reached, then a broken one, then one only the repo's own evals reach. A tool that
     changes something goes before the reply and the tools that only read. None when every step is
-    covered by a saved case and none is broken."""
+    covered by a saved case and none is broken. `partly` is `in_partial_runs`'s: a saved case does
+    reach those tools, so what closes that gap is a run of every case, not a new case."""
     block = canvas["coverage"]
     wired = next(a for a in canvas["agents"] if a["wired"])
     changes = {s["id"]: s["changes"] is True for s in wired["steps"]}
@@ -156,6 +280,8 @@ def next_step(canvas: dict) -> dict | None:
         found = [s for s in block["by_step"] if s["state"] == state]
         if not found:
             continue
+        if state == NOT_COVERED and _reached_in(partly, found):
+            return _run_every(_reached_in(partly, found), changes)
         step = next((s for s in found if changes[s["id"]]), found[0])
         if state == NOT_COVERED:
             return {"text": f"{step['name']}: no case reached it", "command": draft}
@@ -164,8 +290,20 @@ def next_step(canvas: dict) -> dict | None:
     found = [s for s in block["by_step"] if _only_theirs(s)]
     if not found:
         return None
+    if _reached_in(partly, found):
+        return _run_every(_reached_in(partly, found), changes)
     step = next((s for s in found if changes[s["id"]]), found[0])
     return {"text": f"{step['name']}: no saved case reached it", "command": draft}
+
+
+def _reached_in(partly: set[str] | frozenset, steps: list[dict]) -> list[dict]:
+    return [s for s in steps if s["kind"] == "tool" and s["name"] in partly]
+
+
+def _run_every(steps: list[dict], changes: dict) -> dict:
+    step = next((s for s in steps if changes[s["id"]]), steps[0])
+    said = f"{step['name']}: only a partial run reached it, run every case"
+    return {"text": said, "command": "/evals++ run"}
 
 
 def _share(block: dict) -> str:
@@ -285,6 +423,17 @@ GROUPS = (
 )
 
 
+def grouped(steps: list[dict]) -> list[tuple[str, str, list[dict]]]:
+    """The steps in the order every page and screen lists them, each group with its head and what
+    the head means."""
+    out = [
+        (title, why, [s for s in steps if s["state"] == state and not _only_theirs(s)])
+        for state, title, why in GROUPS
+    ]
+    out.append((*THEIRS, [s for s in steps if _only_theirs(s)]))
+    return [group for group in out if group[2]]
+
+
 @shown
 def draw(
     look: Look,
@@ -325,18 +474,12 @@ def draw(
         out += look.prose("", OWN_RULE, 0)
     if block["steps"] == 1:
         out += look.prose("", screens.NO_TOOLS, 0)
-    groups = [
-        (title, why, [s for s in block["by_step"] if s["state"] == state and not _only_theirs(s)])
-        for state, title, why in GROUPS
-    ]
-    groups.append((*THEIRS, [s for s in block["by_step"] if _only_theirs(s)]))
-    for title, why, steps in groups:
-        if steps:
-            head = f"{title} ({len(steps)})  "
-            first, *rest = look.prose(head, why, 2)
-            out += ["", look.paint("strong", head) + look.paint("dim", first[len(head) :])]
-            out += [look.paint("dim", more) for more in rest]
-            out += _rows(look, steps, own)
+    for title, why, steps in grouped(block["by_step"]):
+        head = f"{title} ({len(steps)})  "
+        first, *rest = look.prose(head, why, 2)
+        out += ["", look.paint("strong", head) + look.paint("dim", first[len(head) :])]
+        out += [look.paint("dim", more) for more in rest]
+        out += _rows(look, steps, own)
     out += _own_lines(look, own)
     unwired = [a["name"] for a in canvas["agents"] if not a["wired"]]
     if unwired:
@@ -376,6 +519,7 @@ def command(as_json: bool = False, no_color: bool = False, files: list[str] | tu
     try:
         own = own_evals(Path("."), load_agent(Path("evals-plus-plus.json"), program=False), files)
         canvas = read_canvas(Path("."), own)
+        partly = in_partial_runs(Path("."))
     except results.Unread as unread:
         # One line, so no hint: the line says what the flag takes.
         if as_json:
@@ -388,7 +532,7 @@ def command(as_json: bool = False, no_color: bool = False, files: list[str] | tu
     except Stop as stop:
         say(screens.error(err_look, stop.message, stop.hint), sys.stderr)
         return 2
-    step = next_step(canvas)
+    step = next_step(canvas, partly)
     if as_json:
         top = ("tool", "schema", "version", "generated_at", "repo", "build", "coverage")
         said = {**{k: canvas[k] for k in top}, **own, "next": step, "sent": []}

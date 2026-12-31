@@ -31,6 +31,7 @@ from test_engine import run_cli
 
 RUN_3 = "20261207T100000-dddddd"
 BLOCK = ["agent", "state", "covered", "steps", "percent", "by_step"]
+BLOCK += ["fingerprint", "out_of_date", "out_of_date_why", "badge"]
 STEP = [
     "id",
     "kind",
