@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import gitcall, screens
+from evals_plus_plus import gitcall, rounds, screens
 from evals_plus_plus.engine import Refused, Stop, _halt, id_order, load_config, say
 from evals_plus_plus.look import Look
 
@@ -1010,17 +1010,18 @@ class _Last(NamedTuple):
     broke: bool
 
 
-def _last_results(folder: Path, keys: set[str]) -> dict[str, _Last]:
-    """Each case's newest result, from full and partial runs alike."""
+def _last_results(folder: Path, saved: dict[str, tuple]) -> dict[str, _Last]:
+    """The newest result of each case, `rounds.hashed`'s, from full and partial runs alike."""
     from evals_plus_plus import scorecard
 
     last: dict[str, _Last] = {}
     for run_id, _, data in scorecard.result_files(folder):
+        data = rounds.count(data, saved)
         whole = scorecard._rows(data)
         once, ended = data.get("broke_in_one_run"), data.get("verdicts")
         for row in data["results"]:
             key = row.get("case_key") if isinstance(row, dict) else None
-            if not isinstance(key, str) or key not in keys or key in last:
+            if not isinstance(key, str) or key not in saved or key in last:
                 continue
             verdict = ""
             if key in whole and isinstance(ended, dict) and key in ended:
@@ -1090,15 +1091,15 @@ def plan(cases: list[tuple[str, bytes, dict, int]], folder: Path = Path(".")) ->
     """Every case when an agent file changed since these cases last ran, or git cannot tell.
     Else only a case with no finished result, one edited since its last run, and one that broke
     in it."""
-    last = _last_results(folder, {key for key, _, _, _ in cases})
+    saved = rounds.hashed(cases)
+    last = _last_results(folder, saved)
     reasons: dict[str, list[str]] = {"no_result": [], "edited": [], "broke": []}
     same, left, rests_on = [], [], []
-    for key, raw, case, _ in cases:
+    for key, _, _, _ in cases:
         was = last.get(key)
-        hashes = [raw, json.dumps(case, sort_keys=True).encode()]
         if was is None or not was.verdict:
             reasons["no_result"].append(key)
-        elif was.sha not in [hashlib.sha256(h).hexdigest() for h in hashes]:
+        elif was.sha not in saved[key][0]:
             reasons["edited"].append(key)
         else:
             same.append(was)

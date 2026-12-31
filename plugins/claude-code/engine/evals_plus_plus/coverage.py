@@ -98,10 +98,10 @@ def measure(agent: str, tools: list[str], runs: list, own: dict | None = None) -
         if any(tool in read["calls"] for read in own["your_results"]):
             theirs[tool].append(RESULTS)
     tested = any(run.ran for run in runs) or any(theirs.values())
-    steps = [_step("reply", "reply", "reply", tested, [(r, r.ran) for r in runs], [])]
-    for tool in tools:
-        on = [(r, {key for key, names in r.called.items() if tool in names}) for r in runs]
-        steps.append(_step(f"tool:{tool}", "tool", tool, tested, on, theirs[tool]))
+    on = _reaches(tools, runs)
+    steps = [_step("reply", "reply", "reply", tested, on[0], [])]
+    for n, tool in enumerate(tools, 1):
+        steps.append(_step(f"tool:{tool}", "tool", tool, tested, on[n], theirs[tool]))
     covered = sum(1 for s in steps if s["sources"])
     return {
         "agent": agent,
@@ -112,6 +112,33 @@ def measure(agent: str, tools: list[str], runs: list, own: dict | None = None) -
         "percent": covered * 100 // len(steps) if tested else None,
         "by_step": steps,
     }
+
+
+def _reaches(tools: list[str], runs: list) -> list[list[tuple]]:
+    """For the reply, then each tool, every run of a saved case, newest first, with the cases that
+    reached it there."""
+    runs = [run for run in runs if run.ran]
+    every = [[(run, run.ran) for run in runs]]
+    for tool in tools:
+        every.append([(r, {key for key, names in r.called.items() if tool in names}) for r in runs])
+    return every
+
+
+def _latest(on: list[tuple]) -> list[tuple]:
+    """Of `_reaches`'s runs for a step, the latest of the saved cases that reached it and the
+    rounds of drafts after that one, each with the cases it is the newest for: a round speaks for
+    its own rows only, so one that passes never hides what broke in the run before it."""
+    from evals_plus_plus import rounds
+
+    for picture in rounds.whole(on, lambda pair: pair[0].drafts):
+        out, seen = [], set()
+        for run, keys in picture:
+            if keys - seen:
+                out.append((run, keys - seen))
+                seen |= keys
+        if out:
+            return out
+    return []
 
 
 # Why a figure is out of date, in the words the shared files hold: a count, and never a name. The
@@ -128,21 +155,21 @@ def read(folder: Path, agent: str, tools: list[str], runs: list, own: dict) -> d
     """The canvas's whole `coverage` block: `measure`'s, the fingerprint of the agent files its
     runs ran on, whether it is out of date, and what the badge is to say."""
     block = measure(agent, tools, runs, own)
-    files, why = _files_behind(folder, block)
+    behind = {run.run_id for on in _reaches(tools, runs) for run, _ in _latest(on)}
+    files, why = _files_behind(folder, block, behind)
     block = {**block, "fingerprint": files, "out_of_date": bool(why), "out_of_date_why": why}
     old, _ = saved_age(folder, block)
     block.update(out_of_date=old, out_of_date_why=(why or _UNSHOWN) if old else "")
     return {**block, "badge": badge_choice(folder)}
 
 
-def _files_behind(folder: Path, block: dict) -> tuple[str | None, str]:
-    """The fingerprint of the agent files when each run the figure rests on, the latest that
-    reached each step, ran on the files of now; else None and why not."""
+def _files_behind(folder: Path, block: dict, behind: set[str]) -> tuple[str | None, str]:
+    """The fingerprint of the agent files when each run the figure rests on, `behind`, the latest
+    that reached each step, ran on the files of now; else None and why not."""
     from evals_plus_plus import changed, scorecard
 
     if block["state"] == NOT_TESTED:
         return None, ""
-    behind = {s["run_id"] for s in block["by_step"] if s["run_id"]}
     if not behind:  # Only the repo's own tests, read just now.
         found = changed.fingerprint(folder)[0]
         return (found, "") if found else (None, _NO_FILES)
@@ -240,15 +267,15 @@ def badge_choice(folder: Path) -> str:
     return COUNT if kept == COUNT else PERCENT
 
 
-def _step(sid: str, kind: str, name: str, tested: bool, runs: list, theirs: list) -> dict:
+def _step(sid: str, kind: str, name: str, tested: bool, on: list, theirs: list) -> dict:
     """One step, from each run with the cases that reached the step in it. Whether it is broken
-    is read from the latest run that reached it, and from the cases that reached it there: a step
-    only `theirs`, the repo's own sources, reach is covered and never broken."""
-    on = [(run, keys) for run, keys in runs if keys]
-    latest, there = on[0] if on else (None, set())
-    broke = sorted(there & latest.broke) if latest else []
+    is read from the latest run that reached it (`_latest`), and from the cases that reached it
+    there: a step only `theirs`, the repo's own sources, reach is covered and never broken."""
+    now = _latest(on)
+    latest = now[0][0] if now else None
+    broke = sorted(key for run, keys in now for key in keys & run.broke)
     names = sorted(set().union(*(keys for _, keys in on)))
-    sources = [SOURCE] * bool(on) + theirs
+    sources = [SOURCE] * bool(now) + theirs
     state = BROKEN if broke else COVERED if sources else NOT_COVERED if tested else NOT_TESTED
     return {
         "id": sid,
@@ -271,14 +298,17 @@ def _only_theirs(step: dict) -> bool:
 def in_partial_runs(folder: Path) -> set[str]:
     """The tools the saved cases called in the partial runs newer than the last full one. No
     figure counts those runs, so a tool only they reached still shows as not covered."""
-    from evals_plus_plus import scorecard
+    from evals_plus_plus import rounds, scorecard
 
-    saved = set(scorecard._saved(folder))
+    saved = scorecard._saved(folder)
     tools: set[str] = set()
     for _, _, data in scorecard.result_files(folder):
-        if not saved & set(scorecard._rows(data)):
+        data = rounds.count(data, saved)
+        if not saved.keys() & scorecard._rows(data).keys():
             continue
         if not scorecard.is_partial(data):
+            if rounds.of_round(data):
+                continue
             break
         for row in data["results"]:
             if not isinstance(row, dict) or row.get("case_key") not in saved:

@@ -24,14 +24,14 @@ An inventory, to help you judge the surface.
 
 **Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
 holding each case's checks, verdicts and ids, the commit and whether an agent file had uncommitted
-changes (with the names of up to 20 such files), the fingerprint of the agent files, for a run that
-left cases out (`evals++ run --changed`) their names, the cases that broke in one run, each tool
-listed as mocked or run for real with its reason, each tool call your agent reported with its
-arguments, and the first 2,000 characters of each of your agent's answers. A run that finishes also
-keeps each case's input, with its number and failure mode, so a complaint round's file holds your
-user's words after its drafts file is gone. A round that stopped early keeps what ran before the
-stop, and why it stopped, but no inputs. It writes `.evals-plus-plus/.gitignore` so git does not
-pick them up.
+changes (with the names of up to 20 such files), the fingerprint of the agent files, whether a
+drafts file gave it its cases, for a run that left cases out (`evals++ run --changed`) their names,
+the cases that broke in one run, each tool listed as mocked or run for real with its reason, each
+tool call your agent reported with its arguments, and the first 2,000 characters of each of your
+agent's answers. A run that finishes also keeps each case's input, with its number and failure mode,
+so a complaint round's file holds your user's words after its drafts file is gone. A round that
+stopped early keeps what ran before the stop, and why it stopped, but no inputs. It writes
+`.evals-plus-plus/.gitignore` so git does not pick them up.
 
 In Claude Code, the plug-in's skill also writes, each only after you say yes:
 

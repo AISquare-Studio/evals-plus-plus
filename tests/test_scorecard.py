@@ -125,7 +125,7 @@ def _row(run_id, key, repeat, check, passed, seen, calls, output, build):
     }
 
 
-def write_result(folder, run_id, build, runs, cases=CASES, inputs=True, once=()):
+def write_result(folder, run_id, build, runs, cases=CASES, inputs=True, once=(), drafts=False):
     rows = []
     for key, pair in runs.items():
         for repeat, (passed, seen, calls, output) in enumerate(pair):
@@ -137,6 +137,7 @@ def write_result(folder, run_id, build, runs, cases=CASES, inputs=True, once=())
         "version": "0.2.0",
         "run_id": run_id,
         "build": build,
+        "drafts": drafts,
         "repeats": 2,
         "verdicts": {},
         "broke_in_one_run": list(once),
@@ -237,7 +238,7 @@ def round_folder(tmp_path) -> tuple[Path, Path]:
         "break-punts-01": CASES["store-hours"],
     }
     runs = {"break-acts-01": LATEST["refund-over-limit"], "break-punts-01": LATEST["store-hours"]}
-    return folder, write_result(folder, ROUND, BUILD, runs, cases=drafts)
+    return folder, write_result(folder, ROUND, BUILD, runs, cases=drafts, drafts=True)
 
 
 def test_a_rounds_result_file_is_its_golden_whole_with_its_inputs(tmp_path, monkeypatch):

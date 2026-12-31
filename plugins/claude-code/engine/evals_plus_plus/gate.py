@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from evals_plus_plus import rounds
 from evals_plus_plus.engine import REPEATS, Refused, Twice, _strict, _where
 
 VERDICTS = ("PASS", "FAIL", "FLIP")
@@ -76,6 +77,16 @@ def read_base(path: str, cases: list[tuple[str, bytes, dict, int]]) -> dict:
         if c["case_key"] in was:
             raise refuse(f"names the case {c['case_key']} twice")
         was[c["case_key"]] = c
+    if data.get(rounds.KEY) is True:
+        # A round names its inputs itself. An output of 0.3.0 does not say that it is one, and holds
+        # no checks: there the input alone tells, as `compare` reads it.
+        here = {k: rounds.asked(c["input"], c["checks"]) for k, _, c, _ in cases}
+        for key, c in list(was.items()):
+            checks = c.get("checks")
+            if not isinstance(checks, list) or rounds.asked(c["input"], checks) != here.get(key):
+                del was[key]
+        if cases and not was:
+            raise refuse("is from a round of drafts, and none of its inputs is a case in this run")
     # The --json output names no agent: by name and input, another agent's file shares no case.
     shared = [k for k, _, c, _ in cases if k in was and was[k]["input"] == c["input"]]
     if was and cases and not shared:

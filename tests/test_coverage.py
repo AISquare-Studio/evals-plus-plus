@@ -120,7 +120,7 @@ def test_a_step_says_its_cases_the_build_that_last_reached_it_and_who_reached_it
 def test_before_a_saved_case_has_run_there_is_no_figure(tmp_path):
     folder = make_folder(tmp_path, SHOP_TOOLS, {"a": {}, "b": {}})
     # A break round's drafts are not saved cases, so their run measures nothing here.
-    write_run(folder, RUN_1, "1", {"break-punts-01": (F, F, ["refund"])})
+    write_run(folder, RUN_1, "1", {"break-punts-01": (F, F, ["refund"])}, True)
     block = block_of(folder)
     assert (block["state"], block["percent"], block["covered"]) == ("not tested yet", None, 0)
     assert set(states(block).values()) == {"not tested yet"}

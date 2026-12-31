@@ -98,6 +98,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A round of drafts is no run of the saved cases.** A round names its drafts itself, so a draft can
+  have the name of a saved case and be another one, and its result was read as that case's. After a
+  round of which nothing was saved, `evals++ report` gave the round's pass rate as the whole repo's,
+  and the eval coverage counted a tool that only a draft had called. Now a draft's result counts for
+  a saved case only when its input and its checks are that case's, for the report, the page, the
+  coverage and its badge, `run --changed` and `--base`. A break still counts as soon as it is saved.
+  A round never stands for the cases it did not run: the report and the step map take the latest run
+  of the saved cases, and from a later round the results of the cases it ran, with a line that says
+  how many. A result file says in `drafts` which of the two it is; one of 0.3.0 does not, and there
+  the same test decides row by row. The report in 0.3.0 had this fault too.
 - **Security: git is told which repo a folder is in.** Git left to itself takes a folder for a repo
   by its form (`HEAD`, `objects/`, `refs/`), and a commit can carry those files, with a `config`
   whose filters and programs git then runs. Evals++ now finds the repo by the name `.git` alone.

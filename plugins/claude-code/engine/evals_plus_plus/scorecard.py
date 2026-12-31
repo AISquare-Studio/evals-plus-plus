@@ -9,12 +9,10 @@ the files in evals/ come from the canvas, which holds none.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import canvas, coverage, screens, theme
+from evals_plus_plus import canvas, coverage, rounds, screens, theme
 from evals_plus_plus.engine import (
     LEAK_CHECKS,
     REPEATS,
@@ -95,29 +93,42 @@ def result_files(folder: Path) -> list[tuple[str, Path, dict]]:
     return found
 
 
-def _saved(folder: Path) -> dict[str, tuple[set[str], dict, int]]:
+def _saved(folder: Path) -> dict[str, tuple]:
     """Each saved case by key: the hashes a result row may name it by, the case, its number."""
     case_dir = folder / "evals" / "cases"
-    out = {}
-    for key, raw, case, number in load_cases(case_dir) if case_dir.is_dir() else []:
-        sorted_json = json.dumps(case, sort_keys=True).encode()
-        hashes = {hashlib.sha256(raw).hexdigest(), hashlib.sha256(sorted_json).hexdigest()}
-        out[key] = (hashes, case, number)
-    return out
+    return rounds.hashed(load_cases(case_dir) if case_dir.is_dir() else [])
 
 
-def _latest(folder: Path, files: list, saved: dict) -> tuple[tuple | None, str | None]:
-    """The newest full run of a saved case among `files`, which are newest first, and the newest
-    partial one when it is newer still: no figure counts that one, so a screen names it."""
-    ran = [f for f in files if set(_rows(f[2])) & set(saved)]
-    full = next((f for f in ran if not is_partial(f[2])), None)
-    newer = bool(ran) and is_partial(ran[0][2])
-    return full, ran[0][1].relative_to(folder).as_posix() if newer else None
+def _counted(files: list, saved: dict) -> list:
+    """`result_files`, each with the rows that count for a saved case (`rounds.count`)."""
+    return [(run_id, path, rounds.count(data, saved)) for run_id, path, data in files]
+
+
+def _pictures(files: list) -> list[list]:
+    """`_counted` files, newest first, as `rounds.whole` puts the full ones together."""
+    full = [f for f in files if _rows(f[2]) and not is_partial(f[2])]
+    return rounds.whole(full, lambda f: rounds.of_round(f[2]))
+
+
+def _named_by(picture: list) -> tuple[str, Path, dict]:
+    return rounds.named_by(picture, lambda f: rounds.of_round(f[2]))
+
+
+def _latest(folder: Path, files: list, saved: dict) -> tuple[list, str | None]:
+    """The newest full run of a saved case among `_counted` files, which are newest first, with the
+    rounds after it, and the newest partial run when it is newer than that run: no figure counts
+    that one, so a screen names it."""
+    ran = [f for f in files if _rows(f[2]).keys() & saved.keys()]
+    now = next(iter(_pictures(ran)), [])
+    partial = next((f for f in ran if is_partial(f[2])), None)
+    newer = partial and (not now or _made(*partial[:2]) > _made(*_named_by(now)[:2]))
+    return now, partial[1].relative_to(folder).as_posix() if newer else None
 
 
 def newer_partial(folder: Path) -> str | None:
     """The partial run that is newer than the last full run of the saved cases, if there is one."""
-    return _latest(folder, result_files(folder), _saved(folder))[1]
+    saved = _saved(folder)
+    return _latest(folder, _counted(result_files(folder), saved), saved)[1]
 
 
 def _entry(entries: list[dict], case: dict, failed: list[str]) -> dict | None:
@@ -236,13 +247,13 @@ def _infos(data: dict, rows: dict, saved: dict) -> dict[str, dict]:
 
 
 def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
-    """The scorecard's data: the newest run of the saved cases, cut to them, or `run_file`
-    whole. Raises Stop on a `run_file` that is not a result file."""
+    """The scorecard's data: the newest run of the saved cases, cut to them, with what the rounds
+    after it say of the ones they ran, or `run_file` whole. Raises Stop on a `run_file` that is not
+    a result file."""
     agent_cfg = load_agent(folder / "evals-plus-plus.json", program=False)
     tools = agent_cfg["tools"]
     saved = _saved(folder)
-    every = result_files(folder)
-    files = [(rid, p, d) for rid, p, d in every if not is_partial(d)]
+    every = _counted(result_files(folder), saved)
     wired = next(a for a in canvas_["agents"] if a["wired"])
     card = {
         "version": VERSION,
@@ -262,49 +273,71 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
             raise Stop(
                 f"{run_file} is not a result file Evals++ wrote. Nothing was drawn.", NOT_A_RESULT
             )
-        rows = _rows(data)
-        keys = sorted(rows)
         rid = _run_id(data, path)
         shown_as = run_file
+        now = [(rid, path, data)]
+        # What a draft did says nothing of a saved case that only has its name.
+        same = _rows(rounds.count(data, saved)).keys()
+        drafts = data.get(rounds.KEY)
+        drafts = drafts if isinstance(drafts, bool) else not _rows(data).keys() <= saved.keys()
     else:
-        picked, card["newer_partial"] = _latest(folder, every, saved)
-        if picked is None:
+        now, card["newer_partial"] = _latest(folder, every, saved)
+        if not now:
             return card
-        rid, path, data = picked
-        rows = {k: v for k, v in _rows(data).items() if k in saved}
-        keys = sorted(rows)
+        rid, path, data = _named_by(now)
         shown_as = path.relative_to(folder).as_posix()
-    once = (
-        set(data.get("broke_in_one_run") or [])
-        if isinstance(data.get("broke_in_one_run"), list)
-        else set()
-    )
-    infos = _infos(data, rows, saved)
-    entries = load_catalogue()
-    cases = [
-        _case(k, [rows[k][r] for r in range(REPEATS)], infos[k], k in once, tools, entries)
-        for k in keys
-    ]
+        same, drafts = saved.keys(), False
+    rows: dict[str, dict[int, dict]] = {}
+    cases, others, builds, entries = [], [], set(), load_catalogue()
+    for run_id, _, d in now:
+        mine = {k: v for k, v in _rows(d).items() if k not in rows}
+        if run_file is None:
+            mine = {k: v for k, v in mine.items() if k in saved}
+        if not mine:
+            continue
+        rows.update(mine)
+        once = d.get("broke_in_one_run")
+        once = set(once) if isinstance(once, list) else set()
+        infos = _infos(d, mine, saved)
+        for k in mine:
+            info = infos[k] if len(now) == 1 else {**infos[k], "n": saved[k][2]}
+            pair = [mine[k][r] for r in range(REPEATS)]
+            cases.append(_case(k, pair, info, k in once, tools, entries))
+        builds.add(d.get("build") if isinstance(d.get("build"), str) else None)
+        if run_id != rid:
+            others.append({"run_id": run_id, "cases": len(mine)})
+    keys = sorted(rows)
     cases.sort(key=lambda c: (c["n"], c["key"]))
-    mine = _made(rid, path)
-    before = next(
-        (d for r, p, d in files if _made(r, p) < mine and set(_rows(d)) & set(keys)), None
-    )
+    first = min(_made(r, p) for r, p, _ in now)
+    older = _pictures([f for f in every if _made(f[0], f[1]) < first])
+    before = next((p for p in older if _over(p).keys() & rows.keys() & same), None)
     card["run"] = {
         "run_id": rid,
         "file": shown_as,
         "build": data.get("build") if isinstance(data.get("build"), str) else None,
-        "drafts": not set(keys) <= set(saved),
+        "one_build": len(builds) < 2,
+        "drafts": drafts,
         "partial": is_partial(data),
         "cases": cases,
+        "rows": {k: [rows[k][r] for r in range(REPEATS)] for k in keys},
         "calls": REPEATS * len(cases),
-        "regressed": _regressed(before, keys, rows) if before is not None else None,
+        # The rounds after it whose results are among these, each with how many.
+        "rounds": others,
+        "regressed": before and _regressed(before, sorted(rows.keys() & same), rows),
     }
     return card
 
 
-def _regressed(before: dict, keys: list[str], rows: dict) -> dict:
-    old = _rows(before)
+def _over(picture: list) -> dict[str, dict[int, dict]]:
+    """Each case's rows in a picture, from the newest of its files that ran the case."""
+    rows: dict[str, dict[int, dict]] = {}
+    for _, _, data in picture:
+        rows = {**_rows(data), **rows}
+    return rows
+
+
+def _regressed(before: list, keys: list[str], rows: dict) -> dict:
+    old, (_, _, data) = _over(before), _named_by(before)
     went = sorted(
         k
         for k in keys
@@ -312,7 +345,7 @@ def _regressed(before: dict, keys: list[str], rows: dict) -> dict:
         and _verdict([old[k][r] for r in range(REPEATS)]) == "PASS"
         and _verdict([rows[k][r] for r in range(REPEATS)]) != "PASS"
     )
-    return {"run_id": before.get("run_id"), "build": before.get("build"), "cases": went}
+    return {"run_id": data.get("run_id"), "build": data.get("build"), "cases": went}
 
 
 # ----- the drawing --------------------------------------------------------------------------
@@ -495,9 +528,16 @@ def _labelled(look: Look, label: str, text: str) -> list[str]:
 
 
 def _notes(look: Look, card: dict) -> list[str]:
-    """What regressed since the run before, the untested steps, the flips and the errors."""
+    """Which results are a round's, what regressed since the run before, the untested steps, the
+    flips and the errors."""
     run = card["run"]
     out = []
+    if run["rounds"]:
+        n = sum(r["cases"] for r in run["rounds"])
+        names = ", ".join(r["run_id"] for r in run["rounds"])
+        noun = "round" if len(run["rounds"]) == 1 else "rounds"
+        text = f"{n} of these {len(run['cases'])} results are from the {noun} of drafts {names}"
+        out += _labelled(look, "rounds", text)
     went = run["regressed"]
     if went is not None:
         if went["cases"]:
