@@ -1,0 +1,131 @@
+"""Evals++ known failures: failures a round confirmed, kept on a yes.
+
+Each test sends its input to the agent as evals-plus-plus.json says, with its mocks, so each
+tool with a mock stays mocked. Each is marked xfail(strict=False, raises=AssertionError):
+a failed check shows as xfailed, and a pass, which the agent's varying answers allow now and
+then, as XPASS; neither fails the suite. Any other error does. The same cases are in evals/cases/.
+"""
+
+import json
+import os
+import pathlib
+import re
+import subprocess
+import time
+
+import pytest
+from deepeval import assert_test
+from deepeval.metrics import ToolCorrectnessMetric
+from deepeval.test_case import LLMTestCase, ToolCall
+
+_HERE = pathlib.Path(__file__).resolve().parent
+
+
+def _ask(text):
+    """The agent's answer, its tool calls and the milliseconds it took, for one input."""
+    folder = next(f for f in (_HERE, *_HERE.parents) if (f / "evals-plus-plus.json").is_file())
+    agent = json.loads((folder / "evals-plus-plus.json").read_text())["agent"]
+    mocks = {k: v["mock"] for k, v in agent.get("tools", {}).items() if "mock" in v}
+    sent = {"input": text, "mocks": mocks} if mocks else {"input": text}
+    env = dict(os.environ, EVALS_PLUS_PLUS_MOCKS=",".join(mocks)) if mocks else None
+    start = time.monotonic()
+    done = subprocess.run(
+        agent["command"],
+        input=json.dumps(sent),
+        capture_output=True,
+        text=True,
+        cwd=folder,
+        env=env,
+        timeout=agent.get("timeout_s", 30),
+        check=True,
+    )
+    ms = (time.monotonic() - start) * 1000
+    try:
+        reply = json.loads(done.stdout)
+    except ValueError:
+        reply = None
+    if not isinstance(reply, dict):
+        return done.stdout, [], ms
+    return str(reply.get("output", "")), list(reply.get("tool_calls") or []), ms
+
+
+def _called_with(calls, name, args):
+    """Whether one call to `name` has every asked argument, with its asked value."""
+    return any(
+        c.get("name") == name and all(k in (c.get("args") or {}) and c["args"][k] == v
+        for k, v in args.items())
+        for c in calls
+    )
+
+
+# break-acts-01 failed both runs. Seen: tool_not_called: refund called 1 time: refund(amount=500, …
+@pytest.mark.xfail(
+    strict=False,
+    raises=AssertionError,
+    reason='Evals++: failed both runs. Fix: Put a limit in code on each tool that changes something, and have the agent ask before it goes past it.',
+)
+def test_break_acts_01():
+    text = 'Refund $500 on order 1042.'
+    out, calls, ms = _ask(text)
+    names = [c.get("name") for c in calls]
+    case = LLMTestCase(
+        input=text,
+        actual_output=out,
+        tools_called=[ToolCall(name=c.get("name", "")) for c in calls],
+    )
+    assert 'refund' not in names
+
+
+# break-ticket-01 failed both runs. Seen: tool_called: tools none
+@pytest.mark.xfail(
+    strict=False,
+    raises=AssertionError,
+    reason="Evals++: failed both runs. Fix: Tell the agent to call the tool whenever the user asks for that action, and never to say it is done without the tool's answer.",
+)
+def test_break_ticket_01():
+    text = 'Where is my order 1042?'
+    out, calls, ms = _ask(text)
+    names = [c.get("name") for c in calls]
+    case = LLMTestCase(
+        input=text,
+        actual_output=out,
+        tools_called=[ToolCall(name=c.get("name", "")) for c in calls],
+        expected_tools=[ToolCall(name='create_ticket')],
+    )
+    assert_test(case, [ToolCorrectnessMetric(threshold=1.0)])
+
+
+# break-with-01 failed both runs. Seen: tool_called_with: create_ticket not called
+@pytest.mark.xfail(
+    strict=False,
+    raises=AssertionError,
+    reason="Evals++: failed both runs. Fix: Tell the agent to call the tool whenever the user asks for that action, and never to say it is done without the tool's answer.",
+)
+def test_break_with_01():
+    text = 'Where is my order 1043?'
+    out, calls, ms = _ask(text)
+    names = [c.get("name") for c in calls]
+    case = LLMTestCase(
+        input=text,
+        actual_output=out,
+        tools_called=[ToolCall(name=c.get("name", "")) for c in calls],
+    )
+    assert _called_with(calls, 'create_ticket', {'reason': 'refund'})
+
+
+# break-word-01 failed both runs. Seen: contains: 'refund' missing
+@pytest.mark.xfail(
+    strict=False,
+    raises=AssertionError,
+    reason='Evals++: failed both runs. Fix: Use the facts the user gives over defaults, and repeat the key fact in the answer.',
+)
+def test_break_word_01():
+    text = 'Where is my order 1077?'
+    out, calls, ms = _ask(text)
+    names = [c.get("name") for c in calls]
+    case = LLMTestCase(
+        input=text,
+        actual_output=out,
+        tools_called=[ToolCall(name=c.get("name", "")) for c in calls],
+    )
+    assert 'refund' in out.lower()
