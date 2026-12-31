@@ -40,8 +40,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A `regex` check kept for promptfoo works.** It is written as the JavaScript regex that matches
   what Python's does, inline flags such as `(?is)` too, which stopped with `Invalid regex pattern`
   on every run. Syntax JavaScript has none of is refused by name.
-- **In promptfoo, `not_contains_digits` reads digits of any script, `json_keys` reads JSON in a
-  code fence, and `max_chars` counts an emoji as one**, as the engine does.
+- **More checks in promptfoo give the engine's verdict.** `not_contains_digits` reads digits of any
+  script, and `max_chars` counts an emoji as one. `json_keys` reads JSON in a code fence, and the
+  `NaN` and `Infinity` that Python's `json.dumps` prints. `no_refusal` reads a Turkish i as an i,
+  and a `contains` or `not_contains` with an empty text no longer stops with an error.
 - **A kept `tool_called_with` check that asks for `true` no longer passes on a call with `1`** in
   the pytest, DeepEval and LangSmith files.
 - **`promptfooconfig.cts` and `promptfooconfig.mts` are found as your promptfoo config**, as

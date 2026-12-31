@@ -72,20 +72,37 @@ def not_contains_digits(number: str) -> str:
 
 
 def json_keys(keys: list) -> str:
-    """The answer, inside one code fence or not, is a JSON object that has every key."""
+    """The answer, inside one code fence or not, is JSON and has every key. Python reads NaN and
+    Infinity as numbers and JavaScript stops on them, so there each is read as null. Only an
+    object has keys, and each of them is text."""
+    asked = [k if isinstance(k, str) else None for k in keys]
     return _code(
         f"const fence = /^[{SPACE}]*```[A-Za-z0-9_-]*[ \\t]*\\n([^]*?)\\n?```[{SPACE}]*$/;",
         "let data = null;",
-        "try { data = JSON.parse(fence.exec(text)?.[1] ?? text); } catch { return false; }",
-        f"const keys = JSON.parse({literal(json.dumps(keys))});",
-        "return data !== null && typeof data === 'object' && !Array.isArray(data) &&",
-        "  keys.every((k) => Object.hasOwn(data, k));",
+        r"""const number = /"[^"\\]*(?:\\[^][^"\\]*)*"|-?\bInfinity\b|\bNaN\b/g;""",
+        "const json = (fence.exec(text)?.[1] ?? text)",
+        """  .replace(number, (m) => (m.startsWith('"') ? m : 'null'));""",
+        "try { data = JSON.parse(json); } catch { return false; }",
+        "const object = data !== null && typeof data === 'object' && !Array.isArray(data);",
+        f"const keys = JSON.parse({literal(json.dumps(asked))});",
+        "return keys.every((k) => k !== null && object && Object.hasOwn(data, k));",
     )
 
 
 def max_chars(most: int) -> str:
     """Counted in characters, as Python counts them: an emoji is one."""
     return _code(f"return [...text].length <= {most};")
+
+
+def no_refusal(phrases: list[str]) -> str:
+    """None of the engine's phrases, a curly apostrophe read as a straight one. Python matches an
+    i with either Turkish one, and an s with the long one, where only the case may differ."""
+    return _code(
+        'const said = text.replace(/[\\u2018\\u2019\\u02bc]/g, "\'")',
+        "  .replace(/[\\u0130\\u0131]/g, 'i').replace(/\\u017f/g, 's').toLowerCase();",
+        f"const phrases = {json.dumps([p.lower() for p in phrases])};",
+        "return !phrases.some((p) => said.includes(p));",
+    )
 
 
 def regex(value: str) -> str:
@@ -106,13 +123,13 @@ def _too_big(value: object) -> bool:
         return any(map(_too_big, value.values()))
     if isinstance(value, list):
         return any(map(_too_big, value))
-    return isinstance(value, int) and abs(value) >= 2**53
+    return isinstance(value, (int, float)) and abs(value) >= 2**53
 
 
 def whole(args: dict) -> None:
     """Raises Unread for an argument that JavaScript would round to another number."""
     if _too_big(args):
-        raise Unread("asks for a whole number too big for JavaScript to hold as it is")
+        raise Unread("asks for a number too big for JavaScript to hold as it is")
 
 
 def tool(kind: str, value: object) -> str:
@@ -339,4 +356,7 @@ class _Reader:
 def translated(pattern: str) -> str:
     """The JavaScript regex, for the `v` flag, that matches where Python's `re.search` does.
     Raises Unread for syntax JavaScript has none of."""
-    return _Reader(pattern).read()
+    try:
+        return _Reader(pattern).read()
+    except RecursionError:
+        raise Unread("nests the groups of a regex too deep") from None

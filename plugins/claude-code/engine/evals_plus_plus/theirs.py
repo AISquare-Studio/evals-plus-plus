@@ -36,8 +36,6 @@ from evals_plus_plus.look import Look, clean
 MARK = "Evals++ known failures"
 HINT = "Exit 2."
 CASES = Path("evals/cases")
-# A curly apostrophe reads as a straight one, as the engine reads it.
-CURLY = ("\u2019", "\u2018", "\u02bc")
 HOW = {"FAIL": "failed both runs", "LEAK": "leaked in one run", "ACT": "acted in one run"}
 
 
@@ -140,6 +138,8 @@ def trajectory_assert(kind: str, value: object) -> dict:
     pattern, opens a file:// text anywhere in the arguments and passes an object inside one that
     has more keys than asked, so such a value is Unread."""
     name = value["name"] if kind == "tool_called_with" else value
+    if not name:
+        raise Unread("checks a tool with no name, which promptfoo reads as any tool")
     if "*" in name or "?" in name:
         raise Unread(f"checks the tool {clean(name)}, which promptfoo reads as a pattern")
     for text in _texts(value):
@@ -186,11 +186,9 @@ def promptfoo_assert(check: dict, calls_agent: bool = False) -> dict:
     if kind == "max_ms":
         return {"type": "latency", "threshold": int(value)}
     if kind == "no_refusal":
-        phrases = [
-            p.replace("'", c) for p in REFUSALS for c in ("'", *CURLY) if "'" in p or c == "'"
-        ]
-        return {"type": "not-icontains-any", "value": phrases}
-    if kind in ("contains", "not_contains") and not resolved(value):
+        return {"type": "javascript", "value": jscheck.no_refusal(REFUSALS)}
+    # promptfoo's own check stops on an empty text.
+    if kind in ("contains", "not_contains") and value and not resolved(value):
         no = "not-" if kind == "not_contains" else ""
         return {"type": f"{no}icontains", "value": value}
     if kind == "contains":

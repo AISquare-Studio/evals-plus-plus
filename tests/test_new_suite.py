@@ -437,7 +437,7 @@ def test_a_raw_tag_or_a_number_javascript_cannot_hold_is_refused_by_name(
     big = {"type": "tool_called_with", "value": {"name": "refund", "args": {"n": [2**53 + 1]}}}
     for case, why in [
         (dict(FACT, input="a {%- endraw %} b"), "its input holds a raw tag"),
-        ({"input": "x", "checks": [big]}, "asks for a whole number too big for JavaScript"),
+        ({"input": "x", "checks": [big]}, "asks for a number too big for JavaScript"),
         ({"input": "x", "checks": [{"type": "regex", "value": r"(a)\1"}]}, r"uses \1 in a regex"),
         ({"input": "x", "checks": [{"type": "regex", "value": "(?x)a b"}]}, "the regex flag x"),
     ]:
@@ -468,8 +468,11 @@ def test_beside_their_config_an_object_inside_an_argument_is_refused_and_capital
     for args in ({"to": {"id": 1}}, {"to": [{"id": 1}]}, {"to": {}}):
         with pytest.raises(jscheck.Unread, match="an object inside a tool's argument"):
             asked(args)
-    with pytest.raises(jscheck.Unread, match="too big for JavaScript"):
-        asked({"n": 2**53 + 1})
+    for n in (2**53 + 1, 1e16):
+        with pytest.raises(jscheck.Unread, match="too big for JavaScript"):
+            asked({"n": n})
+    with pytest.raises(jscheck.Unread, match="no name, which promptfoo reads as any tool"):
+        theirs.promptfoo_assert({"type": "tool_not_called", "value": ""})
     assert asked({"n": 1, "to": ["a"]})["type"] == "trajectory:tool-args-match"
     head = theirs.promptfoo_head(suites.Suite("promptfoo", config="promptfooconfig.yaml"), "x.yaml")
     assert "# a tool's name whatever its capitals.\n" in head

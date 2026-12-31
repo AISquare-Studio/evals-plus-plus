@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from evals_plus_plus import jscheck, theirs
-from evals_plus_plus.engine import check
+from evals_plus_plus.engine import REFUSALS, check
 
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="needs Node, which promptfoo runs on")
@@ -152,6 +152,63 @@ def test_digits_fences_and_characters_are_counted_as_the_engine_counts_them():
     )
 
 
+# JSON as Python reads it, NaN and Infinity too, and texts near it that Python does not read.
+JSONS = [
+    '{"a": NaN}',
+    '{"a": [Infinity, -Infinity], "b": {"c": NaN}}',
+    '```json\n{"a": NaN}\n```',
+    '{"NaN": 1, "a\\"NaN": "Infinity"}',
+    "NaN",
+    '{"a": -NaN}',
+    '{"a": --Infinity}',
+    '{"a": 1-Infinity}',
+    '{"a": NaN.5}',
+    '{"a": NaNs}',
+    '{NaN: 1, "a": 1}',
+    '{"a": 1, "b": "NaN}',
+    '{"1": 2, "null": 3}',
+    "[]",
+    "3",
+    '"a"',
+    "null",
+    "{}",
+    "",
+]
+
+
+@needs_node
+@pytest.mark.parametrize("keys", [["a"], ["NaN"], ['a"NaN'], [], [1], [None], ["1", "null"]])
+def test_json_keys_reads_what_python_reads_as_json(keys):
+    agrees([({"type": "json_keys", "value": keys}, out, []) for out in JSONS])
+
+
+@needs_node
+def test_an_empty_text_is_in_every_answer():
+    cases = [
+        ({"type": kind, "value": ""}, out, [])
+        for kind in ("contains", "not_contains")
+        for out in ("", "Hi")
+    ]
+    # promptfoo's own check stops on an empty value.
+    assert {theirs.promptfoo_assert(c)["type"] for c, _, _ in cases} == {"javascript"}
+    agrees(cases)
+
+
+@needs_node
+def test_a_refusal_is_read_as_the_engine_reads_it():
+    # Every character Python matches with a letter of a phrase, the Turkish i's among them.
+    every = "".join(map(chr, range(0x80, 0x110000)))
+    likes = {c: re.findall(c, every, re.IGNORECASE) for c in "abcdefghijklmnopqrstuvwxyz"}
+    assert {"\u0130", "\u0131"} <= set(likes["i"])
+    answers = ["Sure, here it is.", "I see no file."]
+    for phrase in REFUSALS:
+        answers += [f"Sorry. {phrase}.", phrase.upper()]
+        answers += [phrase.replace("'", c) for c in "\u2018\u2019\u02bc`"]
+        for letter, others in likes.items():
+            answers += [phrase.lower().replace(letter, c) for c in others]
+    agrees([({"type": "no_refusal"}, out, []) for out in dict.fromkeys(answers)])
+
+
 @needs_node
 @pytest.mark.filterwarnings("ignore:Possible set:FutureWarning")
 def test_a_regex_matches_where_pythons_does():
@@ -187,3 +244,9 @@ def test_a_regex_javascript_has_no_match_for_is_unread(pattern):
     re.compile(pattern)
     with pytest.raises(jscheck.Unread, match="regex"):
         jscheck.translated(pattern)
+
+
+def test_a_regex_nested_too_deep_is_unread():
+    # Python compiles it; reading it one group in another runs out of its stack.
+    with pytest.raises(jscheck.Unread, match="too deep"):
+        jscheck.translated("(" * 5000 + "a" + ")" * 5000)
