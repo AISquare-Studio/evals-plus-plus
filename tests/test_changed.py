@@ -1127,19 +1127,139 @@ def test_a_changed_agent_file_runs_every_case(agent, monkeypatch, capsys):
     assert go(monkeypatch, capsys, agent, "--changed")["calls"] == 0
 
 
+def files_of(path: Path) -> dict:
+    return json.loads(path.read_text())["agent_files"]
+
+
 def test_a_run_on_uncommitted_changes_never_proves_its_commit(agent, monkeypatch, capsys):
     set_answers(agent, {"a": PASS})
     put(agent, "agent.py", STAND_IN + "# not committed\n")
     go(monkeypatch, capsys, agent)
-    kept = json.loads(runs_of(agent)[-1].read_text())["agent_files"]
+    kept = files_of(runs_of(agent)[-1])
     assert (kept["clean"], kept["uncommitted"]) == (False, ["agent.py"])
     assert kept["commit"] == git(agent, "rev-parse", "HEAD")
 
     # Back at the commit the run names, the agent is not the one that ran.
     git(agent, "checkout", "--quiet", "agent.py")
     out = go(monkeypatch, capsys, agent, "--changed")
+    said = out["agent_changed"]
+    assert (said["changed"], said["files"], out["calls"]) == (True, [], 2)
+    assert said["why"].startswith("the agent files changed since run ")
+
+
+def test_a_run_that_kept_no_fingerprint_is_judged_by_its_commit(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS})
+    put(agent, "agent.py", STAND_IN + "# not committed\n")
+    go(monkeypatch, capsys, agent)
+    path = runs_of(agent)[-1]
+    old = json.loads(path.read_text())
+    cases = engine.load_cases(Path("evals/cases"))
+    assert changed.plan(cases).diff.changed is False
+    held = old["agent_files"].pop("fingerprint")
+    for bad in (None, "", 7, [held], held[:-1], held.upper(), held + "\n"):
+        path.write_text(
+            json.dumps({**old, "agent_files": {**old["agent_files"], "fingerprint": bad}})
+        )
+        plan = changed.plan(cases)
+        assert (plan.diff.changed, plan.left) == (None, []), bad
+        assert "ran with uncommitted agent changes: agent.py" in plan.diff.why
+    git(agent, "checkout", "--quiet", "agent.py")
+    clean = {**old["agent_files"], "clean": True, "uncommitted": [], "why": ""}
+    path.write_text(json.dumps({**old, "agent_files": clean}))
+    assert changed.plan(cases).diff.changed is False
+
+
+def test_with_no_commit_since_the_run_the_files_decide(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS, "b": PASS})
+    put(agent, "agent.py", STAND_IN + "# one\n")
+    put(agent, "prompt.txt", "new, and in no commit\n")
+    assert go(monkeypatch, capsys, agent)["calls"] == 4
+
+    out = go(monkeypatch, capsys, agent, "--changed")
+    assert (out["agent_changed"]["changed"], out["calls"]) == (False, 0)
+    assert [c["case_key"] for c in out["left_out"]] == ["a", "b"]
+    # The commit of those very files changes nothing, and neither does losing the one it ran on.
+    commit(agent)
+    git(agent, "commit", "--quiet", "--amend", "-m", "y")
+    assert go(monkeypatch, capsys, agent, "--changed")["calls"] == 0
+
+    # Any other file is a change: an edit, a new one, one that is gone, a mode.
+    for edit in (
+        lambda: put(agent, "agent.py", STAND_IN + "# two\n"),
+        lambda: put(agent, "tool.py"),
+        lambda: (agent / "prompt.txt").unlink(),
+        lambda: (agent / "agent.py").chmod(0o755),
+    ):
+        edit()
+        plan = changed.plan(engine.load_cases(Path("evals/cases")))
+        assert (plan.diff.changed, plan.left, len(plan.cases)) == (True, [], 2)
+        git(agent, "checkout", "--quiet", ".")
+        git(agent, "clean", "--quiet", "--force")
+        assert changed.plan(engine.load_cases(Path("evals/cases"))).diff.changed is False
+
+
+def test_a_run_whose_files_are_not_named_never_borrows_anothers_names(agent, monkeypatch, capsys):
+    # Two runs of one commit, the second with an edit on top: git can name what differs from the
+    # commit, and not what differs from the second.
+    set_answers(agent, {"a": PASS, "b": PASS})
+    go(monkeypatch, capsys, agent)
+    first = runs_of(agent)[0]
+    put(agent, "agent.py", STAND_IN + "# two\n")
+    go(monkeypatch, capsys, agent)
+    put(agent, "tool.py")
+    runs = {p.stem: json.loads(p.read_text()) for p in runs_of(agent)}
+    said = changed.since_runs(runs)
+    assert (said.changed, said.files) == (True, [])
+    assert said.why == "the agent files changed since these cases last ran"
+    said = changed.since_runs({first.stem: runs[first.stem]})
+    assert (said.changed, said.files) == (True, ["agent.py", "tool.py"])
+    assert run_cli(monkeypatch, "run", "--changed") == 0
+    text = " ".join(capsys.readouterr().out.split())
+    assert "the agent files changed since" in text and ": . Every" not in text
+
+
+@pytest.mark.parametrize("ignored", ["dist/agent.py", "agent-build.py"])
+def test_files_git_does_not_see_are_still_no_proof(agent, monkeypatch, capsys, ignored):
+    # What the command names and git ignores can change unseen: the fingerprint must not hide it.
+    put(agent, ignored, STAND_IN)
+    config(agent, [sys.executable, ignored])
+    commit(agent, **{".gitignore": f"calls.log\nanswers.json\n{ignored}\n"})
+    set_answers(agent, {"a": PASS})
+    go(monkeypatch, capsys, agent)
+    assert files_of(runs_of(agent)[-1])["fingerprint"] == ""
+    out = go(monkeypatch, capsys, agent, "--changed")
     assert (out["agent_changed"]["changed"], out["calls"]) == (None, 2)
-    assert "ran with uncommitted agent changes: agent.py" in out["agent_changed"]["why"]
+    assert f"git does not track {ignored}" in out["agent_changed"]["why"]
+
+
+def test_with_no_git_a_run_holds_no_fingerprint(tmp_path, monkeypatch, capsys):
+    work = gate_folder(tmp_path, monkeypatch, {"a": PASS})
+    go(monkeypatch, capsys, work)
+    kept = files_of(runs_of(work)[-1])
+    assert (kept["commit"], kept["clean"], kept["fingerprint"]) == (None, None, "")
+    git(work, "init", "--quiet")
+    put(work, ".gitignore", "calls.log\nanswers.json\n")
+    # In a repo with no commit yet the files are there to compare, and nothing else is.
+    go(monkeypatch, capsys, work)
+    kept = files_of(runs_of(work)[-1])
+    assert (kept["commit"], kept["clean"], len(kept["fingerprint"])) == (None, None, 64)
+
+
+def test_a_pipe_in_place_of_an_agent_file_is_never_waited_on(agent):
+    put(agent, "prompt.txt")
+    commit(agent)
+    (agent / "prompt.txt").unlink()
+    os.mkfifo(agent / "prompt.txt")
+    code = (
+        "from evals_plus_plus import changed; print(changed.state()); print(changed.fingerprint())"
+    )
+    env = dict(os.environ, PYTHONPATH=str(Path(engine.__file__).parents[1]))
+    done = subprocess.run(
+        [sys.executable, "-c", code], cwd=agent, env=env, capture_output=True, text=True, timeout=30
+    )
+    assert done.returncode == 0, done.stderr
+    assert "'fingerprint': ''" in done.stdout
+    assert "prompt.txt is not a file git can hold" in done.stdout
 
 
 def test_an_agent_file_that_changes_while_it_runs_is_no_proof(agent, monkeypatch, capsys):
@@ -1149,21 +1269,29 @@ def test_an_agent_file_that_changes_while_it_runs_is_no_proof(agent, monkeypatch
     go(monkeypatch, capsys, agent)
     kept = json.loads(runs_of(agent)[-1].read_text())["agent_files"]
     assert (kept["clean"], kept["uncommitted"]) == (False, ["memory.txt"])
-    assert "changed while it ran" in kept["why"]
+    assert "changed while it ran" in kept["why"] and kept["fingerprint"] == ""
+    # The same when it ran with changes in no commit to begin with.
+    go(monkeypatch, capsys, agent)
+    assert files_of(runs_of(agent)[-1])["fingerprint"] == ""
+    assert go(monkeypatch, capsys, agent, "--changed")["agent_changed"]["changed"] is None
 
 
+@pytest.mark.parametrize("looks", ["since", "fingerprint"])
 @pytest.mark.parametrize(
     "fails", [PermissionError(13, "Permission denied"), RuntimeError("x"), RecursionError()]
 )
-def test_a_finished_run_keeps_its_results_whatever_fails_after(agent, monkeypatch, capsys, fails):
+def test_a_finished_run_keeps_its_results_whatever_fails_after(
+    agent, monkeypatch, capsys, fails, looks
+):
     set_answers(agent, {"a": PASS, "b": FAIL})
 
     def broken(*_):
         raise fails
 
-    monkeypatch.setattr(changed, "since", broken)
+    monkeypatch.setattr(changed, looks, broken)
     out = go(monkeypatch, capsys, agent)
     kept = json.loads((agent / out["result_file"]).read_text())
+    assert kept["agent_files"]["fingerprint"] == ""
     assert (out["code"], out["calls"], kept["verdicts"]) == (1, 4, {"a": "PASS", "b": "FAIL"})
     assert (kept["agent_files"]["clean"], len(kept["results"])) == (None, 4)
     assert "could not be looked at when it ended" in kept["agent_files"]["why"]
@@ -1172,8 +1300,12 @@ def test_a_finished_run_keeps_its_results_whatever_fails_after(agent, monkeypatc
     assert go(monkeypatch, capsys, agent, "--changed")["agent_changed"]["changed"] is None
 
 
-def test_the_results_are_on_disk_before_the_agent_files_are_looked_at(agent, monkeypatch, capsys):
+@pytest.mark.parametrize(("edit", "clean"), [("", None), ("# not committed\n", False)])
+def test_the_results_are_on_disk_before_the_agent_files_are_looked_at(
+    agent, monkeypatch, capsys, edit, clean
+):
     set_answers(agent, {"a": PASS})
+    put(agent, "agent.py", STAND_IN + edit)
     seen = []
 
     def look(before, folder=None):
@@ -1184,7 +1316,8 @@ def test_the_results_are_on_disk_before_the_agent_files_are_looked_at(agent, mon
     with contextlib.suppress(KeyboardInterrupt, SystemExit):
         run_cli(monkeypatch, "run", "--json")
     capsys.readouterr()
-    assert [(s["verdicts"], s["agent_files"]["clean"]) for s in seen] == [({"a": "PASS"}, None)]
+    assert [(s["verdicts"], s["agent_files"]["clean"]) for s in seen] == [({"a": "PASS"}, clean)]
+    assert seen[0]["agent_files"]["fingerprint"] == ""
     assert json.loads(runs_of(agent)[0].read_text()) == seen[0]
 
 
@@ -1535,5 +1668,8 @@ def test_the_skill_skips_a_partial_run(skill):
 def test_security_names_what_a_run_keeps_and_the_git_commands():
     text = " ".join((ROOT / "SECURITY.md").read_text().split())
     assert "whether an agent file had uncommitted changes" in text
-    assert "`git ls-files` (in each submodule too) and `git diff`" in text
+    assert (
+        "`git ls-files` (in each submodule too), `git diff`, `git diff-files` and `git hash-object`"
+        in text
+    )
     assert "`git check-ignore`" in text and "`git cat-file`" in text

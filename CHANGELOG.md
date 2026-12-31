@@ -88,7 +88,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A result file says what it ran on.** `agent_files` holds the full commit and whether an agent
   file had uncommitted changes, before the run or during it; such a run never proves its commit
-  unchanged. The results are written before the files are looked at again, so nothing that fails
+  unchanged. It also holds a fingerprint of the agent files as they were on disk, kept only when
+  they give the same one after the last call. The eval coverage, the badge and `run --changed`
+  compare files with files by it, so a figure is up to date after a first round with nothing
+  committed, and after an edit and a run of every case. When a figure is out of date for want of
+  proof, the line says to run every case again. The results are written before the files are looked at again, so nothing that fails
   there loses them. `partial` is true for a run that left cases out, and the report, the canvas, the
   eval coverage and `--base` never read one as a full run.
 

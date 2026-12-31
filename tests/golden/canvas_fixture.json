@@ -86,7 +86,7 @@
     ],
     "fingerprint": null,
     "out_of_date": true,
-    "out_of_date_why": "git cannot show that the agent is what it was in the runs behind it",
+    "out_of_date_why": "git cannot show what the agent's files are",
     "badge": "percent"
   },
   "agents": [

@@ -87,6 +87,7 @@ MAX_LINKS = 40
 _CASE = re.compile(r"evals/cases/[^/]+\.json")
 _TOP_FILE = re.compile(r"(readme|changelog|license)(\.(md|markdown|rst|txt|adoc))?", re.I)
 _SHA = re.compile(r"[0-9a-f]{40,64}")
+_FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 
 
 class Diff(NamedTuple):
@@ -831,8 +832,10 @@ class _Repo:
                 found.append((mode, path, blob))
             elif os.path.lexists(self._at(path)):
                 to_hash.append(path)
+        # First, as git would wait for ever on a pipe.
+        modes = {path: self._mode(path) for path in to_hash}
         blobs = self._blobs(to_hash)
-        found += [(self._mode(path), path, blobs[path]) for path in to_hash]
+        found += [(modes[path], path, blobs[path]) for path in to_hash]
         lines = sorted((mode, os.fsencode(path), blob) for mode, path, blob in found)
         text = b"".join(b"%s %s %s\0" % (m.encode(), p, b.encode()) for m, p, b in lines)
         return hashlib.sha256(text).hexdigest()
@@ -893,11 +896,14 @@ def fingerprint(folder: Path = Path(".")) -> tuple[str, str]:
     say it cannot tell. The files alone decide it: two checkouts of the same files give the same
     one, whatever their history. Raises Stop as `since` does."""
     try:
-        repo = _repo(folder)
-        with _asking():
-            return repo.fingerprint(), ""
+        return _hashed(_repo(folder)), ""
     except Unsure as e:
         return "", str(e)
+
+
+def _hashed(repo: _Repo) -> str:
+    with _asking():
+        return repo.fingerprint()
 
 
 def _against(repo: _Repo, commit: str) -> Diff:
@@ -918,49 +924,60 @@ def _named(files: list[str]) -> str:
     return ", ".join(files[:3]) + more
 
 
-def _record(commit: str | None, clean: bool | None, files: list[str], why: str) -> dict:
-    return {"commit": commit, "clean": clean, "uncommitted": files[:NAMES_KEPT], "why": why}
+def _record(
+    commit: str | None, clean: bool | None, files: list[str], why: str, fingerprint: str = ""
+) -> dict:
+    said = {"commit": commit, "clean": clean, "uncommitted": files[:NAMES_KEPT], "why": why}
+    return {**said, "fingerprint": fingerprint}
 
 
 def state(folder: Path = Path(".")) -> dict:
     """The agent files as a run finds them: HEAD's full sha and whether they are what it holds.
-    `clean` is True only when git can show that they are; None when it cannot say."""
+    `clean` is True only when git can show that they are; None when it cannot say. `fingerprint`
+    is `fingerprint`'s, uncommitted changes and all, and "" when it cannot say."""
+    files = ""
     try:
         repo = _repo(folder)
+        with contextlib.suppress(Unsure):
+            files = _hashed(repo)
         sha = repo.commit("HEAD")
         with _asking():
             diff = repo.compare(sha, "HEAD")
     except Unsure as e:
-        return _record(None, None, [], str(e))
+        return _record(None, None, [], str(e), files)
     if diff.changed is None:
-        return _record(sha, None, [], diff.why)
+        return _record(sha, None, [], diff.why, files)
     said = f"it ran with uncommitted agent changes: {_named(diff.files)}" if diff.changed else ""
-    return _record(sha, not diff.changed, diff.files, said)
+    return _record(sha, not diff.changed, diff.files, said, files)
 
 
 def unsettled(before: dict) -> dict:
     """What a run that ended records until `settle` has looked: no proof of anything."""
     if before["clean"] is not True:
-        return before
+        return {**before, "fingerprint": ""}
     return _record(before["commit"], None, [], "it ended before it looked at the agent files again")
 
 
 def settle(before: dict, folder: Path = Path(".")) -> dict:
-    """What the run records once it ends: `before`, unless an agent file changed while it ran.
+    """What the run records once it ends: `before`, unless an agent file changed while it ran. The
+    fingerprint stays only when the files give the same one now.
     Whatever goes wrong here, every call is made by now: it cannot tell, and the run goes on."""
-    if before["clean"] is not True:
-        return before
+    clean, files, after = before["clean"] is True, "", Diff(False, [], "")
     try:
-        after = since(before["commit"], folder)
+        if clean:
+            after = since(before["commit"], folder)
+        if before["fingerprint"]:
+            files = fingerprint(folder)[0]
     except Stop:
         after = Diff(None, [], f"{CONFIG} could not be read when it ended")
     except Exception as e:
         why = f"the agent files could not be looked at when it ended ({type(e).__name__})"
         after = Diff(None, [], why)
-    if after.changed is False:
-        return before
+    same = files if files == before["fingerprint"] else ""
+    if after.changed is False or not clean:
+        return {**before, "fingerprint": same}
     if after.changed is None:
-        return _record(before["commit"], None, [], after.why)
+        return _record(before["commit"], None, [], after.why, same)
     said = f"agent files changed while it ran: {_named(after.files)}"
     return _record(before["commit"], False, after.files, said)
 
@@ -1022,29 +1039,45 @@ def _proved(last: list[_Last], folder: Path) -> Diff:
 
 
 def since_runs(runs: dict[str, dict], folder: Path = Path(".")) -> Diff:
-    """The agent files that differ between any of these runs, result files by run id, and now.
-    Raises Stop as `since` does."""
+    """The agent files that differ between any of these runs, result files by run id, and now. A
+    run that holds the fingerprint of its files is judged by that, with commits in between or none;
+    one that does not, or when there is none to be had now, by its commit. A fingerprint names no
+    file: where only that shows a change, `files` is empty. Raises Stop as `since` does."""
     try:
         repo = _repo(folder)
     except Unsure as e:
         return Diff(None, [], str(e))
+    now = ""
+    with contextlib.suppress(Unsure):
+        now = _hashed(repo)
     files: set[str] = set()
-    doubt, known = "", {}
+    doubt, known, unnamed = "", {}, False
     for run_id in sorted(runs, key=id_order, reverse=True):
         tree = runs[run_id].get("agent_files")
         tree = tree if isinstance(tree, dict) else {}
-        commit, clean = tree.get("commit"), tree.get("clean")
+        commit, clean, held = tree.get("commit"), tree.get("clean"), tree.get("fingerprint")
+        held = held if isinstance(held, str) and _FINGERPRINT.fullmatch(held) else ""
+        if now and held == now:
+            continue
+        differ: list[str] = []
         if clean is True and isinstance(commit, str) and _SHA.fullmatch(commit):
             if commit not in known:
                 known[commit] = _against(repo, commit)
-            files.update(known[commit].files)
+            differ = known[commit].files
             why = known[commit].why if known[commit].changed is None else ""
         elif isinstance(tree.get("why"), str) and tree["why"]:
             why = tree["why"] if clean is False else f"when it ran, {tree['why']}"
         else:
             why = "it did not record whether the agent had uncommitted changes"
+        files.update(differ)
+        if now and held:
+            # It ran on other files than those of now, whatever git can say of its commit.
+            unnamed = unnamed or not differ
+            continue
         doubt = doubt or (f"run {run_id}: {why}" if why else "")
     newest = f"run {next(iter(runs))}" if len(runs) == 1 else "these cases last ran"
+    if unnamed:
+        return Diff(True, [], f"the agent files changed since {newest}")
     if files:
         noun = "agent file" if len(files) == 1 else "agent files"
         return Diff(True, sorted(files), f"{len(files)} {noun} changed since {newest}")

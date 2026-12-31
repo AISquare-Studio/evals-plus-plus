@@ -331,12 +331,14 @@ def test_the_badge_follows_the_agents_files(repo, monkeypatch, capsys):
     assert f"coverage.svg the coverage badge, 50% · out of date: {why}" in " ".join(out.split())
     block = json.loads((repo / "evals" / "canvas.json").read_text())["coverage"]
     assert (block["out_of_date"], block["out_of_date_why"]) == (True, why)
-    # It ran with a change git does not hold, so nothing shows what it ran on.
-    assert run_cli(monkeypatch, "run") == 0
-    assert saved(monkeypatch, capsys) == "50% · out of date"
-    commit(repo)
+    # It runs with a change in no commit: the run says what its files were, and the commit of
+    # those very files changes nothing.
     assert run_cli(monkeypatch, "run") == 0
     assert saved(monkeypatch, capsys) == "50%"
+    commit(repo)
+    assert saved(monkeypatch, capsys) == "50%"
+    (repo / "agent.py").write_text(AGENT)
+    assert saved(monkeypatch, capsys) == "50% · out of date"
 
 
 def test_a_step_last_reached_before_the_agent_changed_makes_the_figure_out_of_date(

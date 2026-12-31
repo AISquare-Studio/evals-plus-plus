@@ -373,8 +373,7 @@ Evals++ 0.3.0 · eval coverage · shoe-shop-support
 
 3 of 4 steps covered (75%) · 1 of them broken
 █████████████████████████████████████████████░░░░░░░░░░░░░░░
-Out of date: git cannot show that the agent is what it was in the runs behind
-it.
+Out of date: git cannot show what the agent's files are.
 A step is covered when at least one saved case reached it in a run. Covered
 does not mean it passes.
 

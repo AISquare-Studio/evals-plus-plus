@@ -65,6 +65,94 @@ def block_in(folder: Path) -> dict:
     return json.loads((folder / "evals" / "canvas.json").read_text())["coverage"]
 
 
+# ----- what a run says its files were -----------------------------------------------------------
+
+
+def screens_say(monkeypatch, capsys) -> str:
+    """`evals++ coverage` and the scorecard, one after the other, on one line."""
+    for command in ("coverage", "report"):
+        assert run_cli(monkeypatch, command) == 0
+    return " ".join(capsys.readouterr().out.split())
+
+
+def test_after_a_first_run_with_nothing_committed_no_figure_is_out_of_date(
+    tmp_path, monkeypatch, capsys
+):
+    command = [sys.executable, "agent.py"]
+    folder = make_folder(tmp_path, {"refund": READS}, {"a": case("a refund")}, command=command)
+    put(folder, "agent.py", AGENT)
+    git(folder, "init", "--quiet", "--initial-branch", "main")
+    commit(folder)
+    # What a first round leaves: the config is new, and in no commit.
+    git(folder, "rm", "--quiet", "--cached", "evals-plus-plus.json")
+    git(folder, "commit", "--quiet", "--amend", "-m", "x")
+    monkeypatch.chdir(folder)
+
+    block = save(monkeypatch, capsys)
+
+    assert (block["out_of_date"], block["out_of_date_why"]) == (False, "")
+    assert saved_age(folder, block) == (False, "")
+    assert "ut of date" not in screens_say(monkeypatch, capsys)
+    assert "out of date" not in Path("evals/coverage.svg").read_text()
+    assert "out of date" not in Path("evals/report.html").read_text().lower()
+    commit(folder)
+    assert saved_age(folder, block_in(folder)) == (False, "")
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "--quiet", "--depth", "1", folder.as_uri(), str(clone))
+    assert not (clone / ".evals-plus-plus").exists()
+    assert saved_age(clone, block_in(clone)) == (False, "")
+    put(clone, "agent.py", AGENT + "# edited\n")
+    assert saved_age(clone, block_in(clone)) == (True, CHANGED)
+
+
+def test_an_edit_in_no_commit_is_out_of_date_until_every_case_runs_or_it_is_undone(
+    shop, monkeypatch, capsys
+):
+    assert save(monkeypatch, capsys)["out_of_date"] is False
+    put(shop, "agent.py", AGENT + "# edited\n")
+    assert f"Out of date: 1 agent file {CHANGED.split('files ')[1]}." in screens_say(
+        monkeypatch, capsys
+    )
+    put(shop, "agent.py", AGENT)
+    assert "Out of date" not in screens_say(monkeypatch, capsys)
+
+    put(shop, "agent.py", AGENT + "# edited\n")
+    assert save(monkeypatch, capsys)["out_of_date"] is False
+    assert "Out of date" not in screens_say(monkeypatch, capsys)
+    # Undone after that run, the agent is not the one the newest runs behind the figure ran.
+    put(shop, "agent.py", AGENT)
+    assert f"Out of date: {CHANGED}." in screens_say(monkeypatch, capsys)
+    assert run_cli(monkeypatch, "report", "--write") == 0
+    capsys.readouterr()
+    assert saved_age(shop, block_in(shop)) == (True, CHANGED)
+
+
+def test_one_run_behind_the_figure_with_no_proof_is_enough_and_the_line_says_what_ends_it(
+    shop, monkeypatch, capsys
+):
+    save(monkeypatch, capsys)
+    path = next((shop / ".evals-plus-plus" / "runs").glob("*.json"))
+    old = json.loads(path.read_text())
+    # As 0.3.0 wrote it.
+    path.write_text(json.dumps({k: v for k, v in old.items() if k != "agent_files"}))
+    said = screens_say(monkeypatch, capsys)
+    assert said.count("in the runs behind it. Run every case again.") == 2
+    assert run_cli(monkeypatch, "run") == 0
+    assert "Out of date" not in screens_say(monkeypatch, capsys)
+
+
+def test_no_line_asks_for_a_run_that_would_change_nothing(shop, monkeypatch, capsys):
+    # The files of now cannot be told, so another run would prove as little as this one.
+    put(shop, "agent-build.py", AGENT)
+    put(shop, ".gitignore", "agent-build.py\n")
+    text = (shop / "evals-plus-plus.json").read_text().replace("agent.py", "agent-build.py")
+    put(shop, "evals-plus-plus.json", text)
+    commit(shop)
+    block = save(monkeypatch, capsys)
+    assert block["out_of_date_why"] == "git cannot show what the agent's files are"
+    assert "Run every case" not in screens_say(monkeypatch, capsys)
+
+
 # ----- a checkout with no history and no runs -------------------------------------------------
 
 

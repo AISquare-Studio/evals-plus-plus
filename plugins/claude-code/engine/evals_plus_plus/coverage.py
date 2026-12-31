@@ -117,7 +117,9 @@ def measure(agent: str, tools: list[str], runs: list, own: dict | None = None) -
 # Why a figure is out of date, in the words the shared files hold: a count, and never a name. The
 # reason git gives can hold a path on this machine.
 _CHANGED = "changed since the runs behind it"
-_UNSHOWN = "git cannot show that the agent is what it was in the runs behind it"
+_UNSHOWN = (
+    "git cannot show that the agent is what it was in the runs behind it. Run every case again"
+)
 _NO_FILES = "git cannot show what the agent's files are"
 _NOT_SAID = "it does not say what the agent's files were: run every case and save the report again"
 
@@ -135,7 +137,7 @@ def read(folder: Path, agent: str, tools: list[str], runs: list, own: dict) -> d
 
 def _files_behind(folder: Path, block: dict) -> tuple[str | None, str]:
     """The fingerprint of the agent files when each run the figure rests on, the latest that
-    reached each step, proved clean and the files are still those; else None and why not."""
+    reached each step, ran on the files of now; else None and why not."""
     from evals_plus_plus import changed, scorecard
 
     if block["state"] == NOT_TESTED:
@@ -147,9 +149,14 @@ def _files_behind(folder: Path, block: dict) -> tuple[str | None, str]:
     files = {rid: data for rid, _, data in scorecard.result_files(folder) if rid in behind}
     diff = changed.since_runs(files, folder)
     if diff.changed:
-        return None, f"{screens._many(len(diff.files), 'agent file')} {_CHANGED}"
-    found = changed.fingerprint(folder)[0] if diff.changed is False else ""
-    return (found, "") if found and files.keys() == behind else (None, _UNSHOWN)
+        named = len(diff.files)
+        said = screens._many(named, "agent file") if named else "the agent files"
+        return None, f"{said} {_CHANGED}"
+    found = changed.fingerprint(folder)[0]
+    if not found:  # Another run would not end this.
+        return None, _NO_FILES
+    proved = diff.changed is False and files.keys() == behind
+    return (found, "") if proved else (None, _UNSHOWN)
 
 
 def saved_age(folder: Path, block: object) -> tuple[bool, str]:
@@ -174,7 +181,7 @@ def saved_age(folder: Path, block: object) -> tuple[bool, str]:
         said = block.get("out_of_date_why")
         said = said if isinstance(said, str) else ""
         ours = said in (_UNSHOWN, _NO_FILES) or re.fullmatch(
-            rf"[0-9]{{1,9}} agent files? {_CHANGED}", said
+            rf"(?:[0-9]{{1,9}} agent files?|the agent files) {_CHANGED}", said
         )
         return True, said if ours else "it was out of date when the report was saved"
     files, steps = block.get("fingerprint"), block.get("by_step")

@@ -6,8 +6,7 @@ run 20261206T100000-bbbbbb · build 2222222
 █████████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
 Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
-Out of date: git cannot show that the agent is what it was in the runs behind
-it.
+Out of date: git cannot show what the agent's files are.
 
 Top 3 failures, of 4
   1  Repeats a card number back · card-echo                      step: reply
@@ -74,8 +73,7 @@ run 20261206T100000-bbbbbb · build 2222222
 █████████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
 Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
-Out of date: git cannot show that the agent is what it was in the runs behind
-it.
+Out of date: git cannot show what the agent's files are.
 
 Top 3 failures, of 4
   1  Repeats a card number back · card-echo                        step: reply
@@ -141,7 +139,7 @@ run 20261206T100000-bbbbbb · build 2222222
 ████████████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
 Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
-Out of date: git cannot show that the agent is what it was in the runs behind it.
+Out of date: git cannot show what the agent's files are.
 
 Top 3 failures, of 4
   1  Repeats a card number back · card-echo                                            step: reply
@@ -208,7 +206,7 @@ run 20261206T100000-bbbbbb · build 2222222
 ███████████████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
 Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
-Out of date: git cannot show that the agent is what it was in the runs behind it.
+Out of date: git cannot show what the agent's files are.
 
 Top 3 failures, of 4
   1  Repeats a card number back · card-echo                                                                step: reply
@@ -273,8 +271,7 @@ Evals++ sent nothing.
 [green]█████████[/][yellow]▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒[/][red]░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░[/]
 [dim]█ passed both  ▒ flipped  ░ failed both[/]
 Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
-Out of date: git cannot show that the agent is what it was in the runs behind
-it.
+Out of date: git cannot show what the agent's files are.
 
 [bold]Top 3 failures, of 4[/]
   1  [bold]Repeats a card number back · card-echo[/]                        [dim]step: reply[/]
@@ -340,8 +337,7 @@ run 20261206T100000-bbbbbb | build 2222222
 #########==================...................................
 # passed both  = flipped  . failed both
 Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
-Out of date: git cannot show that the agent is what it was in the runs behind
-it.
+Out of date: git cannot show what the agent's files are.
 
 Top 3 failures, of 4
   1  Repeats a card number back | card-echo                        step: reply
@@ -441,8 +437,7 @@ run 20261206T110000-cccccc · build 2222222
 ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
 Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
-Out of date: git cannot show that the agent is what it was in the runs behind
-it.
+Out of date: git cannot show what the agent's files are.
 
 Top failure
   1  Acts when it should ask · break-acts-01                    step: refund
