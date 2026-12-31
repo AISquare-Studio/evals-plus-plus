@@ -528,6 +528,7 @@ def test_a_file_a_submodule_ignores_cannot_tell(kit):
         ["env", "PYTHONPATH=../other", "python3", "-m", "agent"],
         ["{out}/agent.py"],
         ["python3", "agent.py", "-p../other/agent.py"],
+        ["python3", "agent.py", "-p:../other/agent.py"],
     ],
 )
 def test_a_command_that_names_a_place_outside_the_repo_cannot_tell(repo, tmp_path, command):
@@ -547,6 +548,9 @@ def test_a_command_that_names_a_place_outside_the_repo_cannot_tell(repo, tmp_pat
         ["node_modules/.bin/tsx", "agent.py"],
         ["python3", "{in}/agent.py"],
         ["sh", "-c", "cd prompts/.. && python3 agent.py"],
+        ["sh", "-c", "A=1 {out}/python3.12 agent.py; exec {out}/python3.12 agent.py"],
+        ["env", "A=1", "timeout", "--foreground", "60", "{out}/python3.12", "agent.py"],
+        ["nice", "-n", "10", "{out}/python3.12", "agent.py", "--log", "/dev/null"],
     ],
 )
 def test_a_program_that_only_starts_the_agent_is_no_doubt(repo, tmp_path, command):
@@ -560,6 +564,29 @@ def test_a_program_that_only_starts_the_agent_is_no_doubt(repo, tmp_path, comman
     assert since("HEAD", repo).changed is False
 
 
+@pytest.mark.parametrize("name", ["env", "go", "docker", "node", "python3", "make"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["sh", "-c", ". ../conf/{name}; python3 agent.py"],
+        ["sh", "-c", "source ../conf/{name} && python3 agent.py"],
+        ["sh", "../conf/{name}"],
+        ["python3", "../conf/{name}"],
+        ["python3", "agent.py", "../conf/{name}"],
+        ["python3", "agent.py", "--rules=../conf/{name}"],
+        ["env", "RULES=../conf/{name}", "python3", "agent.py"],
+        ["env", "--file", "../conf/{name}", "python3", "agent.py"],
+        ["timeout", "60", "python3", "../conf/{name}"],
+    ],
+)
+def test_a_file_outside_named_like_a_program_cannot_tell(repo, tmp_path, command, name):
+    config(repo, [word.replace("{name}", name) for word in command])
+    commit(repo)
+    assert "which is outside the repo: list the files" in unsure(repo)
+    put(tmp_path, f"conf/{name}")
+    assert "which is outside the repo: list the files" in unsure(repo)
+
+
 ORDINARY = [
     (["python3", "agent.py"], "agent.py"),
     (["python3", "-m", "app.main"], "app/main.py"),
@@ -570,7 +597,13 @@ ORDINARY = [
     (["npm", "start"], "package.json"),
     (["sh", "-c", "cd app && python3 main.py"], "app/main.py"),
 ]
-AFTER = [(), ("--model", "gpt-4.1"), ("--url", "https://host/x"), ("--model", "openai/gpt-4.1")]
+AFTER = [
+    (),
+    ("--model", "gpt-4.1"),
+    ("--url", "https://host/x"),
+    ("--model", "openai/gpt-4.1"),
+    ("--model:openai/gpt-4.1", "--url:https://host/x"),
+]
 
 
 @pytest.fixture
@@ -626,6 +659,10 @@ def test_an_ordinary_command_can_say_unchanged(built, command, name, after):
         ["make", "-C", "gen"],
         ["agent", "--rules=@gen/a.py"],
         ["agent", "--rules", "file://gen/a.py"],
+        ["agent", "--load:gen/a.py"],
+        ["agent", "--load:rules=gen/a.py"],
+        ["agent", "--load,gen/a.py"],
+        ["agent", "--load:gen.a"],
         ["python3", "node_modules/../gen/a.py"],
     ],
 )
@@ -650,6 +687,7 @@ def test_a_build_output_that_is_not_built_yet_cannot_tell(repo):
         ["node", "../other/not_there"],
         ["python3", "/nowhere/agent"],
         ["env", "PYTHONPATH=app:../other", "python3", "agent.py"],
+        ["python3", "agent.py", "--load:../other/a.py"],
         ["sh", "-c", "cd app && python3 ../../other/a.py"],
         ["sh", "-c", 'python3 "../other/index.js";exit 0'],
     ],
@@ -705,6 +743,8 @@ def test_shell_features_it_does_not_read_cannot_tell(built, command):
         ["env", "-S", "python3 gen/a.py"],
         ["npx", "-c", "node dist/index"],
         ["agent", "--config", '{"rules": "gen/a.py"}'],
+        ["agent", "--gen/a.py"],
+        ["agent", "--load@gen/a.py"],
     ],
 )
 def test_code_or_text_in_the_command_cannot_tell(built, command):
@@ -745,6 +785,30 @@ def test_a_folder_the_command_runs_with_ignored_code_in_it_cannot_tell(built):
     assert since("HEAD", built).changed is False
     put(built, "app/rules.log")
     assert "git ignores app/rules.log, in app, which" in unsure(built)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["python3", "agent.py", "README.md"],
+        ["python3", "agent.py", "@README.md"],
+        ["python3", "agent.py", "--rules=@README.md"],
+        ["python3", "agent.py", "--rules:README.md"],
+        ["sh", "-c", "cd app && python3 main.py ../README.md"],
+    ],
+)
+def test_a_readme_the_command_names_counts_however_it_is_written(built, command):
+    config(built, ["python3", "agent.py"])
+    commit(built, **{"README.md": "x", "app__README.md": "x"})
+    put(built, "README.md", "edited\n")
+    assert since("HEAD", built).changed is False
+    config(built, command)
+    commit(built)
+    assert since("HEAD", built).changed is False
+    put(built, "README.md", "edited again\n")
+    assert since("HEAD", built).files == ["README.md"]
+    (built / "README.md").unlink()
+    assert since("HEAD", built).files == ["README.md"]
 
 
 def test_with_a_watch_list_the_command_is_not_asked(built):
@@ -1405,6 +1469,22 @@ def test_what_the_readme_says_it_cannot_see_is_so(built, command, edited):
     assert since("HEAD", built).changed is False
     put(built, "evals/impl.py", "edited\n")
     assert since("HEAD", built).files == ["evals/impl.py"]
+
+
+def test_a_repo_inside_that_is_no_submodule_is_as_the_readme_says(repo):
+    inner = repo / "kit"
+    inner.mkdir()
+    git(inner, "init", "--quiet")
+    commit(inner, **{"rules.md": "x"})
+    assert since("HEAD", repo).files == ["kit"]
+    config(repo, watch=["*.md"])
+    put(repo, "top.md")
+    git(repo, "add", "top.md", "evals-plus-plus.json")
+    git(repo, "commit", "--quiet", "-m", "x")
+    put(inner, "rules.md", "edited\n")
+    assert since("HEAD", repo).changed is False
+    text = " ".join((ROOT / "README.md").read_text().split())
+    assert "an edit in another git repo inside this one that is not a submodule" in text
 
 
 def test_the_readme_lists_each_ordinary_command_and_each_shell_sign():

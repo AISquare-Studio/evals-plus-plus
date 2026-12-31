@@ -751,7 +751,7 @@ With a `watch` list, a submodule counts when a pattern can match a file under it
 - there is no git or no commit it knows, or a shallow clone lacks the commit;
 - a sparse checkout, `git update-index --assume-unchanged` or a submodule that is not checked out keeps an agent file out of git's sight;
 - the last run was on uncommitted agent changes, was made by 0.3.0, or could not look at the files again when it ended;
-- the agent's command names a path that git ignores, such as a build output, or that is outside the repo. The end of a name may be left off, as in `node dist/index`, and a folder it runs, as in `node dist`, must hold no ignored file but caches, installed packages and hidden files;
+- the agent's command names a path that git ignores, such as a build output, or that is outside the repo. The end of a name may be left off, as in `node dist/index`, and a folder it runs, as in `node dist`, must hold no ignored file but caches, installed packages and hidden files. The program it starts may be outside, as in `/opt/homebrew/bin/python3 agent.py`, when its name is that of a common one such as `python3`, `node` or `docker`; a file it reads may not, whatever its name;
 - the agent's command holds code, as `python3 -c "..."` does, or shell features Evals++ does not read. It reads a `sh -c` line when that is plain words joined by `&&` or `;`, with `cd`, `name=value` and `exit`. It does not read one with a `$`, a backquote, `*`, `?`, a bracket, `<`, `>`, `|`, `~` or a quoted word with a space in it.
 
 Commands such as `python3 agent.py`, `python3 -m app.main`, `uv run agent.py`, `node src/index.js`, `npx tsx src/agent.ts`, `npm start` and `sh -c "cd app && python3 main.py"` are read, with options such as `--model gpt-4.1` after them. For any other, name the agent's files in `watch`: with that list, the command is not asked.
@@ -763,7 +763,8 @@ Commands such as `python3 agent.py`, `python3 -m app.main`, `uv run agent.py`, `
 - what the command starts beyond its own words. Evals++ reads the command, not the scripts it starts: `npm start`, `node .` or a Makefile may run a build output, or a file in a folder that is left out;
 - what your code opens by itself outside the repo or in a folder that is left out. With `agent.py` a link to `evals/impl.py`, that file counts, and `evals/p.md`, which it reads, does not;
 - an edit git is set up to hide, as a filter or a line-ending setting can;
-- a file you leave out of `watch`.
+- a file you leave out of `watch`;
+- with a `watch` list, an edit in another git repo inside this one that is not a submodule, as git does not list its files. With no list, such a repo always counts as changed until git ignores it.
 
 After one of those, use `evals++ run`. For a file git tracks, name it in `watch` with the rest of your agent's files.
 

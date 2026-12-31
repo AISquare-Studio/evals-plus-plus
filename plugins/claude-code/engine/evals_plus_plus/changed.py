@@ -71,11 +71,15 @@ _CODE_END = re.compile(
 )
 # What a folder holds that is no part of the agent, though git ignores it.
 _ASIDE = re.compile(r"__pycache__|node_modules|\..*|.*\.(pyc|egg-info)")
-# A program outside the repo that only starts the agent, as its bare name would.
+# A program outside the repo that only starts the agent, as its bare name would, where the command
+# starts one: a file it reads may have such a name, too.
 _RUNNER = re.compile(
     r"(python|pypy|node|deno|bun|ruby|perl|php|java|(ba|da|z|k)?sh|env|(uv|np)x?|npm|pnpm|yarn|"
     r"poetry|make|go|cargo|docker|timeout)[\d.]*"
 )
+# Words that start the program after them, and what may stand between.
+_STARTERS = re.compile(r"env|exec|nice|nohup|time|timeout")
+_BETWEEN = re.compile(r"-.*|\w+=.*|\d+(\.\d+)?[smhd]?", re.S)
 _SYSTEM = ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/dev")
 MAX_LINKS = 40
 _CASE = re.compile(r"evals/cases/[^/]+\.json")
@@ -236,13 +240,14 @@ def _words(command: list[str]) -> list[str]:
 
 def _values(word: str) -> list[tuple[str, str]]:
     """What in a plain word may name a place, each with the option it is the value of, or "": the
-    word, the value after `=`, one stuck to a one-letter option, as in `-fMakefile`, and each part
-    of a list, as in `PYTHONPATH=src:lib`."""
-    option, eq, value = word.partition("=")
+    word, the value after `=`, or after `:` or `,` in an option, one stuck to a one-letter option,
+    as in `-fMakefile`, and each part of a list, as in `PYTHONPATH=src:lib`."""
     if not word.startswith("-"):
+        _, eq, value = word.partition("=")
         found = [("", word)] + ([("", value)] if eq else [])
     else:
-        found = [(option, value)] if eq else []
+        option = _option(word)
+        found = [(option, word[len(option) + 1 :])]
         if re.match(r"-[A-Za-z].", word):
             found.append((word[:2], word[2:]))
     out = []
@@ -250,6 +255,25 @@ def _values(word: str) -> list[tuple[str, str]]:
         for part in (said, *re.split(r"[,:=]", said)):
             out.append((name, part[1:] if part.startswith("@") else part))
     return [(name, said) for name, said in dict.fromkeys(out) if said and said[0] != "-"]
+
+
+def _option(word: str) -> str:
+    """The name of the option in a word that starts with `-`, without its value."""
+    return re.split(r"[=:,]", word, maxsplit=1)[0]
+
+
+def _programs(words: list[str]) -> set[int]:
+    """Where the programs are that a command starts: its first word, and the one that `env`,
+    `timeout 60` and the like start in turn. The word after an option may be the option's value."""
+    at, found = 0, {0}
+    while at < len(words) and _STARTERS.fullmatch(posixpath.basename(words[at])):
+        at += 1
+        while at < len(words) and _BETWEEN.fullmatch(words[at]):
+            at += 1
+        if words[at - 1].startswith("-") and words[at - 1] not in ("-i", "--"):
+            break
+        found.add(at)
+    return found
 
 
 def _line_at(words: list[str]) -> int | None:
@@ -360,6 +384,8 @@ class _Repo:
             while (path := posixpath.dirname(path)) and path not in self.listed:
                 self.listed.add(path)
         self.linked: set[str] = set()
+        # Each place in the repo that a word of the command leads to.
+        self.led_to: set[str] = set()
         self.doubt = ""
         self._check()
 
@@ -441,7 +467,7 @@ class _Repo:
     def _commanded(self, rel: str) -> bool:
         """The agent's command names the file, or a folder it is in, as `evals/cases/x.json`. The
         end of a path is enough, as in `sh -c "cd evals && cat cases/x.json"`."""
-        return any(
+        return rel in self.led_to or any(
             ("/" + rel).endswith("/" + w) or ("/" in w and _under(rel, w)) for w in self.words
         )
 
@@ -479,6 +505,7 @@ class _Repo:
         """Look up the words of one command. `bases` are the folders it may name a path from; a
         folder it names is one more for the words after it, as in `npm --prefix app run x`."""
         lines, before, bases = set(), "", list(bases)
+        programs = _programs(words)
         for n, word in enumerate(words):
             if n in lines:
                 self._read_line(word, bases[0])
@@ -487,7 +514,7 @@ class _Repo:
             if _SHELL.fullmatch(posixpath.basename(word)):
                 line = _line_at(words[n:])
                 lines |= set() if line is None else {n + line}
-            self._read_word(word, before if before in _LOADS else "", bases)
+            self._read_word(word, before if before in _LOADS else "", bases, n in programs)
             before = word
 
     def _read_line(self, line: str, base: str) -> None:
@@ -518,22 +545,23 @@ class _Repo:
                 sure = False
         return None
 
-    def _read_word(self, word: str, option: str, bases: list[str]) -> None:
-        """Look up what one plain word names, the value of `option` when that loads code."""
+    def _read_word(self, word: str, option: str, bases: list[str], program: bool = False) -> None:
+        """Look up what one plain word names, the value of `option` when that loads code, or the
+        `program` the command starts."""
         if "\0" in word or any(os.path.lexists(os.path.join(b, word)) for b in bases):
             values = [(option, word)]
         else:
             text = _URL.sub("", word).replace("file://", "")
             if _GLOB.search(text):
                 return self._unread(NOT_READ)
-            if _CODE.search(text):
+            if _CODE.search(text) or (text.startswith("--") and "/" in _option(text)):
                 return self._unread("holds code or text Evals++ does not read")
             values = [(option or name, said) for name, said in _values(text)]
         for name, said in values:
-            self._look_up(said, name, bases)
+            self._look_up(said, name, bases, program and said == word)
         return None
 
-    def _look_up(self, said: str, option: str, bases: list[str]) -> None:
+    def _look_up(self, said: str, option: str, bases: list[str], program: bool) -> None:
         """What a word names must lead to something git watches. A path by its form, or the value
         of an option that loads code, may name what is not there yet, or not by its whole name."""
         path = "/" in said or option in _LOADS
@@ -545,16 +573,18 @@ class _Repo:
             places = [os.path.normpath(place) for place in named]
             if list(map(os.path.realpath, named)) != list(map(os.path.realpath, places)):
                 return self._unread(f"goes through a link and back in {said}")
+            inside = [os.path.relpath(p, self.top) for p in places if _under(p, self.top)]
+            self.led_to.update(map(self._rel, inside))
             whole = form.endswith("/") or not form.strip("./")
             hits = [hit for place in places for hit in self._there(place, path, whole)]
             for hit in hits:
-                self._hit(hit, said, runs=True, bases=bases)
+                self._hit(hit, said, bases, program)
             if option == "-m" and form != forms[-1]:
                 continue
             if hits:
                 return None
             for place in places if path or form != said else ():
-                self._gone(place, said, path)
+                self._gone(place, said, path, program)
         return None
 
     def _there(self, place: str, path: bool, whole: bool) -> list[str]:
@@ -573,41 +603,44 @@ class _Repo:
                     found.append(os.path.join(folder, near))
         return found
 
-    def _hit(self, path: str, said: str, runs: bool = False, bases: list | None = None) -> None:
-        """A place the command names, which is there. With `runs`, a folder is what it runs, so
-        what git ignores in it counts."""
+    def _hit(
+        self, path: str, said: str, bases: list[str] | None = None, program: bool = False
+    ) -> None:
+        """A place the command names, which is there. With `bases`, a folder is what it runs, so
+        what git ignores in it counts, and the words after it may name a path from there."""
         if _only_runs(path):
             return
         real = os.path.realpath(path)
         inside, folder = _under(real, self.top), os.path.isdir(real)
-        if not inside and self._starts(path):
+        if not inside and self._starts(path, program):
             return
         if inside and _under(self.folder, real) and not os.path.islink(path):
             return
         self._lost(self._trace(path), said)
-        if inside and folder and runs:
+        if inside and folder and bases is not None:
             for name in self._ignored_in(os.path.relpath(real, self.top)):
                 self._doubt(f"git ignores {name}, in {said}, which {NAMES}: {LIST_THEM}")
         if inside and folder and bases is not None and real not in bases:
             bases.append(real)
 
-    def _gone(self, place: str, said: str, path: bool) -> None:
+    def _gone(self, place: str, said: str, path: bool, program: bool) -> None:
         """A place the command names that is not there: the deepest folder of it that is there
         must be one git watches, and git must not ignore what would be there."""
         outside = (
             not _under(place, self.top) or posixpath.basename(posixpath.dirname(place)) == "bin"
         )
-        if _only_runs(place) or (outside and self._starts(place)):
+        if _only_runs(place) or (outside and self._starts(place, program)):
             return
         self._lost(self._trace(place), said)
         end = _trail(place)[1]
         if path and _under(end, self.top) and end != self.top and self._ignores(end):
             self._doubt(f"git ignores {said}, which {NAMES}: {LIST_THEM}")
 
-    def _starts(self, path: str) -> bool:
-        """A program outside the repo that only starts the agent."""
+    def _starts(self, path: str, program: bool) -> bool:
+        """A program outside the repo that only starts the agent: one of the system's own, or
+        what the command starts, by its name."""
         runner = _RUNNER.fullmatch(os.path.basename(path)) and not os.path.isdir(path)
-        return os.path.dirname(path) in _SYSTEM or bool(runner)
+        return os.path.dirname(path) in _SYSTEM or (program and bool(runner))
 
     def _lost(self, lost: str, said: str) -> None:
         if lost and not _under(lost, self.top):
