@@ -46,8 +46,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `node src/index.js`, `npm start` and `sh -c "cd app && python3 main.py"` are read. The README
   lists what it cannot see.
 - **`evals++ changed --base REF`** lists the agent files that differ from a commit and exits 0, with
-  `--json` for a CI step: `changed` is `true`, `false`, or `null` when it cannot tell. Neither
-  command has run in CI yet.
+  `--json` for a CI step: `changed` is `true`, `false`, or `null` when it cannot tell. It has
+  run in CI on copies of the sample; `run --changed` has not.
 - **`"watch"` in `evals-plus-plus.json`**, an optional list of patterns, narrows which files count as
   the agent's. A pattern that matches no file reads as "cannot tell".
 - **Start a new eval suite with `evals++ keep --new`.** In a repo with none of a framework's

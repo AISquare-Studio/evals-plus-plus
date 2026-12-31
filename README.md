@@ -761,7 +761,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 
 ## Run only when the agent changed
 
-> **Not run in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample.
+> **`run --changed` has not run in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample. `evals++ changed --base` has run on GitHub's Linux and macOS runners, on copies of the sample, through [the action](#check-the-saved-coverage-in-ci).
 
 A change to a README cannot change what your agent says, and a full run still calls your agent, and so its model, twice for each case. `evals++ run --changed` asks git first:
 
@@ -867,8 +867,9 @@ A GitHub Action in [`action/`](action/action.yml) runs it on each pull request. 
 - A pasted complaint on a real agent, or in a repo with tests of its own.
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
-- `evals++ run --base` and `--max-calls` in CI or in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
-- `evals++ run --changed` and `evals++ changed` in CI, on a real agent, or in a repo with submodules, Git LFS or a partial clone. The engine's tests cover the rest, a shallow clone included.
+- `evals++ run --base` in CI, and it or `--max-calls` in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
+- `evals++ run --changed` in CI, and it or `evals++ changed` on a real agent, or in a repo with submodules, Git LFS or a partial clone. The engine's tests cover the rest, a shallow clone included.
+- The GitHub Action on Windows, on a self-hosted runner, with a real agent, or on a pull request from a fork. It ran on GitHub's Linux and macOS runners, on copies of the sample.
 
 **Not built yet**
 
