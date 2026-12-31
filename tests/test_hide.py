@@ -202,15 +202,21 @@ FORMS = {
     "the environment": ["env", "OPENAI_API_KEY={s}", "{py}", "agent.py"],
     "by its look": ["{py}", "agent.py", "{s}"],
     "in a shell line": ["sh", "-c", "API_KEY='{s}' {py} agent.py --token '{s}'"],
+    "a shell line's folder": ["sh", "-c", "cd '{s}'; TOKEN='{s}' {py} agent.py"],
     "under a name nobody listed": ["{py}", "agent.py", "-k", "{s}"],
     "a command in a word": ["{py}", "agent.py", "ARGS=--api-key {s}"],
     "last in a shell line": ["sh", "-c", "{py} agent.py --password={s}"],
 }
-WHERE = ("",)
+# Outside the repo by its form, up from it, in what git ignores, and through a link.
+WHERE = ("/", "../", "answers.json/", "ignored/", "link/", "")
 SCREENS = [
     ("run",),
+    ("run", "--json", "--changed"),
+    ("run", "--changed"),
     ("run", "--base", "base.json"),
     ("run", "--base", "base.json", "--json"),
+    ("changed", "--base", "HEAD"),
+    ("changed", "--base", "HEAD", "--json"),
     ("coverage",),
     ("coverage", "--json"),
     ("report",),
@@ -223,7 +229,7 @@ SCREENS = [
     ("complaint", "--agents"),
 ]
 
-QUOTING = [("fix", "--copy")]
+QUOTING = [("fix", "--copy"), ("run", "--json", "--changed"), ("changed", "--base", "HEAD")]
 
 
 @pytest.mark.parametrize("form", FORMS)
@@ -322,3 +328,60 @@ def test_fix_names_a_path_or_the_option_it_is_the_value_of(repo):
             fix._refuse_left_out_paths(words, {"agent.py"})
         assert said in stop.value.message
         assert LONG in said or LONG not in stop.value.message
+
+
+def test_a_reason_names_where_a_path_stands(repo):
+    from evals_plus_plus.changed import since
+
+    for words, said in (
+        (["--rules", "/nowhere/a.md"], "names the value of --rules, which is outside the repo"),
+        (["--api-key", "/" + LONG], "names the value of --api-key, which is outside the repo"),
+        (["--api-key=/" + LONG], "names the value of --api-key, which is outside the repo"),
+        (["-k", "/" + LONG], "names the value of -k, which is outside the repo"),
+        (["/" + LONG], "names a path in word 3, which is outside the repo"),
+        (["--password", "--" + SHORT, "/nowhere/x.md"], "names a path in word 5, which is outside"),
+    ):
+        cfg = {"agent": {"command": [sys.executable, "agent.py", *words], "tools": TOOLS}}
+        put(repo, "evals-plus-plus.json", json.dumps(cfg))
+        commit(repo)
+        why = since("HEAD", repo).why
+        assert said in why and LONG not in why and SHORT not in why
+
+
+def test_a_reason_names_no_file_by_a_folder_it_does_not_name(repo):
+    from evals_plus_plus.changed import since
+
+    (repo / LONG).mkdir()
+    put(repo, LONG + "/kept.md", "x")
+    put(repo, LONG + "/rules.log", "x")
+    with (repo / ".gitignore").open("a") as f:
+        f.write("*.log\n")
+    for words, said in (
+        (["python3", LONG], f"git ignores {LONG}/rules.log, in {LONG}, which"),
+        (["python3", "--api-key", LONG], "git ignores a file, in the value of --api-key, which"),
+        (["sh", "-c", f"python3 {LONG}"], "git ignores a file, in a path in the text for a shell"),
+    ):
+        cfg = {"agent": {"command": words, "tools": TOOLS}}
+        put(repo, "evals-plus-plus.json", json.dumps(cfg))
+        commit(repo)
+        why = since("HEAD", repo).why
+        assert said in why and (LONG in said or LONG not in why), why
+
+
+def test_a_message_of_git_about_a_path_of_the_command_is_not_repeated(repo, monkeypatch):
+    from evals_plus_plus import changed
+
+    git = changed._git
+
+    def quotes(args, *more, **kw):
+        if args[0] == "check-ignore":
+            raise changed.Unsure(f"git said: pathspec '{args[-1]}' is beyond a symbolic link")
+        return git(args, *more, **kw)
+
+    monkeypatch.setattr(changed, "_git", quotes)
+    for words in (["--api-key", "x/" + LONG], ["--rules", "x/a.md"]):
+        cfg = {"agent": {"command": [sys.executable, "agent.py", *words], "tools": TOOLS}}
+        put(repo, "evals-plus-plus.json", json.dumps(cfg))
+        commit(repo)
+        why = changed.since("HEAD", repo).why
+        assert why == "git cannot read a path the agent's command names"

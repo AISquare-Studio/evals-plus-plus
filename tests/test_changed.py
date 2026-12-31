@@ -678,7 +678,7 @@ def test_what_git_ignores_on_the_commands_way_cannot_tell(built, command):
 def test_a_build_output_that_is_not_built_yet_cannot_tell(repo):
     config(repo, ["node", "dist/index"])
     commit(repo, **{".gitignore": "dist/\n"})
-    assert "git ignores dist/index, which the agent's command names" in unsure(repo)
+    assert "git ignores a path in word 2, which the agent's command names" in unsure(repo)
 
 
 @pytest.mark.parametrize(
@@ -768,7 +768,7 @@ def test_a_name_with_a_space_or_a_bracket_that_is_there_is_read_as_a_path(built)
 def test_a_folder_the_line_goes_to_that_is_not_here_cannot_tell(repo):
     config(repo, ["sh", "-c", "cd build; python3 agent.py"])
     commit(repo)
-    assert "goes to the folder build, which is not here" in unsure(repo)
+    assert "goes to a folder that is not here" in unsure(repo)
 
 
 def test_a_way_through_a_link_and_back_cannot_tell(built, tmp_path):

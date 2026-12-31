@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import gitcall, screens
+from evals_plus_plus import gitcall, hide, screens
 from evals_plus_plus.engine import Refused, Stop, _halt, id_order, load_config, say
 from evals_plus_plus.look import Look
 
@@ -357,6 +357,7 @@ class _Repo:
         self.top = os.path.realpath(_line(_git(["rev-parse", "--show-toplevel"], self.folder)))
         self.prefix = _line(_git(["rev-parse", "--show-prefix"], self.folder))
         self.command = command
+        self.at = ""
         # A path given whole reads as the same path from the agent's folder. One outside the repo
         # names no folder in it, though a folder on its way is called evals or tests.
         said, self.words = "\n".join(command), []
@@ -506,6 +507,10 @@ class _Repo:
         outside the repo can change unseen. A word that is not understood is a doubt, too."""
         self._read(self.command, [self.folder])
 
+    def _name(self, said: str) -> str:
+        """What the word being read names, as a reason may name it: a run keeps the reason."""
+        return hide.name(said, self.at, self.command, self.folder)
+
     def _unread(self, what: str) -> None:
         self._doubt(f"the command {what}: {LIST_THEM}")
 
@@ -538,11 +543,12 @@ class _Repo:
             if not words or (words[0] == "exit" and re.fullmatch(r"\d*", "".join(words[1:]))):
                 continue
             if words[0] == "cd":
+                self.at = words[-1]
                 place = os.path.normpath(os.path.join(bases[0], words[-1]))
                 if len(words) != 2 or words[1][:1] in ("", "-"):
                     return self._unread(NOT_READ)
                 if not os.path.isdir(place):
-                    return self._unread(f"goes to the folder {words[1]}, which is not here")
+                    return self._unread("goes to a folder that is not here")
                 self._hit(place, words[1])
                 # After `x && cd y;` it may still be in the folder before.
                 bases = [place] if sure else [place, *bases]
@@ -556,6 +562,7 @@ class _Repo:
     def _read_word(self, word: str, option: str, bases: list[str], program: bool = False) -> None:
         """Look up what one plain word names, the value of `option` when that loads code, or the
         `program` the command starts."""
+        self.at = word
         if "\0" in word or any(os.path.lexists(os.path.join(b, word)) for b in bases):
             values = [(option, word)]
         else:
@@ -580,7 +587,7 @@ class _Repo:
             named = [os.path.join(base, form) for base in bases]
             places = [os.path.normpath(place) for place in named]
             if list(map(os.path.realpath, named)) != list(map(os.path.realpath, places)):
-                return self._unread(f"goes through a link and back in {said}")
+                return self._unread(f"goes through a link and back in {self._name(said)}")
             inside = [os.path.relpath(p, self.top) for p in places if _under(p, self.top)]
             self.led_to.update(map(self._rel, inside))
             whole = form.endswith("/") or not form.strip("./")
@@ -627,7 +634,9 @@ class _Repo:
         self._lost(self._trace(path), said)
         if inside and folder and bases is not None:
             for name in self._ignored_in(os.path.relpath(real, self.top)):
-                self._doubt(f"git ignores {name}, in {said}, which {NAMES}: {LIST_THEM}")
+                there = self._name(said)
+                held = name if there == said else "a file"
+                self._doubt(f"git ignores {held}, in {there}, which {NAMES}: {LIST_THEM}")
         if inside and folder and bases is not None and real not in bases:
             bases.append(real)
 
@@ -642,7 +651,7 @@ class _Repo:
         self._lost(self._trace(place), said)
         end = _trail(place)[1]
         if path and _under(end, self.top) and end != self.top and self._ignores(end):
-            self._doubt(f"git ignores {said}, which {NAMES}: {LIST_THEM}")
+            self._doubt(f"git ignores {self._name(said)}, which {NAMES}: {LIST_THEM}")
 
     def _starts(self, path: str, program: bool) -> bool:
         """A program outside the repo that only starts the agent: one of the system's own, or
@@ -651,6 +660,7 @@ class _Repo:
         return os.path.dirname(path) in _SYSTEM or (program and bool(runner))
 
     def _lost(self, lost: str, said: str) -> None:
+        said = self._name(said)
         if lost and not _under(lost, self.top):
             self._doubt(f"the agent's command names {said}, which is outside the repo: {LIST_THEM}")
         elif lost:
@@ -661,7 +671,13 @@ class _Repo:
         module = self._module_of(rel)
         name = posixpath.relpath(rel, module or ".")
         args = ["check-ignore", "--", "./" + name]
-        return name != "." and bool(_git(args, self._at(module), bool(module), fine=(0, 1)))
+        try:
+            return name != "." and bool(_git(args, self._at(module), bool(module), fine=(0, 1)))
+        except Unsure as e:
+            # Git quotes the path it was asked about.
+            if str(e).startswith("git said"):
+                raise Unsure("git cannot read a path the agent's command names") from None
+            raise
 
     def _ignored_in(self, rel: str) -> list[str]:
         """What git ignores in the folder, caches, installed packages and hidden files aside."""
