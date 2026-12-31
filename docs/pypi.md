@@ -75,6 +75,11 @@ no model.
   something, which a `tool_not_called` check forbids), 0 when none did, 2 on a setup error,
   before any call to your agent, and 3 when a round stopped at a call that may have acted for
   real. A flip in any other failure mode leaves the exit code at 0.
+- `evals++ audit` reads the agent skills in a folder, each `SKILL.md` and the files beside it, and
+  says what each asks for and what in it looks wrong, with file and line. It runs nothing in a
+  skill. `--write` saves each file's sha256 in `evals/skills.json`, so a later audit names what
+  changed; `--strict` exits 1 on a red sign or a changed skill. It can miss things: no sign does not
+  mean a skill can be trusted.
 
 It needs Python 3.9 or later and nothing else. It sends nothing anywhere: each run's results stay in
 `.evals-plus-plus/runs/`, which it keeps out of git.

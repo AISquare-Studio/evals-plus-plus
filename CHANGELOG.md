@@ -83,6 +83,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   new ones, so a round stays at about 20 inputs and the first round's one question still fits 25.
   The README says what they show and what they do not. Run by hand on the sample agent; not yet
   drafted in a live round.
+- **`evals++ audit [PATH ...] [--json] [--write] [--strict]`** reads agent skills, each `SKILL.md`
+  and the files beside it, and says what each one asks for and what in it looks wrong. It runs
+  nothing in a skill, opens no web address and asks no model. With no path it reads the skills in
+  the folder it runs in, `.claude/skills` and `.agents/skills` included; a folder outside it is read
+  only when its path is typed.
+  - For each skill: whether it asks for the network, the shell, files to read and files to write,
+    and whether it holds something the audit cannot read. Each is yes, with the file and line; none
+    seen, which is about what the audit read; or cannot tell, with the reason. It never says no.
+    All that a skill runs, all code in it and every file of a kind the audit does not parse is
+    "cannot tell". One skill gets 20 seconds in all, and what is left then is "cannot tell" too.
+  - Signs, red or orange, each with its line and one sentence: invisible or direction-changing
+    text, instructions hidden in comments, text that tells the agent to ignore its rules or hide
+    something from the user, a download that is run, long encoded text, credential files, and
+    `allowed-tools` wider than the text needs. Red is only a download, or decoded or unpacked
+    text, that is run as a command or as code; a credential file whose content is printed, piped
+    on or sent; and orders to the agent that a reader cannot see. In Markdown, words near a red
+    sign that warn or forbid make it orange; in a script, a hook, other code or a command that
+    runs when the skill loads (in backticks after a `!`) they do not. None take it away. A key
+    file that a command only signs in with, or leaves out, is no sign.
+  - `--write` saves each file's sha256 in `evals/skills.json`, never over a file Evals++ did not
+    write. A later audit names the skills that changed, are new or are gone; a skill whose folder
+    became a link, or that was renamed by letter case only, counts as changed. `--strict` exits 1
+    on a red sign or a changed skill. When it passes although words made a red sign orange, its
+    last line says how many.
+  - The screen says what was not checked, which folders were not searched and where a change could
+    go unseen. The rules are fixed and in English, so an instruction in other words or in another
+    language can slip through: no sign does not mean a skill can be trusted.
 
 ### Changed
 

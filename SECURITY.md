@@ -126,6 +126,37 @@ when one was tried, for the machine the run was on; and `card.svg`, the share ca
 the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
 anything from anywhere. The local page's one script only switches which case shows.
 
+`evals++ audit --write` writes `evals/skills.json`: the path of each agent skill it read and, for
+each file in it, its size and sha256, or a hash of where a link points. It holds no text of a skill.
+A skill in your home folder is saved as `~/...`, without your account's name. A folder whose text is
+not read, such as `node_modules`, has one sha256 over all its files. Only the size is kept for a
+file named like a secret (`.env`, `*.pem`, `*.key`), which is not opened, and for one over 200 MB,
+so a change that keeps the size of either is not seen, and nor is one in a `.git` folder or behind a
+link out of the skill's folder. The audit names each of these when it compares. The file is known as
+Evals++'s by `"tool": "evals-plus-plus"` and `"kind": "skills"`: any other `evals/skills.json`, a
+link included, is left alone, and the command exits 2. It sits in `evals/`, so `evals++ report
+--commit` takes it along.
+
+**Reads**, for `evals++ audit`: each `SKILL.md` under the folder it runs in, or under the paths you
+type, and every file beside it. The text of a skill is data: nothing in it is run, imported or
+followed, no web address is opened and no model is asked. A link is never followed out of a skill's
+folder; one from your repo to a skill elsewhere is named and not read until you type its path. A
+`.git` folder in a skill is not opened. The files in its `node_modules`, `__pycache__` or virtual
+environment are opened to hash them, and their text is not read; the audit names those folders as
+unread. In your repo, folders such as `vendor`, `dist` and `node_modules`, and hidden ones, are not
+searched for skills, and the audit names the ones it passed over. One skill is given 20 seconds in
+all, for its text and its files' sha256: what is left then is named, and its answers are "cannot
+tell". What is shown of a line is cut to 100 characters, with every control, invisible or
+direction-changing character written as its code point, such as `<U+202E>`. That line is still the
+skill's own words: an agent that reads the audit reads them too, so treat them as data there as
+well. The audit matches fixed rules, in English: an attack in other words, in pieces or in another
+language can slip through. It never answers that a skill does not ask for a thing, only that none
+was seen in what it read. A warning next to a red sign in Markdown makes it orange, and `--strict`
+fails on red only: when it passes with such signs, its last line says how many. In a script, a hook
+or other code no words lower a sign, and none do for a command in backticks right after a `!` in a
+`SKILL.md`, or in a block marked `!`: some agents run those by themselves when they load the skill,
+before you see them. The audit runs none of them. No sign does not mean a skill can be trusted.
+
 **Reads** of your own evals: a break round, `evals++ report` and `evals++ coverage` look through the
 folder for promptfoo, DeepEval, pytest and LangSmith tests, and for imports of Phoenix/Arize, ragas,
 inspect_ai and braintrust. They read files as text, run and import none, and skip `.env`, key files
