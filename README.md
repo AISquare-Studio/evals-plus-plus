@@ -38,6 +38,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - [In a plain terminal](#in-a-plain-terminal)
 - [Use it as a gate](#use-it-as-a-gate)
 - [Run only when the agent changed](#run-only-when-the-agent-changed)
+- [Check the saved coverage in CI](#check-the-saved-coverage-in-ci)
 - [What works today](#what-works-today)
 - [Remove it](#remove-it)
 - [Report a problem](#report-a-problem)
@@ -290,6 +291,7 @@ In a plain terminal, the report is one command:
 | `evals++ coverage` | Prints which of the agent's steps your saved cases reached, and the next command for the largest gap. Writes nothing. |
 | `evals++ coverage --json` | Prints the same as one JSON object, for machines. |
 | `evals++ coverage --results <file>` | Counts the tool calls in a file another tool exported as well. Repeat it for more files. Keeps nothing of them. |
+| `evals++ coverage --check` | Says whether the coverage saved in `evals/canvas.json` still holds, for CI. Reads committed files only. `--min N` sets the lowest percentage that passes. |
 
 On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
@@ -759,7 +761,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 
 ## Run only when the agent changed
 
-> **Not run in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample.
+> **`run --changed` has not run in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample. `evals++ changed --base` has run on GitHub's Linux and macOS runners, on copies of the sample, through [the action](#check-the-saved-coverage-in-ci).
 
 A change to a README cannot change what your agent says, and a full run still calls your agent, and so its model, twice for each case. `evals++ run --changed` asks git first:
 
@@ -829,6 +831,17 @@ fi
 
 It compares with that commit as it is, so a file that changed on `main` after your branch left it counts too.
 
+## Check the saved coverage in CI
+
+`evals++ report --write` saves your eval coverage in `evals/canvas.json`, and the next change to your agent can make it wrong. `evals++ coverage --check` reads the committed file and says whether it still holds:
+
+- **Exit 1**, with one reason a line, when an agent file changed since the runs behind the figure, a saved case broke at a step, or the percentage is under `--min N`.
+- **Exit 2** when there is nothing to read, and **exit 0** otherwise.
+
+It calls no agent and no model, needs no key, and works in a checkout with no history and after a squash merge. It finds a figure that is out of date; it cannot tell that somebody edited the file by hand.
+
+A GitHub Action in [`action/`](action/action.yml) runs it on each pull request. It writes the figure, the steps not covered and what is out of date to the job summary, and sets them as outputs. It needs read access only, and never pushes. It can also run your saved cases when an agent file changed: that is off until you ask for it, and needs the most calls it may make. [Eval coverage in CI](docs/coverage-in-ci.md) has the workflow to copy, every input and output, and how to refresh the saved figure.
+
 ## What works today
 
 **Tested**
@@ -854,8 +867,9 @@ It compares with that commit as it is, so a file that changed on `main` after yo
 - A pasted complaint on a real agent, or in a repo with tests of its own.
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
-- `evals++ run --base` and `--max-calls` in CI or in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
-- `evals++ run --changed` and `evals++ changed` in CI, on a real agent, or in a repo with submodules, Git LFS or a partial clone. The engine's tests cover the rest, a shallow clone included.
+- `evals++ run --base` in CI, and it or `--max-calls` in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
+- `evals++ run --changed` in CI, and it or `evals++ changed` on a real agent, or in a repo with submodules, Git LFS or a partial clone. The engine's tests cover the rest, a shallow clone included.
+- The GitHub Action on Windows, on a self-hosted runner, with a real agent, or on a pull request from a fork. It ran on GitHub's Linux and macOS runners, on copies of the sample.
 
 **Not built yet**
 

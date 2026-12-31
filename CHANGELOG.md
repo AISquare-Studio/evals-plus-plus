@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`evals++ coverage --check` says whether the saved eval coverage still holds, for CI.** It reads
+  committed files only and calls no agent. It exits 1, with one reason a line, when the coverage in
+  `evals/canvas.json` is out of date, a step broke or the percentage is under `--min N`; 2 when
+  there is nothing to read; 0 otherwise. `--json` prints the same as one object.
+- **A GitHub Action, `action/`, that runs that check.** It writes a job summary (the figure, the
+  steps not covered, what is out of date) and sets the outputs `percent`, `covered`, `steps`,
+  `state` and `changed`. It needs `contents: read` only. With `run: true` it also runs the saved
+  cases, unless git shows that no agent file changed, and never makes more calls than `max-calls`,
+  which it then needs. `docs/coverage-in-ci.md` has the workflow to copy.
 - **A coverage badge, and eval coverage on the report page.** `evals++ report --write` also writes
   `evals/coverage.svg`: the share of steps covered, how many of them broke, `out of date` when an
   agent file changed since the runs behind the figure or git cannot show that none did, or `not
@@ -37,8 +46,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `node src/index.js`, `npm start` and `sh -c "cd app && python3 main.py"` are read. The README
   lists what it cannot see.
 - **`evals++ changed --base REF`** lists the agent files that differ from a commit and exits 0, with
-  `--json` for a CI step: `changed` is `true`, `false`, or `null` when it cannot tell. Neither
-  command has run in CI yet.
+  `--json` for a CI step: `changed` is `true`, `false`, or `null` when it cannot tell. It has
+  run in CI on copies of the sample; `run --changed` has not.
 - **`"watch"` in `evals-plus-plus.json`**, an optional list of patterns, narrows which files count as
   the agent's. A pattern that matches no file reads as "cannot tell".
 - **Start a new eval suite with `evals++ keep --new`.** In a repo with none of a framework's

@@ -157,6 +157,22 @@ A commit can carry files that look like a git repo without one being named `.git
 find the repo itself, would obey the config among them and run the filters and programs it names.
 Evals++ never lets it: for every git command it finds the nearest `.git` by name and has git use that
 repo, still under git's own check of who owns it, and also sets `safe.bareRepository=explicit`.
+
+`evals++ coverage --check` reads `evals/canvas.json`, `evals-plus-plus.json`, the saved cases and
+what git says of the agent files. It runs no agent, writes nothing and sends nothing. A pull request
+can change each of those files, so the canvas is refused when it is a link, larger than 10 MB or not
+in the form Evals++ writes, and no value in it is run or passed to git. It is not proof: a person
+who can change your repo can write a better figure in that file.
+
+**The GitHub Action** in `action/` runs that check and `evals++ changed --base` on your runner, with
+the engine from its own checkout. It downloads and installs nothing, needs `contents: read` only and
+never pushes. It writes to the step's log, the job summary and the step's outputs. A name from the
+repo, such as a tool, a case or a file, reaches the summary only as code, is printed in the log with
+the runner's commands turned off, and never reaches an output. Your inputs reach the shell as
+environment variables. With `run: true`, off unless you set it, it also runs the agent command in
+`evals-plus-plus.json`, with the environment you give the step and no more calls than `max-calls`.
+That is the code of the pull request it runs on, so do not use it on `pull_request_target`. The log
+then shows a short part of your agent's answers, as `evals++ run` does in a terminal.
 When a tool is mocked, the command also runs once before the first call, with no input and
 `EVALS_PLUS_PLUS_PROBE=mocks`, to check it names every mocked tool.
 

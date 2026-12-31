@@ -377,6 +377,7 @@ In a plain terminal:
 | `evals++ coverage` | Prints which of the agent's steps your saved cases reached, and the next command for the largest gap. Writes nothing. |
 | `evals++ coverage --json` | Prints the same as one JSON object, for machines. |
 | `evals++ coverage --results <file>` | Counts the tool calls in a file another tool exported as well. Repeat it for more files. Keeps nothing of them. |
+| `evals++ coverage --check` | Says whether the coverage saved in `evals/canvas.json` still holds, for CI. Reads committed files only. `--min N` sets the lowest percentage that passes. |
 
 On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
