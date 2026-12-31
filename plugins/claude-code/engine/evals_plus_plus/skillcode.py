@@ -316,9 +316,9 @@ def _codes(doc: Doc) -> list[Code]:
     for block in doc.fences:
         lang = "py" if block.lang in PY_LANGS else "js" if block.lang in JS_LANGS else ""
         if lang and block.last >= block.first:
-            at = doc.starts[block.first - 1]
-            end = doc.starts[block.last - 1] + len(doc.lines[block.last - 1])
-            out.append(Code(doc, doc.text[at:end], at, lang))
+            out.append(Code(doc, doc.inside(block), doc.starts[block.first - 1], lang))
+    if doc.suffix == ".mdx":
+        out.append(Code(doc, doc.script(), 0, "js"))
     if doc.suffix in (".html", ".htm", ".svg", ".xhtml") and "<script" in doc.text.lower():
         out.append(Code(doc, doc.text, 0, "js"))
     return out

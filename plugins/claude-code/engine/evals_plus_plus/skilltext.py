@@ -45,6 +45,9 @@ def names(text: str) -> frozenset[str]:
     return frozenset(text.split())
 
 
+# Files of plain data, with no code in them to read. No other ending says that: a `.txt` may hold a
+# build's commands, and a `.css` may load a web page.
+DATA = names(".csv .tsv .gitignore")
 PICTURE_ENDS = names(".png .jpg .jpeg .gif .ico .webp .woff .woff2 .otf .ttf")
 
 
@@ -232,21 +235,28 @@ _CLOSES = re.compile("-->")
 _ELEMENT = re.compile(r"<([a-zA-Z][a-zA-Z0-9]{0,20})(?![a-zA-Z0-9])([^<>]*)>")
 _ELEMENT_END = re.compile(r"</([a-zA-Z][a-zA-Z0-9]{0,20})(?![a-zA-Z0-9])")
 _HIDDEN_WORD = re.compile(r"[\s\"']hidden(?![\w-])", re.I)
-_LINK_NOTE = re.compile(r" {0,3}\[[^\]\n]{0,60}\]:[ \t]{0,20}(?:#|<>|<#>)[ \t]{0,20}[\"'(]")
+_LINK_NOTE = re.compile(r"\[[^\]\n]{0,60}\]:[ \t]{0,20}(?:#|<>|<#>)[ \t]{0,20}[\"'(]")
 _MARKER = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t])")
 _HTML = re.compile(r"</?[a-zA-Z]")
 _JSX_OPENS = re.compile(r"\{[ \t]{0,20}/\*")
+_ESM = re.compile(r"(?:import|export)\b")
+_BRACE = re.compile(r"[{}]")
+_INK = re.compile(r"[^\s]")
 _NO_STYLE = ("display:none", "visibility:hidden", "font-size:0", "opacity:0", "color:transparent")
 
 
 @dataclass
 class Fence:
-    """A block of code: its language, its first and last line, and whether it was closed."""
+    """A block of code: its language, its first and last line, whether it was closed, and how far
+    in from the start of a line its marks stand."""
 
     lang: str
     first: int
     last: int
     closed: bool = False
+    margin: int = 0
+    # Its lines without the marks of a quote round it, once they are asked for.
+    lines: list | None = None
 
 
 @dataclass
@@ -311,6 +321,9 @@ class Doc:
         # Inline code: from and to, and the same for what is between its backticks.
         self.spans: list[tuple[int, int, int, int]] = []
         self._fence_of: dict[int, Fence] = {}
+        self._shown_in: dict[int, Fence] = {}
+        # How much of a line is the marks of the quotes it sits in.
+        self._marks: dict[int, int] = {}
         if self.markdown:
             self._read_blocks()
         elif self.suffix in PAGES:
@@ -357,6 +370,10 @@ class Doc:
     def fence(self, n: int) -> Fence | None:
         return self._fence_of.get(n)
 
+    def block(self, n: int) -> Fence | None:
+        """The block a line is in: a fence, or one that a page shows as text."""
+        return self._fence_of.get(n) or self._shown_in.get(n)
+
     def is_hidden(self, at: int) -> bool:
         i = bisect_right(self._dark_at, at)
         return i > 0 and at < self._dark[i - 1][1]
@@ -391,12 +408,18 @@ class Doc:
                 return i
         return 0
 
-    # Markdown is read block by block, as its specification says: a fence is at most three
-    # spaces in from the list or quote that holds it, and none starts inside a comment or HTML.
+    # Markdown is read block by block, as its specification says: a line sits in the quotes and
+    # list items that were opened before it, in any order, and a fence is at most three spaces in
+    # from the innermost. None starts inside a comment.
     def _read_blocks(self) -> None:
-        fence: tuple[str, int, int, int] | None = None
+        # What a line sits in, outermost first: 0 for a quote, or how far in a list item's text is.
+        held: list[int] = []
+        quotes: list[int] = []
+        fence: tuple[str, int] | None = None
+        # A fence right under a line of HTML. A page shows it as text and not as a block, and an
+        # agent reads it as the block it looks like, up to a blank line.
+        shown: Fence | None = None
         comment, html, start = 0, False, 0
-        lists: list[int] = []
         block: Fence | None = None
 
         def paragraph(upto: int) -> None:
@@ -408,80 +431,140 @@ class Doc:
         for n in range(self.front + 1, len(self.lines) + 1):
             self.clock.check()
             line = self.lines[n - 1]
-            depth, col = quote_depth(line)
-            rest = line[col:]
-            body = rest.lstrip(" \t")
-            indent = len((rest[: len(rest) - len(body)]).expandtabs(4))
             if comment:
+                self._marks[n] = quote_depth(line)[1]
                 if "-->" in line:
                     end = self.starts[n - 1] + line.index("-->") + 3
                     self.hidden.append(Hidden(comment - 1, end, comment + 3, end - 3))
                     comment = 0
                 continue
+            # `i` and `col` are where the text begins, and `base` is the column its place does.
+            i, col = _past_space(line, 0, 0)
+            base = k = 0
+            while k < len(held):
+                if i == len(line) and k > (quotes[-1] if quotes else -1):
+                    # A blank line ends no list.
+                    k = len(held)
+                    break
+                if held[k]:
+                    if i < len(line) and col - base < held[k]:
+                        break
+                    base += held[k]
+                else:
+                    if col - base > 3 or line[i : i + 1] != ">":
+                        break
+                    i, col, base = self._past_mark(n, line, i, col)
+                k += 1
             if fence and block:
-                mark, size, inside, quoted = fence
-                ended = depth < quoted or (body and indent < inside)
-                run = len(body) - len(body.lstrip(mark))
-                if not ended:
-                    if run >= size and not body[run:].strip() and indent - inside <= 3:
+                mark, size = fence
+                if k == len(held):
+                    run = _run(line, i, mark)
+                    if run >= size and not line[i + run :].strip() and col - base <= 3:
                         block.closed, fence = True, None
                     else:
                         block.last = n
                         self._fence_of[n] = block
                     continue
                 block.closed, fence = True, None
-            if not body:
-                paragraph(n)
-                html = False
-                continue
-            while lists and indent < lists[-1]:
-                lists.pop()
-            inside = lists[-1] if lists else 0
-            for _ in range(8):
-                marker = _MARKER.match(body) if indent - inside <= 3 else None
-                if not marker:
+            left = k < len(held)
+            del held[k:]
+            while quotes and quotes[-1] >= k:
+                quotes.pop()
+            while i < len(line) and col - base <= 3:
+                marker = _MARKER.match(line, i)
+                if line[i] == ">":
+                    quotes.append(len(held))
+                    held.append(0)
+                    i, col, base = self._past_mark(n, line, i, col)
+                elif marker:
+                    after = col + marker.end() - i
+                    i, gap = _past_space(line, marker.end(), after)
+                    held.append(after - base + (gap - after if gap - after <= 4 else 1))
+                    base, col = base + held[-1], gap
+                else:
                     break
                 paragraph(n)
-                after = body[marker.end() :]
-                body = after.lstrip(" \t")
-                gap = len(after) - len(body)
-                indent += marker.end() + (gap if gap <= 4 else 1)
-                inside = indent
-                lists.append(inside)
-            near = indent - inside <= 3
-            if near and not html and body[:3] in ("```", "~~~"):
-                mark = body[0]
-                run = len(body) - len(body.lstrip(mark))
-                info = body[run:].strip()
-                if mark == "~" or "`" not in info:
-                    paragraph(n)
-                    lang = info.split()[0].strip("{}.").lower() if info.split() else ""
-                    block, fence = Fence(lang, n + 1, n), (mark, run, inside, depth)
-                    self.fences.append(block)
-                    continue
-            if near and body.startswith("<!--"):
+                left = True
+            if left:
+                html, shown = False, None
+            if i == len(line):
                 paragraph(n)
-                at = self.starts[n - 1] + len(line) - len(body)
-                end = body.find("-->", 4)
-                if end < 0:
-                    comment = at + 1
+                html, shown = False, None
+                continue
+            near = col - base <= 3
+            run = max(_run(line, i, "`"), _run(line, i, "~")) if near else 0
+            info = line[i + run :].strip()
+            if shown and run >= 3 and not info:
+                shown = None
+            elif shown:
+                shown.last = n
+                self._shown_in[n] = shown
+            elif run >= 3 and (line[i] == "~" or "`" not in info):
+                lang = info.split()[0].strip("{}.").lower() if info else ""
+                now = Fence(lang, n + 1, n, margin=i)
+                self.fences.append(now)
+                if html:
+                    shown = now
+                else:
+                    paragraph(n)
+                    block, fence = now, (line[i], run)
                     continue
-                self.hidden.append(Hidden(at, at + end + 3, at + 4, at + end))
+            if near and line.startswith("<!--", i):
+                paragraph(n)
+                at, stop = self.starts[n - 1], line.find("-->", i + 4)
+                if stop < 0:
+                    comment = at + i + 1
+                    continue
+                self.hidden.append(Hidden(at + i, at + stop + 3, at + i + 4, at + stop))
                 # What follows it on the line is shown.
-                self._inline(at + end + 3, at + len(body))
+                self._inline(at + stop + 3, at + len(line))
                 continue
-            if near and _LINK_NOTE.match(body):
-                at = self.starts[n - 1] + len(line) - len(body)
-                inner = at + _LINK_NOTE.match(body).end()
-                self.hidden.append(Hidden(at, at + len(body), inner, at + len(body) - 1))
+            note = _LINK_NOTE.match(line, i) if near else None
+            if note:
+                at = self.starts[n - 1]
+                end = at + len(line)
+                self.hidden.append(Hidden(at + i, end, at + note.end(), end - 1))
                 continue
-            if near and not start and _HTML.match(body):
+            if near and not start and _HTML.match(line, i):
                 html = True
             start = start or n
         if comment:
             self.hidden.append(Hidden(comment - 1, len(self.text), comment + 3, len(self.text)))
         if start:
             self._inline(self.starts[start - 1], len(self.text))
+
+    def _past_mark(self, n: int, line: str, i: int, col: int) -> tuple[int, int, int]:
+        """What follows the `>` at `i`: where its text begins, at which column, and the column
+        its place begins at. The line's marks up to here are kept, for `unmarked`."""
+        i, col = i + 1, col + 1
+        base = col
+        if line[i : i + 1] in (" ", "\t"):
+            base += 1
+        if line[i : i + 1] == " ":
+            i, col = i + 1, col + 1
+        self._marks[n] = i
+        return *_past_space(line, i, col), base
+
+    def unmarked(self, at: int, end: int) -> str:
+        """The text between two offsets with the `>` marks of its quoted lines as spaces, so each
+        offset stays."""
+        text = self.text[at:end]
+        if not self._marks:
+            return text
+        n, out = self.line(at), []
+        for line in text.split("\n"):
+            marks = min(len(line), max(0, self.starts[n - 1] + self._marks.get(n, 0) - at))
+            out.append(" " * marks + line[marks:])
+            at += len(line) + 1
+            n += 1
+        return "\n".join(out)
+
+    def inside(self, block: Fence) -> str:
+        """The text of a block, as long as it is in the file."""
+        last = block.last
+        return self.unmarked(
+            self.starts[block.first - 1], self.starts[last - 1] + len(self.lines[last - 1])
+        )
 
     def _inline(self, at: int, end: int) -> None:
         """The inline code and the comments of one paragraph. Backticks open code only when as
@@ -551,9 +634,56 @@ class Doc:
             done = stop + 2
             self.hidden.append(Hidden(m.start(), done, m.end(), stop))
 
+    def script(self) -> str:
+        """The code of an .mdx file, as long as the file: its paragraphs that start with `import`
+        or `export`, and what stands in braces. All else is spaces."""
+        keep, start, n = [], 0, self.front + 1
+        while n <= len(self.lines):
+            if self.fence(n) or not _ESM.match(self.lines[n - 1]):
+                n += 1
+                continue
+            start = n
+            while n <= len(self.lines) and self.lines[n - 1].strip():
+                n += 1
+            keep.append((self.starts[start - 1], self.starts[n - 2] + len(self.lines[n - 2])))
+        opens = 0
+        for m in _BRACE.finditer(self.text):
+            if self.fence(self.line(m.start())) or self._in_span(m.start()):
+                continue
+            if m.group() == "{":
+                start = start if opens else m.start()
+                opens += 1
+            elif opens:
+                opens -= 1
+                if not opens:
+                    keep.append((start, m.end()))
+        out, at = [], 0
+        for a, b in sorted(keep):
+            if b > at:
+                out += [_INK.sub(" ", self.text[at : max(at, a)]), self.text[max(at, a) : b]]
+                at = b
+        return "".join(out) + _INK.sub(" ", self.text[at:])
+
     def _in_span(self, at: int) -> bool:
         i = bisect_right(self.spans, (at, len(self.text) + 1, 0, 0))
         return i > 0 and at < self.spans[i - 1][1]
+
+
+def _past_space(line: str, i: int, col: int) -> tuple[int, int]:
+    """The first place from `i` on that is not a space, and its column; a tab goes to the next
+    multiple of four."""
+    while i < len(line) and line[i] in " \t":
+        col += 4 - col % 4 if line[i] == "\t" else 1
+        i += 1
+    return i, col
+
+
+def _run(line: str, i: int, mark: str) -> int:
+    """How often `mark` stands at `i`."""
+    n = i
+    while line.startswith(mark, n):
+        n += 1
+    return n - i
 
 
 def quote_depth(line: str) -> tuple[int, int]:

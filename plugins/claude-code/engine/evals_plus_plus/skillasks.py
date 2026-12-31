@@ -35,18 +35,25 @@ from evals_plus_plus.skillshell import (
     walk,
 )
 from evals_plus_plus.skillsigns import WIDE, Page, Sign, _gets, _saved
-from evals_plus_plus.skilltext import MARKDOWN, ORANGE, Doc, Sentence, names, quote, sentences
+from evals_plus_plus.skilltext import (
+    DATA,
+    MARKDOWN,
+    ORANGE,
+    Doc,
+    Sentence,
+    names,
+    quote,
+    sentences,
+)
 
 NETWORK, SHELL, READ, WRITE = "network", "shell", "read", "write"
 # Text or code that comes in at run time, and a thing whose effect is not read.
 FETCHED, UNKNOWN = "fetched", "unknown"
 
-# Files of plain data or style: there is no code in them to read.
-DATA = names(".csv .tsv .css .scss .srt .vtt .gitignore .gitattributes")
 # Endings that say a file is text, though what it holds is not parsed here.
 _TEXT_ENDS = DATA | names(
-    ".cfg .conf .dtd .env .htm .html .ini .json .json5 .jsonc .jsonl .lock .rng .svg .toml .xml "
-    ".xhtml .xsd .xsl .yaml .yml .ipynb"
+    ".cfg .conf .css .dtd .env .gitattributes .htm .html .ini .json .json5 .jsonc .jsonl .lock "
+    ".rng .scss .srt .svg .toml .vtt .xml .xhtml .xsd .xsl .yaml .yml .ipynb"
 )
 # Blocks of code in Markdown that are read as words.
 _WORD_LANGS = TEXT_LANGS | names("md markdown csv tsv")
@@ -186,9 +193,9 @@ class _Seen:
         named = quote(" ".join([prog, sub]).strip(), 40)
         if any(w.text.startswith(_SOCKETS) for w in (*cmd.to, *cmd.reads)):
             self.add(NETWORK, n, "opens a network connection from the shell")
-        if any(not w.text.startswith("/dev/") for w in cmd.to):
+        if any(not w.text.startswith("/dev/") and w.text != ">()" for w in cmd.to):
             self.add(WRITE, n, "sends a command's output to a file")
-        if any(not w.text.startswith("/dev/") for w in cmd.reads):
+        if any(not w.text.startswith("/dev/") and w.text != "<()" for w in cmd.reads):
             self.add(READ, n, "gives a file to a command")
         if not prog or prog in functions:
             return
@@ -438,8 +445,12 @@ class _Seen:
         for n in range(2, doc.front):
             if doc.lines[n - 1].lstrip("\"'")[:5] == "hooks":
                 self.add(UNKNOWN, n, "hooks in the frontmatter, which are read only in part")
-        if doc.unnamed:
-            self.add(UNKNOWN, 1, "a file whose name does not say what it is: it may be a script")
+        if doc.suffix == ".mdx":
+            self.add(UNKNOWN, 1, "a .mdx file, whose code is read only in part")
+        elif doc.suffix not in (".md", ".markdown"):
+            # `CMakeLists.txt` and `requirements.txt` are no prose, and a LICENSE may be a script.
+            kind = f"a {doc.suffix} file" if doc.suffix else "a file with no ending"
+            self.add(UNKNOWN, 1, f"{kind}: its name does not say that it holds only words")
         for code in codes(doc):
             self.code(code)
         self.prose((self.page or Page(doc)).all)

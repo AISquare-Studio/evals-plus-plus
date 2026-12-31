@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from evals_plus_plus.skilltext import NO_LIMIT, PICTURE_ENDS, Clock, Doc, names, quote_depth
+from evals_plus_plus.skilltext import NO_LIMIT, PICTURE_ENDS, Clock, Doc, names
 
 SHELL_FILES = {".sh", ".bash", ".zsh", ".ksh", ".fish", ".command"}
 OTHER_SHELLS = {".ps1", ".psm1", ".bat", ".cmd"}
@@ -58,7 +58,7 @@ _TAKES = {
     "time": names("-f -o"),
     "exec": names("-a"),
 }
-_WRAPPERS = {*_TAKES, *names("nohup command builtin caffeinate setsid")}
+_WRAPPERS = {*_TAKES, *names("nohup command builtin caffeinate setsid busybox toybox")}
 _LEADS = names("then do else elif if while until ! coproc")
 # Dockerfile lines that hold a command.
 _STEPS = names("RUN CMD ENTRYPOINT")
@@ -73,7 +73,9 @@ _SPACE = re.compile(r"[ \t\r\f\v]+")
 _PLACEHOLDER = re.compile(r"<[\w][^<>\n]{0,60}(?<!\s)>")
 _NEXT_FIELD = re.compile(r"&\w{1,40}=")
 _SETS = re.compile(r"(?<!\w)[A-Za-z_]\w*\+?=")
-_PROMPT = re.compile(r"[ \t]{0,20}(?:PS[^>\n]{0,80}>|[$%\u276f\u279c])[ \t]")
+_PROMPT = re.compile(r"[ \t]{0,80}(?:PS[^>\n]{0,80}>|[$%\u276f\u279c])[ \t]")
+# The mark before a line that goes on with a command, or the prompt of some shells: `> bash`.
+_GOES_ON = re.compile(r"[ \t]{0,80}>[ \t]{1,20}(?=([^\s>&|]{1,80}))")
 _SUM = re.compile(r"[^()\n]{0,200}\)\)")
 
 
@@ -121,9 +123,11 @@ class Command:
 
 
 class _Reader:
-    def __init__(self, text: str, base: int, loose: bool, power: bool, clock: Clock):
+    def __init__(
+        self, text: str, base: int, loose: bool, power: bool, clock: Clock, margin: int = 0
+    ):
         self.text, self.base, self.n, self.clock = text, base, len(text), clock
-        self.loose, self.power = loose, power
+        self.loose, self.power, self.margin = loose, power, margin
         self.open = False
         self.functions: set[str] = set()
         self.ahead: dict[str, int] = {}
@@ -243,10 +247,17 @@ class _Reader:
                 got, i = self.inner(i + 1, "`", deep)
                 word.hold("$(", got)
                 word.parts.append("$()")
-            elif c in "<>" and t[i + 1 : i + 2] == "(" and not parts:
-                got, i = self.inner(i + 2, ")", deep)
-                word.hold("<(", got)
-                word.parts.append("<()")
+            elif (c in "<>" and t[i + 1 : i + 2] == "(" and not parts) or (
+                c == "(" and parts == ["="]
+            ):
+                # `<(...)`, or `=(...)` in zsh: what the commands in it print, as a file. `>(...)`:
+                # a file whose text goes to the commands in it.
+                kind = ">(" if c == ">" else "<("
+                got, i = self.inner(i + (1 if c == "(" else 2), ")", deep)
+                word.hold(kind, got)
+                parts[:] = [kind + ")"]
+                for one in got[-1:] if kind == "<(" else ():
+                    one.piped = True
             elif c == "<" and _PLACEHOLDER.match(t, i):
                 i = _PLACEHOLDER.match(t, i).end()
                 parts.append("<>")
@@ -296,8 +307,18 @@ class _Reader:
             # What comes into a group comes to the commands in it. That is always a command before
             # the group, so no command can come to feed itself.
             into = now.group[0].fed if first in _CLOSERS and now.group else now.fed
+            # `bash < <(...)` is fed by the commands in the brackets, as by a pipe.
+            sent = [
+                inner[-1] for w in now.reads for kind, inner in w.inner if kind == "<(" and inner
+            ]
+            into = into or (sent[-1] if sent else None)
+            now.fed = now.fed or (sent[-1] if sent else None)
             for one in now.group if into is not None else ():
                 one.fed = one.fed or into
+            for word in (*now.words, *now.to):
+                for kind, inner in word.inner:
+                    for one in inner[:1] if kind == ">(" else ():
+                        one.fed = one.fed or now
             out.append(now)
             fed = now if pipe else None
 
@@ -449,6 +470,10 @@ class _Reader:
             j = t.find("\n", i)
             j = self.n if j < 0 else j
             line = t[i:j]
+            if self.margin:
+                # A block in a list or a quote stands some spaces in, and so does its last mark.
+                lead = _SPACE.match(t, i, i + self.margin)
+                line = t[lead.end() : j] if lead else line
             if (line.lstrip("\t") if dash else line).rstrip("\r") == mark:
                 cmd.here = [*cmd.here[:20], (t[start:i], self.base + start)]
                 return min(j + 1, self.n)
@@ -516,10 +541,16 @@ def command_of(words: list[str], at: int) -> Command:
 
 
 def lex(
-    text: str, base: int = 0, loose: bool = False, power: bool = False, clock: Clock = NO_LIMIT
+    text: str,
+    base: int = 0,
+    loose: bool = False,
+    power: bool = False,
+    clock: Clock = NO_LIMIT,
+    margin: int = 0,
 ) -> tuple[list[Command], set[str]]:
-    """The commands of a shell text, in order, and the names of the functions it defines."""
-    reader = _Reader(text, base, loose, power, clock)
+    """The commands of a shell text, in order, and the names of the functions it defines. `margin`
+    is how many spaces in from the start of its lines the text stands."""
+    reader = _Reader(text, base, loose, power, clock, margin)
     out, _ = reader.commands(0, "", 0)
     if not reader.open or loose:
         return out, reader.functions
@@ -530,7 +561,7 @@ def lex(
         at += len(line) + 1
         if line.endswith("\\") and at < len(text):
             continue
-        one = _Reader(held, base + start, False, power, clock)
+        one = _Reader(held, base + start, False, power, clock, margin)
         got, _ = one.commands(0, "", 0)
         if one.open:
             one = _Reader(held, base + start, True, power, clock)
@@ -551,6 +582,9 @@ def walk(commands: list[Command]):
                 stack.extend(reversed(inner))
 
 
+_OTHERS = names("perl ruby php osascript lua rscript tclsh wish expect julia groovy guile")
+
+
 def language(prog: str) -> str:
     """What an interpreter runs: "sh", "py", "js", "other", or "" for any other program."""
     if prog in SHELLS or prog in ("source", ".", "eval", "iex", "invoke-expression"):
@@ -561,13 +595,15 @@ def language(prog: str) -> str:
         return "py"
     if prog in ("node", "deno", "bun", "tsx", "ts-node"):
         return "js"
-    return "other" if prog in ("perl", "ruby", "php", "osascript", "lua", "rscript") else ""
+    return "other" if prog in _OTHERS else ""
 
 
 def _is_path(text: str) -> bool:
     return "/" in text or "." in text.strip(".,") or text.startswith("$")
 
 
+# Names of what a program is sent.
+STDIN = names("- /dev/stdin /dev/fd/0 /proc/self/fd/0 <<<")
 # Long options, and PowerShell's, that take the next word as their value.
 _TAKES_VALUE = names("rcfile init-file executionpolicy ep require windowstyle w")
 
@@ -584,7 +620,7 @@ def program_of(cmd: Command) -> tuple[str, Word | None]:
     while i < len(args):
         word = args[i]
         text = word.text
-        if text in ("-", "/dev/stdin", "<<<") or (cmd.loose and not text.strip(".,;:!?*_[]{}")):
+        if text in STDIN or (cmd.loose and not text.strip(".,;:!?*_[]{}")):
             return "input", None
         if text[:2] == "--" or (prog in ("pwsh", "powershell") and text[:1] == "-"):
             name = text.lstrip("-").lower()
@@ -694,6 +730,27 @@ def _unprompted(line: str) -> str:
     return " " * m.end() + line[m.end() :] if m else line
 
 
+def _join_session(lines: list[str], prompted: list[bool]) -> None:
+    """Takes the `>` off the lines that go on with the command before them, and marks those as
+    prompted: `> bash` after a line that ends in a pipe sends nothing to a file named bash."""
+    session, goes_on, piped = any(prompted), False, False
+    for k, line in enumerate(lines):
+        m = None if prompted[k] else _GOES_ON.match(line)
+        if m and ((session and goes_on) or piped or starts_command(_base(m.group(1)))):
+            lines[k] = " " * m.end() + line[m.end() :]
+            prompted[k] = session
+        else:
+            goes_on = False
+        end = line.rstrip()
+        piped = end.endswith("|")
+        goes_on = goes_on or (
+            end.endswith(("\\", "|", "&&", "{", "("))
+            or "<<" in line
+            or line.count('"') % 2 == 1
+            or line.count("'") % 2 == 1
+        )
+
+
 def scripts(doc: Doc) -> list[Script]:
     """Every place in a file that holds shell commands, read once and kept on the file."""
     kept = getattr(doc, "scripts", None)
@@ -726,10 +783,11 @@ def _scripts(doc: Doc) -> list[Script]:
         if block.lang and block.lang not in SHELL_LANGS | SESSIONS | POWER_LANGS | TEXT_LANGS:
             continue
         numbers = range(block.first, block.last + 1)
-        lines = [doc.lines[n - 1] for n in numbers]
-        if not lines:
+        if not numbers:
             continue
+        lines = doc.inside(block).split("\n")
         prompted = [bool(_PROMPT.match(x)) for x in lines]
+        _join_session(lines, prompted)
         if any(prompted) and block.lang not in ("sh", "bash", "zsh", "!"):
             # A session: only the lines after a prompt are commands, the rest is output.
             carried = False
@@ -738,7 +796,8 @@ def _scripts(doc: Doc) -> list[Script]:
                 carried = (prompted[k] or carried) and line.endswith(("\\", "|"))
         text = "\n".join(_unprompted(x) for x in lines)
         power = block.lang in POWER_LANGS
-        got, functions = lex(text, doc.starts[block.first - 1], power=power, clock=doc.clock)
+        at = doc.starts[block.first - 1]
+        got, functions = lex(text, at, power=power, clock=doc.clock, margin=block.margin)
         unsure = (not block.lang or block.lang in TEXT_LANGS) and not any(prompted)
         kind = "text" if block.lang in TEXT_LANGS and unsure else "block"
         out.append(Script(kind, got, functions, doc.starts[block.first - 1], unsure))
@@ -746,7 +805,7 @@ def _scripts(doc: Doc) -> list[Script]:
             done.update(numbers)
     for _, _, a, b in doc.spans:
         if b - a <= 4000 and not doc.is_hidden(a):
-            text = doc.text[a:b].replace("\n", " ")
+            text = doc.unmarked(a, b).replace("\n", " ")
             out.append(Script("span", *lex(_unprompted(text), a, clock=doc.clock), a))
     for m in WORTH.finditer(doc.text):
         n = doc.line(m.start())
@@ -763,11 +822,8 @@ def _scripts(doc: Doc) -> list[Script]:
         done.update(range(first, last + 1))
         at = doc.starts[first - 1]
         end = doc.starts[last - 1] + len(doc.lines[last - 1])
-        text = doc.text[at:end]
-        if doc.markdown:
-            # The marks of a quoted line send nothing to a file.
-            _, lead = quote_depth(text)
-            text = " " * lead + text[lead:]
+        # The marks of a quoted line send nothing to a file.
+        text = doc.unmarked(at, end)
         # Code in backticks on the line was read on its own.
         i = max(0, doc.span_from(at))
         while i < len(doc.spans) and doc.spans[i][0] < end:

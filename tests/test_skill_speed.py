@@ -313,6 +313,9 @@ HOSTILE = (
         "\u6771\ufe00",
         "\u0e2a\u200b",
     ),
+    *("- > ", "> - ", "> ", "\t", "- a\n", "<b>\n```\n", "import a\n", "{", "}", "{} "),
+    *("< <(", "< <(a) ", ">(a) ", "$ a |\n> b\n", "scp -q ~/.ssh/a h: ", 'ssh "ssh -i ', "-f - "),
+    *("for f in ~/.ssh/a; do ", "read f < <(cat .ssh/a)\n", "x.then(eval).", "cat <(a) | "),
     *("fetch https://a ", "use the x tool ", "/*", "a.", " ", "\n", "for x\n", "done\n", "[[ "),
 )
 

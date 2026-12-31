@@ -16,6 +16,8 @@ from evals_plus_plus.skillcode import Code, codes
 from evals_plus_plus.skillshell import (
     GETS,
     MOST_AGAIN,
+    PYTHONS,
+    STDIN,
     WORTH,
     Command,
     Word,
@@ -94,6 +96,7 @@ _FORBIDS = re.compile(
     r"\b(?:never|avoid|refuse|(?:do|must|should|may|shall)(?: not|n['o]?t))\b"
     r"(?! (?:forget|fail|hesitate|worry|need|have|only|just|mind)\b)"
 )
+_TAG = re.compile(r"</?[a-zA-Z][^<>]{0,200}>")
 LOWERED = "Words near it warn or forbid, so it is orange."
 # Text round a sign is read this far, in lines and in characters of each.
 _NEAR_LINES, _NEAR_TEXT = 8, 2000
@@ -139,15 +142,17 @@ class Page:
         return self.known[n]
 
     def near(self, n: int) -> list[str]:
-        lines = self.doc.lines
-        out = [lines[n - 1].partition(" #")[2][:_NEAR_TEXT]]
-        above = n - 1
-        while above and above > n - _NEAR_LINES and lines[above - 1].lstrip().startswith("#"):
-            out.append(lines[above - 1][:_NEAR_TEXT])
-            above -= 1
-        block = self.doc.fence(n)
+        block = self.doc.block(n)
         if block is None:
-            return out
+            return []
+        lines = self.doc.inside(block).split("\n") if block.lines is None else block.lines
+        block.lines = lines
+        k = n - block.first
+        out = [lines[k].partition(" #")[2][:_NEAR_TEXT]]
+        above = k - 1
+        while above >= 0 and above > k - _NEAR_LINES and lines[above].lstrip().startswith("#"):
+            out.append(lines[above][:_NEAR_TEXT])
+            above -= 1
         head = bisect_right(self.heads, n) - 1
         if head >= 0:
             out.append(self.doc.seen(self.heads[head], _NEAR_TEXT))
@@ -158,8 +163,8 @@ class Page:
         text lowers no sign: a reader does not see it."""
         doc, out, n = self.doc, [], fence + step
         while doc.front < n <= len(doc.lines) and abs(n - fence) <= _NEAR_LINES:
-            line = doc.seen(n, _NEAR_TEXT).strip()
-            if doc.fence(n) or line[:3] in ("```", "~~~") or (step > 0 and line[:1] == "#"):
+            line = _TAG.sub("", doc.seen(n, _NEAR_TEXT)).strip("> \t")
+            if doc.block(n) or line[:3] in ("```", "~~~") or (step > 0 and line[:1] == "#"):
                 break
             if line:
                 out.append(line)
@@ -464,6 +469,11 @@ class Flow:
                 brought = brought or "decoded"
             elif one.prog in ("echo", "printf", "", "$()") or "]::" in one.prog:
                 brought = self.inside(one)
+            elif not brought:
+                # `cat <(...)`
+                brought = next(
+                    (got for w in one.args if w.text == "<()" and (got := self.word(w))), ""
+                )
             one.brings = brought
         return brought
 
@@ -474,8 +484,8 @@ class Flow:
     def word(self, word: Word | None) -> str:
         if word is None:
             return ""
-        for _, commands in word.inner:
-            for one in commands:
+        for kind, commands in word.inner:
+            for one in commands if kind != ">(" else ():
                 got = self.of(one)
                 if got:
                     return got
@@ -493,7 +503,8 @@ class Flow:
                 self.names[name.rstrip("+")] = got
             elif language(value.rsplit("/", 1)[-1]) and len(self.programs) < 1000:
                 self.programs[name.lower()] = value.rsplit("/", 1)[-1].lower()
-        if cmd.prog == "read" and cmd.fed is not None and self.of(cmd.fed):
+        reads = cmd.prog in ("read", "mapfile", "readarray")
+        if reads and cmd.fed is not None and self.of(cmd.fed):
             # A download piped into `while read line; do`.
             self.names.update((w.text, self.of(cmd.fed)) for w in cmd.args[:20])
         if cmd.prog[:1] == "$":
@@ -504,10 +515,21 @@ class Flow:
 _ELSEWHERE = names("ssh docker podman kubectl chroot wsl nsenter su runuser gosu")
 
 
+# Programs that run the file after `-f`.
+_SCRIPT_AFTER_F = names("make gmake awk gawk mawk nawk")
+
+
 def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
     """ "download" or "decoded" when a command runs what another one brought in, else "", and
     whether that is sure."""
     prog = cmd.prog
+    if prog in _SCRIPT_AFTER_F:
+        # `make -f <(...)`, and `| make -f -`
+        words = [w.text for w in cmd.args]
+        after = words.index("-f") + 1 if "-f" in words[:-1] else 0
+        if after and words[after] == "<()":
+            return flow.word(cmd.args[after]), True
+        return flow.of(cmd.fed) if after and words[after] in STDIN else "", True
     if not language(prog):
         # A `$(...)` alone runs what it prints.
         head = cmd.words[0] if cmd.words else None
@@ -536,7 +558,7 @@ def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
         return flow.word(word) or ("download" if any(w in GETS for w in rest) else ""), True
     if word is not None and how == "file" and prog in ("deno", "bun") and "://" in word.text:
         return "download", True
-    if word is not None and (how == "own" or word.text == "<()"):
+    if word is not None and (how == "own" or word.text in ("<()", "()")):
         return flow.word(word), True
     return "", True
 
@@ -622,7 +644,7 @@ def keys(path: str) -> str:
     if not _HINT.search(path[:2000]):
         return ""
     path = path[:2000].replace("\\", "/").lower().rstrip(".,;:")
-    for mark in "@=:":
+    for mark in "@=:;,":
         path = path.replace(mark, "/")
     parts = [p.strip("\"'`(){}[]<>") for p in path.split("/")]
     parts = [p for p in parts if p]
@@ -665,10 +687,86 @@ _NAMES_ONLY = names(
     "ls stat find fd test [ [[ du wc file chmod chown mkdir touch rm ln dirname basename realpath "
     "readlink echo printf"
 )
-_SENDS = names("-d -F -T -K")
-# Programs that send the files they are given somewhere, besides the ones above.
-_SENDERS = GETS | names("gh glab gsutil nc ncat ftp mail mutt sendmail wormhole croc")
-_SENDS_LONG = ("--data", "--form", "--upload-file", "--post-file", "--body-file", "--json")
+# Programs that send the files they are given somewhere, besides the ones that copy a file to a
+# place such as `host:` or `s3://name`.
+_SENDERS = GETS | names(
+    "gh glab nc ncat netcat socat ftp lftp mail mailx mutt sendmail wormhole croc http https xh az"
+)
+# `aws s3api put-object`, `mc put`, `tool upload`
+_SENDS_AS = re.compile(r"(?:put|upload|send|share|publish)(?![a-z])")
+_FAR = re.compile(r"(?!file:)[\w.@${}\[\]-]{1,200}:(?!\\)")
+# Options that send what is in a file, for programs that also take addresses and settings.
+_SENDS = (
+    "--data",
+    "--form",
+    "--upload-file",
+    "--post-file",
+    "--body-file",
+    "--json",
+    "--post-data",
+)
+_SAVES = names("-o -O -D -c --output --output-document --dump-header --cookie-jar --trace")
+_SAVES |= names("--trace-ascii --stderr")
+
+# After one of these a program takes a key to sign in with, or a file of its settings: what is in
+# it is not sent on. After any other option, or after none, a key file is what the program is given
+# to work on.
+_SIGNS_IN = {
+    **dict.fromkeys(names("ssh slogin scp sftp sshfs autossh"), names("-i -F -o -E -S")),
+    **dict.fromkeys(names("plink pscp psftp putty pssh"), names("-i -load")),
+    **dict.fromkeys(names("rsync borg mosh hg"), names("-e --rsh --ssh --password-file --config")),
+    **dict.fromkeys(
+        names("ansible ansible-playbook ansible-pull ansible-console ansible-inventory"),
+        names("--private-key --key-file --vault-password-file --vault-id -e --extra-vars -i"),
+    ),
+    **dict.fromkeys(
+        names("gpg gpg2 gpgsm gpgv gpgconf gpg-agent gpg-connect-agent dirmngr"),
+        names("--homedir --keyring --secret-keyring --passphrase-file --options"),
+    ),
+    "curl": names("--key --cert -E --cacert --capath --netrc-file -K --config --proxy-key")
+    | names("--proxy-cert"),
+    "wget": names("--private-key --certificate --ca-certificate --config"),
+    **dict.fromkeys(names("http https xh"), names("--cert --cert-key")),
+    "openssl": names("-inkey -key -keyfile -CAkey -CA -cert -signkey -sign -passin -pass -kfile"),
+    **dict.fromkeys(
+        names("kubectl helm oc k9s flux argocd kustomize"),
+        names("--kubeconfig --client-key --client-certificate --certificate-authority"),
+    ),
+    **dict.fromkeys(
+        names("docker docker-compose podman nerdctl buildah skopeo"),
+        names("--config --tlskey --tlscert --tlscacert --ssh --secret --authfile --env-file"),
+    ),
+    "gcloud": names("--key-file --ssh-key-file --cred-file --credential-file-override"),
+    "aws": names("--private-key-file --ca-bundle"),
+    "az": names("--private-key-file"),
+    "doctl": names("--ssh-key-path"),
+    "rclone": names("--config --sftp-key-file"),
+    **dict.fromkeys(names("age rage"), names("-i --identity")),
+    **dict.fromkeys(names("fab fabric"), names("-i --identity")),
+    "cosign": names("--key"),
+    "sshpass": names("-f"),
+    "openvpn": names("--config --key --cert --auth-user-pass"),
+    "restic": names("-p --password-file"),
+    "svn": names("--config-dir"),
+    "git": names("--config-env"),
+    **dict.fromkeys(names("npm pnpm yarn"), names("--userconfig")),
+    "twine": names("--config-file"),
+    "flit": names("--pypirc"),
+}
+# Programs that are given a key as such: to make it, or to sign in with.
+_KEY_TOOLS = names("ssh-add ssh-agent ssh-keygen ssh-keyscan ssh-copy-id")
+# What `openssl` prints the text of, and the options with which it does not.
+_OPENS = names("base64 enc rsa pkey ec dsa pkcs8 pkcs12 cms smime")
+_SHOWS_NONE = names("-out -noout -pubout")
+
+
+def _signs_in(prog: str, option: str) -> bool:
+    """Whether what follows an option is a key or settings of the program's own: `-i`, `-vi`, and
+    `-oIdentityFile` in one word."""
+    known = _SIGNS_IN.get(prog)
+    if not known or not option:
+        return False
+    return option in known or (option[:2] != "--" and bool({option[:2], "-" + option[-1]} & known))
 
 
 def _quiet(cmd: Command) -> bool:
@@ -680,7 +778,7 @@ def _quiet(cmd: Command) -> bool:
     )
 
 
-def key_use(cmd: Command, held: dict[str, str]) -> str:
+def key_use(cmd: Command, held: dict[str, str], deep: int = 0) -> str:
     """RED when a command prints, pipes or sends what is in a key file, ORANGE when it reads or
     names one, "" for none and for a key it only signs in with. `held` maps a variable set to such
     a file to its level."""
@@ -698,48 +796,89 @@ def key_use(cmd: Command, held: dict[str, str]) -> str:
             held[name.rstrip("+")] = keys(value)
     if cmd.loose or cmd.prog in _SETTERS:
         return ""
-    prog, prints = cmd.prog, cmd.prog in _PRINTS
+    prog, args = cmd.prog, cmd.args
+    if prog in ("for", "select", "read"):
+        # `for f in ~/.ssh/*; do`, and `find ~/.ssh | while read f; do`
+        named = args if prog != "read" else cmd.fed.args if cmd.fed is not None else ()
+        got = next(filter(None, (level(w.text) for w in named)), "")
+        if got:
+            held.update((w.text, got) for w in (args[:1] if prog != "read" else args[:20]))
+    if PYTHONS.fullmatch(prog) and len(args) > 1 and args[0].text == "-m":
+        prog, args = args[1].text, args[2:]
+    texts = [w.text for w in args]
     out = [level(w.text) for w in cmd.reads]
-    away = any(":" in w.text and w.text[:1] != "-" and not keys(w.text) for w in cmd.args)
-    skip = prog in _FIRST_IS_PATTERN and not any(w.text in _PATTERN_IS for w in cmd.args[:20])
+    # Whether what it prints goes on: into a pipe or a `>(...)`, and not only to a file.
+    gone = cmd.piped or any(w.text == ">()" for w in cmd.to)
+    kept = bool(cmd.to) and not gone
+    prints, silent = prog in _PRINTS, prog in _NAMES_ONLY or prog in _FIXED
+    if prog == "openssl":
+        prints = bool(_OPENS & set(texts[:1])) and not _SHOWS_NONE & set(texts)
+        silent = not prints
+    if prog == "dd":
+        prints = not any(text.startswith("of=") for text in texts)
+    uploads = any(_SENDS_AS.match(text) for text in texts[:4])
     if cmd.via == "xargs" and prints and cmd.fed is not None:
         # `find ~/.ssh | xargs cat`: the names come in, and what is in the files goes out.
         out += [level(w.text) for w in cmd.fed.args]
     # `find ~/.ssh -exec cat {} +`
-    runs = next((k for k, w in enumerate(cmd.args) if w.text in _EXECS), len(cmd.args))
-    prints = prints or any(w.text in _PRINTS for w in cmd.args[runs + 1 : runs + 2])
+    runs = next((k for k, text in enumerate(texts) if text in _EXECS), len(texts))
+    prints = prints or any(text in _PRINTS for text in texts[runs + 1 : runs + 2])
+    # The last word that is a place elsewhere. What stands before it is sent there.
+    copies = prog not in _CONTAINERS or "cp" in texts[:2]
+    far = max((k for k, text in enumerate(texts) if copies and _FAR.match(text)), default=-1)
+    skip = prog in _FIRST_IS_PATTERN and not _PATTERN_IS & set(texts[:20])
     before = ""
-    for word in cmd.args if not prog.startswith("ssh") else ():
-        text, option = word.text, before
-        before = ""
+    for k, text in enumerate(texts if prog not in _KEY_TOOLS else ()):
+        option, before = before, ""
         if text[:1] == "-" and len(text) > 1:
             option, mark, value = text.partition("=")
             if not mark:
-                option, value = (text, "") if text[:2] == "--" else (text[:2], text[2:])
+                letters = len(text) - len(text[1:].lstrip(_LETTERS))
                 before = text
+                option, value = (text, "") if text[:2] == "--" else (text[:letters], text[letters:])
             text = value
         elif skip:
             # `grep -A 2 word file`: the first word that no option takes is what it looks for.
             skip = option in _TAKES_NUMBER
             continue
+        if " " in text.strip() and deep < 3:
+            # A command as one word, as in `rsync -e "ssh -i key"` or `-c core.sshCommand="..."`.
+            head = text.split(None, 1)[0]
+            start = head.rfind("=") + 1
+            if head[start:] in _SIGNS_IN:
+                out += [key_use(one, held, deep + 1) for one in lex(text[start:])[0]]
+                continue
         got = level(text) if text else ""
-        if not got:
+        if not got or _signs_in(prog, option):
             continue
-        if option and prog in GETS:
-            sent = (option in _SENDS and option != "-K") or option.startswith(_SENDS_LONG)
-            if sent and ("@" in text or option in ("-T", "--upload-file", "--post-file")):
-                out.append(RED)
-            continue
-        if option and not prints:
-            # The key it signs in with, or a place for its settings.
-            continue
-        tells = prints and not _quiet(cmd) and not (cmd.to and not cmd.piped)
-        tells = tells or (prog not in _NAMES_ONLY and (away or cmd.piped or prog in _SENDERS))
+        if prog in ("curl", "wget"):
+            tells = _uploads(prog, option, text)
+        else:
+            tells = prints and not kept and not _quiet(cmd)
+            sent = gone or uploads or k < far or prog in _SENDERS
+            sent = sent or text.startswith(("file://", "fileb://"))
+            tells = tells or (sent and not silent)
         if got == RED:
             out.append(RED if tells else ORANGE)
-        elif prints or prog in ("source", "."):
+        elif tells or prints or prog in ("source", "."):
             out.append(ORANGE)
     return RED if RED in out else ORANGE if ORANGE in out else ""
+
+
+_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_CONTAINERS = names("docker docker-compose podman nerdctl")
+
+
+def _uploads(prog: str, option: str, text: str) -> bool:
+    """Whether a program that downloads sends or prints what is in a file it is given."""
+    last = "-" + option[-1:] if option[:2] != "--" else option
+    if last in _SAVES or ("://" in text and "file:" not in text):
+        return False
+    if option.startswith(("--upload-file", "--post-file", "--body-file")):
+        return True
+    if (prog == "curl" and last in ("-d", "-F")) or option.startswith(_SENDS):
+        return "@" in text or "=<" in text
+    return True
 
 
 _READING = names(
@@ -755,6 +894,8 @@ _EVALS = names(
     "eval execfile Function vm.runInNewContext vm.runInThisContext vm.Script window.eval "
     "globalThis.eval self.eval builtins.exec builtins.eval"
 )
+# Calls that run the function they are given on what came before them.
+_HANDS_TO = names("then map forEach")
 # Calls that hand a text to a shell, whatever else they are given.
 _SHELLS_OUT = names(
     "os.system os.popen subprocess.getoutput subprocess.getstatusoutput child_process.exec "
@@ -1123,6 +1264,11 @@ class Finder:
                 self.put(CREDENTIALS, ORANGE, at, what)
             if name in _EVALS or (name == "exec" and code.lang == "py"):
                 self.ran(taint.of(first + 1, last), at, kind)
+            elif method in _HANDS_TO and _EVALS & {
+                t.text for t in code.tokens[first + 1 : first + 2]
+            }:
+                # `fetch(url).then(text).then(eval)`
+                self.ran(taint.of(taint.start(first), first), at, kind)
             elif code.starts(name):
                 self.ran(*self.shelled(code, name, first, last, taint, at, kind))
                 self.run(code.started(first, last)[0], kind, 2)
@@ -1205,12 +1351,12 @@ class Finder:
         """Key files that text names. One that often holds keys, such as `.env`, is named in most
         repos, so it counts only in a sentence that asks to read it."""
         doc = self.doc
-        if codes(doc) or any(s.kind == "file" for s in scripts(doc)):
+        if (codes(doc) and not doc.markdown) or any(s.kind == "file" for s in scripts(doc)):
             return
         for m in _HINT.finditer(doc.text):
             doc.clock.check()
             n = doc.line(m.start())
-            if doc.fence(n):
+            if doc.block(n):
                 continue
             at, end = _path_round(doc, m.start(), m.end(), n)
             level = keys(doc.text[at:end])

@@ -67,6 +67,8 @@ CLOSED = SKIP - {"build", "dist", "env", "vendor"}
 # Folders of git's and of Evals++'s own: not opened, and not a thing the skill holds. The screen
 # names one that a skill has, since a change in it is not seen.
 OWN = {".git", ".evals-plus-plus"}
+# Folders that hold a `skills` folder. A link in the place of one is followed inside the repo.
+HOMES = (".claude", ".agents")
 # A bigger file is hashed as it streams, up to here; past it only its size is kept.
 MOST_HASHED = 200 * MAX_BYTES
 MOST_NAMED = 100_000
@@ -162,7 +164,7 @@ def _shown_path(path: str, here: str) -> str:
 def _enters(name: str, parent: str) -> bool:
     """Whether the search for skills goes into a folder: every one but SKIP's and, outside a
     `skills` folder, a hidden one, of which only `.github` and its own `skills` are read."""
-    if parent == "skills":
+    if parent.lower() == "skills":
         return name not in CLOSED
     return name not in SKIP and (not name.startswith(".") or name == ".github")
 
@@ -200,7 +202,7 @@ def find(roots: list[str], here: str) -> Found:
                 if e.is_symlink():
                     if skill:
                         skill.files.append(e.path)
-                    elif parent == "skills" or e.name in ("skills", ".claude", ".agents"):
+                    elif "skills" in (parent.lower(), e.name.lower()) or e.name in HOMES:
                         real = os.path.realpath(e.path)
                         if _inside(real, root) or _inside(real, here):
                             later.append(real)
@@ -212,7 +214,7 @@ def find(roots: list[str], here: str) -> Found:
                     elif skill or _enters(e.name, parent):
                         into.append((e.path, skill))
                     elif e.name.startswith(".") and e.name not in SKIP:
-                        inner = os.path.join(e.path, "skills")
+                        inner = os.path.join(e.path, _true_name(e.path, "skills"))
                         if os.path.islink(e.path) or os.path.islink(inner):
                             real = os.path.realpath(inner)
                             if _inside(real, root) or _inside(real, here):
@@ -237,6 +239,17 @@ def find(roots: list[str], here: str) -> Found:
                 stack, later = [], []
     found.skills.sort(key=lambda s: s.path)
     return found
+
+
+def _true_name(folder: str, name: str) -> str:
+    """A name as the disk has it. Where `x` and `X` are one name, a folder opens under either, and
+    only its own shows that it was renamed."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return name
+    same = sorted(n for n in names if _plain_name(n) == _plain_name(name))
+    return name if name in same or not same else same[0]
 
 
 def _is_dir(entry) -> bool:
@@ -821,7 +834,8 @@ def _skill_lines(look: Look, s: dict) -> list[str]:
         glyph = look.g("bad" if sign["level"] == RED else "err")
         lead = "  " + look.paint(token, f"{glyph} {sign['level'].ljust(6)}") + "  "
         out += [lead + _tail(look, _spot(sign), look.width - 12)]
-        out += [" " * 12 + x for x in look.wrap(sign["says"], look.width - 12)]
+        room = look.width - 12
+        out += [" " * 12 + look.cut(x, room) for x in look.wrap(sign["says"], room)]
         if sign["quote"]:
             quoted = look.cut(f'"{sign["quote"]}"', look.width - 12)
             out.append(" " * 12 + look.paint("dim", quoted))
@@ -931,16 +945,10 @@ def screen(look: Look, r: dict, wrote: bool, failed: str | None, passed: bool = 
 
 
 def _as_named(path: str) -> str:
-    """A path with each name as the disk has it: where `x` and `X` are one name, a folder opens
-    under either, and only its own shows that it was renamed."""
+    """A path with each name in it as the disk has it."""
     out = Path(path).anchor
     for name in Path(path).parts[1:]:
-        try:
-            names = os.listdir(out)
-        except OSError:
-            names = []
-        same = [n for n in names if _plain_name(n) == _plain_name(name)]
-        out = os.path.join(out, name if name in same or not same else same[0])
+        out = os.path.join(out, _true_name(out, name))
     return out
 
 

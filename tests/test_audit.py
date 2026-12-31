@@ -491,6 +491,24 @@ def test_a_typed_folder_that_became_a_link_is_named_as_changed(repo, tmp_path, m
             assert list(r["since_saved"]["changed"].values()) == [["its folder is now a link"]]
 
 
+def test_a_folder_of_skills_renamed_by_letter_case_is_named_as_changed(repo, monkeypatch, capsys):
+    put(repo, {".claude/skills/a/SKILL.md": PLAIN, "docs/skills/b/SKILL.md": PLAIN})
+    run(monkeypatch, capsys, "--write")
+    for home in (".claude", "docs"):
+        (repo / home / "skills").rename(repo / home / "between")
+        (repo / home / "between").rename(repo / home / "Skills")
+    code, r = as_json(monkeypatch, capsys, "--strict")
+    assert code == 1 and r["since_saved"] == {
+        "changed": {
+            ".claude/Skills/a": ["saved as .claude/skills/a"],
+            "docs/Skills/b": ["saved as docs/skills/b"],
+        },
+        "new": [],
+        "gone": [],
+        "not_compared": [],
+    }
+
+
 def test_a_skill_renamed_by_letter_case_is_named_as_changed(repo, monkeypatch, capsys):
     put(repo, {"skills/tidy/SKILL.md": PLAIN, "skills/same/SKILL.md": PLAIN})
     run(monkeypatch, capsys, "--write")
@@ -702,6 +720,7 @@ def test_every_line_fits_the_terminal_and_colour_changes_no_character(
     put(repo, {f"{long}/a.txt": "x", f"skills/gone{long}/SKILL.md": PLAIN, "skills/s/.env": "a"})
     put(repo, {f"skills/s/{long}.pem": "a", f"skills/{long}/SKILL.md": PLAIN})
     (repo / f"skills/l{long}").symlink_to(repo.parent)
+    put(repo, {"skills/w/SKILL.md": skill("Sort.\n", f"allowed-tools: mcp__a__{long}\n")})
     for name, levels in HITS.items():
         for level, bodies in levels.items():
             put(repo, {f"skills/{name}-{level}/SKILL.md": skill("\n".join(bodies))})
