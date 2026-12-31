@@ -94,6 +94,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Security: git is told which repo a folder is in.** Git left to itself takes a folder for a repo
+  by its form (`HEAD`, `objects/`, `refs/`), and a commit can carry those files, with a `config`
+  whose filters and programs git then runs. Evals++ now finds the repo by the name `.git` alone.
+  0.3.0 did this too, when a command that asks git was run inside such a folder.
 - **Runs are read in the order they were made.** A run id held local time and six random digits, so
   after a change of time zone, in the hour when clocks go back, or for two runs in one second, the
   report and `keep` could take an earlier run for the newest. An id now holds UTC, marked `Z`, as in

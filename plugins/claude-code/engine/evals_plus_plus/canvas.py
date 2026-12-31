@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import coverage, save, screens
+from evals_plus_plus import coverage, gitcall, save, screens
 from evals_plus_plus.engine import (
     REPEATS,
     Refused,
@@ -620,8 +620,8 @@ def pass_rate(tally: dict | None) -> dict | None:
 def head_build(folder: Path) -> str | None:
     """The folder's git short sha, or None outside git or before the first commit."""
     try:
-        done = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
+        done = gitcall.run(
+            ["rev-parse", "--short", "HEAD"],
             cwd=folder,
             capture_output=True,
             text=True,
