@@ -223,6 +223,21 @@ def test_a_name_cannot_start_a_line_or_colour_the_log(saved, monkeypatch, capsys
     assert not set("\x1b\r\u202e") & set(out)
 
 
+@pytest.mark.parametrize("whole", [False, True], ids=["a config", "a whole repo"])
+def test_a_folder_made_to_look_like_a_git_folder_runs_nothing(
+    saved, tmp_path, monkeypatch, capsys, whole
+):
+    """A pull request can lay the agent's folder out so that git takes it for a repo, and git runs
+    what a repo's config names."""
+    saved()
+    work = check_fixtures.save(tmp_path / "mono", inside="agents/shop")
+    assert checked(monkeypatch, capsys, work)[0] == 0
+    check_fixtures.plant(work, tmp_path / "ran", whole)
+    code, out, _ = checked(monkeypatch, capsys, work)
+    assert not (tmp_path / "ran").exists()
+    assert code == 1 and "out of date: " in out
+
+
 # ----- the command line --------------------------------------------------------------------------
 
 

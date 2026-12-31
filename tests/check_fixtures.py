@@ -58,16 +58,47 @@ def engine(work: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
-def save(work: Path, cases: dict[str, str] = CASES, tools: tuple[str, ...] = TOOLS) -> None:
-    """The repo at `work` after a run, `report --write` and a commit, as a fresh checkout has it."""
+def save(
+    top: Path, cases: dict[str, str] = CASES, tools: tuple[str, ...] = TOOLS, inside: str = "."
+) -> Path:
+    """The repo at `top` after a run, `report --write` and a commit, as a fresh checkout has it.
+    Its agent is kept in the folder `inside`, which is given back."""
+    work = top / inside
     write(work, cases, tools)
-    git(work, "init", "--quiet")
-    commit(work)
+    git(top, "init", "--quiet")
+    commit(top)
     assert engine(work, "run", "--exit-zero").returncode == 0
     done = engine(work, "report", "--write")
     assert done.returncode == 0, done.stderr
-    commit(work)
+    commit(top)
     shutil.rmtree(work / ".evals-plus-plus")
+    return work
+
+
+def plant(work: Path, marker: Path, whole: bool) -> None:
+    """Lay the folder `work` out as a git folder of its own, as a pull request can with files alone:
+    none is called .git. Its config names commands for git to run, and each makes `marker`. With
+    `whole` it holds an index and objects too."""
+    if whole:
+        shutil.copytree(work, marker.parent / "made")
+        made = marker.parent / "made"
+        git(made, "init", "--quiet")
+        commit(made)
+        for name in ("HEAD", "index", "objects", "refs"):
+            held = made / ".git" / name
+            (shutil.copytree if held.is_dir() else shutil.copy)(held, work / name)
+    else:
+        for name in ("objects", "refs/heads"):
+            (work / name).mkdir(parents=True)
+            (work / name / "keep").write_text("x")
+        (work / "HEAD").write_text("ref: refs/heads/main\n")
+    run = f"touch '{marker}'; cat"
+    (work / "config").write_text(
+        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n"
+        f'\tfsmonitor = "{run}"\n[filter "x"]\n\tclean = "{run}"\n\tsmudge = "{run}"\n'
+        f'[diff]\n\texternal = "{run}"\n[diff "x"]\n\ttextconv = "{run}"\n'
+    )
+    (work / ".gitattributes").write_text("* filter=x diff=x\n")
 
 
 # Each saved repo, built once in a process and copied for each test.

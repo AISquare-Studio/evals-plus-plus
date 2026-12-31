@@ -5,8 +5,8 @@ outputs; `run` runs the saved cases, when the workflow asks for it; `verdict` fa
 check failed. The engine comes from the same checkout as this file. Standard library only.
 
 Every name here can come from a pull request: a tool, a case, a file. So a name reaches the summary
-only through `code`, the log only through `quoted`, and an output never: those hold whole numbers
-and words from the lists below.
+only through `code`, the log only through `flat` and `quoted`, and an output never: those hold
+whole numbers and words from the lists below.
 """
 
 from __future__ import annotations
@@ -46,11 +46,16 @@ class Wrong(Exception):
     """An input the action does not take."""
 
 
+def flat(text: object) -> str:
+    """`text` on one line, with nothing in it that moves the cursor or turns the text around."""
+    odd = ("Cc", "Cf", "Cs", "Zl", "Zp")
+    return "".join(" " if unicodedata.category(c) in odd else c for c in str(text)).strip()
+
+
 def code(text: object, most: int = LONGEST) -> str:
     """`text` as Markdown code, whatever is in it: on one line, inside more backticks than it holds
     in a row, so that none of it is read as Markdown, HTML, a link or a mention."""
-    odd = ("Cc", "Cf", "Cs", "Zl", "Zp")
-    line = "".join(" " if unicodedata.category(c) in odd else c for c in str(text)).strip()
+    line = flat(text)
     line = line[:most] + "..." if len(line) > most else line
     fence = "`" * (max(map(len, re.findall("`+", line)), default=0) + 1)
     return f"{fence} {line} {fence}" if line else "(no name)"
@@ -192,14 +197,14 @@ def check() -> int:
 
     def show() -> None:
         if not read:
-            print(said.get("reason", ""))
+            print(flat(said.get("reason", "")))
             return
         print(f"Eval coverage: {said['covered']} of {said['steps']} steps ({said['percent']}%)")
         for reason in said["reasons"]:
-            print(f"  {reason['kind']}: {reason['text']}")
+            print(f"  {reason['kind']}: {flat(reason['text'])}")
         for name in said["not_covered"]:
-            print(f"  not covered: {name}")
-        print(f"Agent files changed since the base: {since[0]} {since[2]}")
+            print(f"  not covered: {flat(name)}")
+        print(f"Agent files changed since the base: {since[0]}. {flat(since[2])}")
 
     quoted(show)
     return 0

@@ -45,13 +45,16 @@ jobs:
           engine="$GITHUB_WORKSPACE/plugins/claude-code/scripts/evals-plus-plus"
           git config --global user.name sample
           git config --global user.email sample@localhost
-          # save <name> [case to leave out]...: a repo with the sample's coverage saved in it.
+          # save <repo> <folder in it> [case to leave out]...: a repo that holds the sample in that
+          # folder, with its coverage saved.
           save() {
-            cp -R "$GITHUB_WORKSPACE/examples/sample" "$RUNNER_TEMP/$1"
-            cd "$RUNNER_TEMP/$1"
-            shift
+            mkdir -p "$RUNNER_TEMP/$1"
+            git init -q "$RUNNER_TEMP/$1"
+            mkdir -p "$RUNNER_TEMP/$1/$2"
+            cp -R "$GITHUB_WORKSPACE/examples/sample/." "$RUNNER_TEMP/$1/$2"
+            cd "$RUNNER_TEMP/$1/$2"
+            shift 2
             for case in "$@"; do rm "evals/cases/$case.json"; done
-            git init -q
             git add -A
             git commit -qm agent
             sh "$engine" run --exit-zero --max-calls 10
@@ -60,9 +63,9 @@ jobs:
             git commit -qm evals
             rm -rf .evals-plus-plus
           }
-          save broken
+          save broken .
           # Without the two cases the sample is made to fail.
-          save good card-not-echoed store-hours-no-punt
+          save good . card-not-echoed store-hours-no-punt
           echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # What a squash merge and a checkout's default depth leave of it.
           git clone -q --depth 1 "file://$RUNNER_TEMP/good" "$RUNNER_TEMP/shallow"
@@ -85,6 +88,24 @@ jobs:
           with open("evals/canvas.json", "w", encoding="utf-8") as f:
               json.dump(canvas, f)
           PY
+          # A folder a pull request laid out as a git folder, so that git runs what its config names.
+          save mono agents/shop card-not-echoed store-hours-no-punt
+          echo "mono=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          mkdir -p objects refs/heads
+          touch objects/keep refs/heads/keep
+          echo 'ref: refs/heads/main' > HEAD
+          cat > config <<'INI'
+          [core]
+            repositoryformatversion = 0
+            bare = false
+            worktree = .
+            fsmonitor = "touch /tmp/ran"
+          [filter "x"]
+            clean = "touch /tmp/ran; cat"
+          INI
+          echo '* filter=x' > .gitattributes
+          git --git-dir="$RUNNER_TEMP/mono/.git" --work-tree="$RUNNER_TEMP/mono" add -A
+          git --git-dir="$RUNNER_TEMP/mono/.git" --work-tree="$RUNNER_TEMP/mono" commit -qm planted
 
       - name: Holds
         id: good
@@ -151,6 +172,13 @@ jobs:
         uses: ./action
         with:
           folder: ${{ runner.temp }}/hostile
+      - name: A folder made to look like a git folder
+        id: planted
+        continue-on-error: true
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/mono/agents/shop
+          base: ${{ steps.made.outputs.mono }}
 
       - name: Check what each of them said
         env:
@@ -163,6 +191,7 @@ jobs:
           NOTHING: ${{ steps.nothing.outcome }} ${{ toJSON(steps.nothing.outputs) }}
           UNLIMITED: ${{ steps.unlimited.outcome }} ${{ toJSON(steps.unlimited.outputs) }}
           HOSTILE: ${{ steps.hostile.outcome }} ${{ toJSON(steps.hostile.outputs) }}
+          PLANTED: ${{ steps.planted.outcome }} ${{ toJSON(steps.planted.outputs) }}
         run: |
           bad=0
           # said <what the step said> <outcome> <percent> <covered> <steps> <state> <changed>
@@ -180,10 +209,11 @@ jobs:
           said "$NOTHING" failure "" "" "" nothing-to-read unknown
           said "$UNLIMITED" failure "" "" "" "" ""
           said "$HOSTILE" failure 66 2 3 broken unknown
+          said "$PLANTED" failure 66 2 3 out-of-date true
           # A run leaves a result file: only the one that may, and has the calls for it, made one.
           runs() { find "$RUNNER_TEMP/$1/.evals-plus-plus/runs" -name '*.json' 2> /dev/null | wc -l | tr -d ' '; }
           echo "result files: good $(runs good), edited $(runs edited)"
           test "$(runs good)" = 0
           test "$(runs edited)" = 1
-          test ! -e /tmp/ran
+          if [ -e /tmp/ran ]; then echo "::error::a command from the repo ran"; bad=1; fi
           exit "$bad"

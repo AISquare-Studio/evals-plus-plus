@@ -210,10 +210,24 @@ def test_a_name_reaches_no_output_no_command_and_no_markup(runner, tmp_path):
         "exit": "1",
     }
     assert commands_are_off(done.stdout)
+    # Nor does a name start a line, should the runner ever read one.
+    assert not [ln for ln in done.stdout.splitlines()[1:-1] if ln.lstrip().startswith(("::", "##"))]
     left = outside_code(on.summary())
     assert not re.search(r"[`<>@$\[\]\\]|a\.example|set-output|::", left), left
     assert "\u202e" not in on.summary()
     assert not list(tmp_path.rglob("ran"))
+
+
+@pytest.mark.parametrize("whole", [False, True], ids=["a config", "a whole repo"])
+def test_a_folder_made_to_look_like_a_git_folder_runs_nothing(saved, tmp_path, whole):
+    saved()
+    work = check_fixtures.save(tmp_path / "mono", inside="agents/shop")
+    base = git(work, "rev-parse", "HEAD")
+    check_fixtures.plant(work, tmp_path / "ran", whole)
+    on = Runner(tmp_path, work)
+    assert on.step("check", base=base).returncode == 0
+    assert not (tmp_path / "ran").exists()
+    assert (on.outputs()["state"], on.outputs()["changed"]) == ("out-of-date", "true")
 
 
 def test_each_run_has_a_token_of_its_own(runner):
