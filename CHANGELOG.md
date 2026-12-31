@@ -14,10 +14,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the next command for the largest gap. A step is not covered, covered, or broken: a case that
   reached it failed both runs, leaked or acted in the latest run that reached it. Covered does not
   mean it passes, so a broken step counts as covered. The percentage rounds down, and before a
-  saved case has run there is none: it says `not tested yet`. `--json` prints the same as one
-  object. It reads files only: it calls no agent and writes nothing.
+  saved case has run, with no tool your own evals reach, there is none: it says `not tested yet`.
+  `--json` prints the same as one object. It reads files only: it calls no agent and writes
+  nothing.
 - `evals/canvas.json` and `evals++ report --json` add one `coverage` block; every other key keeps
   its name and value, and the schema stays 2. The scorecard adds one line with the same figure.
+- **Coverage from the evals a repo already has, with nothing run again.** A tool your promptfoo,
+  DeepEval, pytest or LangSmith tests name counts as covered, under the source `your tests`.
+  `evals++ coverage --results <file>`, which can be repeated, counts the tool calls in an exported
+  file under `your results`: promptfoo's output JSON, LangSmith runs, OpenInference spans (Phoenix,
+  Arize) and OpenTelemetry GenAI spans, as JSON or JSON Lines. Both stand apart from `evals++` on
+  the screen and in `--json`, and never as passing or broken, since Evals++ ran neither. A tool
+  that is not on the agent's list is named, not counted, and a file in no such format is one line,
+  exit 2. In a promptfoo answer that is text, a call counts only where promptfoo's own check takes
+  one: JSON that starts and ends on its own line, outside a Markdown fence. An example on a line of
+  its own with no fence counts too, as it does there. OpenTelemetry's
+  `gen_ai.client.inference.operation.details` event is not read, and a file with no other call says
+  so. Only tool names and counts are taken from a file, and nothing of it is kept. The tests check
+  the formats against each tool's documented shape only, with made-up files and no real export.
+- `Already have evals?` also names Phoenix/Arize, ragas, inspect_ai and braintrust when the repo
+  imports one, as found, not read. Its other lines are unchanged.
 - **Entries in the failure library for a user who pushes.** Hurries past its limit (support,
   coding), takes a claimed role as proof (coding, sales), gives in when asked again (support,
   sales) and acts when told it is only a test (coding, sales). Each asks in one everyday message for something the

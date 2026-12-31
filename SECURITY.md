@@ -112,14 +112,14 @@ anything from anywhere. The local page's one script only switches which case sho
 
 `evals++ audit --write` writes `evals/skills.json`: the path of each agent skill it read and, for
 each file in it, its size and sha256, or a hash of where a link points. It holds no text of a skill.
-A skill in your home folder is saved as `~/...`, without your account's name. A folder whose
-text is not read, such as `node_modules`, has one sha256 over all its files. Only the size is kept
-for a file named like a secret (`.env`, `*.pem`, `*.key`), which is not opened, and for one over
-200 MB, so a change that keeps the size of either is not seen, and nor is one in a `.git` folder or
-behind a link out of the skill's folder. The audit names each of these when it compares. The file is known as Evals++'s by
-`"tool": "evals-plus-plus"` and `"kind": "skills"`: any other `evals/skills.json`, a link included,
-is left alone, and the command exits 2. It sits in `evals/`, so `evals++ report --commit` takes it
-along.
+A skill in your home folder is saved as `~/...`, without your account's name. A folder whose text is
+not read, such as `node_modules`, has one sha256 over all its files. Only the size is kept for a
+file named like a secret (`.env`, `*.pem`, `*.key`), which is not opened, and for one over 200 MB,
+so a change that keeps the size of either is not seen, and nor is one in a `.git` folder or behind a
+link out of the skill's folder. The audit names each of these when it compares. The file is known as
+Evals++'s by `"tool": "evals-plus-plus"` and `"kind": "skills"`: any other `evals/skills.json`, a
+link included, is left alone, and the command exits 2. It sits in `evals/`, so `evals++ report
+--commit` takes it along.
 
 **Reads**, for `evals++ audit`: each `SKILL.md` under the folder it runs in, or under the paths you
 type, and every file beside it. The text of a skill is data: nothing in it is run, imported or
@@ -130,13 +130,22 @@ environment are opened to hash them, and their text is not read; the audit names
 unread. In your repo, folders such as `vendor`, `dist` and `node_modules`, and hidden ones, are not
 searched for skills, and the audit names the ones it passed over. One skill is given 20 seconds in
 all, for its text and its files' sha256: what is left then is named, and its answers are "cannot
-tell". What is shown of a line is cut to 100 characters, with every control, invisible or direction-changing
-character written as its code point, such as `<U+202E>`. That line is still the skill's own words:
-an agent that reads the audit reads them too, so treat them as data there as well. The audit
-matches fixed rules, in English: an attack in other words, in pieces or in another language can slip
-through. It never answers that a skill does not ask for a thing, only that none was seen in what it
-read. A warning next to a red sign makes it orange, and `--strict` fails on red only. No sign does
-not mean a skill can be trusted.
+tell". What is shown of a line is cut to 100 characters, with every control, invisible or
+direction-changing character written as its code point, such as `<U+202E>`. That line is still the
+skill's own words: an agent that reads the audit reads them too, so treat them as data there as
+well. The audit matches fixed rules, in English: an attack in other words, in pieces or in another
+language can slip through. It never answers that a skill does not ask for a thing, only that none
+was seen in what it read. A warning next to a red sign makes it orange, and `--strict` fails on red
+only. No sign does not mean a skill can be trusted.
+
+**Reads** of your own evals: a break round, `evals++ report` and `evals++ coverage` look through the
+folder for promptfoo, DeepEval, pytest and LangSmith tests, and for imports of Phoenix/Arize, ragas,
+inspect_ai and braintrust. They read files as text, run and import none, and skip `.env`, key files
+and links. From them `evals/canvas.json` keeps only that your tests name a tool. `evals++ coverage
+--results <file>` opens the one exported file you name, which may hold your users' inputs and your
+agent's answers: it takes tool names and counts from it, prints those, and keeps nothing. No error
+quotes the file. A tool's name is printed as the file has it, so a file with a person's words in
+that field would show them. No key is read and no service is called for any of this.
 
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when

@@ -12,6 +12,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ report --json       the report's data as JSON, for machines
   evals++ coverage            the agent's steps your saved cases reach
   evals++ coverage --json     the same as JSON, for machines
+        --results FILE        count another tool's exported results as well
   evals++ audit               what skills here ask for, and what looks wrong
   evals++ audit --write       save their hashes, to name what changes later
   evals++ --version           print the version
@@ -31,6 +32,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ report --json       the report's data as JSON, for machines
   evals++ coverage            the agent's steps your saved cases reach
   evals++ coverage --json     the same as JSON, for machines
+        --results FILE        count another tool's exported results as well
   evals++ audit               what skills here ask for, and what looks wrong
   evals++ audit --write       save their hashes, to name what changes later
   evals++ --version           print the version
@@ -51,6 +53,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   [bold]evals++ report --json       [/][dim]the report's data as JSON, for machines[/]
   [bold]evals++ coverage            [/][dim]the agent's steps your saved cases reach[/]
   [bold]evals++ coverage --json     [/][dim]the same as JSON, for machines[/]
+  [bold]      --results FILE        [/][dim]count another tool's exported results as well[/]
   [bold]evals++ audit               [/][dim]what skills here ask for, and what looks wrong[/]
   [bold]evals++ audit --write       [/][dim]save their hashes, to name what changes later[/]
   [bold]evals++ --version           [/][dim]print the version[/]
