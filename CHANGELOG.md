@@ -60,6 +60,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   report and `keep` could take an earlier run for the newest. An id now holds UTC, marked `Z`, as in
   `20261230T090500Z-95457f`, and its last six digits begin with how far into the second it started.
   Fix ids do too. An id from 0.3.0 is read as local time on the machine that reads it.
+- The layout tests open their page in Chrome with its encoding named. Chrome had to guess it, and
+  when it guessed wrong, arrows and dots became three letters each and the tests failed on a
+  correct report. The CI test job may now take 20 minutes, not 10: on macOS the suite had reached
+  the limit and was cut off with no test failing.
 
 ## [0.3.0]
 
