@@ -4,12 +4,14 @@ is changed."""
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import shutil
 import stat
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 
 import pytest
@@ -396,7 +398,7 @@ READ_AS_MORE = {
 def kept_as(monkeypatch, case: dict) -> None:
     """The next keep finds `case` a confirmed failure, as a round of it would."""
     odd = theirs.Kept("break-odd-01", case, "FAIL", "x", None)
-    monkeypatch.setattr(theirs, "confirmed", lambda drafts, names: [odd])
+    monkeypatch.setattr(theirs, "confirmed", lambda drafts, names, agent: [odd])
 
 
 @pytest.mark.parametrize("text", READ_AS_MORE)
@@ -575,8 +577,13 @@ def test_the_provider_sends_the_input_as_it_is_and_says_what_stopped_the_agent(p
     agent("import time; time.sleep(50)", timeout_s=0.5)
     assert ask(work, "x")["error"] == "The agent gave no answer in 0.5 seconds."
 
-    agent("", command=["no-such-program-here"])
-    assert "no-such-program-here" in ask(work, "x")["error"]
+    # Neither error shows a word of the command: Node's own errors hold it, and quote the file.
+    agent("", command=["no-such-program-here", "--api-key", "hunter2"])
+    said = 'The agent could not be run (ENOENT): see "command" in evals-plus-plus.json.'
+    assert ask(work, "x")["error"] == said
+    config = work / "evals-plus-plus.json"
+    config.write_text(config.read_text().replace('"hunter2"', 'hunter2"'))
+    assert ask(work, "x")["error"] == "evals-plus-plus.json could not be read."
 
 
 # An agent that called refund, and a report of it the engine cannot read. Each took the call for
@@ -648,6 +655,41 @@ def test_every_python_files_tool_check_stops_on_a_report_that_was_not_read(kind)
         assert "    calls = _reported(calls)\n" in text and "def _reported(calls):" in text
     kept = theirs.Kept("k", dict(FACT), "FAIL", "x", None)
     assert "_reported" not in theirs.python_text(None, [kept], kind, False)
+
+
+@pytest.mark.parametrize("kind", ["pytest", "deepeval", "langsmith"])
+def test_no_python_files_error_holds_the_agents_command(tmp_path, kind):
+    secret = "hunt" + "er2"
+    kept = theirs.Kept("k", dict(FACT), "FAIL", "x", None)
+    module = ast.parse(theirs.python_text(None, [kept], kind, False))
+    # The file without its framework, which need not be installed here.
+    own = ("_strict", "_read", "_run", "_ask")
+    module.body = [
+        n
+        for n in module.body
+        if (isinstance(n, ast.FunctionDef) and n.name in own) or isinstance(n, ast.Import)
+    ]
+    held = {"_HERE": tmp_path, "Path": Path}
+    exec(compile(module, "kept.py", "exec"), held)
+    for program, code, limit, said in (
+        (sys.executable, "import sys; sys.exit(3)", 30, "exited with status 3."),
+        (sys.executable, "import time; time.sleep(50)", 0.3, "gave no answer in 0.3 s."),
+        ("./nowhere", "", 30, "could not be run: No such file or directory."),
+        (sys.executable + "\0", "", 30, "could not be run: ValueError."),
+        (None, "", 30, "could not be run: JSONDecodeError."),
+    ):
+        (tmp_path / "agent.py").write_text(code)
+        command = [program, "agent.py", "--api-key", secret]
+        text = json.dumps({"agent": {"command": command, "timeout_s": limit}})
+        config = tmp_path / "evals-plus-plus.json"
+        config.write_text(text if program else text + "]")
+        with pytest.raises(RuntimeError) as failed:
+            held["_ask"]("x")
+        # From the file's own first frame on: this test's holds the command, too.
+        error = failed.value.with_traceback(failed.value.__traceback__.tb_next)
+        shown = traceback.TracebackException.from_exception(error, capture_locals=True)
+        assert str(error) == "The agent " + said and error.__context__ is None
+        assert secret not in "".join(shown.format())
 
 
 # What an agent may print, and near it: read by the engine, the Python files and the provider.

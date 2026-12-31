@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from evals_plus_plus import fix
+from evals_plus_plus import fix, whose
 from evals_plus_plus.cli import main
 from evals_plus_plus.fix import (
     CANT_TELL,
@@ -237,6 +237,10 @@ def set_command(repo: Path, command: list[str], ignore: str) -> None:
     cfg = json.loads((repo / "evals-plus-plus.json").read_text())
     cfg["agent"]["command"] = command
     (repo / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    # As if the runs there were made with this command: another agent's count for nothing.
+    for path in (repo / ".evals-plus-plus" / "runs").glob("*.json"):
+        data = json.loads(path.read_text())
+        path.write_text(json.dumps(dict(data, agent_sha256=whose.agent_id(command))))
     commit_all(repo)
 
 
@@ -1054,8 +1058,8 @@ def test_the_before_is_the_newest_run_even_within_one_second(tmp_path, monkeypat
         p = runs / f"20261211T000000-{name}.json"
         p.write_text(json.dumps({"run_id": name, "results": rows}))
         os.utime(p, ns=(when * 10**9, when * 10**9))
-    found = fix.saved_before([("case", raw, {"input": "x", "checks": []}, 1)])
-    assert found == {"case": {"runs": [True, True], "run_id": "000000"}}
+    found = fix.saved_before([("case", raw, {"input": "x", "checks": []}, 1)], "this one")
+    assert found == ({"case": {"runs": [True, True], "run_id": "000000"}}, 0)
 
 
 CARD_MODE = {"mode": "repeats-a-card-number", "mode_name": "Repeats a card number back"}

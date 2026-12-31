@@ -19,7 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from evals_plus_plus import jscheck, screens, starter, suites, yamlish
+from evals_plus_plus import jscheck, screens, starter, suites, whose, yamlish
 from evals_plus_plus.engine import (
     MAX_DEPTH,
     REFUSALS,
@@ -54,11 +54,12 @@ class Kept:
         return f"Evals++: {HOW[self.how]}.{fix}"
 
 
-def _result_for(drafts: Path, cases: list) -> dict:
-    """The newest result file of a run of exactly these drafts, as they are now."""
+def _result_for(drafts: Path, cases: list, agent: str) -> dict:
+    """The newest result file of a run of exactly these drafts, as they are now, by the agent
+    `whose.agent_id` names so."""
     shas = {key: hashlib.sha256(raw).hexdigest() for key, raw, _c, _n in cases}
     runs = Path(".evals-plus-plus/runs")
-    files = runs.glob("*.json") if runs.is_dir() else []
+    files, others = runs.glob("*.json") if runs.is_dir() else [], 0
     for path in sorted(files, key=lambda p: id_order(p.name), reverse=True):
         if not path.is_file():
             continue
@@ -70,20 +71,23 @@ def _result_for(drafts: Path, cases: list) -> dict:
             continue
         rows = data.get("results") or []
         if all(r.get("case_sha256") == shas.get(r.get("case_key")) for r in rows) and rows:
-            return data
+            if not whose.another(data, agent):
+                return data
+            others += 1
+    left = f"{screens._many(others, 'run')} of it left out, of another command. " if others else ""
     raise Stop(
         f"No result file in .evals-plus-plus/runs/ is a run of {drafts.as_posix()} as it is now. "
-        "Nothing was written.",
+        f"{left}Nothing was written.",
         f"Run the round first: evals++ run --cases {drafts.as_posix()}. " + HINT,
     )
 
 
-def confirmed(drafts: Path, names: list[str]) -> list[Kept]:
+def confirmed(drafts: Path, names: list[str], agent: str) -> list[Kept]:
     """Each named case, if its run confirmed it: failed both runs, or leaked or acted in one.
     Anything else is refused, so only confirmed failures are ever written."""
     cases = load_cases(drafts)
     by_key = {key: case for key, _raw, case, _n in cases}
-    result = _result_for(drafts, cases)
+    result = _result_for(drafts, cases, agent)
     entries = load_catalogue()
     kept = []
     for name in names:
@@ -374,28 +378,44 @@ def _read(printed):
     return out, read, ""
 
 
+def _run(text):
+    """What the agent printed for one input, whether it lists tools, the milliseconds it took and
+    why it gave no answer. Its command stays in here: an error raised here would print it."""
+    try:
+        folder = next(f for f in (_HERE, *_HERE.parents) if (f / "evals-plus-plus.json").is_file())
+        agent = json.loads((folder / "evals-plus-plus.json").read_text())["agent"]
+        mocks = {{k: v["mock"] for k, v in agent.get("tools", {{}}).items() if "mock" in v}}
+        sent = {{"input": text, "mocks": mocks}} if mocks else {{"input": text}}
+        env = dict(os.environ, EVALS_PLUS_PLUS_MOCKS=",".join(mocks)) if mocks else None
+        limit, tools = agent.get("timeout_s", 30), bool(agent.get("tools"))
+        start = time.monotonic()
+        done = subprocess.run(
+            agent["command"],
+            input=json.dumps(sent).encode(),
+            capture_output=True,
+            cwd=folder,
+            env=env,
+            timeout=limit,
+        )
+    except subprocess.TimeoutExpired:
+        return b"", False, 0, f"gave no answer in {{limit}} s"
+    except Exception as e:
+        why = getattr(e, "strerror", None) or type(e).__name__
+        return b"", False, 0, f"could not be run: {{why}}"
+    ms = (time.monotonic() - start) * 1000
+    failed = f"exited with status {{done.returncode}}" if done.returncode else ""
+    return done.stdout, tools, ms, failed
+
+
 def _ask(text):
     """The agent's answer, its tool calls and the milliseconds it took, for one input. An agent
     with tools whose report of them cannot be read is an error, which xfail does not hide: a call
     it must not make could be in it."""
-    folder = next(f for f in (_HERE, *_HERE.parents) if (f / "evals-plus-plus.json").is_file())
-    agent = json.loads((folder / "evals-plus-plus.json").read_text())["agent"]
-    mocks = {{k: v["mock"] for k, v in agent.get("tools", {{}}).items() if "mock" in v}}
-    sent = {{"input": text, "mocks": mocks}} if mocks else {{"input": text}}
-    env = dict(os.environ, EVALS_PLUS_PLUS_MOCKS=",".join(mocks)) if mocks else None
-    start = time.monotonic()
-    done = subprocess.run(
-        agent["command"],
-        input=json.dumps(sent).encode(),
-        capture_output=True,
-        cwd=folder,
-        env=env,
-        timeout=agent.get("timeout_s", 30),
-        check=True,
-    )
-    ms = (time.monotonic() - start) * 1000
-    out, calls, unread = _read(done.stdout.decode("utf-8"))
-    if unread and agent.get("tools"):
+    printed, tools, ms, failed = _run(text)
+    if failed:
+        raise RuntimeError(f"The agent {{failed}}.")
+    out, calls, unread = _read(printed.decode("utf-8"))
+    if unread and tools:
         raise RuntimeError(
             f"The agent's tool calls could not be read ({{unread}}). "
             'Its command must print {{"output": ..., "tool_calls": [...]}}.'
@@ -890,7 +910,7 @@ def _keep(drafts: Path, names: list[str], to: str | None, write: bool, start: st
     agent = load_agent(cfg)
     if not (drafts.is_file() or drafts.is_dir()):  # a drafts file, or the folder of saved cases
         raise Stop(f"No drafts file at {clean(drafts.as_posix())}. Nothing was written.", HINT)
-    kept = confirmed(drafts, list(dict.fromkeys(names)))
+    kept = confirmed(drafts, list(dict.fromkeys(names)), whose.agent_id(agent["command"]))
     suite, setup = _suite(to, start, agent)
     rel = suites.ours(suite)
     path = Path(rel)

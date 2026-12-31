@@ -37,6 +37,7 @@ SPEC = {
         "agents",
         "next",
         "runs_read",
+        "runs_of_another_agent",
     ],
     "pass_rate": ["run_id", "cases", "passed_both", "passed_at_least_once"],
     "agent": ["name", "wired", "steps", "latest_run", "previous_run", "change"],
@@ -517,18 +518,29 @@ def test_a_shell_command_that_cds_into_a_saved_agents_folder_names_it(tmp_path, 
     assert wired_names(folder) == [("support", True), ("billing-bot", False)]
 
 
+def test_the_script_a_shell_line_runs_still_finds_the_saved_agent(tmp_path):
+    agents = [("support", "src/support-bot.ts"), ("billing", "billing/bot.ts")]
+    line = ["sh", "-c", "exec node dist/support-bot.js --fast"]
+    folder = make_folder(tmp_path, {}, {}, agents=agents, command=line)
+    assert wired_names(folder) == [("support", True), ("billing", False)]
+
+
 @pytest.mark.parametrize(
     ("command", "name"),
     [
-        (INLINE, "main"),
-        (["bash", "-lc", "cd app && python3 main.py"], "main"),
-        (["bash", "-c", "exec node dist/support-bot.js --fast | tee run.log"], "support-bot"),
-        # A path with a space in it is a path, not a shell line.
+        # The text for a shell can hold a key, so it names no agent.
+        (INLINE, "sh"),
+        (["bash", "-lc", "cd app && python3 main.py"], "bash"),
+        (["env", "MODE=a", "node", "dist/support-bot.js", "--fast", "x"], "support-bot"),
+        # A path with a space in it is a path, not a shell line, when a file is there.
         (["python3", "my agents/shop bot.py"], "shop bot"),
+        (["python3", "none here/shop bot.py"], "python3"),
     ],
 )
-def test_a_shell_line_is_named_after_the_script_it_runs(tmp_path, command, name):
+def test_an_agent_with_no_saved_name_is_named_after_its_script_or_program(tmp_path, command, name):
     folder = make_folder(tmp_path, {}, {}, command=command)
+    (folder / "my agents").mkdir()
+    (folder / "my agents" / "shop bot.py").write_text("")
     assert build_canvas(folder, WHEN, None)["agents"][0]["name"] == name
 
 
@@ -1018,7 +1030,7 @@ def test_report_needs_no_agent_program_on_this_machine(tmp_path, monkeypatch, ca
     folder = make_folder(tmp_path, {}, {"a": {}}, command=["no-such-program-evals-pp", "x.py"])
     monkeypatch.chdir(folder)
     assert run_cli(monkeypatch, "report") == 0
-    assert "scorecard · x\n" in capsys.readouterr().out
+    assert "scorecard · no-such-program-evals-pp\n" in capsys.readouterr().out
 
 
 def test_report_takes_no_other_flag(tmp_path, monkeypatch, capsys):

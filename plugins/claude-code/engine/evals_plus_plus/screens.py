@@ -53,6 +53,14 @@ def partial_note(look: Look, name: str) -> list[str]:
     return look.prose(look.paint("dim", "Partial  "), text, 9)
 
 
+def others_note(look: Look, n: int, run: bool = False) -> list[str]:
+    """Under figures read from this agent's runs: how many runs of another command are not in
+    them, and, with `run`, how to get some when it has none."""
+    text = f"{_many(n, 'run')} of another command than the one in evals-plus-plus.json: kept, not"
+    text += " counted here" + (". To test this one: evals++ run" if run else "")
+    return look.prose(look.paint("dim", "Left out "), text, 9)
+
+
 def _pack(look: Look, parts: list[str]) -> list[str]:
     """Facts joined by the separator in as few lines as fit the width; piped, one line."""
     sep, lines = look.g("sep"), [parts[0]]
@@ -98,7 +106,8 @@ def header(look: Look, r: dict) -> str:
     noun = ("input" if r["drafts"] else "case") + ("" if r["total"] == 1 else "s")
     calls = f"{r['total']} {noun} {look.g('times')} 2 runs = {2 * r['total']} calls"
     first = [look.paint("strong", "Evals++") + " " + r["version"], "run " + r["run_id"], calls]
-    rest = ["agent: " + r["agent"], "build: " + (r["build"] or "not a git repo")]
+    agent = r["agent"].replace("…", look.g("cut"))
+    rest = ["agent: " + agent, "build: " + (r["build"] or "not a git repo")]
     one = sep.join(first + rest)
     if not look.fit or cells(plain(one)) <= look.width:
         lines = [one]
@@ -315,6 +324,9 @@ def _many(n: int, noun: str) -> str:
     return f"{n} {noun}" + ("" if n == 1 else "s")
 
 
+OTHER_BASE = "The base ran another command than this run: the same cases are compared."
+
+
 def against_base(look: Look, a: dict) -> list[str]:
     """Each kind of case the gate names, with its count and names, then whether it fails. The
     first four show even at 0, so a reader sees what was compared."""
@@ -325,6 +337,8 @@ def against_base(look: Look, a: dict) -> list[str]:
     out = _head(look, head, why)
     if len(out) > 1:
         out[1:] = [look.paint("dim", line) for line in look.prose("  ", why, 2)]
+    if a["another_command"]:
+        out += [look.paint("dim", line) for line in look.prose("  ", OTHER_BASE, 2)]
     rows = [(k, g, t, f"{label} ({n[k]})") for k, g, t, label in AGAINST]
     rows = [row for i, row in enumerate(rows) if i < 4 or n[row[0]]]
     w = max(cells(label) for *_, label in rows) + 2
@@ -395,12 +409,13 @@ def plan(look: Look, p: dict, running: int) -> str:
     many cases are left out and why, and why each of the others runs."""
     d, left = p["diff"], p["left"]
     lead = look.paint("dim", CHANGED)
+    others = others_note(look, p["others"]) if p["others"] else []
     if d["changed"] is None:
         text = f"cannot tell: {d['why']}. Every case runs."
-        return "\n".join(look.prose(lead, text, len(CHANGED)))
+        return "\n".join([*look.prose(lead, text, len(CHANGED)), *others])
     if d["changed"]:
         text = f"{d['why']}: {_some(d['files'])}. Every case runs."
-        return "\n".join(look.prose(lead, text, len(CHANGED)))
+        return "\n".join([*look.prose(lead, text, len(CHANGED)), *others])
     out = look.prose(lead, d["why"] + ".", len(CHANGED))
     if left:
         names = _some([c["case_key"] for c in left])
@@ -412,6 +427,7 @@ def plan(look: Look, p: dict, running: int) -> str:
     why = [f"{said}: {_some(p['reasons'][k])}" for k, said in RAN if p["reasons"].get(k)]
     if why:
         out += look.prose(look.paint("dim", "Runs     "), "; ".join(why) + ".", 9)
+    out += others
     if left:
         out += [look.paint("dim", line) for line in look.prose("", NOT_SEEN, 0)]
     return "\n".join(out)

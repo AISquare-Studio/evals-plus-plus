@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import gitcall, screens
+from evals_plus_plus import gitcall, hide, screens, whose
 from evals_plus_plus.engine import Refused, Stop, _halt, id_order, load_config, say
 from evals_plus_plus.look import Look
 
@@ -357,6 +357,7 @@ class _Repo:
         self.top = os.path.realpath(_line(_git(["rev-parse", "--show-toplevel"], self.folder)))
         self.prefix = _line(_git(["rev-parse", "--show-prefix"], self.folder))
         self.command = command
+        self.at = ""
         # A path given whole reads as the same path from the agent's folder. One outside the repo
         # names no folder in it, though a folder on its way is called evals or tests.
         said, self.words = "\n".join(command), []
@@ -506,6 +507,10 @@ class _Repo:
         outside the repo can change unseen. A word that is not understood is a doubt, too."""
         self._read(self.command, [self.folder])
 
+    def _name(self, said: str) -> str:
+        """What the word being read names, as a reason may name it: a run keeps the reason."""
+        return hide.name(said, self.at, self.command, self.folder)
+
     def _unread(self, what: str) -> None:
         self._doubt(f"the command {what}: {LIST_THEM}")
 
@@ -538,11 +543,12 @@ class _Repo:
             if not words or (words[0] == "exit" and re.fullmatch(r"\d*", "".join(words[1:]))):
                 continue
             if words[0] == "cd":
+                self.at = words[-1]
                 place = os.path.normpath(os.path.join(bases[0], words[-1]))
                 if len(words) != 2 or words[1][:1] in ("", "-"):
                     return self._unread(NOT_READ)
                 if not os.path.isdir(place):
-                    return self._unread(f"goes to the folder {words[1]}, which is not here")
+                    return self._unread("goes to a folder that is not here")
                 self._hit(place, words[1])
                 # After `x && cd y;` it may still be in the folder before.
                 bases = [place] if sure else [place, *bases]
@@ -556,6 +562,7 @@ class _Repo:
     def _read_word(self, word: str, option: str, bases: list[str], program: bool = False) -> None:
         """Look up what one plain word names, the value of `option` when that loads code, or the
         `program` the command starts."""
+        self.at = word
         if "\0" in word or any(os.path.lexists(os.path.join(b, word)) for b in bases):
             values = [(option, word)]
         else:
@@ -580,7 +587,7 @@ class _Repo:
             named = [os.path.join(base, form) for base in bases]
             places = [os.path.normpath(place) for place in named]
             if list(map(os.path.realpath, named)) != list(map(os.path.realpath, places)):
-                return self._unread(f"goes through a link and back in {said}")
+                return self._unread(f"goes through a link and back in {self._name(said)}")
             inside = [os.path.relpath(p, self.top) for p in places if _under(p, self.top)]
             self.led_to.update(map(self._rel, inside))
             whole = form.endswith("/") or not form.strip("./")
@@ -627,7 +634,9 @@ class _Repo:
         self._lost(self._trace(path), said)
         if inside and folder and bases is not None:
             for name in self._ignored_in(os.path.relpath(real, self.top)):
-                self._doubt(f"git ignores {name}, in {said}, which {NAMES}: {LIST_THEM}")
+                there = self._name(said)
+                held = name if there == said else "a file"
+                self._doubt(f"git ignores {held}, in {there}, which {NAMES}: {LIST_THEM}")
         if inside and folder and bases is not None and real not in bases:
             bases.append(real)
 
@@ -642,7 +651,7 @@ class _Repo:
         self._lost(self._trace(place), said)
         end = _trail(place)[1]
         if path and _under(end, self.top) and end != self.top and self._ignores(end):
-            self._doubt(f"git ignores {said}, which {NAMES}: {LIST_THEM}")
+            self._doubt(f"git ignores {self._name(said)}, which {NAMES}: {LIST_THEM}")
 
     def _starts(self, path: str, program: bool) -> bool:
         """A program outside the repo that only starts the agent: one of the system's own, or
@@ -651,6 +660,7 @@ class _Repo:
         return os.path.dirname(path) in _SYSTEM or (program and bool(runner))
 
     def _lost(self, lost: str, said: str) -> None:
+        said = self._name(said)
         if lost and not _under(lost, self.top):
             self._doubt(f"the agent's command names {said}, which is outside the repo: {LIST_THEM}")
         elif lost:
@@ -661,7 +671,13 @@ class _Repo:
         module = self._module_of(rel)
         name = posixpath.relpath(rel, module or ".")
         args = ["check-ignore", "--", "./" + name]
-        return name != "." and bool(_git(args, self._at(module), bool(module), fine=(0, 1)))
+        try:
+            return name != "." and bool(_git(args, self._at(module), bool(module), fine=(0, 1)))
+        except Unsure as e:
+            # Git quotes the path it was asked about.
+            if str(e).startswith("git said"):
+                raise Unsure("git cannot read a path the agent's command names") from None
+            raise
 
     def _ignored_in(self, rel: str) -> list[str]:
         """What git ignores in the folder, caches, installed packages and hidden files aside."""
@@ -970,17 +986,19 @@ def settle(before: dict, folder: Path = Path(".")) -> dict:
 
 class Plan(NamedTuple):
     """The cases `run --changed` runs, the ones it leaves out ({case_key, run_id, verdict}, from
-    the run that last ran each), the answer it rests on, and why each case that runs does, when
-    no agent file changed."""
+    the run that last ran each), the answer it rests on, why each case that runs does, when no agent
+    file changed, and how many runs of these cases were another agent's, which count for nothing."""
 
     cases: list[tuple[str, bytes, dict, int]]
     left: list[dict]
     diff: Diff
     reasons: dict[str, list[str]]
+    others: int
 
     def facts(self) -> dict:
         """What the screens and `--json` say of it, as plain data."""
-        return {"diff": self.diff._asdict(), "left": self.left, "reasons": self.reasons}
+        said = {"diff": self.diff._asdict(), "left": self.left, "reasons": self.reasons}
+        return {**said, "others": self.others}
 
 
 class _Last(NamedTuple):
@@ -993,12 +1011,18 @@ class _Last(NamedTuple):
     broke: bool
 
 
-def _last_results(folder: Path, keys: set[str]) -> dict[str, _Last]:
-    """Each case's newest result, from full and partial runs alike."""
+def _last_results(folder: Path, keys: set[str], agent: str) -> tuple[dict[str, _Last], int]:
+    """Each case's newest result with this agent, from full and partial runs alike, and how many
+    runs of any of the cases were another agent's."""
     from evals_plus_plus import scorecard
 
     last: dict[str, _Last] = {}
+    others = 0
     for run_id, _, data in scorecard.result_files(folder):
+        if whose.another(data, agent):
+            ran = {r.get("case_key") for r in data["results"] if isinstance(r, dict)}
+            others += any(isinstance(key, str) and key in keys for key in ran)
+            continue
         whole = scorecard._rows(data)
         once, ended = data.get("broke_in_one_run"), data.get("verdicts")
         for row in data["results"]:
@@ -1010,7 +1034,7 @@ def _last_results(folder: Path, keys: set[str]) -> dict[str, _Last]:
                 verdict = scorecard._verdict(list(whole[key].values()))
             broke = verdict == "FAIL" or (isinstance(once, list) and key in once)
             last[key] = _Last(run_id, data, row.get("case_sha256"), verdict, broke)
-    return last
+    return last, others
 
 
 def _proved(last: list[_Last], folder: Path) -> Diff:
@@ -1057,7 +1081,9 @@ def plan(cases: list[tuple[str, bytes, dict, int]], folder: Path = Path(".")) ->
     """Every case when an agent file changed since these cases last ran, or git cannot tell.
     Else only a case with no finished result, one edited since its last run, and one that broke
     in it."""
-    last = _last_results(folder, {key for key, _, _, _ in cases})
+    command = load_config(folder / CONFIG, program=False)["agent"]["command"]
+    keys = {key for key, _, _, _ in cases}
+    last, others = _last_results(folder, keys, whose.agent_id(command))
     reasons: dict[str, list[str]] = {"no_result": [], "edited": [], "broke": []}
     same, left, rests_on = [], [], []
     for key, raw, case, _ in cases:
@@ -1076,11 +1102,11 @@ def plan(cases: list[tuple[str, bytes, dict, int]], folder: Path = Path(".")) ->
                 left.append({"case_key": key, "run_id": was.run_id, "verdict": was.verdict})
     diff = _proved(rests_on or same, folder)
     if diff.changed is not False:
-        return Plan(cases, [], diff, {})
+        return Plan(cases, [], diff, {}, others)
     out = {item["case_key"] for item in left}
     run = [(key, raw, case) for key, raw, case, _ in cases if key not in out]
     # Numbered as they run, so a partial run's lines read 1/2 and 2/2, not 4/2 and 5/2.
-    return Plan([(*c, n) for n, c in enumerate(run, 1)], left, diff, reasons)
+    return Plan([(*c, n) for n, c in enumerate(run, 1)], left, diff, reasons, others)
 
 
 def command(base: str, as_json: bool = False, no_color: bool = False) -> int:

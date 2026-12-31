@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from evals_plus_plus import changed, engine, report, scorecard, theirs
+from evals_plus_plus import changed, engine, report, scorecard, theirs, whose
 from evals_plus_plus.canvas import build_canvas
 from evals_plus_plus.changed import since
 from test_base_gate import (
@@ -678,7 +678,7 @@ def test_what_git_ignores_on_the_commands_way_cannot_tell(built, command):
 def test_a_build_output_that_is_not_built_yet_cannot_tell(repo):
     config(repo, ["node", "dist/index"])
     commit(repo, **{".gitignore": "dist/\n"})
-    assert "git ignores dist/index, which the agent's command names" in unsure(repo)
+    assert "git ignores a path in word 2, which the agent's command names" in unsure(repo)
 
 
 @pytest.mark.parametrize(
@@ -768,7 +768,7 @@ def test_a_name_with_a_space_or_a_bracket_that_is_there_is_read_as_a_path(built)
 def test_a_folder_the_line_goes_to_that_is_not_here_cannot_tell(repo):
     config(repo, ["sh", "-c", "cd build; python3 agent.py"])
     commit(repo)
-    assert "goes to the folder build, which is not here" in unsure(repo)
+    assert "goes to a folder that is not here" in unsure(repo)
 
 
 def test_a_way_through_a_link_and_back_cannot_tell(built, tmp_path):
@@ -1431,13 +1431,20 @@ def test_an_id_with_no_z_is_read_as_local_time(monkeypatch):
         time.tzset()
 
 
+def round_of(work: Path, drafts: str) -> dict:
+    """The run of these drafts that `keep` reads."""
+    command = json.loads((work / "evals-plus-plus.json").read_text())["agent"]["command"]
+    cases = engine.load_cases(Path(drafts))
+    return theirs._result_for(Path(drafts), cases, whose.agent_id(command))
+
+
 def test_keep_reads_the_later_of_two_rounds_in_one_second(agent, one_second, monkeypatch, capsys):
     drafts = write_drafts(agent, {"d": {"input": "x", "checks": [GOOD]}})
     (agent / "answers.json").write_text(json.dumps({"d": FAIL}))
     go(monkeypatch, capsys, agent, "--cases", drafts)
     (agent / "answers.json").write_text(json.dumps({"d": PASS}))
     later = go(monkeypatch, capsys, agent, "--cases", drafts)["run_id"]
-    assert theirs._result_for(Path(drafts), engine.load_cases(Path(drafts)))["run_id"] == later
+    assert round_of(agent, drafts)["run_id"] == later
 
 
 def test_keep_reads_the_later_round_when_an_older_id_is_in_local_time(agent, monkeypatch, capsys):
@@ -1455,8 +1462,7 @@ def test_keep_reads_the_later_round_when_an_older_id_is_in_local_time(agent, mon
             json.dumps({**json.loads(made.read_text()), "run_id": old})
         )
         assert old > later
-        cases = engine.load_cases(Path(drafts))
-        assert theirs._result_for(Path(drafts), cases)["run_id"] == later
+        assert round_of(agent, drafts)["run_id"] == later
     finally:
         monkeypatch.undo()
         time.tzset()
@@ -1530,6 +1536,7 @@ def test_the_readme_names_every_folder_left_out():
 def test_the_skill_skips_a_partial_run(skill):
     text = (ROOT / "plugins" / "claude-code" / skill / "SKILL.md").read_text()
     assert "Read the newest result file whose `partial` is not true" in text
+    assert "the `Results` line of the `report` call in step 8 names" in text
 
 
 def test_security_names_what_a_run_keeps_and_the_git_commands():

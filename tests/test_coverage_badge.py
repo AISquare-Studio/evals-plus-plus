@@ -483,11 +483,11 @@ def test_what_cannot_be_told_is_out_of_date_and_no_path_reaches_the_shared_files
     git(folder, "init", "--quiet")
     sha = commit(folder)
     assert saved(monkeypatch, capsys) == "100% · out of date"
-    # A run on a clean commit of an agent outside the repo: git's own reason names the place.
+    # A run on a clean commit of an agent outside the repo: the reason says where it is named.
     path = folder / ".evals-plus-plus" / "runs" / f"{RUN_1}.json"
     files = {"commit": sha, "clean": True, "uncommitted": [], "why": ""}
     path.write_text(json.dumps({**json.loads(path.read_text()), "agent_files": files}))
-    assert "private-notes" in since(sha, folder).why
+    assert "a path in word 2, which is outside the repo" in since(sha, folder).why
     assert saved(monkeypatch, capsys) == "100% · out of date"
     for path in (folder / "evals").glob("*.*"):
         assert "private-notes" not in path.read_text(), path.name
@@ -598,9 +598,9 @@ def test_a_partial_run_older_than_the_last_full_one_changes_no_next_step(tmp_pat
     folder = make_folder(tmp_path, {"refund": READS}, {"a": {}, "b": {}}, ran)
     path = folder / ".evals-plus-plus" / "runs" / f"{RUN_1}.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), "partial": True}))
-    assert coverage.in_partial_runs(folder) == {"refund"}
+    assert coverage.in_partial_runs(folder, "this agent") == {"refund"}
     write_run(folder, "20270101T000000Z-aaaaaa", "2", {"a": (P, P, []), "b": (P, P, [])})
-    assert coverage.in_partial_runs(folder) == set()
+    assert coverage.in_partial_runs(folder, "this agent") == set()
 
 
 def test_the_fixtures_block_has_the_engines_keys(tmp_path):

@@ -516,6 +516,7 @@ def test_json_holds_the_canvass_block_and_no_answer_or_input(tmp_path, monkeypat
         "repo",
         "build",
         "coverage",
+        "runs_of_another_agent",
         "your_tests",
         "your_results",
         "found_not_read",

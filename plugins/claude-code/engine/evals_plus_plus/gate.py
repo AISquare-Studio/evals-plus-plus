@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from evals_plus_plus import whose
 from evals_plus_plus.engine import REPEATS, Refused, Twice, _strict, _where
 
 VERDICTS = ("PASS", "FAIL", "FLIP")
@@ -41,9 +42,11 @@ def _lacks(case: object) -> str:
     return "" if isinstance(case.get("survived"), bool) else "survived"
 
 
-def read_base(path: str, cases: list[tuple[str, bytes, dict, int]]) -> dict:
-    """The base run's cases by name, read from its `--json` output. Refused, before any call,
-    when the file cannot be read, is not that output, or shares no case with this run."""
+def read_base(path: str, cases: list[tuple[str, bytes, dict, int]], agent: str) -> dict:
+    """The base run's cases by name, read from its `--json` output, and whether it ran another
+    command than `agent`, `whose.agent_id`'s name for this one: None when it does not say. A change
+    to the command is one the gate is for, so its cases are compared all the same. Refused, before
+    any call, when the file cannot be read, is not that output, or shares no case with this run."""
 
     def refuse(why: str) -> Refused:
         return Refused(f"The base file {path} {why}. Nothing ran.", MAKE_IT)
@@ -76,7 +79,7 @@ def read_base(path: str, cases: list[tuple[str, bytes, dict, int]]) -> dict:
         if c["case_key"] in was:
             raise refuse(f"names the case {c['case_key']} twice")
         was[c["case_key"]] = c
-    # The --json output names no agent: by name and input, another agent's file shares no case.
+    # Another command may be this agent, changed. By name and input, another agent's shares no case.
     shared = [k for k, _, c, _ in cases if k in was and was[k]["input"] == c["input"]]
     if was and cases and not shared:
         raise refuse(
@@ -84,7 +87,12 @@ def read_base(path: str, cases: list[tuple[str, bytes, dict, int]]) -> dict:
             "with the same input"
         )
     run_id = data.get("run_id")
-    return {"file": path, "run_id": run_id if isinstance(run_id, str) else None, "cases": was}
+    return {
+        "file": path,
+        "run_id": run_id if isinstance(run_id, str) else None,
+        "another_command": None if data.get(whose.KEY) is None else whose.another(data, agent),
+        "cases": was,
+    }
 
 
 def compare(base: dict, now: list[dict]) -> dict:
@@ -107,6 +115,7 @@ def compare(base: dict, now: list[dict]) -> dict:
     return {
         "file": base["file"],
         "run_id": base["run_id"],
+        "another_command": base["another_command"],
         "total": len(was),
         **rows,
         "counts": {name: len(rows[name]) for name in ROWS},

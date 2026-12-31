@@ -261,14 +261,15 @@ def _only_theirs(step: dict) -> bool:
     return bool(step["sources"]) and SOURCE not in step["sources"]
 
 
-def in_partial_runs(folder: Path) -> set[str]:
-    """The tools the saved cases called in the partial runs newer than the last full one. No
-    figure counts those runs, so a tool only they reached still shows as not covered."""
+def in_partial_runs(folder: Path, agent: str) -> set[str]:
+    """The tools the saved cases called in this agent's partial runs newer than its last full one,
+    by `whose.agent_id`. No figure counts those runs, so a tool only they reached still shows as
+    not covered."""
     from evals_plus_plus import scorecard
 
     saved = set(scorecard._saved(folder))
     tools: set[str] = set()
-    for _, _, data in scorecard.result_files(folder):
+    for _, _, data in scorecard._of(agent, scorecard.result_files(folder)):
         if not saved & set(scorecard._rows(data)):
             continue
         if not scorecard.is_partial(data):
@@ -481,7 +482,12 @@ def draw(
     block = canvas["coverage"]
     head = [look.paint("strong", "Evals++") + " " + canvas["version"], LABEL]
     head.append(look.cut(block["agent"], width))
-    out = [*screens._pack(look, head), ""]
+    out = screens._pack(look, head)
+    others, none = canvas["runs_of_another_agent"], not canvas["runs_read"]
+    if others and none:
+        # First, so a changed command does not read as results that are gone.
+        out += screens.others_note(look, others, True)
+    out.append("")
     if block["state"] == NOT_TESTED:
         said = "Not tested yet" + look.g("sep") + screens._many(block["steps"], "step")
         out.append(look.paint("strong", said))
@@ -528,6 +534,8 @@ def draw(
     out.append("")
     if partial:
         out += screens.partial_note(look, partial)
+    if others and not none:
+        out += screens.others_note(look, others)
     return "\n".join([*out, screens.SENT_NOTHING])
 
 
@@ -540,6 +548,7 @@ def command(as_json: bool = False, no_color: bool = False, files: list[str] | tu
     from evals_plus_plus.canvas import read_canvas
     from evals_plus_plus.engine import Refused, Stop, _halt, load_agent, say
     from evals_plus_plus.scorecard import newer_partial
+    from evals_plus_plus.whose import agent_id
 
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
     if not Path("evals-plus-plus.json").is_file():
@@ -547,9 +556,11 @@ def command(as_json: bool = False, no_color: bool = False, files: list[str] | tu
         say(screens.empty(err_look, VERSION, missing), sys.stderr)
         return 2
     try:
-        own = own_evals(Path("."), load_agent(Path("evals-plus-plus.json"), program=False), files)
+        agent = load_agent(Path("evals-plus-plus.json"), program=False)
+        own = own_evals(Path("."), agent, files)
         canvas = read_canvas(Path("."), own)
-        partly = in_partial_runs(Path("."))
+        whose_runs = agent_id(agent["command"])
+        partly = in_partial_runs(Path("."), whose_runs)
     except results.Unread as unread:
         # One line, so no hint: the line says what the flag takes.
         if as_json:
@@ -565,9 +576,10 @@ def command(as_json: bool = False, no_color: bool = False, files: list[str] | tu
     step = next_step(canvas, partly)
     if as_json:
         top = ("tool", "schema", "version", "generated_at", "repo", "build", "coverage")
-        said = {**{k: canvas[k] for k in top}, **own, "next": step, "sent": []}
+        said = {**{k: canvas[k] for k in (*top, "runs_of_another_agent")}, **own}
+        said.update(next=step, sent=[])
         say(json.dumps(said, indent=2))
         return 0
     look = Look.for_stream(sys.stdout, False, no_color)
-    say(draw(look, canvas, step, own, newer_partial(Path("."))))
+    say(draw(look, canvas, step, own, newer_partial(Path("."), whose_runs)))
     return 0

@@ -24,7 +24,8 @@ An inventory, to help you judge the surface.
 
 **Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
 holding each case's checks, verdicts and ids, the commit and whether an agent file had uncommitted
-changes (with the names of up to 20 such files), for a run that left cases out
+changes (with the names of up to 20 such files), a hash of the words of the agent's command
+(`agent_sha256`, see "A secret in the command" below), for a run that left cases out
 (`evals++ run --changed`) their names, the cases that broke in one run, each tool listed
 as mocked or run for real with its reason, each tool call your agent reported with its arguments,
 and the first 2,000 characters of each of your agent's answers. A run that finishes also keeps each
@@ -134,6 +135,53 @@ and links. From them `evals/canvas.json` keeps only that your tests name a tool.
 agent's answers: it takes tool names and counts from it, prints those, and keeps nothing. No error
 quotes the file. A tool's name is printed as the file has it, so a file with a person's words in
 that field would show them. No key is read and no service is called for any of this.
+
+**A secret in the command**: keep secrets in the environment, not in the command. On a screen, in a
+file, in `--json` and in a message, Evals++ shows only what it knows to be harmless of the command:
+
+- the program and the script it runs, by their path when that is in the repo, else by its last
+  part, the module after Python's `-m`, a known program such as `node` after `npx` or `env`, and
+  `run`, `start`, `serve`, `exec` or `dev` before the script;
+- the name of an option, such as `--api-key` or `-k`, but not of one such as `-token`;
+- the value of `--config`, `--format`, `--language`, `--mode`, `--model` or `--output-format` when
+  it is a plain word that does not look like a key; a number after `--max-completion-tokens`,
+  `--max-output-tokens`, `--max-steps`, `--max-tokens`, `--max-turns`, `--port`, `--retries`,
+  `--seed`, `--temperature`, `--timeout`, `--top-k`, `--top-p` or `--workers`; and yes or no after
+  `--debug`, `--quiet`, `--stream` or `--verbose`;
+- the path of a file or folder that is in the repo, and a number of up to six digits after an option
+  with a long name, when that name does not speak of a secret.
+
+All else is `…`: every other value, `NAME=value`, the text after `sh -c`, a header, JSON, a URL. A
+message names the option or the place instead, as in `the value of --rules` or `a path in word 3`. An
+agent with no saved name is named after its script, else its program, else `agent`. What your agent
+prints itself is kept as its answer, a secret in it too. Its stderr is not read, but the promptfoo
+setup shows the last line of it when the agent fails.
+
+**Who can test a guess of such a value**: a hash of a text lets anyone who has it, and knows the rest
+of the text, try guesses. Two are written:
+
+- `agent_sha256`, in each result file, which git ignores, and in `evals++ run --json`. Evals++ takes
+  a value out of the command before it makes this hash when the value is that of an option, a
+  `NAME=value`, a header or a JSON key whose name has one of these words: `authentication`,
+  `authorization`, `bearer`, `cookie`, `cred`, `cvc`, `cvv`, `dsn`, `jwt`, `mfa`, `otp`, `totp`,
+  `passcode`, `passphrase`, `pat`, `pin`, `pw`, `sig`, `signature`, one that holds `oauth`, or one
+  that ends in `auth`, `credential`, `key`, `pass`, `passwd`, `password`, `pwd`, `secret` or `token`.
+  It takes out a sign-in in a URL or after `-u`, a value that begins as a known vendor's keys do, and
+  a long one that looks random, too. **A secret under any other name stays in the hash**, as in
+  `-p hunter2`, and so does one that starts with `--`: it can be guessed from the result file.
+- the `fingerprint` in `evals/canvas.json`, `evals++ coverage --json` and `evals++ report --json`. It
+  covers the whole text of `evals-plus-plus.json` when git tracks that file, whatever a value's name
+  is. Whoever has the repo reads the value there anyway; someone you give `canvas.json`, the agent's
+  files and the rest of that file, but not the value, can test guesses of it.
+
+**What 0.3.0 did**: it printed the command as it is on a run's first line, and an agent with no saved
+name whose command ends in a secret had it as its name in `evals/report.html`, `evals/canvas.json`
+and `evals/AGENTS.md`. Look at the agent's name in those files. If it is a secret, change that key:
+the next `evals++ report --write` replaces the name, and git history still holds the old one. A test
+file it kept for pytest, DeepEval or LangSmith prints the whole command when the agent fails or gives
+no answer in time, in your CI log and its JUnit file, too, and `keep` adds to that file without
+changing what is there. Delete the file, run `evals++ run`, and keep the cases that still fail again:
+`evals++ keep evals/cases <case> --write`, with `--new <framework>` when it was the only one.
 
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when

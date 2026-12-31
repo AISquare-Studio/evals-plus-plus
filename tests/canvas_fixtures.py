@@ -147,6 +147,7 @@ def canvas(repo, build, covered, steps, agents, next_steps, runs_read):
         "agents": agents,
         "next": [{"n": i, **item} for i, item in enumerate(next_steps, 1)],
         "runs_read": runs_read,
+        "runs_of_another_agent": 0,
     }
 
 

@@ -61,7 +61,13 @@ function agentFolder() {
 
 function ask(text) {
   const cwd = agentFolder();
-  const { agent } = JSON.parse(readFileSync(path.join(cwd, NAME), 'utf8'));
+  let agent;
+  try {
+    agent = JSON.parse(readFileSync(path.join(cwd, NAME), 'utf8')).agent;
+  } catch {
+    // The error itself quotes the file, which holds the agent's command.
+    throw new Error(`${NAME} could not be read.`);
+  }
   const mocks = {};
   for (const [name, tool] of Object.entries(agent.tools ?? {})) {
     if ('mock' in tool) mocks[name] = tool.mock;
@@ -83,7 +89,8 @@ function ask(text) {
     child.stderr.on('data', (chunk) => err.push(chunk));
     child.on('error', (e) => {
       clearTimeout(timer);
-      reject(e);
+      // The error itself holds the whole command.
+      reject(new Error(`The agent could not be run (${e.code}): see "command" in ${NAME}.`));
     });
     child.on('close', (code) => {
       clearTimeout(timer);
