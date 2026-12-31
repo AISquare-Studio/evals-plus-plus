@@ -37,39 +37,49 @@ class Unsaved(Exception):
         self.message = message
 
 
-def _marked(path: Path, at: int) -> bool:
-    """Whether line `at`, counted from 0, of the file at `path` is report.MARKER."""
-    try:
-        with path.open("rb") as f:
-            lines = [f.readline(4096) for _ in range(at + 1)]
-    except OSError:
-        return False
-    return lines[at].decode("utf-8", "replace").rstrip("\r\n") == report.MARKER
+def _marked(data: bytes, at: int) -> bool:
+    """Whether line `at`, counted from 0, of a file's text is report.MARKER."""
+    lines = data.split(b"\n", at + 1)
+    return len(lines) > at and lines[at].decode("utf-8", "replace").rstrip("\r") == report.MARKER
 
 
-def _tool_is_ours(path: Path) -> bool:
+def _tool_is_ours(data: bytes) -> bool:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        said = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
         return False
-    return isinstance(data, dict) and data.get("tool") == "evals-plus-plus"
+    return isinstance(said, dict) and said.get("tool") == "evals-plus-plus"
 
 
 # How each file Evals++ rewrites shows it is Evals++'s: a JSON file has no comment to hold MARKER.
 OURS = {
     "canvas.json": _tool_is_ours,
-    "report.html": lambda path: _marked(path, 1),
-    "badge.svg": lambda path: _marked(path, 0),
+    "report.html": lambda data: _marked(data, 1),
+    "badge.svg": lambda data: _marked(data, 0),
 }
+# Every name Evals++ writes in evals/, its cases aside.
+WRITES = (*OURS, ENTRY, OWN_ENTRY)
+
+
+def wrote(name: str, data: bytes) -> bool:
+    """Whether a file of this name in evals/, one of WRITES, with this text is Evals++'s own."""
+    return OURS.get(name, lambda text: _marked(text, 0))(data)
+
+
+def _is_ours(path: Path) -> bool:
+    try:
+        return wrote(path.name, path.read_bytes())
+    except OSError:
+        return False
 
 
 def theirs(evals: Path) -> list[str]:
     """The names in OURS that are in `evals` and that Evals++ did not write: a link, or a file
     without its mark. A folder in their place is left for the write to refuse."""
     found = []
-    for name, ours in OURS.items():
+    for name in OURS:
         path = evals / name
-        if path.is_symlink() or (path.is_file() and not ours(path)):
+        if path.is_symlink() or (path.is_file() and not _is_ours(path)):
             found.append(name)
     return found
 
@@ -93,7 +103,7 @@ def entry_name(evals: Path) -> str:
         return ENTRY
     if path.is_symlink() or not path.is_file():
         return OWN_ENTRY
-    return ENTRY if _marked(path, 0) else OWN_ENTRY
+    return ENTRY if _is_ours(path) else OWN_ENTRY
 
 
 def _beside(path: Path, data: bytes) -> str:

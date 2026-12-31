@@ -38,7 +38,7 @@ Next     evals++ run again after a fix
 Evals++ sent nothing.
 """
 HEADER = re.compile(
-    r"^Evals\+\+ (\S+) · run (\d{8}T\d{6}-[0-9a-f]{6}) · 5 cases × 2 runs = 10 calls · "  # noqa: RUF001
+    r"^Evals\+\+ (\S+) · run (\d{8}T\d{6}Z-[0-9a-f]{6}) · 5 cases × 2 runs = 10 calls · "  # noqa: RUF001
     r"agent: .+ agent\.py · build: .+\n"
 )
 
@@ -417,7 +417,7 @@ def test_bare_command_prints_help_on_stderr_and_exits_2(monkeypatch, capsys):
 def test_help_prints_on_stdout_and_exits_0(monkeypatch, capsys):
     assert run_cli(monkeypatch, "--help") == 0
     out = capsys.readouterr().out
-    assert "  evals++ run --cases FILE    run one drafts file instead\n" in out
+    assert "  evals++ run --cases FILE     run one drafts file instead\n" in out
     assert run_cli(monkeypatch, "--version") == 0
     assert capsys.readouterr().out == f"Evals++ {__version__}\n"
 
