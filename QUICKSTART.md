@@ -376,6 +376,7 @@ In a plain terminal:
 | `evals++ report --json` | Prints the report's data as one JSON object, for machines. |
 | `evals++ coverage` | Prints which of the agent's steps your saved cases reached, and the next command for the largest gap. Writes nothing. |
 | `evals++ coverage --json` | Prints the same as one JSON object, for machines. |
+| `evals++ coverage --results <file>` | Counts the tool calls in a file another tool exported as well. Repeat it for more files. Keeps nothing of them. |
 
 On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
@@ -463,10 +464,10 @@ Evals++ sent nothing.
 | State | What it means |
 |---|---|
 | not covered | no saved case reached it in a run |
-| covered | at least one did, and none of the cases that reached it broke in the latest run that reached it |
+| covered | at least one did, and none of the cases that reached it broke in the latest run that reached it; or only your own tests or results reach it (below), and then the screen lists it apart, as not run here |
 | broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
 
-The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. Before a saved case has run there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped (not run in Claude Code yet):
+The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped (not run in Claude Code yet):
 
 ```text
 $ evals++ coverage
@@ -493,7 +494,55 @@ Next
 Evals++ sent nothing.
 ```
 
-`--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` before a saved case has run), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `["evals++"]` when a saved case reached it, empty when none did.
+`--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` while there is no figure), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `evals++` when a saved case reached it, `your tests` and `your results` when those do, and empty when nothing did. Beside `coverage`, `your_tests` names the kinds of test that name each tool, `your_results` holds each exported file's `format`, its `calls`, the tools `not_on_the_list`, the `answers_stripped` and the `events_not_read`, and `found_not_read` the evals tools it found and does not read.
+
+**Coverage from the evals you already have.** `evals++ coverage` also counts what your own evals reach, with nothing run again. Two sources, each shown apart from `evals++`, on the screen and in `--json`:
+
+- `your tests`: a tool that your promptfoo, DeepEval, pytest or LangSmith tests name, in a file that checks tool calls. The scorecard and `evals/canvas.json` count these too. The files Evals++ keeps failures in beside your tests are left out: a saved case counts when it runs.
+- `your results`: a tool called in a file you give with `--results`, which counts for that one answer.
+
+Evals++ ran neither, so it never says such a step passes or is broken, and the agent's reply is covered only by a saved case. A test that names a tool to say it must not be called counts as naming it.
+
+| `--results` reads | Such as | What counts as a call |
+|---|---|---|
+| promptfoo's output JSON or JSONL | `promptfoo eval -o results.json` | a tool call in a row's answer (in text, by the rule below), its `metadata.toolCalls` or its trace |
+| LangSmith runs, JSON or JSONL | `langsmith runs export runs.jsonl --full` | a `tool` run, or a tool call an `llm` run asks for |
+| OpenInference spans, JSON or JSONL | `px span list spans.json` (Phoenix), `ax spans export` (Arize) | a `TOOL` span, or a tool call an `LLM` span asks for |
+| OpenTelemetry GenAI spans, JSON or JSONL | a collector's file exporter, in OTLP JSON | an `execute_tool` span, or a `tool_call` in `gen_ai.output.messages` |
+
+A call a model asks for and the tool then runs is one call, and a file given twice is read once. In a promptfoo answer that is text, only what promptfoo's own `tool-call-f1` check takes for a call counts: JSON that starts and ends on its own line, outside a Markdown fence. A call named inside a sentence or shown in a Markdown fence does not count. An example on a line of its own with no fence does, as it does in promptfoo. A tool name that is not on your agent's list is named and not counted, as it may be another agent's. Any other file is one line and exit 2. OpenTelemetry can also record a model's messages in a log event, `gen_ai.client.inference.operation.details`, and that event is not read: when a file holds one and no call that can be read, one line says so. When promptfoo stripped the answers from its export (`PROMPTFOO_STRIP_RESPONSE_OUTPUT`), the screen says how many, since a call there cannot be counted. Evals++ keeps and prints only tool names and counts from the file, never its inputs, arguments or answers. Evals++'s own tests check the four formats against each tool's public docs only, with made-up files and no real export. On a made-up shop agent with a promptfoo and a pytest test of its own, piped:
+
+```text
+$ evals++ coverage --results export.json
+Evals++ 0.3.0 · eval coverage · agent
+
+2 of 4 steps covered (50%) · 2 of them not run here
+██████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+A step is covered when at least one saved case reached it in a run. Covered
+does not mean it passes.
+A tool your own tests name, or your results call, counts too. Evals++ did not
+run them, so it does not say how they did.
+
+NOT COVERED (2)  no saved case reached it in a run
+  - reply          0 cases
+  - create_ticket  0 cases
+
+COVERED, NOT RUN HERE (2)  only your own tests or results reach it
+  ○ refund        your tests (promptfoo, pytest) · your results (1 call)
+  ○ lookup_order  your results (1 call)
+
+Your results, read here, not run
+  export.json
+        LangSmith runs, 3 tool calls
+        not on the agent's list, not counted (1): search_docs (1)
+
+Also found, not read (2): Phoenix/Arize, ragas
+
+Next
+  create_ticket: no case reached it  →  /evals++ break agent
+
+Evals++ sent nothing.
+```
 
 **Regressed** names the cases that passed both runs in the run before and do not now; with no run before, the line is left out. `evals++ report` reads the latest run of your saved cases. After a break round, Claude shows the round's own scorecard with `evals++ report --run <result file>`, flips and drafts you did not keep included. The page, the badge and `canvas.json` hold no input and no answer.
 

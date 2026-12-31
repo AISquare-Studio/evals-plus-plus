@@ -112,6 +112,15 @@ when one was tried, for the machine the run was on; and `card.svg`, the share ca
 the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
 anything from anywhere. The local page's one script only switches which case shows.
 
+**Reads** of your own evals: a break round, `evals++ report` and `evals++ coverage` look through the
+folder for promptfoo, DeepEval, pytest and LangSmith tests, and for imports of Phoenix/Arize, ragas,
+inspect_ai and braintrust. They read files as text, run and import none, and skip `.env`, key files
+and links. From them `evals/canvas.json` keeps only that your tests name a tool. `evals++ coverage
+--results <file>` opens the one exported file you name, which may hold your users' inputs and your
+agent's answers: it takes tool names and counts from it, prints those, and keeps nothing. No error
+quotes the file. A tool's name is printed as the file has it, so a file with a person's words in
+that field would show them. No key is read and no service is called for any of this.
+
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
 a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with

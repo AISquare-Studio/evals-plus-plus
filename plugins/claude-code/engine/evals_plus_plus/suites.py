@@ -2,7 +2,7 @@
 
 Found from file names, imports and config keys only. No test is run and no code is imported:
 Python is read with `ast`, YAML with `yamlish`. No `.env` file is opened, no key is read and
-nothing is sent. Standard library only.
+nothing is sent. Four more tools are only named, by their imports. Standard library only.
 """
 
 from __future__ import annotations
@@ -133,11 +133,29 @@ PROMPTFOO_JS = (
     "promptfooconfig.ts",
 )
 _SECRET = re.compile(r"(^\.env)|(\.env$)|(\.(pem|key|p12|pfx)$)", re.IGNORECASE)
-_DEEPEVAL = re.compile(r"^\s*(from|import)\s+deepeval\b", re.MULTILINE)
-_LANGSMITH = re.compile(r"^\s*(from|import)\s+langsmith\b|@pytest\.mark\.langsmith\b", re.MULTILINE)
+_DEEPEVAL = re.compile(r"^[^\S\n]*(from|import)\s+deepeval\b", re.MULTILINE)
+_LANGSMITH = re.compile(
+    r"^[^\S\n]*(from|import)\s+langsmith\b|@pytest\.mark\.langsmith\b", re.MULTILINE
+)
 _PROMPTFOO_KEYS = re.compile(r"^(tests|providers|targets)\s*:", re.MULTILINE)
 _JS_LANGSMITH = re.compile(r"""["']langsmith/(vitest|jest)["']""")
 _JS_TEST = re.compile(r"\bls\.test(\.each)?\s*[(\[]")
+# Found by their imports and named, not read: no format of theirs is known here.
+OTHERS = {
+    "Phoenix/Arize": re.compile(
+        r"^[^\S\n]*(?:import\s+phoenix\s+as\s+px\b|(?:from|import)\s+(?:arize\b|"
+        r"phoenix\.(?:client|evals|experiments|otel|session|trace)\b))"
+        r"""|(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*["']@arizeai/""",
+        re.MULTILINE,
+    ),
+    "ragas": re.compile(r"^[^\S\n]*(?:from|import)\s+ragas\b", re.MULTILINE),
+    "inspect_ai": re.compile(r"^[^\S\n]*(?:from|import)\s+inspect_ai\b", re.MULTILINE),
+    "braintrust": re.compile(
+        r"^[^\S\n]*(?:from|import)\s+braintrust\b"
+        r"""|(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*["']braintrust["']""",
+        re.MULTILINE,
+    ),
+}
 _TEMPLATE_VAR = re.compile(r"\{\{\s*([A-Za-z_]\w*)")
 _JS_REPEAT = re.compile(r"\brepeat\s*:\s*(\d+)")
 _JS_VAR = re.compile(r"""\bvars\s*:\s*\{\s*["']?([A-Za-z_]\w*)""")
@@ -222,7 +240,9 @@ def python_files(root: Path) -> tuple[str, ...]:
         if text is None:
             continue
         if name.endswith(".toml"):
-            m = re.search(r"^\s*python_files\s*=\s*(\[[^\]]*\]|\"[^\"]*\"|'[^']*')", text, re.M)
+            m = re.search(
+                r"^[^\S\n]*python_files\s*=\s*(\[[^\]]*\]|\"[^\"]*\"|'[^']*')", text, re.M
+            )
             if m:
                 return tuple(re.findall(r"[\"']([^\"']+)[\"']", m.group(1))) or DEFAULT_FILES
             continue
@@ -409,10 +429,13 @@ def _count_rows(path: Path) -> int | None:
 
 
 class _Finder:
-    def __init__(self, root: Path, tools: list[str], agent_module: str):
+    def __init__(self, root: Path, tools: list[str], agent_module: str, ours: bool = True):
         self.root, self.tools, self.agent_module = root, set(tools), agent_module
         self.suites = {k: Suite(k) for k in KINDS}
-        self.files = _walk(root)
+        # Without `ours`, the files Evals++ wrote beside theirs are left out.
+        self.left_out = () if ours else tuple(OURS.values())
+        self.files = [p for p in _walk(root) if p.name not in self.left_out]
+        self.others: set[str] = set()
         self.patterns = python_files(root)
         self.tables = {p.stem: p for p in self.files if p.suffix.lower() in (".csv", ".jsonl")}
 
@@ -438,14 +461,27 @@ class _Finder:
             s.files = sorted(set(s.files))
         return found
 
+    def other(self, text: str) -> None:
+        for name, found in OTHERS.items():
+            # Its name in lower case is in any import of it, and far quicker to look for.
+            if any(w in text for w in name.lower().split("/")) and found.search(text):
+                self.others.add(name)
+
+    def may_call(self, text: str) -> bool:
+        """A test file with none of these words imports no model client and not the agent, so it
+        is not worth parsing: a big repo has thousands."""
+        words = {n.split(".")[0] for n in (*MODEL_CLIENTS, self.agent_module) if n}
+        return "evals-plus-plus.json" in text or any(w in text for w in words)
+
     def python(self, path: Path) -> None:
         text = _read(path)
         if text is None:
             return
+        self.other(text)
         rel = _rel(path, self.root)
         deepeval, langsmith = _DEEPEVAL.search(text), _LANGSMITH.search(text)
         test_file = any(fnmatch.fnmatch(path.name, p) for p in self.patterns)
-        if not (deepeval or langsmith or test_file):
+        if not (deepeval or langsmith or (test_file and self.may_call(text))):
             return
         try:
             tree = ast.parse(text)
@@ -602,6 +638,8 @@ class _Finder:
             return
         matches = sorted(base.glob(ref)) if any(c in ref for c in "*?[") else [base / ref]
         for p in matches:
+            if p.name in self.left_out:
+                continue
             try:
                 inside = p.resolve().relative_to(self.root.resolve())
             except (OSError, ValueError):
@@ -665,7 +703,10 @@ class _Finder:
 
     def javascript(self, path: Path) -> None:
         text = _read(path)
-        if text is None or not _JS_LANGSMITH.search(text):
+        if text is None:
+            return
+        self.other(text)
+        if not _JS_LANGSMITH.search(text):
             return
         suite = self.suites["langsmith"]
         suite.files.append(_rel(path, self.root))
@@ -712,7 +753,16 @@ def agent_module(command: list) -> str:
 
 def find(root: Path, tools: list[str] | tuple = (), command: list | tuple = ()) -> list[Suite]:
     """The evals found under `root`, one Suite per kind, in KINDS order."""
-    return _Finder(root.resolve(), list(tools), agent_module(list(command))).run()
+    return look(root, tools, command)[0]
+
+
+def look(
+    root: Path, tools: list[str] | tuple = (), command: list | tuple = (), ours: bool = True
+) -> tuple[list[Suite], list[str]]:
+    """What `find` gives, and the names of the OTHERS found, in their order. With `ours` False,
+    the files Evals++ keeps failures in are left out: their cases are its own."""
+    finder = _Finder(root.resolve(), list(tools), agent_module(list(command)), ours)
+    return finder.run(), [name for name in OTHERS if name in finder.others]
 
 
 def target(suites: list[Suite]) -> Suite | None:
@@ -788,6 +838,13 @@ def count(suite: Suite) -> str:
 
 
 NONE_LINE = "Already have evals? None found here: kept failures go in evals/cases/."
+ONLY_OTHERS = "Already have evals? None Evals++ can read: kept failures go in evals/cases/."
+
+
+def others_line(others: list[str]) -> str:
+    """The evals tools found whose files are not read, at most 70 cells for all four."""
+    said = " and ".join(filter(None, [", ".join(others[:-1]), others[-1]]))
+    return f"Also found, not read: {said}."
 
 
 def _first(suites: list[Suite]) -> str:
@@ -882,11 +939,13 @@ def _gap_lines(s: Suite, tools: list[str], lead: str, rows: int) -> list[str]:
     return [_cut(lead + " · ".join(said), QWIDTH)]
 
 
-def question(suites: list[Suite], tools: list[str] | tuple = ()) -> list[str]:
+def question(
+    suites: list[Suite], tools: list[str] | tuple = (), others: list[str] | tuple = ()
+) -> list[str]:
     """The lines that end the Go? question, at most three of QWIDTH cells: the answer, then what
-    each suite found misses, in its own words."""
+    each suite found misses, in its own words. `others` are named here only when no suite is."""
     if not suites:
-        return [NONE_LINE]
+        return [ONLY_OTHERS, " " + others_line(list(others))] if others else [NONE_LINE]
     tools = list(tools)
     out = [_first(suites)]
     if len(suites) == 1:
@@ -906,12 +965,14 @@ def kept_line(tgt: Suite | None) -> str:
     return lead + _fit(ours(tgt), WIDTH - cells(lead) - cells(tail)) + tail
 
 
-def lines(suites: list[Suite], tools: list[str] | tuple = ()) -> list[str]:
+def lines(
+    suites: list[Suite], tools: list[str] | tuple = (), others: list[str] | tuple = ()
+) -> list[str]:
     """The first screen's answer to "Already have evals?", each line at most WIDTH cells. Up to
     the blank line, the lines that end the Go? question; under it, the files read and, last, where
     kept failures go."""
     if not suites:
-        return [NONE_LINE]
+        return [*question(suites, tools, others), *(["", kept_line(None)] if others else [])]
     out = [*question(suites, tools), ""]
     for s in suites:
         local = [f for f in s.files if f not in s.exports] or s.files
@@ -938,6 +999,8 @@ def lines(suites: list[Suite], tools: list[str] | tuple = ()) -> list[str]:
             if unreached:
                 lead = "   no case reaches "
                 out.append(lead + _names(unreached, WIDTH - cells(lead)))
+    if others:
+        out.append(" " + others_line(list(others)))
     tgt = target(suites)
     if tgt is not None and tgt.kind == "promptfoo":
         out.append(" promptfoo has no known-failure mark, so your config is left as it is.")

@@ -1,8 +1,10 @@
-"""Eval coverage: which steps a saved case reached, the canvas's block, the screen and the line."""
+"""Eval coverage: which steps a saved case reached, the canvas's block, the screen and the line,
+and the steps the repo's own tests and exported results reach."""
 
 from __future__ import annotations
 
 import json
+import socket
 import subprocess
 import time
 
@@ -11,6 +13,7 @@ import pytest
 from evals_plus_plus import coverage, scorecard, screens
 from evals_plus_plus.canvas import build_canvas
 from evals_plus_plus.look import Look, cells, plain
+from results_fixtures import EVENT, GENAI, LANGSMITH, OPENINFERENCE, promptfoo, row, run, span
 from test_canvas import (
     BUILD,
     PLANTED,
@@ -367,7 +370,7 @@ def test_no_line_passes_its_width_and_no_control_character_is_printed(tmp_path, 
 def test_the_screen_names_a_newer_partial_run_that_it_does_not_count(tmp_path, width):
     name = f".evals-plus-plus/runs/{RUN_3}.json"
     canvas = build_canvas(shop(tmp_path), WHEN, BUILD)
-    text = coverage.draw(Look(fit=True, width=width), canvas, None, name)
+    text = coverage.draw(Look(fit=True, width=width), canvas, None, partial=name)
     said = " ".join(text.split())
     assert f"{RUN_3}.json is newer and left cases out, so it is not counted here" in said
     assert (name in said) == (width == 80)
@@ -435,6 +438,9 @@ def test_json_holds_the_canvass_block_and_no_answer_or_input(tmp_path, monkeypat
         "repo",
         "build",
         "coverage",
+        "your_tests",
+        "your_results",
+        "found_not_read",
         "next",
         "sent",
     ]
@@ -504,3 +510,276 @@ def test_no_word_on_the_screen_grades_the_agent(tmp_path):
         said = drawn(make(tmp_path / str(i))).lower()
         for word in ("safe", "grade", "level", "score", "trusted"):
             assert word not in said
+
+
+# ----- the repo's own evals ----------------------------------------------------------------------
+
+THEIR_TEST = """\
+from agent import reply
+
+def test_refund_is_called():
+    said = reply("PLANTED-question")
+    assert [c["name"] for c in said["tool_calls"]] == ["refund"]
+"""
+THEIR_PROMPTFOO = """\
+providers: [openai:gpt-4.1-mini]
+tests:
+  - vars: {question: PLANTED-question}
+    assert:
+      - type: trajectory:tool-used
+        value: refund
+"""
+
+
+def own_block(folder, *files) -> tuple[dict, dict]:
+    cfg = json.loads((folder / "evals-plus-plus.json").read_text())["agent"]
+    own = coverage.own_evals(folder, cfg, [str(f) for f in files])
+    return build_canvas(folder, WHEN, BUILD, own), own
+
+
+def theirs(folder):
+    (folder / "test_agent.py").write_text(THEIR_TEST)
+    (folder / "promptfooconfig.yaml").write_text(THEIR_PROMPTFOO)
+    return folder
+
+
+def exported(folder, name="export.json", held=OPENINFERENCE):
+    (folder / name).write_text(json.dumps(held))
+    return folder / name
+
+
+def test_a_tool_their_own_tests_name_is_covered_under_its_own_source(tmp_path):
+    folder = theirs(make_folder(tmp_path, SHOP_TOOLS, {}))
+    block = block_of(folder)
+    refund = step(block, "refund")
+    assert (refund["state"], refund["sources"]) == ("covered", ["your tests"])
+    assert (refund["cases"], refund["broken_by"], refund["run_id"]) == (0, [], None)
+    # The reply is covered by a saved case only: their tests are read for tool names.
+    assert states(block)["reply"] == states(block)["create_ticket"] == "not covered"
+    assert (block["state"], block["covered"], block["percent"]) == ("measured", 1, 25)
+
+
+def test_a_saved_case_and_their_tests_stand_side_by_side(tmp_path):
+    folder = theirs(broken_shop(tmp_path))
+    refund = step(block_of(folder), "refund")
+    # Broken by a saved case, whatever their test says of it.
+    assert (refund["state"], refund["sources"]) == ("broken", ["evals++", "your tests"])
+    canvas, own = own_block(folder)
+    assert "also your tests (promptfoo, pytest)" in coverage.draw(Look(), canvas, None, own)
+
+
+def test_the_files_evals_plus_plus_wrote_beside_their_tests_are_not_their_tests(tmp_path):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    (folder / "test_evals_plus_plus.py").write_text(THEIR_TEST)
+    kept = "- vars: {q: x}\n  assert:\n    - {type: trajectory:tool-used, value: refund}\n"
+    (folder / "evals-plus-plus.tests.yaml").write_text(kept)
+    config = "providers: [x]\ntests:\n  - file://evals-plus-plus.tests.yaml\n"
+    (folder / "promptfooconfig.yaml").write_text(config)
+    assert block_of(folder)["state"] == "not tested yet"
+
+
+def test_a_call_in_an_exported_file_covers_its_tool_and_an_unknown_name_is_only_named(tmp_path):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    canvas, own = own_block(folder, exported(folder), exported(folder, "b.json", GENAI))
+    refund = step(canvas["coverage"], "refund")
+    assert (refund["state"], refund["sources"]) == ("covered", ["your results"])
+    assert canvas["coverage"]["covered"] == 1
+    assert own["your_results"][0] == {
+        "file": str(folder / "export.json"),
+        "format": "OpenInference spans",
+        "calls": {"refund": 1},
+        "not_on_the_list": {"search_docs": 1},
+        "answers_stripped": 0,
+        "events_not_read": 0,
+    }
+    text = coverage.draw(Look(), canvas, None, own)
+    assert "your results (2 calls)" in text
+    assert text.count("not on the agent's list, not counted (1): search_docs (1)") == 2
+    # Counted for that one answer: nothing is kept, so the canvas alone does not know of it.
+    assert states(block_of(folder))["refund"] == "not tested yet"
+
+
+OWN_SCREEN = """\
+Evals++ 0.3.0 · eval coverage · agent
+
+2 of 4 steps covered (50%) · 2 of them not run here
+██████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+A step is covered when at least one saved case reached it in a run. Covered
+does not mean it passes.
+A tool your own tests name, or your results call, counts too. Evals++ did not
+run them, so it does not say how they did.
+
+NOT COVERED (2)  no saved case reached it in a run
+  - reply          0 cases
+  - create_ticket  0 cases
+
+COVERED, NOT RUN HERE (2)  only your own tests or results reach it
+  ○ refund        your tests (promptfoo, pytest) · your results (1 call)
+  ○ lookup_order  your results (1 call)
+
+Your results, read here, not run
+  export.json
+        LangSmith runs, 3 tool calls
+        not on the agent's list, not counted (1): search_docs (1)
+
+Also found, not read (2): Phoenix/Arize, ragas
+
+Next
+  create_ticket: no case reached it  →  /evals++ break agent
+
+Evals++ sent nothing."""
+
+
+def own_shop(tmp_path):
+    folder = theirs(make_folder(tmp_path, SHOP_TOOLS, {}))
+    (folder / "evaluate.py").write_text("import phoenix as px\nfrom ragas import evaluate\n")
+    exported(folder, held=[*LANGSMITH, run("r5", "tool", "lookup_order", "r1")])
+    return folder
+
+
+def test_the_screen_with_their_own_evals_word_for_word(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(own_shop(tmp_path))
+    assert run_cli(monkeypatch, "coverage", "--results", "export.json") == 0
+    assert capsys.readouterr().out == OWN_SCREEN + "\n"
+
+
+@pytest.mark.parametrize("width", [40, 80, 200])
+def test_their_own_evals_fit_the_screen_and_no_word_says_pass_or_broken(tmp_path, width):
+    folder = own_shop(tmp_path)
+    bad = span("s", "x", {"tool.name": "a\x1b[31m\u202e" + "n" * 90}, span_kind="TOOL")
+    canvas, own = own_block(folder, exported(folder), exported(folder, "odd.json", [bad]))
+    text = coverage.draw(Look(fit=True, width=width), canvas, None, own)
+    assert "\x1b" not in text and "\u202e" not in text
+    for line in text.splitlines():
+        assert cells(line) <= min(width, 120), line
+    theirs_ = text[text.index("COVERED, NOT RUN HERE") : text.index("Your results")]
+    assert "✓" not in theirs_ and "✗" not in theirs_ and "broke" not in theirs_
+
+
+def test_answers_promptfoo_stripped_are_said_and_not_taken_for_no_call(tmp_path):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    held = promptfoo([row("[output stripped]", i) for i in range(2)])
+    canvas, own = own_block(folder, exported(folder, held=held))
+    assert "2 answers stripped by promptfoo: a tool call there cannot be counted" in " ".join(
+        coverage.draw(Look(), canvas, None, own).split()
+    )
+
+
+@pytest.mark.parametrize("width", [40, 80])
+def test_a_file_whose_calls_may_sit_in_an_event_says_it_holds_none_it_can_read(tmp_path, width):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    held = span("s", "chat", {"gen_ai.operation.name": "chat"}, events=[{"name": EVENT}])
+    note = f"it holds no tool call --results can read: {EVENT[: width - 9]}"
+    for spans, said in (([held], True), ([held, *GENAI], False)):
+        canvas, own = own_block(folder, exported(folder, held=spans))
+        text = coverage.draw(Look(fit=True, width=width), canvas, None, own)
+        assert ("".join(note.split()) in "".join(text.split())) is said
+        assert all(cells(line) <= width for line in text.splitlines())
+        assert own["your_results"][0]["events_not_read"] == 1
+
+
+def test_one_file_under_two_names_is_counted_once(tmp_path, monkeypatch):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    exported(folder)
+    (folder / "link.json").symlink_to(folder / "export.json")
+    monkeypatch.chdir(folder)
+    names = ["./export.json", "export.json", str(folder / "export.json"), "link.json"]
+    own = own_block(folder, *names)[1]
+    assert [r["file"] for r in own["your_results"]] == ["./export.json"]
+
+
+def test_json_shows_each_source_apart_and_no_input_or_answer(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(own_shop(tmp_path))
+    args = ("coverage", "--json", "--results", "export.json", "--results", "export.json")
+    assert run_cli(monkeypatch, *args) == 0
+    out = capsys.readouterr().out
+    data = json.loads(out)
+    assert {s["name"]: s["sources"] for s in data["coverage"]["by_step"]} == {
+        "reply": [],
+        "refund": ["your tests", "your results"],
+        "create_ticket": [],
+        "lookup_order": ["your results"],
+    }
+    assert data["your_tests"] == {"refund": ["promptfoo", "pytest"]}
+    # The same file given twice is counted once.
+    assert [r["calls"] for r in data["your_results"]] == [{"refund": 1, "lookup_order": 1}]
+    assert data["found_not_read"] == ["Phoenix/Arize", "ragas"]
+    assert "PLANTED" not in out and data["sent"] == []
+
+
+def test_a_partial_run_leaves_a_step_only_their_tests_reach_as_it_was(
+    tmp_path, monkeypatch, capsys
+):
+    ran = [(RUN_1, "1", {"a": (P, P, ["create_ticket"])})]
+    folder = theirs(make_folder(tmp_path, SHOP_TOOLS, {"a": {}, "b": {}}, ran))
+    before = block_of(folder)
+    # The saved case b reaches refund and breaks there, in a run that left a out.
+    write_run(folder, RUN_2, "2", {"b": (F, F, ["refund"])})
+    edit_run(folder, RUN_2, lambda d: d.update(partial=True, left_out=["a"]))
+    assert block_of(folder) == before
+    refund = step(before, "refund")
+    assert (refund["state"], refund["sources"], refund["broken_by"]) == (
+        "covered",
+        ["your tests"],
+        [],
+    )
+    monkeypatch.chdir(folder)
+    assert run_cli(monkeypatch, "coverage") == 0
+    said = capsys.readouterr().out
+    assert "3 of 4 steps covered (75%) \u00b7 1 of them not run here" in said
+    assert "  \u25cb refund  your tests (promptfoo, pytest)" in said
+    assert f"{RUN_2}.json is newer and left cases out" in " ".join(said.split())
+
+
+def test_next_after_their_own_evals(tmp_path):
+    folder = theirs(make_folder(tmp_path, {"refund": SHOP_TOOLS["refund"]}, {"a": {}}))
+    # Their tests give a figure, and the saved case still has to run.
+    assert next_of(folder) == {"text": "run 1 saved case", "command": "/evals++ run"}
+    write_run(folder, RUN_1, "1", {"a": (P, P, [])})
+    assert next_of(folder) == {
+        "text": "refund: no saved case reached it",
+        "command": "/evals++ break agent",
+    }
+
+
+def test_the_scorecards_line_says_what_only_their_tests_cover(tmp_path):
+    folder = theirs(make_folder(tmp_path, SHOP_TOOLS, {"a": {}}, [(RUN_1, "1", {"a": (F, F, [])})]))
+    card = scorecard.read_card(folder, build_canvas(folder, WHEN, BUILD))
+    said = "Eval coverage: 2 of 4 steps (50%), 1 by your own tests only, 1 broken"
+    assert said in scorecard.draw(Look(), card)
+    assert "Eval coverage: 2 of 4 steps (50%), 1 broken\n" in scorecard.draw(
+        Look(fit=True, width=50), card
+    )
+
+
+def test_a_file_it_cannot_count_is_one_line_and_exit_2(tmp_path, monkeypatch, capsys):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    exported(folder, "notes\x1b[31m.json", {"answer": "PLANTED-answer"})
+    monkeypatch.chdir(folder)
+    assert run_cli(monkeypatch, "coverage", "--results", "notes\x1b[31m.json") == 2
+    said = capsys.readouterr()
+    assert said.out == "" and said.err.count("\n") == 1 and "\x1b" not in said.err
+    assert "is in no format --results reads" in said.err and "PLANTED" not in said.err
+    assert run_cli(monkeypatch, "coverage", "--json", "--results", "no.json") == 2
+    assert "no.json is not there" in json.loads(capsys.readouterr().out)["reason"]
+    wrong = {"key": "gen_ai.tool.name", "value": {"arrayValue": {"values": 7}}}
+    spans = [{"traceId": "t", "spanId": "s", "name": "chat", "attributes": [wrong]}]
+    exported(folder, "bad.json", {"resourceSpans": [{"scopeSpans": [{"spans": spans}]}]})
+    assert run_cli(monkeypatch, "coverage", "--results", "bad.json") == 2
+    said = capsys.readouterr()
+    assert said.out == "" and said.err.count("\n") == 1 and "is in no format" in said.err
+    assert run_cli(monkeypatch, "coverage", "--results", "--json") == 2
+    assert "--results needs an exported file after it" in capsys.readouterr().err
+
+
+def test_results_are_read_with_no_write_and_no_network(tmp_path, monkeypatch, capsys):
+    folder = own_shop(tmp_path)
+    monkeypatch.chdir(folder)
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a socket was opened")
+
+    monkeypatch.setattr(socket, "socket", refuse)
+    before = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    assert run_cli(monkeypatch, "coverage", "--results", "export.json") == 0
+    assert {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
