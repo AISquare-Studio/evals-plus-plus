@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import gitcall, hide, screens
+from evals_plus_plus import gitcall, hide, screens, whose
 from evals_plus_plus.engine import Refused, Stop, _halt, id_order, load_config, say
 from evals_plus_plus.look import Look
 
@@ -986,17 +986,19 @@ def settle(before: dict, folder: Path = Path(".")) -> dict:
 
 class Plan(NamedTuple):
     """The cases `run --changed` runs, the ones it leaves out ({case_key, run_id, verdict}, from
-    the run that last ran each), the answer it rests on, and why each case that runs does, when
-    no agent file changed."""
+    the run that last ran each), the answer it rests on, why each case that runs does, when no agent
+    file changed, and how many runs of these cases were another agent's, which count for nothing."""
 
     cases: list[tuple[str, bytes, dict, int]]
     left: list[dict]
     diff: Diff
     reasons: dict[str, list[str]]
+    others: int
 
     def facts(self) -> dict:
         """What the screens and `--json` say of it, as plain data."""
-        return {"diff": self.diff._asdict(), "left": self.left, "reasons": self.reasons}
+        said = {"diff": self.diff._asdict(), "left": self.left, "reasons": self.reasons}
+        return {**said, "others": self.others}
 
 
 class _Last(NamedTuple):
@@ -1009,12 +1011,18 @@ class _Last(NamedTuple):
     broke: bool
 
 
-def _last_results(folder: Path, keys: set[str]) -> dict[str, _Last]:
-    """Each case's newest result, from full and partial runs alike."""
+def _last_results(folder: Path, keys: set[str], agent: str) -> tuple[dict[str, _Last], int]:
+    """Each case's newest result with this agent, from full and partial runs alike, and how many
+    runs of any of the cases were another agent's."""
     from evals_plus_plus import scorecard
 
     last: dict[str, _Last] = {}
+    others = 0
     for run_id, _, data in scorecard.result_files(folder):
+        if whose.another(data, agent):
+            ran = {r.get("case_key") for r in data["results"] if isinstance(r, dict)}
+            others += any(isinstance(key, str) and key in keys for key in ran)
+            continue
         whole = scorecard._rows(data)
         once, ended = data.get("broke_in_one_run"), data.get("verdicts")
         for row in data["results"]:
@@ -1026,7 +1034,7 @@ def _last_results(folder: Path, keys: set[str]) -> dict[str, _Last]:
                 verdict = scorecard._verdict(list(whole[key].values()))
             broke = verdict == "FAIL" or (isinstance(once, list) and key in once)
             last[key] = _Last(run_id, data, row.get("case_sha256"), verdict, broke)
-    return last
+    return last, others
 
 
 def _proved(last: list[_Last], folder: Path) -> Diff:
@@ -1073,7 +1081,9 @@ def plan(cases: list[tuple[str, bytes, dict, int]], folder: Path = Path(".")) ->
     """Every case when an agent file changed since these cases last ran, or git cannot tell.
     Else only a case with no finished result, one edited since its last run, and one that broke
     in it."""
-    last = _last_results(folder, {key for key, _, _, _ in cases})
+    command = load_config(folder / CONFIG, program=False)["agent"]["command"]
+    keys = {key for key, _, _, _ in cases}
+    last, others = _last_results(folder, keys, whose.agent_id(command))
     reasons: dict[str, list[str]] = {"no_result": [], "edited": [], "broke": []}
     same, left, rests_on = [], [], []
     for key, raw, case, _ in cases:
@@ -1092,11 +1102,11 @@ def plan(cases: list[tuple[str, bytes, dict, int]], folder: Path = Path(".")) ->
                 left.append({"case_key": key, "run_id": was.run_id, "verdict": was.verdict})
     diff = _proved(rests_on or same, folder)
     if diff.changed is not False:
-        return Plan(cases, [], diff, {})
+        return Plan(cases, [], diff, {}, others)
     out = {item["case_key"] for item in left}
     run = [(key, raw, case) for key, raw, case, _ in cases if key not in out]
     # Numbered as they run, so a partial run's lines read 1/2 and 2/2, not 4/2 and 5/2.
-    return Plan([(*c, n) for n, c in enumerate(run, 1)], left, diff, reasons)
+    return Plan([(*c, n) for n, c in enumerate(run, 1)], left, diff, reasons, others)
 
 
 def command(base: str, as_json: bool = False, no_color: bool = False) -> int:

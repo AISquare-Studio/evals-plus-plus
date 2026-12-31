@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import coverage, gitcall, hide, save, screens
+from evals_plus_plus import coverage, gitcall, hide, save, screens, whose
 from evals_plus_plus.engine import (
     REPEATS,
     Refused,
@@ -104,9 +104,11 @@ class _Run:
         ran: set[str],
         broke: set[str],
         forms: dict[str, str],
+        other: bool = False,
     ):
         self.run_id, self.build, self.verdicts, self.called = run_id, build, verdicts, called
         self.counts, self.ran, self.broke, self.forms = counts, ran, broke, forms
+        self.other = other
 
     def calls(self, tool: str, keys: list[str]) -> int:
         """How many calls to `tool` the cases in `keys` reported in this run, both repeats."""
@@ -123,23 +125,30 @@ class _Run:
         return _Run(self.run_id, self.build, *held, ran, broke, rest(self.forms))
 
 
-def _read_run(path: Path, keys: set[str]) -> _Run | None:
+def _read_run(path: Path, keys: set[str], agent: str) -> _Run | None:
     """A result file's verdicts for the cases in `keys`, from its rows: PASS when both repeats
     passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has none. A case
     broke when it failed both, when the run says one run was enough (a leak or an act), or when
     the round stopped at it, since a tool may have acted for real there. None when the file is
     not a result file, or is a partial run's (`evals++ run --changed`): its counts would read as
-    the whole agent's."""
+    the whole agent's. A run of another agent than `agent`, `whose.agent_id`'s name for this one,
+    is marked `other` and holds only which of the cases it ran."""
     try:
         data = _strict(path.read_bytes())
     except (OSError, ValueError):
         return None
     rows = data.get("results") if isinstance(data, dict) else None
-    if not isinstance(rows, list) or data.get("partial") not in (None, False):
+    if not isinstance(rows, list):
         return None
     run_id = data.get("run_id")
     run_id = run_id if isinstance(run_id, str) and run_id else path.stem
     build = data.get("build") if isinstance(data.get("build"), str) else None
+    if whose.another(data, agent):
+        named = {row.get("case_key") for row in rows if isinstance(row, dict)}
+        ran = {key for key in named if isinstance(key, str) and key in keys}
+        return _Run(run_id, build, {}, {}, {}, ran, set(), {}, other=True)
+    if data.get("partial") not in (None, False):
+        return None
     passed: dict[str, dict[int, bool]] = {}
     called: dict[str, set[str]] = {}
     counts: dict[str, dict[str, int]] = {}
@@ -175,16 +184,20 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
     return _Run(run_id, build, verdicts, called, counts, ran, broke & ran, forms)
 
 
-def _read_runs(folder: Path, keys: set[str]) -> tuple[list[_Run], int]:
-    """Every result file read, newest first by run id, and how many there were."""
-    found = []
+def _read_runs(folder: Path, keys: set[str], agent: str) -> tuple[list[_Run], int]:
+    """Every full run of the agent, newest first by run id, and how many runs of the cases in
+    `keys` were another agent's."""
+    found, others = [], 0
     runs_dir = folder / ".evals-plus-plus" / "runs"
     for path in sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []:
-        run = _read_run(path, keys)
-        if run is not None:
-            found.append((id_order(run.run_id), path.name, run))
+        # Reading a pipe would wait.
+        run = _read_run(path, keys, agent) if path.is_file() else None
+        if run is None or run.other:
+            others += run is not None and bool(run.ran)
+            continue
+        found.append((id_order(run.run_id), path.name, run))
     found.sort(key=lambda t: (t[0], t[1]), reverse=True)
-    return [run for _, _, run in found], len(found)
+    return [run for _, _, run in found], others
 
 
 def _newest_forms(runs: list[_Run], loaded: list[tuple[str, bytes, dict, int]]) -> list[_Run]:
@@ -211,8 +224,10 @@ def _newest_forms(runs: list[_Run], loaded: list[tuple[str, bytes, dict, int]]) 
 def _agent_rows(folder: Path) -> list[dict]:
     """The agents the analysis saved, in its order; none when it saved no list or a broken one,
     since the list is optional."""
+    path = folder / ".evals-plus-plus" / "agents.json"
     try:
-        data = _strict((folder / ".evals-plus-plus" / "agents.json").read_bytes())
+        # Reading a pipe would wait.
+        data = _strict(path.read_bytes()) if path.is_file() else None
     except (OSError, ValueError):
         return []
     rows = data.get("rows") if isinstance(data, dict) else None
@@ -551,7 +566,7 @@ def build_canvas(
     loaded = load_cases(case_dir) if case_dir.is_dir() else []
     cases = {key: case for key, _, case, _ in loaded}
     keys = sorted(cases)
-    runs, runs_read = _read_runs(folder, set(keys))
+    runs, others = _read_runs(folder, set(keys), whose.agent_id(agent_cfg["command"]))
     rows = _agent_rows(folder)
     name, row_i = _wired(folder, agent_cfg["command"], rows)
 
@@ -601,7 +616,8 @@ def build_canvas(
         ),
         "agents": agents,
         "next": _next_items(agents, needs),
-        "runs_read": runs_read,
+        "runs_read": len(runs),
+        "runs_of_another_agent": others,
     }
 
 

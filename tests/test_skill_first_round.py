@@ -42,7 +42,8 @@ def test_a_pasted_complaint_is_read_in_the_place_the_first_round_left_for_it():
 
 
 # The analysis as it was before the bare command moved to the first round: it is `scan` now,
-# word for word but for the result files it skips, since `run --changed` writes partial ones.
+# word for word but for the result files it skips: `run --changed` writes partial ones, and a run of
+# another command counts for nothing.
 ANALYSIS_SHA256 = "c1e55df3676941dfbd5762805973d1ab63edc9752b93ef7769ba7b33c3277f0e"
 
 
@@ -52,6 +53,12 @@ SKIPS = (
         " for its drafts, and `evals++ run --changed` writes one marked "
         '`"partial": true`, which holds only the cases it ran.',
         " for its drafts.",
+    ),
+    (
+        " Skip a run of another command too: the file to read is the one that the `Results` line "
+        "of the `report` call in step 8 names, so make that call now, once. With no such line: "
+        '"not run yet".',
+        "",
     ),
 )
 

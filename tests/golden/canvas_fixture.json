@@ -340,5 +340,6 @@
       "command": null
     }
   ],
-  "runs_read": 3
+  "runs_read": 3,
+  "runs_of_another_agent": 0
 }

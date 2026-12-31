@@ -111,6 +111,8 @@ def latest_fix(folder: Path, run_id: object) -> dict | None:
         return None
     found = []
     for path in where.glob("*.json"):
+        if not path.is_file():  # reading a pipe would wait
+            continue
         try:
             data = _strict(path.read_bytes())
         except (OSError, ValueError):

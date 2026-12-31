@@ -37,6 +37,7 @@ SPEC = {
         "agents",
         "next",
         "runs_read",
+        "runs_of_another_agent",
     ],
     "pass_rate": ["run_id", "cases", "passed_both", "passed_at_least_once"],
     "agent": ["name", "wired", "steps", "latest_run", "previous_run", "change"],

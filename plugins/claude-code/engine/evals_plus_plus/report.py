@@ -717,10 +717,12 @@ def _agent_section(agent: dict, k: int, fit: _Fit, marks: dict) -> str:
 def _head(canvas: dict, plain: str = "") -> str:
     rate, percent = _rate(canvas), _percent(canvas)
     runs = _num(canvas.get("runs_read")) or 0
+    others = _num(canvas.get("runs_of_another_agent")) or 0
     meta = [
         _e(_when(canvas.get("generated_at"))),
         f"build {_code(canvas.get('build'))}",
-        _plural(runs, "run") + " read" if runs else "no runs read yet",
+        (_plural(runs, "run") + " read" if runs else "no runs read yet")
+        + (f", {_plural(others, 'run')} of another command left out" if others else ""),
         f"Evals++ {_e(canvas.get('version'))}",
     ]
     items = (

@@ -91,6 +91,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   unchanged. The results are written before the files are looked at again, so nothing that fails
   there loses them. `partial` is true for a run that left cases out, and the report, the canvas, the
   eval coverage and `--base` never read one as a full run.
+- **A run counts only for the agent it ran.** With `evals-plus-plus.json` pointed at another agent,
+  the old runs still counted: coverage could print `1 of 1 step covered (100%)` for an agent that
+  had never run. A result file and `evals++ run --json` now hold `agent_sha256`, a hash of the words
+  of the agent's command, and the scorecard, the eval coverage, the canvas, `run --changed`, `keep`
+  and `fix` leave out runs of another command and say how many. A changed option, such as `--model`,
+  makes another command; put the old one back and its runs count again. `--base` still compares by
+  case when the base ran another command, and says so, in `against_base.another_command` too.
+  `report --run` draws a file of another command without the step map, coverage and next steps. A
+  result file from 0.3.0 names no agent and still counts. `evals/canvas.json`, `report --json`,
+  `coverage --json` and `run --changed --json` add `runs_of_another_agent`.
 
 ### Fixed
 
@@ -116,6 +126,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   by its form (`HEAD`, `objects/`, `refs/`), and a commit can carry those files, with a `config`
   whose filters and programs git then runs. Evals++ now finds the repo by the name `.git` alone.
   0.3.0 did this too, when a command that asks git was run inside such a folder.
+- **A pipe in `.evals-plus-plus/` no longer hangs** `evals++ report`, `evals++ coverage` or
+  `evals++ fix`, in `runs/` or in place of `agents.json`. It is passed over.
 - **Runs are read in the order they were made.** A run id held local time and six random digits, so
   after a change of time zone, in the hour when clocks go back, or for two runs in one second, the
   report and `keep` could take an earlier run for the newest. An id now holds UTC, marked `Z`, as in

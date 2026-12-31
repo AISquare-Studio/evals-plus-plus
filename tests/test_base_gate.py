@@ -447,6 +447,7 @@ def test_a_flag_with_no_value_is_refused(tmp_path, monkeypatch, capsys, args, sa
 AGAINST = {
     "file": "base.json",
     "run_id": "20261212T070000-abc123",
+    "another_command": True,
     "total": 2,
     "new_failure": ["a"],
     "still_failing": [],
@@ -475,12 +476,14 @@ def test_the_block_in_colour_reads_the_same_as_without(width):
     assert all(cells(line) <= width for line in bare)
     words = " ".join(" ".join(bare).split())
     assert "Gate fails: 1 new failure, 1 leaked or made a forbidden call." in words
+    assert "The base ran another command than this run: the same cases are compared." in words
 
 
 def test_compare_puts_each_case_in_one_row_and_names_unsafe_ones_beside():
     base = {
         "file": "b.json",
         "run_id": None,
+        "another_command": False,
         "cases": {
             k: {"input": k, "survived": s}
             for k, s in [("p", True), ("f", False), ("x", True), ("y", False)]

@@ -598,9 +598,9 @@ def test_a_partial_run_older_than_the_last_full_one_changes_no_next_step(tmp_pat
     folder = make_folder(tmp_path, {"refund": READS}, {"a": {}, "b": {}}, ran)
     path = folder / ".evals-plus-plus" / "runs" / f"{RUN_1}.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), "partial": True}))
-    assert coverage.in_partial_runs(folder) == {"refund"}
+    assert coverage.in_partial_runs(folder, "this agent") == {"refund"}
     write_run(folder, "20270101T000000Z-aaaaaa", "2", {"a": (P, P, []), "b": (P, P, [])})
-    assert coverage.in_partial_runs(folder) == set()
+    assert coverage.in_partial_runs(folder, "this agent") == set()
 
 
 def test_the_fixtures_block_has_the_engines_keys(tmp_path):

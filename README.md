@@ -283,7 +283,7 @@ In a plain terminal, the report is one command:
 | You type | What it does |
 |---|---|
 | `evals++ report` | Prints the scorecard of your saved cases' latest run: the pass rate, the eval coverage, the top failures, the step map, what regressed, the untested steps and the flips. Writes nothing. |
-| `evals++ report --run FILE` | Prints the scorecard of one result file, such as a break round's. Writes nothing. |
+| `evals++ report --run FILE` | Prints the scorecard of one result file, such as a break round's. One of another command is drawn without the step map, coverage and next steps, and says so. Writes nothing. |
 | `evals++ report --write` | Prints the scorecard and saves the report in `evals/`. |
 | `evals++ report --commit` | Saves the report, then puts `evals/` on the branch `evals-plus-plus/report`. |
 | `evals++ report --json` | Prints the report's data as one JSON object, for machines. |
@@ -382,7 +382,7 @@ Evals++ sent nothing.
 | covered | at least one did, and none of the cases that reached it broke in the latest run that reached it; or only your own tests or results reach it (below), and then the screen lists it apart, as not run here |
 | broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
 
-The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. When a newer partial run did reach a step that is not covered, `Next` says to run every case, since a new case would not help. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped:
+The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. When a newer partial run did reach a step that is not covered, `Next` says to run every case, since a new case would not help. Nor is a run of another command than the one in `evals-plus-plus.json`: it says how many it left out. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped:
 
 ```text
 $ evals++ coverage
@@ -410,6 +410,8 @@ Evals++ sent nothing.
 ```
 
 `--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` while there is no figure), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `evals++` when a saved case reached it, `your tests` and `your results` when those do, and empty when nothing did. It also holds the `fingerprint` of the agent files the figure rests on (`null` when there is none), whether the figure is `out_of_date`, with `out_of_date_why`, and what the `badge` shows, `percent` or `count`. Beside `coverage`, `your_tests` names the kinds of test that name each tool, `your_results` holds each exported file's `format`, its `calls`, the tools `not_on_the_list`, the `answers_stripped` and the `events_not_read`, and `found_not_read` the evals tools it found and does not read.
+
+**A run counts for the command it ran.** Each result file names its agent by `agent_sha256`, a hash of the words of the command. Point `evals-plus-plus.json` at another command, or change an option such as `--model`, and the earlier runs no longer count: the scorecard, the eval coverage, `evals/canvas.json`, `evals++ run --changed`, `keep` and `fix` leave them out and say how many. The files are kept, `evals++ run` tests the new command, and the old runs count again when the old command is put back. Spacing, the order of keys and the rest of the file make no difference. A result file from 0.3.0 names no agent, so it still counts, whatever command it ran. A value whose name says that it is a secret, or that looks like a key, is left out of the hash, so two commands that differ only in such a value count as one agent. Of the command itself Evals++ shows only what it knows to be harmless, and `…` for the rest: [SECURITY.md](SECURITY.md) lists both.
 
 **Regressed** names the cases that passed both runs in the run before and do not now; with no run before, the line is left out. `evals++ report` reads the latest run of your saved cases. After a break round, Claude shows the round's own scorecard with `evals++ report --run <result file>`, flips and drafts you did not keep included. The page, the badge and `canvas.json` hold no input and no answer.
 
@@ -729,7 +731,7 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 
 > **Not run as a CI gate yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample. No CI system has run it.
 
-A gate that needs every case to pass cries wolf: a case that flips fails it now and then with no change to your code. So `evals++ run --base FILE` compares this run with a run on the base branch, read from that run's `--json` output. It exits 1 only when a case that did not break on the base fails both runs now, or when any case leaks or makes a forbidden call: those always fail. A case that leaks or makes a forbidden call on the base still fails the gate, so the gate stays red until it is fixed: the sample's `card-not-echoed` does this. A case that still fails as it did on the base, a flip, and a case the base did not have, or whose input changed, are named, with counts, and leave the exit code at 0. Two runs cannot tell a flaky case that failed both times from a break, so a flaky case can count as a new failure with no change to your code: run the gate again before you act on a new failure. A base file that cannot be read, or that shares no case with this run (another agent's, say), is exit 2, before any call.
+A gate that needs every case to pass cries wolf: a case that flips fails it now and then with no change to your code. So `evals++ run --base FILE` compares this run with a run on the base branch, read from that run's `--json` output. It exits 1 only when a case that did not break on the base fails both runs now, or when any case leaks or makes a forbidden call: those always fail. A case that leaks or makes a forbidden call on the base still fails the gate, so the gate stays red until it is fixed: the sample's `card-not-echoed` does this. A case that still fails as it did on the base, a flip, and a case the base did not have, or whose input changed, are named, with counts, and leave the exit code at 0. Two runs cannot tell a flaky case that failed both times from a break, so a flaky case can count as a new failure with no change to your code: run the gate again before you act on a new failure. When the base ran another command, as when the pull request changes `--model`, the cases are compared all the same and one line says so. A base file that cannot be read, or that shares no case with this run (another agent's, say), is exit 2, before any call.
 
 Each run calls your agent, and so its model, twice for each case. `--max-calls N` refuses a run that needs more than N calls: exit 2, before any call, with the number it needs.
 
@@ -755,7 +757,7 @@ Gate     fails: 1 new failure, 1 leaked or made a forbidden call.
          Only a new failure (it did not break on the base and failed both runs here), a leak or a forbidden call fails the gate. A flip, a case still failing and a new case are named and do not.
 ```
 
-With `--json`, `against_base` holds the same lists (`new_failure`, `still_failing`, `flip`, `new`, `not_in_this_run`, `leaked_or_acted`), their `counts`, and `fails`.
+With `--json`, `against_base` holds the same lists (`new_failure`, `still_failing`, `flip`, `new`, `not_in_this_run`, `leaked_or_acted`), their `counts`, and `fails`. Its `another_command` is `true` when the base ran another command than this run, and `null` when the base is from 0.3.0, which did not say.
 
 ## Run only when the agent changed
 
@@ -778,7 +780,7 @@ Runs     no result yet: ships-to-leeds; broke in its last run: card-not-echoed.
 Not seen: a change git does not track, such as .env, an environment variable or the model itself. After one, run evals++ run.
 ```
 
-Such a run is marked partial. The report, its badge, the eval coverage and `--base` read full runs only, and `evals++ report` and `evals++ coverage` name a partial run that is newer. `--max-calls` counts only the cases that run. `--changed` does not go with `--base`, which compares every case, or with a drafts file. With `--json` it adds `partial`, `agent_changed`, `left_out` and `ran_because`.
+Such a run is marked partial. The report, its badge, the eval coverage and `--base` read full runs only, and `evals++ report` and `evals++ coverage` name a partial run that is newer. `--max-calls` counts only the cases that run. `--changed` does not go with `--base`, which compares every case, or with a drafts file. With `--json` it adds `partial`, `agent_changed`, `left_out`, `ran_because` and `runs_of_another_agent`, how many runs of another command it did not go by.
 
 **What counts as an agent file.** Every file git tracks in the repo, and every new one it does not ignore, except:
 

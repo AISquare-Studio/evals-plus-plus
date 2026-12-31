@@ -398,7 +398,7 @@ READ_AS_MORE = {
 def kept_as(monkeypatch, case: dict) -> None:
     """The next keep finds `case` a confirmed failure, as a round of it would."""
     odd = theirs.Kept("break-odd-01", case, "FAIL", "x", None)
-    monkeypatch.setattr(theirs, "confirmed", lambda drafts, names: [odd])
+    monkeypatch.setattr(theirs, "confirmed", lambda drafts, names, agent: [odd])
 
 
 @pytest.mark.parametrize("text", READ_AS_MORE)

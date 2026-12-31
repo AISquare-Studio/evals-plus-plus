@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import canvas, coverage, screens, theme
+from evals_plus_plus import canvas, coverage, screens, theme, whose
 from evals_plus_plus.engine import (
     LEAK_CHECKS,
     REPEATS,
@@ -84,15 +84,21 @@ def is_partial(data: dict) -> bool:
 
 
 def result_files(folder: Path) -> list[tuple[str, Path, dict]]:
-    """Every result file, newest first by run id, partial runs too."""
+    """Every result file, newest first by run id, partial runs and other agents' too."""
     runs_dir = folder / ".evals-plus-plus" / "runs"
     found = []
     for path in sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []:
-        data = _load(path)
+        # Reading a pipe would wait.
+        data = _load(path) if path.is_file() else None
         if data is not None:
             found.append((_run_id(data, path), path, data))
     found.sort(key=lambda t: _made(t[0], t[1]), reverse=True)
     return found
+
+
+def _of(agent: str, files: list[tuple[str, Path, dict]]) -> list[tuple[str, Path, dict]]:
+    """The runs of the agent `whose.agent_id` names so."""
+    return [f for f in files if not whose.another(f[2], agent)]
 
 
 def _saved(folder: Path) -> dict[str, tuple[set[str], dict, int]]:
@@ -115,9 +121,10 @@ def _latest(folder: Path, files: list, saved: dict) -> tuple[tuple | None, str |
     return full, ran[0][1].relative_to(folder).as_posix() if newer else None
 
 
-def newer_partial(folder: Path) -> str | None:
-    """The partial run that is newer than the last full run of the saved cases, if there is one."""
-    return _latest(folder, result_files(folder), _saved(folder))[1]
+def newer_partial(folder: Path, agent: str) -> str | None:
+    """The partial run of this agent that is newer than its last full run of the saved cases, if
+    there is one."""
+    return _latest(folder, _of(agent, result_files(folder)), _saved(folder))[1]
 
 
 def _entry(entries: list[dict], case: dict, failed: list[str]) -> dict | None:
@@ -237,11 +244,13 @@ def _infos(data: dict, rows: dict, saved: dict) -> dict[str, dict]:
 
 def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
     """The scorecard's data: the newest run of the saved cases, cut to them, or `run_file`
-    whole. Raises Stop on a `run_file` that is not a result file."""
+    whole. Of a `run_file` of another command nothing is read from the config, which is not its
+    own. Raises Stop on a `run_file` that is not a result file."""
     agent_cfg = load_agent(folder / "evals-plus-plus.json", program=False)
     tools = agent_cfg["tools"]
     saved = _saved(folder)
-    every = result_files(folder)
+    agent = whose.agent_id(agent_cfg["command"])
+    every = _of(agent, result_files(folder))
     files = [(rid, p, d) for rid, p, d in every if not is_partial(d)]
     wired = next(a for a in canvas_["agents"] if a["wired"])
     card = {
@@ -254,6 +263,8 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         "coverage": canvas_["coverage"],
         "run": None,
         "newer_partial": None,
+        "others": canvas_["runs_of_another_agent"],
+        "another": False,
     }
     if run_file is not None:
         path = Path(run_file)
@@ -262,6 +273,10 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
             raise Stop(
                 f"{run_file} is not a result file Evals++ wrote. Nothing was drawn.", NOT_A_RESULT
             )
+        if whose.another(data, agent):
+            card["another"], tools = True, {}
+            every = _of(data[whose.KEY], result_files(folder))
+            files = [(rid, p, d) for rid, p, d in every if not is_partial(d)]
         rows = _rows(data)
         keys = sorted(rows)
         rid = _run_id(data, path)
@@ -391,12 +406,12 @@ def _title(look: Look, c: dict, room: int) -> str:
     return _middle(look, key, room)
 
 
-def _failure(look: Look, i: int, c: dict) -> list[str]:
+def _failure(look: Look, i: int, c: dict, steps: bool = True) -> list[str]:
     """One failure: a title line, then a box with its input, what broke, what it said when there
     is room, and its failure mode's fix hint."""
     bw = look.width - 4
     room = bw - 4 - LABEL
-    step = f"step: {c['step']}"
+    step = f"step: {c['step']}" if steps else ""
     lead = f"  {i}  "
     title = _title(look, c, bw + 2 - len(lead) - 2 - cells(step))
     gap = " " * (bw + 2 - len(lead) - cells(title) - cells(step))
@@ -420,7 +435,7 @@ def _failure(look: Look, i: int, c: dict) -> list[str]:
     return out
 
 
-def _failures(look: Look, cases: list[dict]) -> list[str]:
+def _failures(look: Look, cases: list[dict], steps: bool = True) -> list[str]:
     broke = [c for c in cases if (c["verdict"] == "FAIL" and not c["error"]) or c["once"]]
     if not broke:
         return [look.paint("strong", "Nothing broke: no case failed both runs.")]
@@ -431,7 +446,7 @@ def _failures(look: Look, cases: list[dict]) -> list[str]:
         head += f", of {len(broke)}"
     out = [look.paint("strong", head)]
     for i, c in enumerate(top, 1):
-        out += _failure(look, i, c)
+        out += _failure(look, i, c, steps)
     if len(broke) > TOP:
         rest = ", ".join(c["key"] for c in broke[TOP:])
         out += look.prose("  ", f"And {len(broke) - TOP} more: {rest}.", 2)
@@ -507,7 +522,7 @@ def _notes(look: Look, card: dict) -> list[str]:
             text = f"none since run {went['run_id']}"
         out += _labelled(look, "regressed", text)
     called = {name for c in run["cases"] for name in c["calls"]}
-    untested = [t for t in card["tools"] if t not in called]
+    untested = [t for t in card["tools"] if t not in called and not card["another"]]
     if untested:
         text = f"{', '.join(untested)}: called 0 times in {run['calls']} runs"
         out += _labelled(look, "untested", text)
@@ -522,6 +537,12 @@ def _notes(look: Look, card: dict) -> list[str]:
     return out
 
 
+ANOTHER = (
+    "This run is of another command than the one in evals-plus-plus.json. So its step map, "
+    "coverage and next steps are not drawn: they would be read from that file."
+)
+
+
 @shown
 def draw(look: Look, card: dict) -> str:
     """The scorecard as text: piped, for Claude's reply, 80 columns less its gutter; in a
@@ -530,7 +551,9 @@ def draw(look: Look, card: dict) -> str:
     width = min(look.width, MAX_WIDTH) if look.fit else PIPED_WIDTH - GUTTER
     look = Look(look.colour, look.glyphs is theme.ASCII, True, width)
     run = card["run"]
-    head = [look.paint("strong", "Evals++") + " " + card["version"], "scorecard", card["agent"]]
+    another = card["another"]
+    named = "another command" if another else card["agent"]
+    head = [look.paint("strong", "Evals++") + " " + card["version"], "scorecard", named]
     if run:
         noun = "inputs" if run["drafts"] else "cases"
         head.append(f"{len(run['cases'])} {noun}, each run twice")
@@ -541,6 +564,12 @@ def draw(look: Look, card: dict) -> str:
     where = [f"run {run['run_id']}"] if run else []
     where.append(f"build {build}" if build else "no git commit")
     out += [look.paint("dim", line) for line in screens._pack(look, where)]
+    others = card["others"] if not another else 0
+    if another:
+        out += look.prose("", ANOTHER, 0)
+    elif others and run is None:
+        # First, so a changed command does not read as results that are gone.
+        out += screens.others_note(look, others, True)
     out.append("")
     figure = [coverage.line(look, card["coverage"]), *coverage.age_lines(look, card["coverage"])]
     if run is None or not run["cases"]:
@@ -549,17 +578,20 @@ def draw(look: Look, card: dict) -> str:
         out += figure
     else:
         out += _rate(look, _counts(run["cases"]))
-        out += figure
-        out += ["", *_failures(look, run["cases"])]
-    out += ["", look.paint("strong", "Where it broke")]
-    out.append("  " + look.paint("dim", f"{look.g('bad')} n: cases that broke at that step"))
-    out += canvas.diagram(look, _boxes(look, card), width)
+        out += [] if another else figure
+        out += ["", *_failures(look, run["cases"], steps=not another)]
+    if not another:
+        out += ["", look.paint("strong", "Where it broke")]
+        out.append("  " + look.paint("dim", f"{look.g('bad')} n: cases that broke at that step"))
+        out += canvas.diagram(look, _boxes(look, card), width)
     if run and run["cases"]:
         notes = _notes(look, card)
         out += ["", *notes] if notes else []
-    out += ["", *canvas.next_lines(look, card["next"]), ""]
+    out += ["", *([] if another else [*canvas.next_lines(look, card["next"]), ""])]
     if card["newer_partial"]:
         out += screens.partial_note(look, card["newer_partial"])
+    if others and run is not None:
+        out += screens.others_note(look, others)
     if run:
         file = screens.path_tail(look, run["file"], width - 9)
         res = look.paint("dim", "Results  ") + file

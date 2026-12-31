@@ -57,8 +57,9 @@ no model.
   `--json` output. It exits 1 only when a case that did not break on the base fails both runs now,
   or when any case leaks or makes a forbidden call. A case that still fails as it did on the base,
   a flip, and a case the base did not have, or whose input changed, are named, with counts, and
-  leave the exit code at 0. A base file that cannot be read, or that shares no case with this run,
-  is exit 2, before any call. `--max-calls N` refuses a run that needs more than N calls: exit 2,
+  leave the exit code at 0. A base that ran another command is compared all the same, and one line
+  says so. A base file that cannot be read, or that shares no case with this run, is exit 2, before
+  any call. `--max-calls N` refuses a run that needs more than N calls: exit 2,
   before any call, with the number it needs. Not run as a CI gate yet: see
   [Use it as a gate](https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate).
 - `evals++ run --changed` leaves out the cases that did not break in their last run when git shows no
@@ -69,6 +70,9 @@ no model.
 - `evals++ changed --base REF` lists the agent files that differ from a commit and exits 0; `--json`
   gives `changed` as `true`, `false` or, when it cannot tell, `null`. See
   [Run only when the agent changed](https://github.com/AISquare-Studio/evals-plus-plus#run-only-when-the-agent-changed).
+- A run counts only for the command it ran. Point `evals-plus-plus.json` at another one and the
+  earlier runs are left out, with a line that says how many; put it back and they count again. A
+  result file from 0.3.0 names no command and still counts.
 - `evals++ catalogue` lists the 37 failure modes of the failure library; `--json` prints them whole.
 - It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode
   labelled `leaks`, such as the card entry), or acted in one run (a call to a tool that changes

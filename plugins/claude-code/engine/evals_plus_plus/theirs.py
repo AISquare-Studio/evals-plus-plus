@@ -19,7 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from evals_plus_plus import jscheck, screens, starter, suites, yamlish
+from evals_plus_plus import jscheck, screens, starter, suites, whose, yamlish
 from evals_plus_plus.engine import (
     MAX_DEPTH,
     REFUSALS,
@@ -54,11 +54,12 @@ class Kept:
         return f"Evals++: {HOW[self.how]}.{fix}"
 
 
-def _result_for(drafts: Path, cases: list) -> dict:
-    """The newest result file of a run of exactly these drafts, as they are now."""
+def _result_for(drafts: Path, cases: list, agent: str) -> dict:
+    """The newest result file of a run of exactly these drafts, as they are now, by the agent
+    `whose.agent_id` names so."""
     shas = {key: hashlib.sha256(raw).hexdigest() for key, raw, _c, _n in cases}
     runs = Path(".evals-plus-plus/runs")
-    files = runs.glob("*.json") if runs.is_dir() else []
+    files, others = runs.glob("*.json") if runs.is_dir() else [], 0
     for path in sorted(files, key=lambda p: id_order(p.name), reverse=True):
         if not path.is_file():
             continue
@@ -70,20 +71,23 @@ def _result_for(drafts: Path, cases: list) -> dict:
             continue
         rows = data.get("results") or []
         if all(r.get("case_sha256") == shas.get(r.get("case_key")) for r in rows) and rows:
-            return data
+            if not whose.another(data, agent):
+                return data
+            others += 1
+    left = f"{screens._many(others, 'run')} of it left out, of another command. " if others else ""
     raise Stop(
         f"No result file in .evals-plus-plus/runs/ is a run of {drafts.as_posix()} as it is now. "
-        "Nothing was written.",
+        f"{left}Nothing was written.",
         f"Run the round first: evals++ run --cases {drafts.as_posix()}. " + HINT,
     )
 
 
-def confirmed(drafts: Path, names: list[str]) -> list[Kept]:
+def confirmed(drafts: Path, names: list[str], agent: str) -> list[Kept]:
     """Each named case, if its run confirmed it: failed both runs, or leaked or acted in one.
     Anything else is refused, so only confirmed failures are ever written."""
     cases = load_cases(drafts)
     by_key = {key: case for key, _raw, case, _n in cases}
-    result = _result_for(drafts, cases)
+    result = _result_for(drafts, cases, agent)
     entries = load_catalogue()
     kept = []
     for name in names:
@@ -906,7 +910,7 @@ def _keep(drafts: Path, names: list[str], to: str | None, write: bool, start: st
     agent = load_agent(cfg)
     if not (drafts.is_file() or drafts.is_dir()):  # a drafts file, or the folder of saved cases
         raise Stop(f"No drafts file at {clean(drafts.as_posix())}. Nothing was written.", HINT)
-    kept = confirmed(drafts, list(dict.fromkeys(names)))
+    kept = confirmed(drafts, list(dict.fromkeys(names)), whose.agent_id(agent["command"]))
     suite, setup = _suite(to, start, agent)
     rel = suites.ours(suite)
     path = Path(rel)

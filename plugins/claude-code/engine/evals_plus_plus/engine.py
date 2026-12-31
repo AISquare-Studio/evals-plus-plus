@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import gitcall, hide, screens
+from evals_plus_plus import gitcall, hide, screens, whose
 from evals_plus_plus.caseline import CaseLines, Live, live_on
 from evals_plus_plus.look import Look, cells, clean
 
@@ -1169,13 +1169,15 @@ def keep(
     inputs: dict | None = None,
     agent_files: dict | None = None,
     left_out: list[str] | None = None,
+    agent: str | None = None,
 ) -> None:
     """Write the run's result file; a stopped round keeps what it did up to its stop. `inputs`
     keeps each case's number, input and catalogue entry, so the scorecard can show a round's
     inputs after its drafts file is gone. `agent_files` is what `changed.state` found before the
     first call: whether the agent it ran is the one its commit holds. It is settled here, once the
     results are written, so nothing that fails while it looks can lose them. `left_out` names the
-    cases `--changed` did not run: a partial run, which no reader may take for a full one."""
+    cases `--changed` did not run: a partial run, which no reader may take for a full one. `agent`
+    is `whose.agent_id`'s name for the agent it ran: no reader counts the run for another."""
     from evals_plus_plus import changed
 
     data = {
@@ -1183,6 +1185,7 @@ def keep(
         "version": VERSION,
         "run_id": run_id,
         "build": build,
+        whose.KEY: agent,
         "agent_files": agent_files and changed.unsettled(agent_files),
         "partial": bool(left_out),
         "repeats": REPEATS,
@@ -1242,7 +1245,8 @@ def _run(
     # Both read this module's helpers, so they load after it.
     from evals_plus_plus import changed, gate
 
-    gated = None if base is None else gate.read_base(base, cases)
+    ran = whose.agent_id(agent["command"])
+    gated = None if base is None else gate.read_base(base, cases, ran)
     plan = None
     if only_changed:
         if drafts:
@@ -1374,6 +1378,7 @@ def _run(
                         unsafe.message,
                         agent_files=agent_files,
                         left_out=left_out,
+                        agent=ran,
                     )
                     raise
             a, b = runs[0]["passed"], runs[1]["passed"]
@@ -1462,6 +1467,7 @@ def _run(
         inputs=inputs,
         agent_files=agent_files,
         left_out=left_out,
+        agent=ran,
     )
     broke = bool(n["FAIL"] or broke_in_one_run)
     against = None
@@ -1484,6 +1490,7 @@ def _run(
                     "cases": summary_cases,
                     **({} if against is None else {"against_base": against}),
                     **({} if plan is None else _planned(plan)),
+                    whose.KEY: ran,
                     "sent": [],
                 },
                 indent=2,
@@ -1511,12 +1518,14 @@ def _run(
 
 def _planned(plan) -> dict:
     """What `run --changed --json` adds: whether the run is partial, what changed in the agent,
-    the cases left out with the run each rests on, and why each of the others ran."""
+    the cases left out with the run each rests on, why each of the others ran, and how many runs of
+    another agent were not counted."""
     return {
         "partial": bool(plan.left),
         "agent_changed": plan.diff._asdict(),
         "left_out": plan.left,
         "ran_because": plan.reasons,
+        "runs_of_another_agent": plan.others,
     }
 
 
