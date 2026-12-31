@@ -510,13 +510,46 @@ The breaks you keep then go in two places, both shown to you as one diff before 
 | LangSmith, pytest plugin | `test_evals_plus_plus_langsmith.py` | the same | `agentevals` if you use it, else an assert |
 | promptfoo | `evals-plus-plus.tests.yaml` | not possible: promptfoo has no such mark | `trajectory:tool-used`, with tracing on |
 
-Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. A pass in your suite does not prove a fix: `/evals++ fix` is what checks one, run by run. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
+Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. So does a report of its tool calls that cannot be read, such as a log line printed before the JSON, when your agent lists tools or the test checks one: a call it must not make could be hidden there. In a new promptfoo setup that is an error too, not a pass. A pass in your suite does not prove a fix: `/evals++ fix` is what checks one, run by run. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
 
-Only a case that failed both runs, or leaked or acted in one, is written, and none of your own files is changed. A later round's break that holds another input under a name already kept takes the next number. With none of the four found, kept breaks go in `evals/cases/` only, as before.
+Only a case that failed both runs, or leaked or acted in one, is written, and none of your own files is changed. A later round's break that holds another input under a name already kept takes the next number. With none of the four found, kept breaks go in `evals/cases/` only, unless you start a suite, as below.
 
-The pytest file is tested by running it on the sample agent, as it fails, as it passes now and then, and with the agent broken. The promptfoo, DeepEval and LangSmith files are checked against each tool's documented shape only: none of the three is installed or run here.
+### Start a new suite
 
-Known limit: a `regex` check kept into the promptfoo file uses Python's inline flags, such as `(?is)`, which promptfoo cannot read, so that test reports `Invalid regex pattern` on every run. Every regex check in the failure library has them.
+A repo with no evals can start in the framework you want. Run your saved cases, then name the failures to keep and one of `pytest`, `promptfoo`, `deepeval` or `langsmith`:
+
+```sh
+evals++ run
+evals++ keep evals/cases card-not-echoed --new pytest
+```
+
+It prints the diff that makes the smallest setup for that framework, with the kept failures in it, and writes nothing. Add `--write` to write it. In place of `evals/cases` it takes a round's drafts file, while that is there: a break round removes its own at its end. As with plain `keep`, a case is written only if the newest run of those cases, as they are now, confirmed it.
+
+| `--new` | What it writes, besides `evals/cases/` | The install command it prints |
+|---|---|---|
+| `pytest` | `tests/test_evals_plus_plus.py` | `pip install pytest` |
+| `deepeval` | `tests/test_evals_plus_plus_deepeval.py` | `pip install deepeval` |
+| `langsmith` | `tests/test_evals_plus_plus_langsmith.py` | `pip install "langsmith[pytest]"` |
+| `promptfoo` | `promptfooconfig.yaml`, `evals-plus-plus.provider.mjs`, which calls your agent as `evals-plus-plus.json` says, and `evals-plus-plus.tests.yaml` | `npm install -g promptfoo` |
+
+It installs nothing, and never edits a dependency file, a CI file or any file that is there: one in its place stops it, with nothing written. If the repo already has that framework's tests, it says so and points to plain `keep`, which writes beside them. A later `keep` adds to the new suite. The setup asks for no key and names no hosted dataset. In the new promptfoo setup a tool call is checked on what your agent reports, so it needs no tracing.
+
+DeepEval and promptfoo send usage data of their own when you run them, unless you set `DEEPEVAL_TELEMETRY_OPT_OUT=YES` or `PROMPTFOO_DISABLE_TELEMETRY=1`. The LangSmith command Evals++ prints turns its tracking off.
+
+**What was run.** The tests here run the pytest file on the sample agent, as it fails, as it passes now and then, and with the agent broken. They install none of the other three, and check those files' shape only. By hand, with no key set, the new setups for DeepEval 4.3.7, LangSmith 0.18.4 and promptfoo 0.128.0 ran on the sample on a Mac. So did 1,584 made-up cases of 10 of the 11 check types, with values and inputs chosen to be misread: pytest, DeepEval and LangSmith gave the engine's own verdict on all of them, and promptfoo on the 1,579 that `keep` writes for it; it refuses the other 5. `max_ms` was run in promptfoo on two cases, neither near its limit. Beside a promptfoo config of your own, the checks on the answer were run the same way; the tool checks, which need tracing, were not. LangSmith ran with its tracking off, so nothing was seen in LangSmith itself.
+
+**Known limits with promptfoo.** promptfoo opens a text that starts with `file://`, loads one that starts with `package:` as code, and fills in `{{ }}`, `{% %}` and `{# #}`. It also reads a regex by JavaScript's rules, not Python's. `keep` writes a check so that promptfoo reads it as the engine does. For these it cannot, so it says which case and why, and writes nothing:
+
+- A `regex` check with syntax JavaScript has no match for, such as a backreference, a condition, `\B`, a comment, the `x` or `a` flag, a possessive or atomic part, or a repeated lookaround; or one with groups nested hundreds deep.
+- A tool check that asks for a number of 2^53 or more.
+- In a new setup, an input that holds promptfoo's own raw tag, such as `{% endraw %}`.
+- Beside a config of your own, an input that starts with `file://` or `package:` or holds a template tag; a tool check with such a text, or with an object inside an argument; and a tool's name that is empty or has `*` or `?` in it.
+
+These are kept, and the verdict can differ. Beside a config of your own, promptfoo matches a tool's name whatever its capitals, so `Refund` also counts as `refund`. promptfoo times `max_ms` itself, so a case close to its limit can go either way. And `json_keys` can pass there on JSON that Python will not read: nested many thousands deep, or with a number of more than 4,300 digits. There may be others we have not met.
+
+The new setup hands promptfoo an `output` that is not text as JSON, where the engine reads it as Python prints it. Beside a config of your own, a tool check reads your traces, so a call that is not traced counts as not made.
+
+**Files kept with 0.3.0 stay as they are**, in every format, also when you keep more cases in them. In the pytest, DeepEval and LangSmith files, a `tool_not_called` check can still pass there when the agent's tool calls could not be read. To get the checks above, delete the file and keep those cases again.
 
 ## Audit a skill
 
@@ -615,6 +648,7 @@ Words near a sign never take it away. In Markdown and plain text, which a person
 | `.evals-plus-plus/drafts/round-<n>.json` | during a break round or a complaint round, after Go. Removed at the end of the round. A complaint round's holds the text you pasted |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
 | `test_evals_plus_plus.py`, `test_evals_plus_plus_deepeval.py` or `test_evals_plus_plus_langsmith.py` beside your first pytest, DeepEval or LangSmith test file, or `evals-plus-plus.tests.yaml` beside your promptfoo config | when a break round found those tests and you keep a break, or on `evals++ keep --write`. From then on each run of your suite calls your agent once for each kept case, outside any round: a tool with a mock gets its mock, and a tool with none runs for real. promptfoo runs its file only once you add it to your config |
+| one of those files in a new suite: a Python one in `tests/`, or `evals-plus-plus.tests.yaml` with `promptfooconfig.yaml` and `evals-plus-plus.provider.mjs` | on `evals++ keep --new <framework> --write`, never over a file that is there. Running the suite calls your agent in the same way |
 | `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent and you say yes |
 | `evals-plus-plus.json` | in the first round, on its `Go`, written by the engine, never over one that is there. The first round writes no wrapper |
 | `.evals-plus-plus/runs/<run id>.json` | one after each run |
