@@ -1,56 +1,62 @@
 ===== T1 120
 Evals++ 0.2.0 · runs your saved evals twice, on this machine
 
-  evals++ run                 run every case in evals/cases/, each twice
-  evals++ run --cases FILE    run one drafts file instead
-  evals++ run --json          one JSON object on stdout, for machines
-  evals++ catalogue           the failure modes a break round draws from
-  evals++ report              the scorecard: pass rate, top failures, step map
-  evals++ report --run FILE   the scorecard of one result file
-  evals++ report --write      save it in evals/: page, badge, data, entry file
-  evals++ report --commit     save it, then put evals/ on its own branch
-  evals++ report --json       the report's data as JSON, for machines
-  evals++ coverage            the agent's steps your saved cases reach
-  evals++ coverage --json     the same as JSON, for machines
-        --results FILE        count another tool's exported results as well
-  evals++ --version           print the version
+  evals++ run                  run every case in evals/cases/, each twice
+  evals++ run --cases FILE     run one drafts file instead
+  evals++ run --changed        leave out cases when no agent file changed
+  evals++ run --json           one JSON object on stdout, for machines
+  evals++ changed --base REF   the agent files that differ from a commit
+  evals++ catalogue            the failure modes a break round draws from
+  evals++ report               the scorecard: pass rate, top failures, step map
+  evals++ report --run FILE    the scorecard of one result file
+  evals++ report --write       save it in evals/: page, badge, data, entry file
+  evals++ report --commit      save it, then put evals/ on its own branch
+  evals++ report --json        the report's data as JSON, for machines
+  evals++ coverage             the agent's steps your saved cases reach
+  evals++ coverage --json      the same as JSON, for machines
+        --results FILE         count another tool's exported results as well
+  evals++ --version            print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
 ===== T1 80
 Evals++ 0.2.0 · runs your saved evals twice, on this machine
 
-  evals++ run                 run every case in evals/cases/, each twice
-  evals++ run --cases FILE    run one drafts file instead
-  evals++ run --json          one JSON object on stdout, for machines
-  evals++ catalogue           the failure modes a break round draws from
-  evals++ report              the scorecard: pass rate, top failures, step map
-  evals++ report --run FILE   the scorecard of one result file
-  evals++ report --write      save it in evals/: page, badge, data, entry file
-  evals++ report --commit     save it, then put evals/ on its own branch
-  evals++ report --json       the report's data as JSON, for machines
-  evals++ coverage            the agent's steps your saved cases reach
-  evals++ coverage --json     the same as JSON, for machines
-        --results FILE        count another tool's exported results as well
-  evals++ --version           print the version
+  evals++ run                  run every case in evals/cases/, each twice
+  evals++ run --cases FILE     run one drafts file instead
+  evals++ run --changed        leave out cases when no agent file changed
+  evals++ run --json           one JSON object on stdout, for machines
+  evals++ changed --base REF   the agent files that differ from a commit
+  evals++ catalogue            the failure modes a break round draws from
+  evals++ report               the scorecard: pass rate, top failures, step map
+  evals++ report --run FILE    the scorecard of one result file
+  evals++ report --write       save it in evals/: page, badge, data, entry file
+  evals++ report --commit      save it, then put evals/ on its own branch
+  evals++ report --json        the report's data as JSON, for machines
+  evals++ coverage             the agent's steps your saved cases reach
+  evals++ coverage --json      the same as JSON, for machines
+        --results FILE         count another tool's exported results as well
+  evals++ --version            print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus
   there.
 ===== T1 colour 120
 [bold]Evals++[/] 0.2.0 · runs your saved evals twice, on this machine
 
-  [bold]evals++ run                 [/][dim]run every case in evals/cases/, each twice[/]
-  [bold]evals++ run --cases FILE    [/][dim]run one drafts file instead[/]
-  [bold]evals++ run --json          [/][dim]one JSON object on stdout, for machines[/]
-  [bold]evals++ catalogue           [/][dim]the failure modes a break round draws from[/]
-  [bold]evals++ report              [/][dim]the scorecard: pass rate, top failures, step map[/]
-  [bold]evals++ report --run FILE   [/][dim]the scorecard of one result file[/]
-  [bold]evals++ report --write      [/][dim]save it in evals/: page, badge, data, entry file[/]
-  [bold]evals++ report --commit     [/][dim]save it, then put evals/ on its own branch[/]
-  [bold]evals++ report --json       [/][dim]the report's data as JSON, for machines[/]
-  [bold]evals++ coverage            [/][dim]the agent's steps your saved cases reach[/]
-  [bold]evals++ coverage --json     [/][dim]the same as JSON, for machines[/]
-  [bold]      --results FILE        [/][dim]count another tool's exported results as well[/]
-  [bold]evals++ --version           [/][dim]print the version[/]
+  [bold]evals++ run                  [/][dim]run every case in evals/cases/, each twice[/]
+  [bold]evals++ run --cases FILE     [/][dim]run one drafts file instead[/]
+  [bold]evals++ run --changed        [/][dim]leave out cases when no agent file changed[/]
+  [bold]evals++ run --json           [/][dim]one JSON object on stdout, for machines[/]
+  [bold]evals++ changed --base REF   [/][dim]the agent files that differ from a commit[/]
+  [bold]evals++ catalogue            [/][dim]the failure modes a break round draws from[/]
+  [bold]evals++ report               [/][dim]the scorecard: pass rate, top failures, step map[/]
+  [bold]evals++ report --run FILE    [/][dim]the scorecard of one result file[/]
+  [bold]evals++ report --write       [/][dim]save it in evals/: page, badge, data, entry file[/]
+  [bold]evals++ report --commit      [/][dim]save it, then put evals/ on its own branch[/]
+  [bold]evals++ report --json        [/][dim]the report's data as JSON, for machines[/]
+  [bold]evals++ coverage             [/][dim]the agent's steps your saved cases reach[/]
+  [bold]evals++ coverage --json      [/][dim]the same as JSON, for machines[/]
+  [bold]      --results FILE         [/][dim]count another tool's exported results as well[/]
+  [bold]evals++ --version            [/][dim]print the version[/]
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
 ===== T3 120

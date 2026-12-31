@@ -6,6 +6,7 @@ Nothing is sent off the machine.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
@@ -465,6 +466,28 @@ def call_agent(
     return out, report, ms, "", [out] if parsed else readings(out)
 
 
+def new_id() -> str:
+    """A run's or a fix's id, which sorts as they were made, since every reader takes the newest
+    by its id: the second in UTC, so no time zone or clock change reorders them, then four hex
+    digits of how far into it (a 65,536th), then two at random."""
+    second, rest = divmod(time.time_ns(), 10**9)
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(second))
+    return f"{stamp}-{rest * 65536 // 10**9:04x}{secrets.token_hex(1)}"
+
+
+def id_order(name: str) -> str:
+    """What an id, or a file named by one, sorts by. Up to 0.3.0 an id held local time and no Z:
+    it is read as this machine's local time, so it sorts among the ids made since."""
+    stamp = re.match(r"\d{8}T\d{6}(?=-)", name)
+    if stamp is None:
+        return name
+    try:
+        second = time.mktime(time.strptime(stamp[0], "%Y%m%dT%H%M%S"))
+        return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(second)) + name[stamp.end() :]
+    except (ValueError, OverflowError, OSError):
+        return name
+
+
 def git_build() -> str | None:
     """The user's repo commit, so two result files can be compared build to build."""
     try:
@@ -680,7 +703,7 @@ def _twice(name: str, key: str) -> str:
 
 
 # The keys evals-plus-plus.json may hold, at each level.
-CONFIG_KEYS = ("agent",)
+CONFIG_KEYS = ("agent", "watch")
 AGENT_KEYS = ("command", "timeout_s", "tools")
 TOOL_KEYS = ("changes", "mock", "real")
 
@@ -697,7 +720,12 @@ def _unknown(found: dict, known: tuple, where: str, hint: str) -> None:
 
 
 def load_agent(cfg_path: Path, program: bool = True) -> dict:
-    """The agent to call, checked before the first call: a bad one is exit 2, never a crash.
+    """The agent to call: "agent" in the config, once `load_config` has checked it all."""
+    return load_config(cfg_path, program)["agent"]
+
+
+def load_config(cfg_path: Path, program: bool = True) -> dict:
+    """The config, checked before the first call: a bad one is exit 2, never a crash.
     `program` False skips the check that its program is on this machine: the report calls no
     agent."""
     name, fix = (
@@ -716,7 +744,7 @@ def load_agent(cfg_path: Path, program: bool = True) -> dict:
         ) from None
     if not isinstance(cfg, dict):
         raise Stop(f"{name} must be a JSON object. Nothing ran.", fix + " Exit 2.")
-    _unknown(cfg, CONFIG_KEYS, name, 'the file holds "agent" only.')
+    _unknown(cfg, CONFIG_KEYS, name, 'the file holds "agent" and "watch" only.')
     agent = cfg.get("agent")
     cmd = agent.get("command") if isinstance(agent, dict) else None
     example = 'It needs {"agent": {"command": ["python3", "agent.py"]}}. Exit 2.'
@@ -743,7 +771,27 @@ def load_agent(cfg_path: Path, program: bool = True) -> dict:
             f"Install it, or fix the command in {name}. Exit 2.",
         )
     check_tools(agent.get("tools"), name)
-    return agent
+    if "watch" in cfg:
+        check_watch(cfg["watch"], name)
+    return cfg
+
+
+def check_watch(patterns: object, name: str) -> None:
+    """The "watch" list narrows the agent's files to the ones its patterns match. An empty list,
+    or a line that is no path, would read as an agent that never changes."""
+    ok = isinstance(patterns, list) and patterns
+    if not ok or not all(isinstance(p, str) and p.strip("/. ") for p in patterns):
+        raise Stop(
+            f'{name}: "watch" must be a list of the agent\'s files, at least one. Nothing ran.',
+            'For example "watch": ["agent.py", "prompts/**"], or take it out to watch every '
+            "file git tracks. Exit 2.",
+        )
+    slashed = next((p for p in patterns if "\\" in p or p.startswith("!")), None)
+    if slashed is not None:
+        raise Stop(
+            f'{name}: the "watch" pattern {slashed} cannot be read. Nothing ran.',
+            "Write folders with /, and name what counts: a pattern cannot start with !. Exit 2.",
+        )
 
 
 def check_tools(tools: object, name: str) -> None:
@@ -1062,6 +1110,7 @@ def run(
     exit_zero: bool = False,
     base: str | None = None,
     max_calls: int | None = None,
+    only_changed: bool = False,
 ) -> int:
     """Run every case in case_dir (a folder, or one drafts file) twice; with as_json, print one
     JSON summary on stdout and nothing else. Exit 1 when some input broke (it failed both runs,
@@ -1070,10 +1119,12 @@ def run(
     whatever it found (the skill reads the counts, and Claude Code draws any other exit code as
     an error). With `base`, the --json output of a run on the base branch, exit 1 only on a
     case that did not break there and fails both runs here, or on any leak or forbidden call;
-    with `max_calls`, a run that needs more calls is refused before any call."""
+    with `max_calls`, a run that needs more calls is refused before any call. With
+    `only_changed`, when no agent file changed since the cases last ran, only the ones that are
+    new, edited or broke then run, and the result is marked partial."""
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
     try:
-        code = _run(case_dir, as_json, no_color, err_look, base, max_calls)
+        code = _run(case_dir, as_json, no_color, err_look, base, max_calls, only_changed)
         return 0 if exit_zero and code == 1 else code
     except Refused as refused:
         return _halt(err_look, as_json, 2, refused.message, refused.hint)
@@ -1116,15 +1167,24 @@ def keep(
     tools: dict,
     stopped: str | None = None,
     inputs: dict | None = None,
+    agent_files: dict | None = None,
+    left_out: list[str] | None = None,
 ) -> None:
     """Write the run's result file; a stopped round keeps what it did up to its stop. `inputs`
     keeps each case's number, input and catalogue entry, so the scorecard can show a round's
-    inputs after its drafts file is gone."""
+    inputs after its drafts file is gone. `agent_files` is what `changed.state` found before the
+    first call: whether the agent it ran is the one its commit holds. It is settled here, once the
+    results are written, so nothing that fails while it looks can lose them. `left_out` names the
+    cases `--changed` did not run: a partial run, which no reader may take for a full one."""
+    from evals_plus_plus import changed
+
     data = {
         "tool": "evals-plus-plus",
         "version": VERSION,
         "run_id": run_id,
         "build": build,
+        "agent_files": agent_files and changed.unsettled(agent_files),
+        "partial": bool(left_out),
         "repeats": REPEATS,
         "verdicts": verdicts,
         "broke_in_one_run": broke_in_one_run,
@@ -1132,11 +1192,23 @@ def keep(
         "results": rows,
         "sent": [],
     }
+    if left_out:
+        data["left_out"] = left_out
     if inputs is not None:
         data["inputs"] = inputs
     if stopped:
         data["stopped"] = stopped
     path.write_text(json.dumps(data, indent=2))
+    if agent_files is None or (settled := changed.settle(agent_files)) == data["agent_files"]:
+        return
+    whole = path.with_suffix(".tmp")
+    try:
+        whole.write_text(json.dumps(dict(data, agent_files=settled), indent=2))
+        os.replace(whole, path)
+    except OSError:
+        # The results are kept as they were first written, with a state that proves nothing.
+        with contextlib.suppress(OSError):
+            whole.unlink()
 
 
 def _run(
@@ -1146,6 +1218,7 @@ def _run(
     err_look: Look,
     base: str | None = None,
     max_calls: int | None = None,
+    only_changed: bool = False,
 ) -> int:
     cfg_path = Path("evals-plus-plus.json")
     missing = []
@@ -1166,18 +1239,32 @@ def _run(
     )
     check_checks(cases, fix_hint)
     check_tool_names(cases, agent["tools"], fix_hint)
-    # The gate reads this module's helpers, so it loads after it.
-    from evals_plus_plus import gate
+    # Both read this module's helpers, so they load after it.
+    from evals_plus_plus import changed, gate
 
     gated = None if base is None else gate.read_base(base, cases)
+    plan = None
+    if only_changed:
+        if drafts:
+            raise Stop(
+                "--changed goes with saved cases, and a drafts file is a round: all of it runs. "
+                "Nothing ran.",
+                "Leave out --changed, or name a folder of cases. Exit 2.",
+            )
+        plan = changed.plan(cases)
+        cases = plan.cases
     gate.cap(max_calls, len(cases), drafts)
+    out_look = Look.for_stream(sys.stdout, as_json, no_color)
+    if plan is not None and plan.left and not cases:
+        return _none_to_run(plan, as_json, out_look)
 
     cmd, timeout = agent["command"], float(agent.get("timeout_s", 30))
     mocks = mocks_of(agent)
     if mocks:
         confirm_mocks(cmd, timeout, mocks)
-    run_id = time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3)
+    run_id = new_id()
     build = git_build()
+    agent_files = changed.state()
     # Before the first call: a break round's drafts under it stay out of git if the run stops.
     out_dir = Path(".evals-plus-plus/runs")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1189,7 +1276,6 @@ def _run(
         "mocked": sorted(mocks),
         "real": {t: e.get("real", "reads only") for t, e in declared.items() if t not in mocks},
     }
-    out_look = Look.for_stream(sys.stdout, as_json, no_color)
     report = {
         "version": VERSION,
         "run_id": run_id,
@@ -1202,6 +1288,8 @@ def _run(
     }
     if not as_json:
         say(screens.header(out_look, report))
+        if plan is not None:
+            say(screens.plan(out_look, plan.facts(), len(cases)))
     live = None
     if live_on(os.environ, as_json):
         live = Live(sys.stderr, err_look, REPEATS * len(cases))
@@ -1210,6 +1298,7 @@ def _run(
     lines = None if as_json else CaseLines(out_look, cases, entries, sys.stdout)
 
     rows, verdicts, summary_cases, called, broke_in_one_run = [], {}, [], 0, []
+    left_out = [] if plan is None else [c["case_key"] for c in plan.left]
     unsafe = set()
     try:
         for key, raw, case, number in cases:
@@ -1283,6 +1372,8 @@ def _run(
                         rows + runs,
                         kept,
                         unsafe.message,
+                        agent_files=agent_files,
+                        left_out=left_out,
                     )
                     raise
             a, b = runs[0]["passed"], runs[1]["passed"]
@@ -1360,7 +1451,18 @@ def _run(
         key: {"n": number, "input": case["input"], "catalogue_entry": case.get("catalogue_entry")}
         for key, _, case, number in cases
     }
-    keep(result_file, run_id, build, verdicts, broke_in_one_run, rows, kept, inputs=inputs)
+    keep(
+        result_file,
+        run_id,
+        build,
+        verdicts,
+        broke_in_one_run,
+        rows,
+        kept,
+        inputs=inputs,
+        agent_files=agent_files,
+        left_out=left_out,
+    )
     broke = bool(n["FAIL"] or broke_in_one_run)
     against = None
     if gated is not None:
@@ -1381,6 +1483,7 @@ def _run(
                     "broke_in_one_run": len(broke_in_one_run),
                     "cases": summary_cases,
                     **({} if against is None else {"against_base": against}),
+                    **({} if plan is None else _planned(plan)),
                     "sent": [],
                 },
                 indent=2,
@@ -1400,8 +1503,33 @@ def _run(
         report["next"] = "evals++ run again after a fix"
     if against is not None:
         report["against"] = against
+    if left_out:
+        report["left_out"] = len(left_out)
     say(screens.result(out_look, report, with_header=False))
     return 1 if broke else 0
+
+
+def _planned(plan) -> dict:
+    """What `run --changed --json` adds: whether the run is partial, what changed in the agent,
+    the cases left out with the run each rests on, and why each of the others ran."""
+    return {
+        "partial": bool(plan.left),
+        "agent_changed": plan.diff._asdict(),
+        "left_out": plan.left,
+        "ran_because": plan.reasons,
+    }
+
+
+def _none_to_run(plan, as_json: bool, look: Look) -> int:
+    """`run --changed` with every case left out: no call, no result file, exit 0. A case that
+    broke in its last run is never left out, so nothing here is a hidden break."""
+    if not as_json:
+        say(screens.none_to_run(look, VERSION, plan.facts()))
+        return 0
+    said = {"tool": "evals-plus-plus", "version": VERSION, "run_id": None, "result_file": None}
+    said.update(total=0, failed_both=0, survived=0, broke_in_one_run=0, cases=[])
+    say(json.dumps({**said, **_planned(plan), "sent": []}, indent=2))
+    return 0
 
 
 DRAFTS_NAME = re.compile(r"round-[0-9]+\.json")

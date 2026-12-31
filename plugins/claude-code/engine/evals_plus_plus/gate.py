@@ -63,6 +63,9 @@ def read_base(path: str, cases: list[tuple[str, bytes, dict, int]]) -> dict:
     if "exit" in data:
         # A refusal or a stop prints one object with its exit code and no cases.
         raise refuse(f"is from a run that stopped before any result (exit {data['exit']})")
+    if data.get("partial"):
+        # The cases it left out would read as new here, and a new case never fails the gate.
+        raise refuse("is from a partial run: evals++ run --changed left cases out")
     if not isinstance(data.get("cases"), list):
         raise refuse("is not the --json output of evals++ run: it has no cases list")
     was: dict[str, dict] = {}

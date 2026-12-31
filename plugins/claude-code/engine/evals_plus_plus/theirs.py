@@ -26,6 +26,7 @@ from evals_plus_plus.engine import (
     Stop,
     digits,
     fix_for,
+    id_order,
     load_agent,
     load_cases,
     load_catalogue,
@@ -57,7 +58,8 @@ def _result_for(drafts: Path, cases: list) -> dict:
     """The newest result file of a run of exactly these drafts, as they are now."""
     shas = {key: hashlib.sha256(raw).hexdigest() for key, raw, _c, _n in cases}
     runs = Path(".evals-plus-plus/runs")
-    for path in sorted(runs.glob("*.json"), reverse=True) if runs.is_dir() else []:
+    files = runs.glob("*.json") if runs.is_dir() else []
+    for path in sorted(files, key=lambda p: id_order(p.name), reverse=True):
         if not path.is_file():
             continue
         try:
