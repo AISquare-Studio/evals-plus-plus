@@ -610,6 +610,7 @@ The agents in those sessions were local scripts that answer at once; a real agen
 | `.evals-plus-plus/agents.json` | after you pick "Yes, save it" for the list |
 | `.evals-plus-plus/drafts/round-<r>.json` | during a break round or a complaint round, after you pick Go; removed at the end. A complaint round's holds the text you pasted |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
+| `tests/test_evals_plus_plus.py`, or the files of another framework | when you run `evals++ keep --new pytest --write` to start a suite in a repo that has none, or name `promptfoo`, `deepeval` or `langsmith`; never over a file that is there. Without `--write` it prints the diff. See [Start a new suite](README.md#start-a-new-suite) |
 | `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent, or adds a tools list to a 0.2.0 one, and you say yes (on this build, not tested yet) |
 | `evals-plus-plus.json` | in the first round, on its Go, written by the engine and never over one that is there |
 | `.evals-plus-plus/runs/<run id>.json` | after each run, one file |
