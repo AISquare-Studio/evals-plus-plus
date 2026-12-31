@@ -33,6 +33,7 @@ SPEC = {
         "repo",
         "build",
         "pass_rate",
+        "coverage",
         "agents",
         "next",
         "runs_read",
@@ -243,7 +244,8 @@ def test_every_object_has_the_specs_keys_in_the_specs_order(tmp_path):
 
 def test_no_level_is_kept_anywhere_in_the_data(tmp_path):
     said = json.dumps(shop_canvas(tmp_path))
-    assert '"level' not in said and "coverage" not in said
+    # "coverage" is one block's name and nothing else; test_coverage.py holds its shape.
+    assert '"level' not in said and said.count("coverage") == said.count('"coverage": {') == 1
     assert not re.search(r"\bA[1-5]\b", said)
 
 
@@ -1046,7 +1048,7 @@ def test_no_color_and_NO_COLOR_turn_colour_off(tmp_path, monkeypatch, capsys, ar
 
 
 def without_run_ids(text: str) -> str:
-    return re.sub(r"\d{8}T\d{6}-[0-9a-f]{6}", "<RUN_ID>", text)
+    return re.sub(r"\d{8}T\d{6}Z-[0-9a-f]{6}", "<RUN_ID>", text)
 
 
 @pytest.mark.parametrize(

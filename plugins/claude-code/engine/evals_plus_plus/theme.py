@@ -21,6 +21,7 @@ GLYPHS = {
     "flip": "↻",
     "err": "!",
     "none": "-",
+    "theirs": "○",  # covered by the repo's own evals, which Evals++ did not run
     "now": "▸",
     "arrow": "→",
     "sep": " · ",
@@ -52,6 +53,7 @@ ASCII = {
     "flip": "~",
     "err": "!",
     "none": "-",
+    "theirs": "o",
     "now": ">",
     "arrow": "->",
     "sep": " | ",

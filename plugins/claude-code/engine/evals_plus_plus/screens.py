@@ -17,19 +17,40 @@ ERROR_FIX = (
 HELP_ROWS = (
     ("evals++ run", "run every case in evals/cases/, each twice"),
     ("evals++ run --cases FILE", "run one drafts file instead"),
+    ("evals++ run --changed", "leave out cases when no agent file changed"),
     ("evals++ run --json", "one JSON object on stdout, for machines"),
+    ("evals++ changed --base REF", "the agent files that differ from a commit"),
     ("evals++ catalogue", "the failure modes a break round draws from"),
     ("evals++ report", "the scorecard: pass rate, top failures, step map"),
     ("evals++ report --run FILE", "the scorecard of one result file"),
-    ("evals++ report --write", "save it in evals/: page, badge, data, entry file"),
+    ("evals++ report --write", "save it in evals/: page, badges, data, entry"),
+    ("      --badge count", "its coverage badge: 7 of 9 steps, not 77%"),
     ("evals++ report --commit", "save it, then put evals/ on its own branch"),
     ("evals++ report --json", "the report's data as JSON, for machines"),
+    ("evals++ coverage", "the agent's steps your saved cases reach"),
+    ("evals++ coverage --json", "the same as JSON, for machines"),
+    ("      --results FILE", "count another tool's exported results as well"),
     ("evals++ --version", "print the version"),
 )
 PAD = " " * 8
 # Piped, `said` is a preview of run 1's answer: the skill quotes at most 80 characters of it,
 # and a long piped result is cut by Claude Code. The whole answer is in the results file.
 SAID_PIPED = 160
+
+
+def path_tail(look: Look, path: str, room: int) -> str:
+    """A path that has no room, cut at its front: its end is what names the file."""
+    if cells(path) <= room:
+        return path
+    mark = look.g("cut")
+    return mark + path[len(path) - (room - len(mark)) :]
+
+
+def partial_note(look: Look, name: str) -> list[str]:
+    """Under figures read from full runs only: the newer run that left cases out."""
+    name = path_tail(look, name, look.width - 9)
+    text = f"{name} is newer and left cases out, so it is not counted here"
+    return look.prose(look.paint("dim", "Partial  "), text, 9)
 
 
 def _pack(look: Look, parts: list[str]) -> list[str]:
@@ -194,6 +215,10 @@ def result(look: Look, r: dict, with_header: bool = True) -> str:
         out.append("")
     if r.get("against"):
         out += [*against_base(look, r["against"]), ""]
+    if r.get("left_out"):
+        ran = f"{r['total']} of {r['total'] + r['left_out']} cases ran"
+        text = f"{ran}, so this is not a full run. evals++ run runs every case."
+        out += look.prose(look.paint("dim", "Partial ") + " ", text, 9)
     res = look.paint("dim", "Results ") + " " + r["result_file"]
     if not look.fit or 9 + cells(r["result_file"]) + 24 <= look.width:
         res += look.paint("dim", "  (kept on this machine)")
@@ -327,3 +352,73 @@ def against_base(look: Look, a: dict) -> list[str]:
     rule = look.prose(" " * len(GATE), AGAINST_RULE, len(GATE))
     out += [look.paint("dim", line) for line in rule]
     return out
+
+
+# `evals++ changed` and `evals++ run --changed`: what changed in the agent, and what runs for it.
+CHANGED = "Changed  "
+NAMES_SHOWN = 10
+NOT_SEEN = (
+    "Not seen: a change git does not track, such as .env, an environment variable or the model "
+    "itself. After one, run evals++ run."
+)
+RAN = (
+    ("no_result", "no result yet"),
+    ("edited", "edited since its last run"),
+    ("broke", "broke in its last run"),
+)
+
+
+def _some(names: list[str]) -> str:
+    more = len(names) - NAMES_SHOWN
+    return ", ".join(names[:NAMES_SHOWN]) + (f" and {more} more" if more > 0 else "")
+
+
+@shown
+def changed(look: Look, version: str, base: str, d: dict) -> str:
+    """The agent files that differ from `base`, one a line, or that none does, or why it cannot
+    say."""
+    head = [look.paint("strong", "Evals++") + " " + version, "changed since " + base]
+    out = _pack(look, head)
+    out += ["  " + look.paint("strong", f) for f in d["files"]]
+    said = {True: d["why"], False: d["why"], None: "cannot tell: " + d["why"]}[d["changed"]]
+    after = {True: "", False: "", None: " Count it as changed."}[d["changed"]]
+    out += look.prose(look.paint("dim", CHANGED), said + "." + after, len(CHANGED))
+    if d["changed"] is False:
+        out += [look.paint("dim", line) for line in look.prose("", NOT_SEEN, 0)]
+    out.append(SENT_NOTHING)
+    return "\n".join(out)
+
+
+@shown
+def plan(look: Look, p: dict, running: int) -> str:
+    """Under the header of `run --changed`, before the first call: what changed in the agent, how
+    many cases are left out and why, and why each of the others runs."""
+    d, left = p["diff"], p["left"]
+    lead = look.paint("dim", CHANGED)
+    if d["changed"] is None:
+        text = f"cannot tell: {d['why']}. Every case runs."
+        return "\n".join(look.prose(lead, text, len(CHANGED)))
+    if d["changed"]:
+        text = f"{d['why']}: {_some(d['files'])}. Every case runs."
+        return "\n".join(look.prose(lead, text, len(CHANGED)))
+    out = look.prose(lead, d["why"] + ".", len(CHANGED))
+    if left:
+        names = _some([c["case_key"] for c in left])
+        text = f"{len(left)} of {len(left) + running} cases, none of which broke then: {names}."
+        flips = [c["case_key"] for c in left if c["verdict"] == "FLIP"]
+        if flips:
+            text += f" Flipped then: {_some(flips)}."
+        out += look.prose(look.paint("dim", "Left out "), text, 9)
+    why = [f"{said}: {_some(p['reasons'][k])}" for k, said in RAN if p["reasons"].get(k)]
+    if why:
+        out += look.prose(look.paint("dim", "Runs     "), "; ".join(why) + ".", 9)
+    if left:
+        out += [look.paint("dim", line) for line in look.prose("", NOT_SEEN, 0)]
+    return "\n".join(out)
+
+
+@shown
+def none_to_run(look: Look, version: str, p: dict) -> str:
+    """`run --changed` when every case is left out."""
+    head = [look.paint("strong", "Evals++") + " " + version, "nothing to run", "0 calls"]
+    return "\n".join([*_pack(look, head), plan(look, p, 0), SENT_NOTHING])

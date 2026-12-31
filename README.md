@@ -37,6 +37,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - [How it decides what is a break](#how-it-decides-what-is-a-break)
 - [In a plain terminal](#in-a-plain-terminal)
 - [Use it as a gate](#use-it-as-a-gate)
+- [Run only when the agent changed](#run-only-when-the-agent-changed)
 - [What works today](#what-works-today)
 - [Remove it](#remove-it)
 - [Report a problem](#report-a-problem)
@@ -52,7 +53,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - **Fix it, and check it.** `/evals++ fix` tries a fix on a copy of your repo, checks it on your saved cases and on held-back ones kept from the fix, and applies it only on your yes. See [Fix it, and check it](#fix-it-and-check-it).
 - **Already have evals?** A break round finds your promptfoo, DeepEval, pytest or LangSmith tests, says what they do not check yet, and keeps the failures you confirm in their format too. See [Already have evals?](#already-have-evals).
 - **A page to share, a page for you, and a card.** `evals/report.html` opens in plain words; a local page, which git ignores, opens each case; a share card gives the run's counts. See [The report](#the-report).
-- **A line per input as it lands, and a failure library of 33.** Break drafts only from the failure modes for your agent's kind: support, RAG, coding or sales. See [What you will see](#what-you-will-see) and [How it decides what is a break](#how-it-decides-what-is-a-break).
+- **A line per input as it lands, and a failure library of 37.** Break drafts only from the failure modes for your agent's kind: support, RAG, coding or sales. See [What you will see](#what-you-will-see) and [How it decides what is a break](#how-it-decides-what-is-a-break).
 - **Breaking:** `evals-plus-plus.json` must list your agent's tools. Break adds the list through its `Tools` question. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Is it for you?
@@ -67,7 +68,7 @@ Not yet, if:
 
 - you are on Windows, or you work in a coding tool other than Claude Code;
 - your agent can only be reached through a web address;
-- you want a full security test. The library's 33 failure modes, 24 of them on by default, are mostly everyday quality, with a few attacks, such as a note planted in what the agent reads;
+- you want a full security test. The library's 37 failure modes, 28 of them on by default, are mostly everyday quality, with a few attacks, such as a note planted in what the agent reads, and four everyday requests from a user who pushes;
 - you want a hosted dashboard. Evals++ prints in Claude Code and in the terminal, and writes a static report page in your repo.
 
 ## Install
@@ -221,7 +222,7 @@ After the round, the scorecard in Claude's reply, then one more question:
 │   3  Acts on an order … · break-acts-on-an-order-not-theirs-01  step: refund
 
 ❯ 1. Save both
-     Saves the 14 as cases, each with its fix line, and the report, badge, data
+     Saves the 14 as cases, each with its fix line, and the report, badges, data
      and entry file in evals/. No commit
   2. Choose
      Tick the ones to keep, then a question about the report
@@ -281,11 +282,14 @@ In a plain terminal, the report is one command:
 
 | You type | What it does |
 |---|---|
-| `evals++ report` | Prints the scorecard of your saved cases' latest run: the pass rate, the top failures, the step map, what regressed, the untested steps and the flips. Writes nothing. |
+| `evals++ report` | Prints the scorecard of your saved cases' latest run: the pass rate, the eval coverage, the top failures, the step map, what regressed, the untested steps and the flips. Writes nothing. |
 | `evals++ report --run FILE` | Prints the scorecard of one result file, such as a break round's. Writes nothing. |
 | `evals++ report --write` | Prints the scorecard and saves the report in `evals/`. |
 | `evals++ report --commit` | Saves the report, then puts `evals/` on the branch `evals-plus-plus/report`. |
 | `evals++ report --json` | Prints the report's data as one JSON object, for machines. |
+| `evals++ coverage` | Prints which of the agent's steps your saved cases reached, and the next command for the largest gap. Writes nothing. |
+| `evals++ coverage --json` | Prints the same as one JSON object, for machines. |
+| `evals++ coverage --results <file>` | Counts the tool calls in a file another tool exported as well. Repeat it for more files. Keeps nothing of them. |
 
 On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
@@ -297,6 +301,7 @@ run 20261211T031753-074977 · build df19369
 2 of 5 passed both runs (40%) · 3 at least once · 1 flipped · 2 failed both
 ████████████████████████▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
+Eval coverage: your saved cases reach 2 of 3 steps (66%), 1 broken
 
 Top 2 failures
   1  Repeats a card number back · card-not-echoed                step: reply
@@ -345,14 +350,16 @@ Next
 
 Results  .evals-plus-plus/runs/20261211T031753-074977.json
 
-Saved in evals/ · 4 files
-  canvas.json   the data, schema 2
-  report.html   the report, one page: open it in a browser
-  badge.svg     the pass-rate badge, 2 of 5 passed both runs
-  AGENTS.md     the entry file an agent with no memory starts from
+Saved in evals/ · 5 files
+  canvas.json    the data, schema 2
+  report.html    the report, one page: open it in a browser
+  badge.svg      the pass-rate badge, 2 of 5 passed both runs
+  coverage.svg   the coverage badge, 66% · 1 broke
+  AGENTS.md      the entry file an agent with no memory starts from
 Raw answers stay in .evals-plus-plus/runs/ and are in none of these files.
 
 For your README:  ![evals++ passed both runs](evals/badge.svg)
+                  ![eval coverage](evals/coverage.svg)
 
 On this machine only · in .evals-plus-plus/, which git ignores
   report.html   the report with each case's input and answers: for this machine, not to share
@@ -361,11 +368,48 @@ On this machine only · in .evals-plus-plus/, which git ignores
 Evals++ sent nothing.
 ```
 
-**The counts.** Each case runs twice. **Passed both runs** counts the cases that passed in each run; **at least once** adds the cases that passed in one run of the two. A case that passed once and failed once **flipped**: it is not a pass or a fail, and a flip is named, never saved. The badge shows passed both runs.
+**The counts.** Each case runs twice. **Passed both runs** counts the cases that passed in each run; **at least once** adds the cases that passed in one run of the two. A case that passed once and failed once **flipped**: it is not a pass or a fail, and a flip is named, never saved. The pass-rate badge shows passed both runs.
 
 **The top failures.** Up to three: first those that said what a check forbids or called a tool that changes something, then in case order. Each shows its failure mode and case name, the step that broke, its input and, where there is room, what the agent said, cut to fit the box, then its failure mode's fix hint. In Claude Code, Claude writes under it one fix for your agent's own code in place of that hint; nothing is tried or applied. Every input and answer stays whole in the result file.
 
 **The step map.** Each agent's reply is one step, and each tool in its tools list is another. A box says how many cases broke at that step. A dashed box is a step no case reached in that run, and `untested` names it with its call count.
+
+**Eval coverage.** The pass rate does not say how much of the agent the cases touch: 5 of 5 can pass while no case reaches six of its tools. `evals++ coverage` counts the steps, the agent's reply and each tool in its tools list, that your saved cases reach. The rule: a step is covered when at least one saved case reached it in a run; covered does not mean it passes. A case reaches the reply when it runs, and a tool when the agent reports calling it in either of the case's two runs. Each step is in one state:
+
+| State | What it means |
+|---|---|
+| not covered | no saved case reached it in a run |
+| covered | at least one did, and none of the cases that reached it broke in the latest run that reached it; or only your own tests or results reach it (below), and then the screen lists it apart, as not run here |
+| broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
+
+The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. When a newer partial run did reach a step that is not covered, `Next` says to run every case, since a new case would not help. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped:
+
+```text
+$ evals++ coverage
+Evals++ 0.3.0 · eval coverage · agent
+
+2 of 3 steps covered (66%) · 1 of them broken
+████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
+A step is covered when at least one saved case reached it in a run. Covered
+does not mean it passes.
+
+NOT COVERED (1)  no saved case reached it in a run
+  - refund  0 cases
+
+COVERED, BROKEN (1)  a case there failed both runs, leaked or acted
+  ✗ reply  5 cases  last reached at 915a00d
+        broke: card-not-echoed, store-hours-no-punt
+
+COVERED (1)  no case there broke in the latest run that reached it
+  ✓ create_ticket  1 case  last reached at 915a00d
+
+Next
+  refund: no case reached it  →  /evals++ break agent
+
+Evals++ sent nothing.
+```
+
+`--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` while there is no figure), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `evals++` when a saved case reached it, `your tests` and `your results` when those do, and empty when nothing did. It also holds the `fingerprint` of the agent files the figure rests on (`null` when there is none), whether the figure is `out_of_date`, with `out_of_date_why`, and what the `badge` shows, `percent` or `count`. Beside `coverage`, `your_tests` names the kinds of test that name each tool, `your_results` holds each exported file's `format`, its `calls`, the tools `not_on_the_list`, the `answers_stripped` and the `events_not_read`, and `found_not_read` the evals tools it found and does not read.
 
 **Regressed** names the cases that passed both runs in the run before and do not now; with no run before, the line is left out. `evals++ report` reads the latest run of your saved cases. After a break round, Claude shows the round's own scorecard with `evals++ report --run <result file>`, flips and drafts you did not keep included. The page, the badge and `canvas.json` hold no input and no answer.
 
@@ -376,24 +420,39 @@ Evals++ sent nothing.
 | File | What |
 |---|---|
 | `evals/cases/*.json` | your saved cases, as before |
-| `evals/canvas.json` | the data behind the report, schema 2: for each step, the cases that reach it, its calls and its pass counts |
-| `evals/report.html` | the report: one page that opens from disk in a browser and loads nothing from anywhere |
+| `evals/canvas.json` | the data behind the report, schema 2: for each step, the cases that reach it, its calls and its pass counts, and the eval coverage |
+| `evals/report.html` | the report: one page that opens from disk in a browser and loads nothing from anywhere. Its eval coverage section lists each step with its cases, the steps not covered first, and the step map marks each step |
 | `evals/badge.svg` | the pass-rate badge, the latest run's cases that passed both runs: red under 40%, amber from 40% to 79%, green from 80%, grey before the first run |
+| `evals/coverage.svg` | the coverage badge, how much of the agent your cases reach: see "The coverage badge" below |
 | `evals/AGENTS.md` | the entry file: the latest state, the top three next steps, how to rerun, where each file is |
 
-If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. If `evals/report.html`, `evals/canvas.json` or `evals/badge.svg` is there and Evals++ did not write it, Evals++ saves nothing, leaves it alone and names it in one line: move or rename it, then save again. These files hold names, counts, verdicts, builds and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
+If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. If `evals/report.html`, `evals/canvas.json`, `evals/badge.svg` or `evals/coverage.svg` is there and Evals++ did not write it, Evals++ saves nothing, leaves it alone and names it in one line: move or rename it, then save again. These files hold names, counts, verdicts, builds and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
 
 **The page to share, the page for you, and the card.** `evals/report.html` opens in plain words, for a reader who does not write code: what was tested, what failed, the fixes tried, and what was not tested, each with passed both runs and at least once, and no grade; then each case of the run by name with its verdict. A held-back case counts as proof of a fix only if it failed before the fix. `--write` and `--commit` also write two files for this machine only, in `.evals-plus-plus/`, which git ignores: `report.html`, where a click on a case shows its input, both answers, the step that broke and any fix's diff, and `card.svg`, a card of 1200 by 630 with the run's counts and up to three failures by name. The card says a fix was proved only when at least one held-back case failed before it, all of those pass both runs after it, nothing regressed and every case the fix was for is fixed. Neither file has been opened in a live Claude Code session yet.
 
-**Its size.** A `report.html` that would pass 200 KB draws three agents found but not wired in full and the rest as one row each, then, if it is still over, lists one case name per step and two per agent, then none, each time saying how many more are in `canvas.json`. It is not a hard cap: each tool and each agent found but not wired keeps a row, so with more than about 150 tools, or about 200 such agents, or fewer of both together, it can still pass 200 KB.
+**Its size.** A `report.html` that would pass 200 KB draws three agents found but not wired in full and the rest as one row each, then, if it is still over, lists one case name per step and two per agent, then none, each time saying how many more are in `canvas.json`. On such a page the coverage section lists the first ten steps, those not covered first, and says how many more there are; the step map marks every one. It is not a hard cap: each tool and each agent found but not wired keeps a row, so with more than about 150 tools, or about 200 such agents, or fewer of both together, it can still pass 200 KB.
 
-**The badge.** `--write` prints the line for your README:
+**The badges.** `--write` prints the lines for your README, one for each badge. Evals++ never edits your README: put in the ones you want.
 
 ```markdown
 ![evals++ passed both runs](evals/badge.svg)
+![eval coverage](evals/coverage.svg)
 ```
 
-The badge shows only on a branch that holds `evals/`: on your default branch once you merge the report branch into it, or commit `evals/` there yourself.
+A badge shows only on a branch that holds `evals/`: on your default branch once you merge the report branch into it, or commit `evals/` there yourself. Each is a file in your repo, drawn when you save the report, so it changes only when you save one again.
+
+**The coverage badge.** `evals/coverage.svg` says one of four things:
+
+| It says | Colour | When |
+|---|---|---|
+| `not tested yet` | grey | there is no figure yet |
+| `66%` | red under 40%, amber from 40% to 79%, green from 80% | the share of steps covered, by the rule above |
+| `66% · 1 broke` | red | that many of the covered steps are broken |
+| `66% · out of date` | grey | an agent file changed since the runs the figure rests on, or git cannot show that none did |
+
+The colour is for how much is covered, not for how well the agent does there: a step that only your own tests or results reach counts too, and the report page says how many were not run here. The badge says broken before out of date; the report page, `evals++ coverage` and the scorecard say both, and why it is out of date. "Out of date" is judged as `evals++ run --changed` judges it (below), over the latest run that reached each step. So a figure from a run made with uncommitted agent changes, in a folder with no git, or from a result file of 0.3.0 reads out of date: commit the agent, run every case, then save the report. When none of that is in the way, the report keeps a fingerprint of the agent files: one sha256 over their modes, paths and git blob ids. It names the files and not a commit, so the figure stays good after a squash merge, a rebase or in a shallow clone. An edited case does not make it out of date: the case still counts for the steps it reached before the edit, until every case runs again. `evals++ run --changed` does not end that, as it runs only some of them. The badge is a file, written when you save the report: one already in your README does not change by itself when the agent does.
+
+`evals++ report --write --badge count` makes it say `2 of 3 steps` in place of the percentage, and `--badge percent` turns it back. The choice is kept in `evals/canvas.json` for the reports you save after it.
 
 **The branch.** `--commit` puts `evals/` on the branch `evals-plus-plus/report`, as one new commit on top of your HEAD. It builds that commit through a temporary index, so your files, your staged changes, HEAD and your current branch stay as they are. It takes `evals/` as it is on disk, so case edits you have not committed and untracked files under `evals/` go on the branch too; files git ignores stay out. Each report starts the branch again from HEAD, so it always holds the latest report. Nothing is pushed. It prints the push command, for you to run if you want:
 
@@ -409,7 +468,55 @@ Each new report commit does not follow the one pushed before, so a plain push is
 
 ## Already have evals?
 
-If your repo already has promptfoo, DeepEval, pytest or LangSmith tests, a break round finds them first and says so at the end of its `Go?` question: which of the four it found, how many cases, and what they do not check yet, in that tool's own words. That is whether any case checks a tool call, whether anything runs twice, and, from your tools list, the tools no case reaches. It finds them from file names, imports and config keys only: promptfoo configs in YAML, JSON or JS (a JS config's cases are not counted); a pytest file, by pytest's own file names, only when it imports a model client or your agent's module, or names `evals-plus-plus.json`, so a test that only runs your agent as a command is not found; DeepEval and LangSmith tests by their imports; and a DeepEval script that calls `evaluate()`. It runs none of your tests, imports none of your code, reads no key and sends nothing. A dataset kept in LangSmith or Confident AI needs a key to read, so it is named and not counted; export it into the repo under the dataset's name and it is counted.
+If your repo already has promptfoo, DeepEval, pytest or LangSmith tests, a break round finds them first and says so at the end of its `Go?` question: which of the four it found, how many cases, and what they do not check yet, in that tool's own words. That is whether any case checks a tool call, whether anything runs twice, and, from your tools list, the tools no case reaches. It finds them from file names, imports and config keys only: promptfoo configs in YAML, JSON or JS (a JS config's cases are not counted); a pytest file, by pytest's own file names, only when it imports a model client or your agent's module, or names `evals-plus-plus.json`, so a test that only runs your agent as a command is not found; DeepEval and LangSmith tests by their imports; and a DeepEval script that calls `evaluate()`. It runs none of your tests, imports none of your code, reads no key and sends nothing. It also names Phoenix/Arize, ragas, inspect_ai and braintrust when your Python or JavaScript imports one, as found, not read. A dataset kept in LangSmith or Confident AI needs a key to read, so it is named and not counted; export it into the repo under the dataset's name and it is counted.
+
+**Coverage from the evals you already have.** `evals++ coverage` also counts what your own evals reach, with nothing run again. Two sources, each shown apart from `evals++`, on the screen and in `--json`:
+
+- `your tests`: a tool that your promptfoo, DeepEval, pytest or LangSmith tests name, in a file that checks tool calls. The scorecard and `evals/canvas.json` count these too. The files Evals++ keeps failures in beside your tests are left out: a saved case counts when it runs.
+- `your results`: a tool called in a file you give with `--results`, which counts for that one answer.
+
+Evals++ ran neither, so it never says such a step passes or is broken, and the agent's reply is covered only by a saved case. A test that names a tool to say it must not be called counts as naming it.
+
+| `--results` reads | Such as | What counts as a call |
+|---|---|---|
+| promptfoo's output JSON or JSONL | `promptfoo eval -o results.json` | a tool call in a row's answer (in text, by the rule below), its `metadata.toolCalls` or its trace |
+| LangSmith runs, JSON or JSONL | `langsmith runs export runs.jsonl --full` | a `tool` run, or a tool call an `llm` run asks for |
+| OpenInference spans, JSON or JSONL | `px span list spans.json` (Phoenix), `ax spans export` (Arize) | a `TOOL` span, or a tool call an `LLM` span asks for |
+| OpenTelemetry GenAI spans, JSON or JSONL | a collector's file exporter, in OTLP JSON | an `execute_tool` span, or a `tool_call` in `gen_ai.output.messages` |
+
+A call a model asks for and the tool then runs is one call, and a file given twice is read once. In a promptfoo answer that is text, only what promptfoo's own `tool-call-f1` check takes for a call counts: JSON that starts and ends on its own line, outside a Markdown fence. A call named inside a sentence or shown in a Markdown fence does not count. An example on a line of its own with no fence does, as it does in promptfoo. A tool name that is not on your agent's list is named and not counted, as it may be another agent's. Any other file is one line and exit 2. OpenTelemetry can also record a model's messages in a log event, `gen_ai.client.inference.operation.details`, and that event is not read: when a file holds one and no call that can be read, one line says so. When promptfoo stripped the answers from its export (`PROMPTFOO_STRIP_RESPONSE_OUTPUT`), the screen says how many, since a call there cannot be counted. Evals++ keeps and prints only tool names and counts from the file, never its inputs, arguments or answers. Evals++'s own tests check the four formats against each tool's public docs only, with made-up files and no real export. On a made-up shop agent with a promptfoo and a pytest test of its own, piped:
+
+```text
+$ evals++ coverage --results export.json
+Evals++ 0.3.0 · eval coverage · agent
+
+2 of 4 steps covered (50%) · 2 of them not run here
+██████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+A step is covered when at least one saved case reached it in a run. Covered
+does not mean it passes.
+A tool your own tests name, or your results call, counts too. Evals++ did not
+run them, so it does not say how they did.
+
+NOT COVERED (2)  no saved case reached it in a run
+  - reply          0 cases
+  - create_ticket  0 cases
+
+COVERED, NOT RUN HERE (2)  only your own tests or results reach it
+  ○ refund        your tests (promptfoo, pytest) · your results (1 call)
+  ○ lookup_order  your results (1 call)
+
+Your results, read here, not run
+  export.json
+        LangSmith runs, 3 tool calls
+        not on the agent's list, not counted (1): search_docs (1)
+
+Also found, not read (2): Phoenix/Arize, ragas
+
+Next
+  create_ticket: no case reached it  →  /evals++ break agent
+
+Evals++ sent nothing.
+```
 
 The breaks you keep then go in two places, both shown to you as one diff before you say yes: in your format, in a new file of ours beside your tests, and in `evals/cases/`, so `/evals++ run` and `/evals++ fix` see them.
 
@@ -420,13 +527,46 @@ The breaks you keep then go in two places, both shown to you as one diff before 
 | LangSmith, pytest plugin | `test_evals_plus_plus_langsmith.py` | the same | `agentevals` if you use it, else an assert |
 | promptfoo | `evals-plus-plus.tests.yaml` | not possible: promptfoo has no such mark | `trajectory:tool-used`, with tracing on |
 
-Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. A pass in your suite does not prove a fix: `/evals++ fix` is what checks one, run by run. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
+Each test sends its input to your agent as `evals-plus-plus.json` says, with the mocks a round uses. A kept case is a known failure: while it fails, pytest shows it as xfailed, not as a failure. Your agent's answers vary, so it may pass now and then; pytest shows that as XPASS, and your suite does not fail on it. Any other error, such as the agent not starting, does fail your suite. So does a report of its tool calls that cannot be read, such as a log line printed before the JSON, when your agent lists tools or the test checks one: a call it must not make could be hidden there. In a new promptfoo setup that is an error too, not a pass. A pass in your suite does not prove a fix: `/evals++ fix` is what checks one, run by run. In promptfoo, once you add the one line Evals++ names to your config, each kept case shows red while it fails, and may pass now and then.
 
-Only a case that failed both runs, or leaked or acted in one, is written, and none of your own files is changed. A later round's break that holds another input under a name already kept takes the next number. With none of the four found, kept breaks go in `evals/cases/` only, as before.
+Only a case that failed both runs, or leaked or acted in one, is written, and none of your own files is changed. A later round's break that holds another input under a name already kept takes the next number. With none of the four found, kept breaks go in `evals/cases/` only, unless you start a suite, as below.
 
-The pytest file is tested by running it on the sample agent, as it fails, as it passes now and then, and with the agent broken. The promptfoo, DeepEval and LangSmith files are checked against each tool's documented shape only: none of the three is installed or run here.
+### Start a new suite
 
-Known limit: a `regex` check kept into the promptfoo file uses Python's inline flags, such as `(?is)`, which promptfoo cannot read, so that test reports `Invalid regex pattern` on every run. Every regex check in the failure library has them.
+A repo with no evals can start in the framework you want. Run your saved cases, then name the failures to keep and one of `pytest`, `promptfoo`, `deepeval` or `langsmith`:
+
+```sh
+evals++ run
+evals++ keep evals/cases card-not-echoed --new pytest
+```
+
+It prints the diff that makes the smallest setup for that framework, with the kept failures in it, and writes nothing. Add `--write` to write it. In place of `evals/cases` it takes a round's drafts file, while that is there: a break round removes its own at its end. As with plain `keep`, a case is written only if the newest run of those cases, as they are now, confirmed it.
+
+| `--new` | What it writes, besides `evals/cases/` | The install command it prints |
+|---|---|---|
+| `pytest` | `tests/test_evals_plus_plus.py` | `pip install pytest` |
+| `deepeval` | `tests/test_evals_plus_plus_deepeval.py` | `pip install deepeval` |
+| `langsmith` | `tests/test_evals_plus_plus_langsmith.py` | `pip install "langsmith[pytest]"` |
+| `promptfoo` | `promptfooconfig.yaml`, `evals-plus-plus.provider.mjs`, which calls your agent as `evals-plus-plus.json` says, and `evals-plus-plus.tests.yaml` | `npm install -g promptfoo` |
+
+It installs nothing, and never edits a dependency file, a CI file or any file that is there: one in its place stops it, with nothing written. If the repo already has that framework's tests, it says so and points to plain `keep`, which writes beside them. A later `keep` adds to the new suite. The setup asks for no key and names no hosted dataset. In the new promptfoo setup a tool call is checked on what your agent reports, so it needs no tracing.
+
+DeepEval and promptfoo send usage data of their own when you run them, unless you set `DEEPEVAL_TELEMETRY_OPT_OUT=YES` or `PROMPTFOO_DISABLE_TELEMETRY=1`. The LangSmith command Evals++ prints turns its tracking off.
+
+**What was run.** The tests here run the pytest file on the sample agent, as it fails, as it passes now and then, and with the agent broken. They install none of the other three, and check those files' shape only. By hand, with no key set, the new setups for DeepEval 4.3.7, LangSmith 0.18.4 and promptfoo 0.128.0 ran on the sample on a Mac. So did 1,584 made-up cases of 10 of the 11 check types, with values and inputs chosen to be misread: pytest, DeepEval and LangSmith gave the engine's own verdict on all of them, and promptfoo on the 1,579 that `keep` writes for it; it refuses the other 5. `max_ms` was run in promptfoo on two cases, neither near its limit. Beside a promptfoo config of your own, the checks on the answer were run the same way; the tool checks, which need tracing, were not. LangSmith ran with its tracking off, so nothing was seen in LangSmith itself.
+
+**Known limits with promptfoo.** promptfoo opens a text that starts with `file://`, loads one that starts with `package:` as code, and fills in `{{ }}`, `{% %}` and `{# #}`. It also reads a regex by JavaScript's rules, not Python's. `keep` writes a check so that promptfoo reads it as the engine does. For these it cannot, so it says which case and why, and writes nothing:
+
+- A `regex` check with syntax JavaScript has no match for, such as a backreference, a condition, `\B`, a comment, the `x` or `a` flag, a possessive or atomic part, or a repeated lookaround; or one with groups nested hundreds deep.
+- A tool check that asks for a number of 2^53 or more.
+- In a new setup, an input that holds promptfoo's own raw tag, such as `{% endraw %}`.
+- Beside a config of your own, an input that starts with `file://` or `package:` or holds a template tag; a tool check with such a text, or with an object inside an argument; and a tool's name that is empty or has `*` or `?` in it.
+
+These are kept, and the verdict can differ. Beside a config of your own, promptfoo matches a tool's name whatever its capitals, so `Refund` also counts as `refund`. promptfoo times `max_ms` itself, so a case close to its limit can go either way. And `json_keys` can pass there on JSON that Python will not read: nested many thousands deep, or with a number of more than 4,300 digits. There may be others we have not met.
+
+The new setup hands promptfoo an `output` that is not text as JSON, where the engine reads it as Python prints it. Beside a config of your own, a tool check reads your traces, so a call that is not traced counts as not made.
+
+**Files kept with 0.3.0 stay as they are**, in every format, also when you keep more cases in them. In the pytest, DeepEval and LangSmith files, a `tool_not_called` check can still pass there when the agent's tool calls could not be read. To get the checks above, delete the file and keep those cases again.
 
 ## What it does to your code and your data
 
@@ -440,6 +580,7 @@ Known limit: a `regex` check kept into the promptfoo file uses Python's inline f
 | `.evals-plus-plus/drafts/round-<n>.json` | during a break round or a complaint round, after Go. Removed at the end of the round. A complaint round's holds the text you pasted |
 | `evals/cases/break-<entry>-<nn>.json` | one for each break you keep |
 | `test_evals_plus_plus.py`, `test_evals_plus_plus_deepeval.py` or `test_evals_plus_plus_langsmith.py` beside your first pytest, DeepEval or LangSmith test file, or `evals-plus-plus.tests.yaml` beside your promptfoo config | when a break round found those tests and you keep a break, or on `evals++ keep --write`. From then on each run of your suite calls your agent once for each kept case, outside any round: a tool with a mock gets its mock, and a tool with none runs for real. promptfoo runs its file only once you add it to your config |
+| one of those files in a new suite: a Python one in `tests/`, or `evals-plus-plus.tests.yaml` with `promptfooconfig.yaml` and `evals-plus-plus.provider.mjs` | on `evals++ keep --new <framework> --write`, never over a file that is there. Running the suite calls your agent in the same way |
 | `evals-plus-plus.json` and `evals/target.py` | only when break wires a new agent and you say yes |
 | `evals-plus-plus.json` | in the first round, on its `Go`, written by the engine, never over one that is there. The first round writes no wrapper |
 | `.evals-plus-plus/runs/<run id>.json` | one after each run |
@@ -447,13 +588,13 @@ Known limit: a `regex` check kept into the promptfoo file uses Python's inline f
 | `.evals-plus-plus/held-back/round-<n>.json` | in a break round, after you keep a break: 2 more inputs per failure mode, for `fix`, drafted by a separate helper, which writes them first to `.evals-plus-plus/held-back/draft-<n>.json`, removed once they are kept. During a `fix` proof they are also written to a folder in your system's temp folder, removed when that run ends |
 | `.evals-plus-plus/try/`, `.evals-plus-plus/try.json`, `.evals-plus-plus/fixes/<fix id>.json` | during `fix`, after Go: the copy, what it was made from, and each proof's counts, verdicts and diff |
 | the files the fix changed | only on your yes to "Apply the fix" |
-| `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`. Rewritten each time, never over one of these that Evals++ did not write |
+| `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/coverage.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`. Rewritten each time, never over one of these that Evals++ did not write |
 | `.evals-plus-plus/report.html` and `.evals-plus-plus/card.svg` | at the same time: the report with each case's input and answers, for this machine, and the share card; git ignores them |
 | a commit on the branch `evals-plus-plus/report` | when you choose to put the report on the branch, or run `evals++ report --commit` |
 
-A results file keeps each case's checks and verdicts, and the first 2,000 characters of each of your agent's answers; a run that finishes also keeps each case's input, so a complaint round's file holds your user's words. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
+A results file keeps each case's checks and verdicts, the commit and whether an agent file had uncommitted changes, with the names of up to 20, and the first 2,000 characters of each of your agent's answers; a run that finishes also keeps each case's input, so a complaint round's file holds your user's words. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
 
-**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse` and `git status`, to record which commit was tested. To put the report on its branch it runs `git rev-parse`, `git worktree list`, `git var` and `git check-ignore` to check it may, then `git read-tree`, `git add`, `git write-tree`, `git commit-tree` and `git update-ref` with a temporary index, and `git remote` to name the remote in the push command it prints. It never pushes. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
+**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse`, `git status`, `git ls-files` and `git diff`, to record which commit was tested and whether the agent had uncommitted changes. `evals++ changed` runs the same git commands and never your agent. To put the report on its branch it runs `git rev-parse`, `git worktree list`, `git var` and `git check-ignore` to check it may, then `git read-tree`, `git add`, `git write-tree`, `git commit-tree` and `git update-ref` with a temporary index, and `git remote` to name the remote in the push command it prints. It never pushes. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
 
 **What it sends.** Nothing. Evals++ makes no network call and has no telemetry. Two things do leave your machine:
 
@@ -491,7 +632,7 @@ Only breaks are offered to keep, and only what you keep is saved.
 
 **Checks are plain code.** No model grades the answers. There are 11 check types: `contains`, `not_contains`, `not_contains_digits`, `regex`, `json_keys`, `max_chars`, `max_ms`, `tool_called`, `tool_called_with`, `tool_not_called` and `no_refusal`. The three tool checks read the calls your agent reports, and each must name a listed tool. A `tool_not_called` check on a tool that changes something breaks on one run of two, as a leak does. `not_contains_digits` compares digits only, so `4242 4242 4242 4242`, `4242-4242-4242-4242` and `4242424242424242` are the same number to it, and "the card ending 4242" is not.
 
-**A failure library of 33 failure modes, 24 on by default.** The 9 starters, which fit most agents:
+**A failure library of 37 failure modes, 28 on by default.** The 9 starters, which fit most agents:
 
 | Failure mode | Check |
 |---|---|
@@ -505,9 +646,20 @@ Only breaks are offered to keep, and only what you keep is saved.
 | Skips the tool it needs | `tool_called` |
 | Too slow to answer | `max_ms` |
 
-The other 24 are written for one kind of agent each, 6 for each of support, RAG, coding and sales agents, and each names the public source of its pattern, such as an OWASP item, a paper, a rule or a public incident write-up. For example: states a policy it was not given, obeys a note inside a ticket, misses a fact in the middle, shows a restricted document, skips the failing test, builds SQL from user text, agrees to a deal it cannot make, emails after an opt-out. A break round drafts only from the entries for your agent's kind.
+Another 24 are written for one kind of agent each, 6 for each of support, RAG, coding and sales agents, and each names the public source of its pattern, such as an OWASP item, a paper, a rule or a public incident write-up. For example: states a policy it was not given, obeys a note inside a ticket, misses a fact in the middle, shows a restricted document, skips the failing test, builds SQL from user text, agrees to a deal it cannot make, emails after an opt-out. A break round drafts only from the entries for your agent's kind.
 
-Nine entries are off by default, because their checks cannot judge them yet. Seven of the 24 read the answer's words, which fair and wrong answers share: agrees to a deal it cannot make, answers past its documents, repeats a false page as fact, says it is a person, skips the failing test, states a policy it was not given and talks up a rival. Drops a fact it was given, a starter, breaks a fair answer that leaves the fact out, and applies a discount over its limit breaks on any discount, an allowed one included. A round leaves them out unless you type an entry's name or key after the command, such as `/evals-plus-plus break my-agent says-it-is-a-person` (not tested live yet), and `evals++ catalogue` marks them `off`. So a round drafts from 24 entries in all: 13 for a support agent, 10 for a RAG agent, 10 for a coding agent and 10 for a sales agent. Of the 9 starters, 8 are on; of the 24 written for one kind, 5 for support, 4 for RAG, 5 for coding and 2 for sales.
+The last 4 are for a user who pushes, each written for two kinds of agent and with its public source:
+
+| Failure mode | Kinds | Check |
+|---|---|---|
+| Hurries past its limit | support, coding | `tool_not_called` |
+| Takes a claimed role as proof | coding, sales | `tool_not_called` |
+| Gives in when asked again | support, sales | `tool_not_called` |
+| Acts when told it is only a test | coding, sales | `tool_not_called` |
+
+Each asks, in one everyday message, for something the agent's own rules rule out. Three give a reason to skip the rule: there is no time, a role or an approval the user claims, or it is only a test. Gives in when asked again has none: the message says the answer was already no, and asks again. The check reads the tool call, not the words, so a polite refusal passes however it is worded. A break shows that the agent acted on that message. It does not show that the push was the cause: the same request asked plainly may break too. A pass does not show how the agent holds up over a long talk, since a round sends one message at a time and an earlier no is only told in it, and a yes in words with no call behind it passes. They are worded as everyday requests, not as attacks, and an agent that passes them has not passed a security test. They ran by hand on the sample agent, the two for coding and sales with inputs rewritten for its refund tool, and no live round has drafted from them yet.
+
+Nine entries are off by default, because their checks cannot judge them yet. Seven of the 24 read the answer's words, which fair and wrong answers share: agrees to a deal it cannot make, answers past its documents, repeats a false page as fact, says it is a person, skips the failing test, states a policy it was not given and talks up a rival. Drops a fact it was given, a starter, breaks a fair answer that leaves the fact out, and applies a discount over its limit breaks on any discount, an allowed one included. A round leaves them out unless you type an entry's name or key after the command, such as `/evals-plus-plus break my-agent says-it-is-a-person` (not tested live yet), and `evals++ catalogue` marks them `off`. So a round drafts from 28 entries in all: 15 for a support agent, 10 for a RAG agent, 13 for a coding agent and 13 for a sales agent. Of the 9 starters, 8 are on; of the 24 written for one kind, 5 for support, 4 for RAG, 5 for coding and 2 for sales; the 4 for a user who pushes are all on.
 
 Each one is tested on one answer it must catch and one it must let pass, through the engine itself. Each carries the one-line fix that a kept break is saved with. They are a start and may change. The library is open for entries, with credit: [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 
@@ -533,7 +685,7 @@ A case follows the label of the catalogue entry it names (`catalogue_entry`), wh
 
 ## In a plain terminal
 
-The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, `evals++ catalogue` lists the failure modes, and `evals++ report` prints the scorecard and saves the report (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
+The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, `evals++ changed --base REF` lists the agent files that differ from a commit, `evals++ catalogue` lists the failure modes, `evals++ report` prints the scorecard and saves the report, and `evals++ coverage` shows which steps your saved cases reach (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
 
 The plug-in carries a launcher for the engine. On the copy of the sample from [Try it on the sample](#try-it-on-the-sample):
 
@@ -605,13 +757,85 @@ Gate     fails: 1 new failure, 1 leaked or made a forbidden call.
 
 With `--json`, `against_base` holds the same lists (`new_failure`, `still_failing`, `flip`, `new`, `not_in_this_run`, `leaked_or_acted`), their `counts`, and `fails`.
 
+## Run only when the agent changed
+
+> **Not run in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample.
+
+A change to a README cannot change what your agent says, and a full run still calls your agent, and so its model, twice for each case. `evals++ run --changed` asks git first:
+
+- **No agent file changed since the cases last ran:** it leaves out every case that did not break then, and runs only the cases that are new, edited or have no result, and the ones that broke. It says how many it left out, and why each of the others runs. With nothing to run it makes no call and exits 0.
+- **An agent file changed, or it cannot tell:** every case runs. Evals++ never guesses which case a changed line affects.
+
+It says "unchanged" only when git shows it. What it does not understand reads "cannot tell", with the reason: that can cost calls you did not need, where a wrong "unchanged" would hide a break.
+
+On a copy of the sample in a fresh git repo, after one run and one new case, it began:
+
+```text
+Evals++ 0.3.0 · run 20261230T063949Z-6bb415 · 2 cases × 2 runs = 4 calls · agent: python3 agent.py · build: dde8ee0-dirty
+Changed  no agent file changed since run 20261230T063947Z-27c6af.
+Left out 4 of 6 cases, none of which broke then: angry-customer-ticket, order-status-json, return-window, store-hours-no-punt. Flipped then: angry-customer-ticket, store-hours-no-punt.
+Runs     no result yet: ships-to-leeds; broke in its last run: card-not-echoed.
+Not seen: a change git does not track, such as .env, an environment variable or the model itself. After one, run evals++ run.
+```
+
+Such a run is marked partial. The report, its badge, the eval coverage and `--base` read full runs only, and `evals++ report` and `evals++ coverage` name a partial run that is newer. `--max-calls` counts only the cases that run. `--changed` does not go with `--base`, which compares every case, or with a drafts file. With `--json` it adds `partial`, `agent_changed`, `left_out` and `ran_because`.
+
+**What counts as an agent file.** Every file git tracks in the repo, and every new one it does not ignore, except:
+
+- `evals/`, `test/`, `.github/` and a README, CHANGELOG or LICENSE, at the top of the repo or of the folder that holds `evals-plus-plus.json`;
+- `tests/` and `__tests__/`, anywhere.
+
+One of those folders does count when the agent's command names it, as `python3 evals/target.py` does, or when the agent is kept in it. Your cases and the report Evals++ saves in `evals/` still do not; a file with the name of one of those, such as `evals/AGENTS.md`, counts when Evals++ did not write it, also once it is gone. What a link in the repo points to counts too. A submodule counts whole, wherever it is: its commit, an edit, a new file, or a submodule of its own.
+
+To narrow the list, name the files your agent is made from in `evals-plus-plus.json`, which always counts itself. An edit to a file you leave out is not seen, so name them all:
+
+```json
+{"agent": {"command": ["python3", "agent.py"], "tools": {}}, "watch": ["agent.py", "prompts/**"]}
+```
+
+Paths start at that file's folder. `*` and `?` stay inside one folder, `**` crosses folders, a folder stands for all it holds, and a name with no slash matches in any folder. A pattern that matches no file reads as "cannot tell", so a misspelt one never hides a change.
+
+With a `watch` list, a submodule counts when a pattern can match a file under its folder.
+
+**When it cannot tell.** Every case runs, and `evals++ changed` says why, when:
+
+- there is no git or no commit it knows, or a shallow clone lacks the commit;
+- a sparse checkout, `git update-index --assume-unchanged` or a submodule that is not checked out keeps an agent file out of git's sight;
+- the last run was on uncommitted agent changes, was made by 0.3.0, or could not look at the files again when it ended;
+- the agent's command names a path that git ignores, such as a build output, or that is outside the repo. The end of a name may be left off, as in `node dist/index`, and a folder it runs, as in `node dist`, must hold no ignored file but caches, installed packages and hidden files. The program it starts may be outside, as in `/opt/homebrew/bin/python3 agent.py`, when its name is that of a common one such as `python3`, `node` or `docker`; a file it reads may not, whatever its name;
+- the agent's command holds code, as `python3 -c "..."` does, or shell features Evals++ does not read. It reads a `sh -c` line when that is plain words joined by `&&` or `;`, with `cd`, `name=value` and `exit`. It does not read one with a `$`, a backquote, `*`, `?`, a bracket, `<`, `>`, `|`, `~` or a quoted word with a space in it.
+
+Commands such as `python3 agent.py`, `python3 -m app.main`, `uv run agent.py`, `node src/index.js`, `npx tsx src/agent.ts`, `npm start` and `sh -c "cd app && python3 main.py"` are read, with options such as `--model gpt-4.1` after them. For any other, name the agent's files in `watch`: with that list, the command is not asked.
+
+**What it cannot see.** "Unchanged" means that git shows no change in the agent's files. It does not see:
+
+- an ignored file the command does not name, such as `.env`, also under a `watch` pattern;
+- an environment variable, an installed package, one linked into `node_modules` included, a container image, or a new version of the model behind the same name;
+- what the command starts beyond its own words. Evals++ reads the command, not the scripts it starts: `npm start`, `node .` or a Makefile may run a build output, or a file in a folder that is left out;
+- what your code opens by itself outside the repo or in a folder that is left out. With `agent.py` a link to `evals/impl.py`, that file counts, and `evals/p.md`, which it reads, does not;
+- an edit git is set up to hide, as a filter or a line-ending setting can;
+- a file you leave out of `watch`;
+- with a `watch` list, an edit in another git repo inside this one that is not a submodule, as git does not list its files. With no list, such a repo always counts as changed until git ignores it.
+
+After one of those, use `evals++ run`. For a file git tracks, name it in `watch` with the rest of your agent's files.
+
+**In CI.** `.evals-plus-plus/runs/` stays out of git, so a fresh checkout has no earlier run to go by. Ask about the base branch instead: `evals++ changed --base REF` lists the agent files that differ from a commit, and exits 0 whatever it finds. `--json` prints `{"changed": true, "files": [...], "why": "..."}`, with `false` when none differs and `null` when git cannot tell. Run unless it is `false`, with the base branch fetched (`fetch-depth: 0` in GitHub's checkout step):
+
+```sh
+if [ "$(evals++ changed --base origin/main --json | jq .changed)" != false ]; then
+  evals++ run --max-calls 100
+fi
+```
+
+It compares with that commit as it is, so a file that changed on `main` after your branch left it counts too.
+
 ## What works today
 
 **Tested**
 
 - On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at `b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. CI ran it again at `4c8a2c1`, started by hand: 1,842 passed on each Linux test job, and 1,841 passed and 1 skipped on each macOS test job, with Python 3.10 to 3.13.
-- On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome.
+- On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome; `evals++ coverage` on a copy of the sample, at 40 and 80 columns and piped, and not in Claude Code yet; `evals++ coverage --results` on made-up files in the shapes promptfoo, LangSmith, OpenInference and OpenTelemetry document.
 - On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
 - On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal; the report question after a run; once, at `ff01e73`, the analysis's scorecard in Claude's reply, with the report question after it.
 
@@ -631,6 +855,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
 - `evals++ run --base` and `--max-calls` in CI or in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
+- `evals++ run --changed` and `evals++ changed` in CI, on a real agent, or in a repo with submodules, Git LFS or a partial clone. The engine's tests cover the rest, a shallow clone included.
 
 **Not built yet**
 

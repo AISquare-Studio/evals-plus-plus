@@ -12,6 +12,8 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
+from evals_plus_plus import gitcall
+
 BRANCH = "evals-plus-plus/report"
 REF = "refs/heads/" + BRANCH
 FOLDER = "evals"
@@ -57,8 +59,8 @@ def _git(
     args: list[str], cwd: str, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(
-            ["git", *args],
+        return gitcall.run(
+            args,
             cwd=cwd,
             env=env,
             stdin=subprocess.DEVNULL,

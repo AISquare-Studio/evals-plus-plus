@@ -1,6 +1,7 @@
 """The scorecard `evals++ report` prints: the pass rate as passed both runs and at least once,
-the top failures with the step that broke and their failure mode's fix hint, the step map, then
-what regressed since the run before, the untested steps and the flips.
+the eval coverage of the saved cases, the top failures with the step that broke and their failure
+mode's fix hint, the step map, then what regressed since the run before, the untested steps and
+the flips.
 
 It shows inputs and answers, cut to fit, so it is only ever printed, never written to a file:
 the files in evals/ come from the canvas, which holds none.
@@ -13,13 +14,14 @@ import json
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import canvas, screens, theme
+from evals_plus_plus import canvas, coverage, screens, theme
 from evals_plus_plus.engine import (
     LEAK_CHECKS,
     REPEATS,
     Stop,
     _strict,
     fix_for,
+    id_order,
     load_agent,
     load_cases,
     load_catalogue,
@@ -53,6 +55,11 @@ def _run_id(data: dict, path: Path) -> str:
     return rid if isinstance(rid, str) and rid else path.stem
 
 
+def _made(run_id: str, path: Path) -> tuple[str, str]:
+    """What orders result files by when they were made."""
+    return id_order(run_id), path.name
+
+
 def _rows(data: dict) -> dict[str, dict[int, dict]]:
     """Each case's rows by repeat, for the cases with every repeat."""
     by: dict[str, dict[int, dict]] = {}
@@ -71,15 +78,20 @@ def _verdict(runs: list[dict]) -> str:
     return "PASS" if all(both) else "FAIL" if not any(both) else "FLIP"
 
 
-def _files(folder: Path) -> list[tuple[str, Path, dict]]:
-    """Every result file, newest first by run id."""
+def is_partial(data: dict) -> bool:
+    """The run left cases out (`evals++ run --changed`), so it is no picture of the agent."""
+    return data.get("partial") not in (None, False)
+
+
+def result_files(folder: Path) -> list[tuple[str, Path, dict]]:
+    """Every result file, newest first by run id, partial runs too."""
     runs_dir = folder / ".evals-plus-plus" / "runs"
     found = []
     for path in sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []:
         data = _load(path)
         if data is not None:
             found.append((_run_id(data, path), path, data))
-    found.sort(key=lambda t: (t[0], t[1].name), reverse=True)
+    found.sort(key=lambda t: _made(t[0], t[1]), reverse=True)
     return found
 
 
@@ -92,6 +104,20 @@ def _saved(folder: Path) -> dict[str, tuple[set[str], dict, int]]:
         hashes = {hashlib.sha256(raw).hexdigest(), hashlib.sha256(sorted_json).hexdigest()}
         out[key] = (hashes, case, number)
     return out
+
+
+def _latest(folder: Path, files: list, saved: dict) -> tuple[tuple | None, str | None]:
+    """The newest full run of a saved case among `files`, which are newest first, and the newest
+    partial one when it is newer still: no figure counts that one, so a screen names it."""
+    ran = [f for f in files if set(_rows(f[2])) & set(saved)]
+    full = next((f for f in ran if not is_partial(f[2])), None)
+    newer = bool(ran) and is_partial(ran[0][2])
+    return full, ran[0][1].relative_to(folder).as_posix() if newer else None
+
+
+def newer_partial(folder: Path) -> str | None:
+    """The partial run that is newer than the last full run of the saved cases, if there is one."""
+    return _latest(folder, result_files(folder), _saved(folder))[1]
 
 
 def _entry(entries: list[dict], case: dict, failed: list[str]) -> dict | None:
@@ -215,7 +241,8 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
     agent_cfg = load_agent(folder / "evals-plus-plus.json", program=False)
     tools = agent_cfg["tools"]
     saved = _saved(folder)
-    files = _files(folder)
+    every = result_files(folder)
+    files = [(rid, p, d) for rid, p, d in every if not is_partial(d)]
     wired = next(a for a in canvas_["agents"] if a["wired"])
     card = {
         "version": VERSION,
@@ -224,7 +251,9 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         "tools": tools,
         "saved": len(saved),
         "next": canvas_["next"],
+        "coverage": canvas_["coverage"],
         "run": None,
+        "newer_partial": None,
     }
     if run_file is not None:
         path = Path(run_file)
@@ -235,16 +264,15 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
             )
         rows = _rows(data)
         keys = sorted(rows)
-        me = (_run_id(data, path), path.name)
+        rid = _run_id(data, path)
         shown_as = run_file
     else:
-        picked = next(((rid, p, d) for rid, p, d in files if set(_rows(d)) & set(saved)), None)
+        picked, card["newer_partial"] = _latest(folder, every, saved)
         if picked is None:
             return card
         rid, path, data = picked
         rows = {k: v for k, v in _rows(data).items() if k in saved}
         keys = sorted(rows)
-        me = (rid, path.name)
         shown_as = path.relative_to(folder).as_posix()
     once = (
         set(data.get("broke_in_one_run") or [])
@@ -258,14 +286,16 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         for k in keys
     ]
     cases.sort(key=lambda c: (c["n"], c["key"]))
+    mine = _made(rid, path)
     before = next(
-        (d for rid, p, d in files if (rid, p.name) < me and set(_rows(d)) & set(keys)), None
+        (d for r, p, d in files if _made(r, p) < mine and set(_rows(d)) & set(keys)), None
     )
     card["run"] = {
-        "run_id": me[0],
+        "run_id": rid,
         "file": shown_as,
         "build": data.get("build") if isinstance(data.get("build"), str) else None,
         "drafts": not set(keys) <= set(saved),
+        "partial": is_partial(data),
         "cases": cases,
         "calls": REPEATS * len(cases),
         "regressed": _regressed(before, keys, rows) if before is not None else None,
@@ -504,17 +534,22 @@ def draw(look: Look, card: dict) -> str:
     if run:
         noun = "inputs" if run["drafts"] else "cases"
         head.append(f"{len(run['cases'])} {noun}, each run twice")
+        if run["partial"]:
+            head.append("a partial run")
     out = screens._pack(look, head)
     build = card["build"] if not run else run["build"]
     where = [f"run {run['run_id']}"] if run else []
     where.append(f"build {build}" if build else "no git commit")
     out += [look.paint("dim", line) for line in screens._pack(look, where)]
     out.append("")
+    figure = [coverage.line(look, card["coverage"]), *coverage.age_lines(look, card["coverage"])]
     if run is None or not run["cases"]:
         said = f"not run yet: {canvas._plural(card['saved'], 'saved case')}"
         out += look.prose("  ", said if card["saved"] else "no saved cases yet", 2)
+        out += figure
     else:
         out += _rate(look, _counts(run["cases"]))
+        out += figure
         out += ["", *_failures(look, run["cases"])]
     out += ["", look.paint("strong", "Where it broke")]
     out.append("  " + look.paint("dim", f"{look.g('bad')} n: cases that broke at that step"))
@@ -523,11 +558,10 @@ def draw(look: Look, card: dict) -> str:
         notes = _notes(look, card)
         out += ["", *notes] if notes else []
     out += ["", *canvas.next_lines(look, card["next"]), ""]
+    if card["newer_partial"]:
+        out += screens.partial_note(look, card["newer_partial"])
     if run:
-        file = run["file"]
-        if cells(file) > width - 9:
-            mark = look.g("cut")
-            file = mark + file[len(file) - (width - 9 - len(mark)) :]
+        file = screens.path_tail(look, run["file"], width - 9)
         res = look.paint("dim", "Results  ") + file
         if cells(f"Results  {file}  (kept on this machine)") <= width:
             res += look.paint("dim", "  (kept on this machine)")

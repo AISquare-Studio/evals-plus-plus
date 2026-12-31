@@ -635,7 +635,7 @@ def test_the_refusal_and_the_stop_are_the_error_screen_in_plain_and_in_colour(
     plain = capsys.readouterr().err
 
     assert "\x1b[" in drawn and "\x1b[" not in plain
-    run_id = re.compile(r"\d{8}T\d{6}-[0-9a-f]{6}")
+    run_id = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{6}")
     assert run_id.sub("<run>", re.sub(r"\x1b\[[0-9;]*m", "", drawn)) == run_id.sub("<run>", plain)
     assert plain.startswith("✗ ") and plain.rstrip().endswith(f"Exit {code}.")
     assert "Traceback" not in plain

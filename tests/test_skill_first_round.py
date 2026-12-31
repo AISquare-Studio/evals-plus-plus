@@ -42,12 +42,25 @@ def test_a_pasted_complaint_is_read_in_the_place_the_first_round_left_for_it():
 
 
 # The analysis as it was before the bare command moved to the first round: it is `scan` now,
-# word for word.
+# word for word but for the result files it skips, since `run --changed` writes partial ones.
 ANALYSIS_SHA256 = "c1e55df3676941dfbd5762805973d1ab63edc9752b93ef7769ba7b33c3277f0e"
+
+
+SKIPS = (
+    (" whose `partial` is not true and in which every key", " in which every key"),
+    (
+        " for its drafts, and `evals++ run --changed` writes one marked "
+        '`"partial": true`, which holds only the cases it ran.',
+        " for its drafts.",
+    ),
+)
 
 
 def test_the_analysis_is_unchanged_under_scan():
     analysis = section(BODY, "Analysis")
+    for now, before in SKIPS:
+        assert analysis.count(now) == 1
+        analysis = analysis.replace(now, before)
     assert hashlib.sha256(analysis.encode()).hexdigest() == ANALYSIS_SHA256
 
 
@@ -192,7 +205,7 @@ def test_after_the_round_the_scorecard_comes_before_the_one_save_question():
     )
     assert (
         "option 1 `Save both`, description `Saves the <F> as cases, each with its fix line, and "
-        "the report, badge, data and entry file in evals/. No commit`" in eight
+        "the report, badges, data and entry file in evals/. No commit`" in eight
     )
     assert "option 2 `Choose`, description `Tick the ones to keep, then a question about" in eight
     assert "option 3 `Save nothing`, description `Dismisses them all. Nothing is written`" in eight

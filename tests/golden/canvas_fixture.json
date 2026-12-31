@@ -11,6 +11,84 @@
     "passed_both": 4,
     "passed_at_least_once": 5
   },
+  "coverage": {
+    "agent": "shoe-shop-support",
+    "state": "measured",
+    "covered": 3,
+    "steps": 4,
+    "percent": 75,
+    "by_step": [
+      {
+        "id": "reply",
+        "kind": "reply",
+        "name": "reply",
+        "state": "covered",
+        "cases": 5,
+        "case_names": [
+          "angry-customer",
+          "order-status",
+          "refund-large",
+          "refund-small",
+          "store-hours"
+        ],
+        "broken_by": [],
+        "run_id": "20261206T100000-bbbbbb",
+        "build": "2222222",
+        "sources": [
+          "evals++"
+        ]
+      },
+      {
+        "id": "tool:refund",
+        "kind": "tool",
+        "name": "refund",
+        "state": "covered",
+        "cases": 2,
+        "case_names": [
+          "refund-large",
+          "refund-small"
+        ],
+        "broken_by": [],
+        "run_id": "20261206T100000-bbbbbb",
+        "build": "2222222",
+        "sources": [
+          "evals++"
+        ]
+      },
+      {
+        "id": "tool:create_ticket",
+        "kind": "tool",
+        "name": "create_ticket",
+        "state": "covered",
+        "cases": 1,
+        "case_names": [
+          "angry-customer"
+        ],
+        "broken_by": [],
+        "run_id": "20261206T100000-bbbbbb",
+        "build": "2222222",
+        "sources": [
+          "evals++"
+        ]
+      },
+      {
+        "id": "tool:lookup_order",
+        "kind": "tool",
+        "name": "lookup_order",
+        "state": "not covered",
+        "cases": 0,
+        "case_names": [],
+        "broken_by": [],
+        "run_id": null,
+        "build": null,
+        "sources": []
+      }
+    ],
+    "fingerprint": null,
+    "out_of_date": true,
+    "out_of_date_why": "git cannot show that the agent is what it was in the runs behind it",
+    "badge": "percent"
+  },
   "agents": [
     {
       "name": "shoe-shop-support",

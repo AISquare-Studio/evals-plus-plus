@@ -23,7 +23,9 @@ reproduce. We aim to acknowledge a report within 3 business days.
 An inventory, to help you judge the surface.
 
 **Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
-holding each case's checks, verdicts and ids, the cases that broke in one run, each tool listed
+holding each case's checks, verdicts and ids, the commit and whether an agent file had uncommitted
+changes (with the names of up to 20 such files), for a run that left cases out
+(`evals++ run --changed`) their names, the cases that broke in one run, each tool listed
 as mocked or run for real with its reason, each tool call your agent reported with its arguments,
 and the first 2,000 characters of each of your agent's answers. A run that finishes also keeps each
 case's input, with its number and failure mode, so a complaint round's file holds your user's words
@@ -47,8 +49,17 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   when a break round found those tests (`evals++ keep --write` writes the same file). From then
   on each run of your suite calls your agent once for each kept case, as `evals-plus-plus.json`
   says, outside any round: a tool with a mock gets its mock, a tool with none runs for real, and
-  nothing checks the mocks first or stops on a tool the list does not hold. promptfoo runs its
-  file only once you add it to your config.
+  nothing checks the mocks first or stops on a tool the list does not hold. A report of the tool
+  calls that cannot be read is an error there, not a pass. promptfoo runs its file only once you
+  add it to your config.
+- In a repo with none of a framework's tests, `evals++ keep --new <framework> --write` starts
+  them, never over a file that is there: that Python file in `tests/`, or
+  `evals-plus-plus.tests.yaml` with `promptfooconfig.yaml`, which lists it, and
+  `evals-plus-plus.provider.mjs`, code that promptfoo runs to call your agent as
+  `evals-plus-plus.json` says. Evals++ prints the framework's install command and runs neither it
+  nor the suite. It asks for no key and reads none. When you run them, DeepEval and promptfoo
+  send usage data of their own unless you turn it off (`DEEPEVAL_TELEMETRY_OPT_OUT=YES`,
+  `PROMPTFOO_DISABLE_TELEMETRY=1`).
 - `evals-plus-plus.json`, and a small wrapper such as `evals/target.py`, when break wires an
   agent that has none. In the first round, `evals-plus-plus.json` alone, written by the engine on
   your `Go`, never over one that is there.
@@ -93,13 +104,19 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   your yes to "Apply the fix", and only if they did not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
-`evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or
-`evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names, counts,
-verdicts, builds, tool names, each step's pass counts and next steps: no answer, no input and no
-text a check saw. Evals++ knows its own files by a comment line in `report.html`, `badge.svg` and
-`AGENTS.md`, and by `"tool": "evals-plus-plus"` in `canvas.json`. When `canvas.json`,
-`report.html` or `badge.svg` is there and is not Evals++'s, a link included, none of the four is
-written: one line names it, and the command exits 2. Each is written beside the old one and then
+`evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/coverage.svg` and
+`evals/AGENTS.md`, or `evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names, counts,
+verdicts, builds, tool names, each step's pass counts, which cases reached each step and next
+steps: no answer, no input and no text a check saw. When the eval coverage is out of date they say
+how many agent files changed and name none: git's own reason can hold a path on your machine, so it
+stays out. The `coverage` block in `canvas.json` also holds one sha256 over the modes, paths and git
+blob ids of all the agent files together, by which a later checkout tells whether they changed. It
+names no file and shows none, but someone who has the very same files can tell that they are the
+same. Evals++ knows its own files by a comment line
+in `report.html`, `badge.svg`, `coverage.svg` and `AGENTS.md`, and by `"tool": "evals-plus-plus"` in
+`canvas.json`. When `canvas.json`,
+`report.html`, `badge.svg` or `coverage.svg` is there and is not Evals++'s, a link or a pipe
+included, none of the five is written: one line names it, and the command exits 2. Each is written beside the old one and then
 swapped in, so a write never goes through a link. `--commit` also adds one commit to the local
 branch `evals-plus-plus/report`.
 
@@ -109,10 +126,37 @@ when one was tried, for the machine the run was on; and `card.svg`, the share ca
 the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
 anything from anywhere. The local page's one script only switches which case shows.
 
+**Reads** of your own evals: a break round, `evals++ report` and `evals++ coverage` look through the
+folder for promptfoo, DeepEval, pytest and LangSmith tests, and for imports of Phoenix/Arize, ragas,
+inspect_ai and braintrust. They read files as text, run and import none, and skip `.env`, key files
+and links. From them `evals/canvas.json` keeps only that your tests name a tool. `evals++ coverage
+--results <file>` opens the one exported file you name, which may hold your users' inputs and your
+agent's answers: it takes tool names and counts from it, prints those, and keeps nothing. No error
+quotes the file. A tool's name is printed as the file has it, so a file with a person's words in
+that field would show them. No key is read and no service is called for any of this.
+
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
 a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with
-the input); and `git rev-parse` and `git status` in that folder, to record which commit was tested.
+the input); and `git rev-parse` and `git status` in that folder, to record which commit was tested,
+with `git ls-files` (in each submodule too) and `git diff`, before the first call and after the
+last, to record whether an agent file had uncommitted changes. It also looks up whether each path
+your agent's command names is there, one outside the repo too, what files beside it have the same
+name with an ending, and where links lead, without reading those files, and asks
+`git check-ignore` about a path that is not there. `evals++ changed` and `evals++ run --changed` run
+the same git commands to list the agent files that differ from a commit. They read file names, and
+the text of a file in `evals/` that has the name of one Evals++ writes, on disk and with
+`git cat-file`, to tell whose it is. They never print a file's text, and tell git to fetch nothing
+(`GIT_NO_LAZY_FETCH`; an older git ignores it, and there a partial clone may ask its own server for
+a missing object). `evals++ coverage` and `evals++ report` run them too once there is a figure, with
+`git diff-files` and `git hash-object`, to make the fingerprint of the agent files. Git may run a
+filter your own git config sets, as Git LFS does. `evals++ changed` never runs your agent and writes
+nothing.
+
+A commit can carry files that look like a git repo without one being named `.git`, and git, left to
+find the repo itself, would obey the config among them and run the filters and programs it names.
+Evals++ never lets it: for every git command it finds the nearest `.git` by name and has git use that
+repo, still under git's own check of who owns it, and also sets `safe.bareRepository=explicit`.
 When a tool is mocked, the command also runs once before the first call, with no input and
 `EVALS_PLUS_PLUS_PROBE=mocks`, to check it names every mocked tool.
 

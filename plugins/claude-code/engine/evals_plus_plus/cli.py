@@ -9,15 +9,25 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import fix, save, screens
+from evals_plus_plus import coverage, fix, save, screens
 from evals_plus_plus.canvas import report
 from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run, say
 from evals_plus_plus.look import Look
 
 FLAGS = {
-    "run": {"--cases", "--json", "--no-color", "--exit-zero", "--base", "--max-calls"},
+    "run": {
+        "--cases",
+        "--json",
+        "--no-color",
+        "--exit-zero",
+        "--base",
+        "--max-calls",
+        "--changed",
+    },
+    "changed": {"--base", "--json", "--no-color"},
     "catalogue": {"--json", "--no-color"},
-    "report": {"--json", "--no-color", "--write", "--commit", "--run"},
+    "report": {"--json", "--no-color", "--write", "--commit", "--run", "--badge"},
+    "coverage": {"--json", "--no-color", "--results"},
 }
 
 
@@ -29,25 +39,35 @@ def _refuse(message: str, no_color: bool) -> int:
 
 
 def _keep(args: list[str], no_color: bool) -> int:
-    """`evals++ keep <drafts file> <case> ... [--to <kind>] [--write]`."""
+    """`evals++ keep <drafts file> <case> ... [--to <kind> | --new <kind>] [--write]`."""
     from evals_plus_plus import suites, theirs
 
-    write, to, words = False, None, []
+    kinds = ", ".join(suites.KINDS)
+    write, to, new, words = False, None, None, []
     while args:
         word = args.pop(0)
         if word == "--write":
             write = True
         elif word == "--to":
             if not args or args[0] not in suites.KINDS:
-                return _refuse("--to needs one of: " + ", ".join(suites.KINDS) + ".", no_color)
+                return _refuse(f"--to needs one of: {kinds}.", no_color)
             to = args.pop(0)
+        elif word == "--new":
+            # One framework: a second name right after it is a second choice, not a case.
+            named = args[:1] + [a for a in args[1:2] if a in suites.KINDS]
+            if new or len(named) != 1 or named[0] not in suites.KINDS:
+                return save.refuse(f"--new takes one of: {kinds}. Nothing ran.", no_color)
+            new = args.pop(0)
         elif word.startswith("--"):
             return _refuse(f"evals++ keep does not take {word!r}.", no_color)
         else:
             words.append(word)
+    if new and to:
+        return save.refuse("--new and --to do not go together. Nothing ran.", no_color)
     if len(words) < 2:
-        return _refuse("evals++ keep takes a drafts file and the cases to keep.", no_color)
-    return theirs.keep(words[0], words[1:], to, write, no_color)
+        said = "evals++ keep takes a drafts file, or evals/cases, and the cases to keep."
+        return _refuse(said, no_color)
+    return theirs.keep(words[0], words[1:], to, write, no_color, new)
 
 
 def main() -> int:
@@ -128,8 +148,9 @@ def _main() -> int:
     if command not in FLAGS:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
-    write = commit = False
-    run_file = None
+    write = commit = only_changed = False
+    run_file = badge = None
+    results: list[str] = []
     base, max_calls = None, None
     while rest:
         flag = rest.pop(0)
@@ -151,6 +172,22 @@ def _main() -> int:
             if not rest or rest[0].startswith("--"):
                 return _refuse("--run needs a result file after it.", no_color)
             run_file = rest.pop(0)
+        elif flag == "--badge":
+            if not rest or rest[0] not in (coverage.PERCENT, coverage.COUNT):
+                said = f"--badge needs {coverage.PERCENT} or {coverage.COUNT} after it."
+                return _refuse(said, no_color)
+            badge = rest.pop(0)
+        elif flag == "--changed":
+            only_changed = True
+        elif flag == "--base" and command == "changed":
+            if not rest or not rest[0] or rest[0].startswith("-"):
+                said = "--base needs a commit after it: a branch, a tag or a sha."
+                return _refuse(said, no_color)
+            base = rest.pop(0)
+        elif flag == "--results":
+            if not rest or not rest[0] or rest[0].startswith("--"):
+                return _refuse("--results needs an exported file after it.", no_color)
+            results.append(rest.pop(0))
         elif flag == "--base":
             if not rest or not rest[0] or rest[0].startswith("--"):
                 said = (
@@ -164,6 +201,8 @@ def _main() -> int:
             max_calls = int(rest.pop(0))
     if command == "catalogue":
         return catalogue(as_json, no_color)
+    if command == "coverage":
+        return coverage.command(as_json, no_color, results)
     if command == "report":
         if as_json and (write or commit):
             # One line, as every other refusal of a report that is not written.
@@ -172,8 +211,26 @@ def _main() -> int:
         if run_file is not None and (as_json or write or commit):
             said = "evals++ report --run goes alone: it only prints. Nothing ran."
             return save.refuse(said, no_color)
-        return report(as_json, no_color, write, commit, run_file)
-    return run(case_dir, as_json, no_color, exit_zero, base, max_calls)
+        if badge is not None and not (write or commit):
+            said = (
+                "evals++ report --badge goes with --write or --commit: it is what the saved "
+                "coverage badge says. Nothing ran."
+            )
+            return save.refuse(said, no_color)
+        return report(as_json, no_color, write, commit, run_file, badge)
+    if command == "changed":
+        if base is None:
+            return _refuse("evals++ changed needs --base and a commit to compare with.", no_color)
+        from evals_plus_plus import changed
+
+        return changed.command(base, as_json, no_color)
+    if only_changed and base is not None:
+        said = (
+            "--changed and --base do not go together: --changed can leave cases out, and the "
+            "gate compares every case with the base."
+        )
+        return _refuse(said, no_color)
+    return run(case_dir, as_json, no_color, exit_zero, base, max_calls, only_changed)
 
 
 # `evals++ fix` takes one step at a time: the skill runs them in this order, around its questions.

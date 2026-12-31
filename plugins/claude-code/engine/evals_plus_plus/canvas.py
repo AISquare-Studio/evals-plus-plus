@@ -10,6 +10,7 @@ names, builds and next steps only. Raw answers stay in .evals-plus-plus/runs/.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import math
 import posixpath
@@ -20,13 +21,14 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import save, screens
+from evals_plus_plus import coverage, gitcall, save, screens
 from evals_plus_plus.engine import (
     REPEATS,
     Refused,
     Stop,
     _halt,
     _strict,
+    id_order,
     load_agent,
     load_cases,
     say,
@@ -88,28 +90,52 @@ def _owned(case: dict) -> bool:
 
 
 class _Run:
-    """One result file, cut down to what the canvas reads: each current case's verdict and the
-    tools each case reported calling."""
+    """One result file, cut down to what the canvas reads: each current case's verdict, the
+    tools each case reported calling, the cases that ran at all, the ones that broke, and the
+    sha256 of each case as it was then."""
 
-    def __init__(self, run_id: str, build: str | None, verdicts: dict, called: dict, counts: dict):
+    def __init__(
+        self,
+        run_id: str,
+        build: str | None,
+        verdicts: dict,
+        called: dict,
+        counts: dict,
+        ran: set[str],
+        broke: set[str],
+        forms: dict[str, str],
+    ):
         self.run_id, self.build, self.verdicts, self.called = run_id, build, verdicts, called
-        self.counts = counts
+        self.counts, self.ran, self.broke, self.forms = counts, ran, broke, forms
 
     def calls(self, tool: str, keys: list[str]) -> int:
         """How many calls to `tool` the cases in `keys` reported in this run, both repeats."""
         return sum(self.counts.get(k, {}).get(tool, 0) for k in keys)
 
+    def without(self, keys: set[str]) -> _Run:
+        """The run as if these cases had not been in it."""
+
+        def rest(held: dict) -> dict:
+            return {k: v for k, v in held.items() if k not in keys}
+
+        held = [rest(d) for d in (self.verdicts, self.called, self.counts)]
+        ran, broke = self.ran - keys, self.broke - keys
+        return _Run(self.run_id, self.build, *held, ran, broke, rest(self.forms))
+
 
 def _read_run(path: Path, keys: set[str]) -> _Run | None:
     """A result file's verdicts for the cases in `keys`, from its rows: PASS when both repeats
-    passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has none. None
-    when the file is not a result file."""
+    passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has none. A case
+    broke when it failed both, when the run says one run was enough (a leak or an act), or when
+    the round stopped at it, since a tool may have acted for real there. None when the file is
+    not a result file, or is a partial run's (`evals++ run --changed`): its counts would read as
+    the whole agent's."""
     try:
         data = _strict(path.read_bytes())
     except (OSError, ValueError):
         return None
     rows = data.get("results") if isinstance(data, dict) else None
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or data.get("partial") not in (None, False):
         return None
     run_id = data.get("run_id")
     run_id = run_id if isinstance(run_id, str) and run_id else path.stem
@@ -117,10 +143,13 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
     passed: dict[str, dict[int, bool]] = {}
     called: dict[str, set[str]] = {}
     counts: dict[str, dict[str, int]] = {}
+    forms: dict[str, str] = {}
     for row in rows:
         key = row.get("case_key") if isinstance(row, dict) else None
-        if key not in keys:
+        if not isinstance(key, str) or key not in keys:
             continue
+        if isinstance(row.get("case_sha256"), str):
+            forms[key] = row["case_sha256"]
         repeat, ok = row.get("repeat"), row.get("passed")
         if isinstance(repeat, int) and not isinstance(repeat, bool) and isinstance(ok, bool):
             passed.setdefault(key, {})[repeat] = ok
@@ -136,7 +165,14 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
         if all(r in by_repeat for r in range(REPEATS)):
             both = [by_repeat[r] for r in range(REPEATS)]
             verdicts[key] = "PASS" if all(both) else "FAIL" if not any(both) else "FLIP"
-    return _Run(run_id, build, verdicts, called, counts)
+    ran = passed.keys() | called.keys()
+    once = data.get("broke_in_one_run")
+    broke = {k for k in once if isinstance(k, str)} if isinstance(once, list) else set()
+    broke |= {k for k, verdict in verdicts.items() if verdict == "FAIL"}
+    if data.get("stopped") and isinstance(rows[-1] if rows else None, dict):
+        last = rows[-1].get("case_key")
+        broke |= {last} if isinstance(last, str) else set()
+    return _Run(run_id, build, verdicts, called, counts, ran, broke & ran, forms)
 
 
 def _read_runs(folder: Path, keys: set[str]) -> tuple[list[_Run], int]:
@@ -146,9 +182,30 @@ def _read_runs(folder: Path, keys: set[str]) -> tuple[list[_Run], int]:
     for path in sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []:
         run = _read_run(path, keys)
         if run is not None:
-            found.append((run.run_id, path.name, run))
+            found.append((id_order(run.run_id), path.name, run))
     found.sort(key=lambda t: (t[0], t[1]), reverse=True)
     return [run for _, _, run in found], len(found)
+
+
+def _newest_forms(runs: list[_Run], loaded: list[tuple[str, bytes, dict, int]]) -> list[_Run]:
+    """The runs, newest first, with a case left out of each that ran another form of it than the
+    newest run that holds it: what a case reached before it was edited counts only until it has
+    run again. A round of drafts names a case by its JSON and a run of the saved cases by the
+    file's bytes, so for the case as it is saved now the two are one form. A result that does not
+    say what the case was counts."""
+    saved = {}
+    for key, raw, case, _ in loaded:
+        both = (raw, json.dumps(case, sort_keys=True).encode())
+        saved[key] = {hashlib.sha256(text).hexdigest() for text in both}
+    newest: dict[str, set[str]] = {}
+    for run in runs:
+        for key, sha in run.forms.items():
+            newest.setdefault(key, saved[key] if sha in saved[key] else {sha})
+    out = []
+    for run in runs:
+        old = {key for key, sha in run.forms.items() if sha not in newest[key]}
+        out.append(run.without(old) if old else run)
+    return out
 
 
 def _agent_rows(folder: Path) -> list[dict]:
@@ -481,9 +538,12 @@ def _next_items(agents: list[dict], needs: dict) -> list[dict]:
     return [{"n": i, "text": t, "command": c} for i, (_, _, _, t, c) in enumerate(found, 1)]
 
 
-def build_canvas(folder: Path, generated_at: str, build: str | None) -> dict:
+def build_canvas(
+    folder: Path, generated_at: str, build: str | None, own: dict | None = None
+) -> dict:
     """The canvas of `folder` as a dict, canvas.json schema 1. Reads evals-plus-plus.json,
-    evals/cases/, .evals-plus-plus/runs/ and .evals-plus-plus/agents.json; writes nothing.
+    evals/cases/, .evals-plus-plus/runs/ and .evals-plus-plus/agents.json, and the repo's own
+    tests for the tools they name unless `own`, `coverage.own_evals`'s, is given; writes nothing.
     Raises Stop (or Refused) on a config or case file a run would refuse."""
     agent_cfg = load_agent(folder / "evals-plus-plus.json", program=False)
     case_dir = folder / "evals" / "cases"
@@ -494,8 +554,10 @@ def build_canvas(folder: Path, generated_at: str, build: str | None) -> dict:
     rows = _agent_rows(folder)
     name, row_i = _wired(folder, agent_cfg["command"], rows)
 
+    # Which steps a case reaches, here and in the coverage, is what its newest form reached.
+    reached = _newest_forms(runs, loaded)
     reaches: dict[str, set[str]] = {}
-    for run in runs:
+    for run in reached:
         for key, tools in run.called.items():
             reaches.setdefault(key, set()).update(tools)
     plan = [("reply", "reply", "reply", None, keys)]
@@ -529,6 +591,13 @@ def build_canvas(folder: Path, generated_at: str, build: str | None) -> dict:
         "repo": folder.resolve().name,
         "build": build,
         "pass_rate": pass_rate(wired["latest_run"]),
+        "coverage": coverage.read(
+            folder,
+            name,
+            list(agent_cfg["tools"]),
+            reached,
+            own or coverage.own_evals(folder, agent_cfg),
+        ),
         "agents": agents,
         "next": _next_items(agents, needs),
         "runs_read": runs_read,
@@ -551,8 +620,8 @@ def pass_rate(tally: dict | None) -> dict | None:
 def head_build(folder: Path) -> str | None:
     """The folder's git short sha, or None outside git or before the first commit."""
     try:
-        done = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
+        done = gitcall.run(
+            ["rev-parse", "--short", "HEAD"],
             cwd=folder,
             capture_output=True,
             text=True,
@@ -564,10 +633,10 @@ def head_build(folder: Path) -> str | None:
     return sha if done.returncode == 0 and sha else None
 
 
-def read_canvas(folder: Path) -> dict:
+def read_canvas(folder: Path, own: dict | None = None) -> dict:
     """The canvas as of now: build_canvas with this moment's local time and HEAD's short sha."""
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    return build_canvas(folder, now, head_build(folder))
+    return build_canvas(folder, now, head_build(folder), own)
 
 
 # The step map: boxes BOX wide with GAP between them, rows of at most three, so three fit 80.
@@ -733,11 +802,13 @@ def report(
     write: bool = False,
     commit: bool = False,
     run_file: str | None = None,
+    badge: str | None = None,
 ) -> int:
     """`evals++ report`: the scorecard of the current folder on stdout: the latest run of the
     saved cases, or with `run_file` that result file whole. With --json, the canvas.json dict.
-    Writes nothing unless `write` (evals/) or `commit` (evals/, then its branch). Exit 2, as a
-    run is, with no config or a result file it cannot read."""
+    Writes nothing unless `write` (evals/) or `commit` (evals/, then its branch); `badge` is what
+    the coverage badge is to say from then on. Exit 2, as a run is, with no config or a result
+    file it cannot read."""
     # The scorecard reads the canvas, so it is loaded only when drawn.
     from evals_plus_plus import scorecard
 
@@ -748,6 +819,7 @@ def report(
         return 2
     try:
         canvas = read_canvas(Path("."))
+        canvas["coverage"]["badge"] = badge or canvas["coverage"]["badge"]
         card = scorecard.read_card(Path("."), canvas, run_file)
     except Refused as refused:
         return _halt(err_look, as_json, 2, refused.message, refused.hint)

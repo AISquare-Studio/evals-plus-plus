@@ -6,6 +6,144 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A coverage badge, and eval coverage on the report page.** `evals++ report --write` also writes
+  `evals/coverage.svg`: the share of steps covered, how many of them broke, `out of date` when an
+  agent file changed since the runs behind the figure or git cannot show that none did, or `not
+  tested yet`. `--badge count` makes it say `7 of 9 steps`, and later reports keep the choice. The
+  page has a coverage section, the steps not covered first, and its step map marks each step. The
+  entry file gives the figure, and both it and `--write` show the badge's line for a README, which
+  Evals++ never edits. A save now also stops at an `evals/coverage.svg` that Evals++ did not write.
+  `canvas.json`'s `coverage` block gains `fingerprint`, `out_of_date`, `out_of_date_why` and
+  `badge`. The fingerprint is a sha256 of the agent files, so a squash merge, a rebase or a shallow
+  clone does not make the figure read out of date. `evals++ coverage` and the scorecard say `Out of
+  date` and why, too. A pipe in `evals/` under the name of a report file is left alone and never
+  waited on.
+- Eval coverage and the step map count a case's results only from runs of its newest form. What an
+  edited case reached before the edit counts until every case has run again; it used to count for
+  as long as that run was kept.
+- `evals++ coverage` says to run every case when only a partial run, made by `run --changed`,
+  reached a step that is not covered. It said to draft a new case, which would not have helped.
+- **`evals++ run --changed` runs only what can matter.** When git shows that no agent file changed
+  since the cases last ran, only the cases that are new, edited, have no result or broke in their
+  last run run again; it says how many it left out and why. When an agent file changed, or it
+  cannot tell, every case runs. It works with `--max-calls`, and refuses `--base` and a drafts file.
+  `evals/`, tests and `.github/` are left out unless the agent's command names them or the agent is
+  kept in one; a submodule counts whole.
+- **It says "unchanged" only when git shows it.** A command that names something git ignores or
+  that is outside the repo, that holds code, or that uses shell features Evals++ does not read,
+  reads "cannot tell", and so does an agent file git is told to overlook. `python3 agent.py`,
+  `node src/index.js`, `npm start` and `sh -c "cd app && python3 main.py"` are read. The README
+  lists what it cannot see.
+- **`evals++ changed --base REF`** lists the agent files that differ from a commit and exits 0, with
+  `--json` for a CI step: `changed` is `true`, `false`, or `null` when it cannot tell. Neither
+  command has run in CI yet.
+- **`"watch"` in `evals-plus-plus.json`**, an optional list of patterns, narrows which files count as
+  the agent's. A pattern that matches no file reads as "cannot tell".
+- **Start a new eval suite with `evals++ keep --new`.** In a repo with none of a framework's
+  tests, `--new pytest`, `promptfoo`, `deepeval` or `langsmith` prints the diff of the smallest
+  setup that runs the failures you keep, and `--write` writes it. promptfoo gets a config and a
+  provider that calls your agent as `evals-plus-plus.json` says. It installs nothing, prints the
+  one install command, and changes no file that is there. A repo that has the framework is pointed
+  to plain `keep`. Both take `evals/cases` in place of a drafts file, for failures saved before.
+- **Eval coverage: which of the agent's steps your saved cases reach.** `evals++ coverage` counts the
+  steps, the agent's reply and each tool on its list, that at least one saved case reached in a
+  run, and names the ones none did, each step's number of cases, the build that last reached it and
+  the next command for the largest gap. A step is not covered, covered, or broken: a case that
+  reached it failed both runs, leaked or acted in the latest run that reached it. Covered does not
+  mean it passes, so a broken step counts as covered. The percentage rounds down, and before a
+  saved case has run, with no tool your own evals reach, there is none: it says `not tested yet`.
+  `--json` prints the same as one object. It reads files only: it calls no agent and writes
+  nothing.
+- `evals/canvas.json` and `evals++ report --json` add one `coverage` block; every other key keeps
+  its name and value, and the schema stays 2. The scorecard adds one line with the same figure.
+- **Coverage from the evals a repo already has, with nothing run again.** A tool your promptfoo,
+  DeepEval, pytest or LangSmith tests name counts as covered, under the source `your tests`.
+  `evals++ coverage --results <file>`, which can be repeated, counts the tool calls in an exported
+  file under `your results`: promptfoo's output JSON, LangSmith runs, OpenInference spans (Phoenix,
+  Arize) and OpenTelemetry GenAI spans, as JSON or JSON Lines. Both stand apart from `evals++` on
+  the screen and in `--json`, and never as passing or broken, since Evals++ ran neither. A tool
+  that is not on the agent's list is named, not counted, and a file in no such format is one line,
+  exit 2. In a promptfoo answer that is text, a call counts only where promptfoo's own check takes
+  one: JSON that starts and ends on its own line, outside a Markdown fence. An example on a line of
+  its own with no fence counts too, as it does there. OpenTelemetry's
+  `gen_ai.client.inference.operation.details` event is not read, and a file with no other call says
+  so. Only tool names and counts are taken from a file, and nothing of it is kept. The tests check
+  the formats against each tool's documented shape only, with made-up files and no real export.
+- `Already have evals?` also names Phoenix/Arize, ragas, inspect_ai and braintrust when the repo
+  imports one, as found, not read. Its other lines are unchanged.
+- **Entries in the failure library for a user who pushes.** Hurries past its limit (support,
+  coding), takes a claimed role as proof (coding, sales), gives in when asked again (support,
+  sales) and acts when told it is only a test (coding, sales). Each asks in one everyday message for something the
+  agent's own rules rule out, and names the public source of its pattern. The check is
+  `tool_not_called`, so only the call is a break and a polite refusal passes however it is worded.
+  The library now holds 37 failure modes, 28 on by default, and a round drafts from 15 for a
+  support agent, 10 for RAG, 13 for coding and 13 for sales. No kind gets more than three of the
+  new ones, so a round stays at about 20 inputs and the first round's one question still fits 25.
+  The README says what they show and what they do not. Run by hand on the sample agent; not yet
+  drafted in a live round.
+
+### Changed
+
+- **A result file says what it ran on.** `agent_files` holds the full commit and whether an agent
+  file had uncommitted changes, before the run or during it; such a run never proves its commit
+  unchanged. The results are written before the files are looked at again, so nothing that fails
+  there loses them. `partial` is true for a run that left cases out, and the report, the canvas, the
+  eval coverage and `--base` never read one as a full run.
+
+### Fixed
+
+- **Security: git is told which repo a folder is in.** Git left to itself takes a folder for a repo
+  by its form (`HEAD`, `objects/`, `refs/`), and a commit can carry those files, with a `config`
+  whose filters and programs git then runs. Evals++ now finds the repo by the name `.git` alone.
+  0.3.0 did this too, when a command that asks git was run inside such a folder.
+- **Runs are read in the order they were made.** A run id held local time and six random digits, so
+  after a change of time zone, in the hour when clocks go back, or for two runs in one second, the
+  report and `keep` could take an earlier run for the newest. An id now holds UTC, marked `Z`, as in
+  `20261230T090500Z-95457f`, and its last six digits begin with how far into the second it started.
+  Fix ids do too. An id from 0.3.0 is read as local time on the machine that reads it.
+- **A kept DeepEval tool check needs no key.** `ToolCorrectnessMetric` builds an OpenAI model
+  even when it calls none, so with no `OPENAI_API_KEY` a kept `tool_called` case stopped with an
+  error and failed the suite. It is now given a model that is never called.
+- **A promptfoo config that lists the kept file already is read as it is.** Its cases are counted
+  once, not twice, and `keep` no longer says to add the line that is there.
+- **A check or an input kept for promptfoo is read as it is, or refused by name.** promptfoo opens
+  a text that starts with `file://`, loads one that starts with `package:` as code, and fills in
+  `{{ }}`, `{% %}` and `{# #}`. A kept check could pass there on an answer the engine fails, or
+  stop the whole suite. Each is now written so that promptfoo reads the text itself. What cannot
+  be is refused with the case and the reason, and nothing is written.
+- **A `regex` check kept for promptfoo works.** It is written as the JavaScript regex that matches
+  what Python's does, inline flags such as `(?is)` too, which stopped with `Invalid regex pattern`
+  on every run. Syntax JavaScript has none of is refused by name.
+- **More checks in promptfoo give the engine's verdict.** `not_contains_digits` reads digits of any
+  script, and `max_chars` counts an emoji as one. `json_keys` reads JSON in a code fence, and the
+  `NaN` and `Infinity` that Python's `json.dumps` prints. `no_refusal` reads a Turkish i as an i,
+  and a `contains` or `not_contains` with an empty text no longer stops with an error.
+- **A kept `tool_called_with` check that asks for `true` no longer passes on a call with `1`** in
+  the pytest, DeepEval and LangSmith files.
+- **A kept check no longer passes when the agent's tool calls could not be read.** With a log line
+  before the JSON, no `tool_calls` key, a call named under another key or in OpenAI's shape, or
+  `NaN` in its arguments, the kept file took the report for no calls at all, so a `tool_not_called`
+  check passed on a forbidden call. The kept pytest, DeepEval and LangSmith files and the new
+  promptfoo setup now read the report as `evals++ run` does, and one that cannot be read is an
+  error, never a pass or an expected failure. A file kept before stays as it is: delete it and keep
+  those cases again.
+- **`promptfooconfig.cts` and `promptfooconfig.mts` are found as your promptfoo config**, as
+  promptfoo finds them.
+- **A pipe under the name of a test file, a case or a run's results no longer hangs Evals++.**
+  Only regular files are read.
+- **A file `keep` writes has ordinary permissions**, not ones private to you, and a folder it
+  cannot write in is one plain line, not a traceback.
+- **`Already have evals?` knows the tool checks Evals++ keeps.** After a tool check was kept, the
+  answer could still say that nothing checks tool calls and that no case reaches that tool. It now
+  reads those checks in our pytest, DeepEval, LangSmith and promptfoo files, 0.3.0's too. A kept
+  DeepEval case that checks only the answer's text no longer counts as a tool check.
+- The layout tests open their page in Chrome with its encoding named. Chrome had to guess it, and
+  when it guessed wrong, arrows and dots became three letters each and the tests failed on a
+  correct report. The CI test job may now take 20 minutes, not 10: on macOS the suite had reached
+  the limit and was cut off with no test failing.
+
 ## [0.3.0]
 
 ### Changed
