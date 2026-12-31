@@ -924,6 +924,20 @@ def screen(look: Look, r: dict, wrote: bool, failed: str | None) -> str:
     return "\n".join(out)
 
 
+def _as_named(path: str) -> str:
+    """A path with each name as the disk has it: where `x` and `X` are one name, a folder opens
+    under either, and only its own shows that it was renamed."""
+    out = Path(path).anchor
+    for name in Path(path).parts[1:]:
+        try:
+            names = os.listdir(out)
+        except OSError:
+            names = []
+        same = [n for n in names if _plain_name(n) == _plain_name(name)]
+        out = os.path.join(out, name if name in same or not same else same[0])
+    return out
+
+
 def _roots(paths: list[str], here: str) -> list[str]:
     """The folders to look in: this one, or the ones typed. A SKILL.md stands for its folder.
     Raises save.Unsaved on a path that is not one."""
@@ -939,6 +953,7 @@ def _roots(paths: list[str], here: str) -> list[str]:
             raise save.Unsaved(f"{named} is a file. evals++ audit takes a folder or a SKILL.md.")
         if not os.path.isdir(real):
             raise save.Unsaved(f"There is no folder {named} here.")
+        real = _as_named(real)
         if real not in out:
             out.append(real)
     return out
@@ -954,7 +969,7 @@ def audit(
     """`evals++ audit [PATH ...] [--json] [--write] [--strict]`. Exit 0; 1 under --strict on a
     red sign or a skill changed since the saved file; 2 when a path or the saved file cannot be
     used."""
-    here = os.path.realpath(os.getcwd())
+    here = _as_named(os.path.realpath(os.getcwd()))
     try:
         roots = _roots(paths, here)
         reach = _reach(paths, roots)

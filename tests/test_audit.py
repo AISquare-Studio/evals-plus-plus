@@ -500,6 +500,10 @@ def test_a_skill_renamed_by_letter_case_is_named_as_changed(repo, monkeypatch, c
     code, r = as_json(monkeypatch, capsys, "--strict")
     want = {"changed": {"skills/Tidy": said}, "new": [], "gone": [], "not_compared": []}
     assert code == 1 and r["since_saved"] == want
+    if (repo / "skills/tidy").exists():
+        # This disk takes both for one name, so the old one can still be typed.
+        code, r = as_json(monkeypatch, capsys, "skills/tidy", "--strict")
+        assert code == 1 and r["since_saved"] == want
     put(repo, {"skills/Tidy/SKILL.md": RED_SKILL})
     _, r = as_json(monkeypatch, capsys)
     assert r["since_saved"]["changed"] == {"skills/Tidy": [*said, "SKILL.md"]}

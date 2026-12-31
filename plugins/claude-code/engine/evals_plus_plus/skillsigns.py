@@ -475,7 +475,7 @@ class Flow:
             elif language(value.rsplit("/", 1)[-1]) and len(self.programs) < 1000:
                 self.programs[name.lower()] = value.rsplit("/", 1)[-1].lower()
         if cmd.prog == "read" and cmd.fed is not None and self.of(cmd.fed):
-            # `curl ... | while read line; do`
+            # A download piped into `while read line; do`.
             self.names.update((w.text, self.of(cmd.fed)) for w in cmd.args[:20])
         if cmd.prog[:1] == "$":
             cmd.prog = self.programs.get(cmd.prog.strip("${}"), cmd.prog)
