@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Start a new eval suite with `evals++ keep --new`.** In a repo with none of a framework's
+  tests, `--new pytest`, `promptfoo`, `deepeval` or `langsmith` prints the diff of the smallest
+  setup that runs the failures you keep, and `--write` writes it. promptfoo gets a config and a
+  provider that calls your agent as `evals-plus-plus.json` says. It installs nothing, prints the
+  one install command, and changes no file that is there. A repo that has the framework is pointed
+  to plain `keep`. Both take `evals/cases` in place of a drafts file, for failures saved before.
 - **Eval coverage: which of the agent's steps your saved cases reach.** `evals++ coverage` counts the
   steps, the agent's reply and each tool on its list, that at least one saved case reached in a
   run, and names the ones none did, each step's number of cases, the build that last reached it and
@@ -47,6 +53,38 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A kept DeepEval tool check needs no key.** `ToolCorrectnessMetric` builds an OpenAI model
+  even when it calls none, so with no `OPENAI_API_KEY` a kept `tool_called` case stopped with an
+  error and failed the suite. It is now given a model that is never called.
+- **A promptfoo config that lists the kept file already is read as it is.** Its cases are counted
+  once, not twice, and `keep` no longer says to add the line that is there.
+- **A check or an input kept for promptfoo is read as it is, or refused by name.** promptfoo opens
+  a text that starts with `file://`, loads one that starts with `package:` as code, and fills in
+  `{{ }}`, `{% %}` and `{# #}`. A kept check could pass there on an answer the engine fails, or
+  stop the whole suite. Each is now written so that promptfoo reads the text itself. What cannot
+  be is refused with the case and the reason, and nothing is written.
+- **A `regex` check kept for promptfoo works.** It is written as the JavaScript regex that matches
+  what Python's does, inline flags such as `(?is)` too, which stopped with `Invalid regex pattern`
+  on every run. Syntax JavaScript has none of is refused by name.
+- **More checks in promptfoo give the engine's verdict.** `not_contains_digits` reads digits of any
+  script, and `max_chars` counts an emoji as one. `json_keys` reads JSON in a code fence, and the
+  `NaN` and `Infinity` that Python's `json.dumps` prints. `no_refusal` reads a Turkish i as an i,
+  and a `contains` or `not_contains` with an empty text no longer stops with an error.
+- **A kept `tool_called_with` check that asks for `true` no longer passes on a call with `1`** in
+  the pytest, DeepEval and LangSmith files.
+- **A kept check no longer passes when the agent's tool calls could not be read.** With a log line
+  before the JSON, no `tool_calls` key, a call named under another key or in OpenAI's shape, or
+  `NaN` in its arguments, the kept file took the report for no calls at all, so a `tool_not_called`
+  check passed on a forbidden call. The kept pytest, DeepEval and LangSmith files and the new
+  promptfoo setup now read the report as `evals++ run` does, and one that cannot be read is an
+  error, never a pass or an expected failure. A file kept before stays as it is: delete it and keep
+  those cases again.
+- **`promptfooconfig.cts` and `promptfooconfig.mts` are found as your promptfoo config**, as
+  promptfoo finds them.
+- **A pipe under the name of a test file, a case or a run's results no longer hangs Evals++.**
+  Only regular files are read.
+- **A file `keep` writes has ordinary permissions**, not ones private to you, and a folder it
+  cannot write in is one plain line, not a traceback.
 - The layout tests open their page in Chrome with its encoding named. Chrome had to guess it, and
   when it guessed wrong, arrows and dots became three letters each and the tests failed on a
   correct report. The CI test job may now take 20 minutes, not 10: on macOS the suite had reached

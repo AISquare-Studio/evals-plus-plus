@@ -293,7 +293,8 @@ def test_deepeval_gets_its_test_case_and_its_own_tool_check(rounded, tmp_path, m
         "expected_tools",
     }
     assert "ToolCall(name='create_ticket')" in ast.unparse(case)
-    assert "assert_test(case, [ToolCorrectnessMetric(threshold=1.0)])" in ast.unparse(ticket)
+    metric = "metric = ToolCorrectnessMetric(threshold=1.0, model=_no_model())"
+    assert metric in ast.unparse(ticket) and "assert_test(case, [metric])" in ast.unparse(ticket)
     assert "expected_tools" not in ast.unparse(fact) and "assert_test" not in ast.unparse(fact)
     assert next(s for s in suites.find(work, [], []) if s.kind == "deepeval").cases == 3
 
