@@ -75,7 +75,8 @@ def make_folder(
     name: str = "shoe-shop",
 ) -> Path:
     """A repo folder as Evals++ leaves it: the config, the cases, the result files and, when
-    given, the analysis's agents list. `runs`: [(run_id, build, {case: (run 1, run 2, tools)})]."""
+    given, the analysis's agents list. `runs`: [(run_id, build, {case: (run 1, run 2, tools)})],
+    with True after it for a round of drafts."""
     folder = root / name
     (folder / "evals" / "cases").mkdir(parents=True)
     cfg = {"agent": {"command": command or ["python3", "agent.py"], "tools": tools}}
@@ -83,8 +84,8 @@ def make_folder(
     for key, extra in cases.items():
         case = {"input": "PLANTED-INPUT-0099", "checks": [{"type": "contains", "value": "x"}]}
         (folder / "evals" / "cases" / f"{key}.json").write_text(json.dumps({**case, **extra}))
-    for run_id, build, results in runs or []:
-        write_run(folder, run_id, build, results)
+    for run in runs or []:
+        write_run(folder, *run)
     if agents is not None:
         rows = [{"kind": "agent", "name": n, "path": p} for n, p in agents]
         rows.append({"kind": "skill", "name": "refund-policy", "path": "skills/refund/SKILL.md"})
@@ -94,8 +95,11 @@ def make_folder(
     return folder
 
 
-def write_run(folder: Path, run_id: str, build: str | None, results: dict) -> None:
-    """A result file shaped as keep() writes it, its answers and seen text planted."""
+def write_run(
+    folder: Path, run_id: str, build: str | None, results: dict, drafts: bool = False
+) -> None:
+    """A result file shaped as keep() writes it, its answers and seen text planted. A round of
+    `drafts` ran make_folder's own case under each name."""
     rows, verdicts = [], {}
     for key, (first, second, called) in results.items():
         for repeat, passed in enumerate((first, second)):
@@ -131,6 +135,7 @@ def write_run(folder: Path, run_id: str, build: str | None, results: dict) -> No
         "version": "0.2.0",
         "run_id": run_id,
         "build": build,
+        "drafts": drafts,
         "repeats": 2,
         "verdicts": verdicts,
         "broke_in_one_run": [],
@@ -138,6 +143,8 @@ def write_run(folder: Path, run_id: str, build: str | None, results: dict) -> No
         "results": rows,
         "sent": [],
     }
+    if drafts:
+        data["inputs"] = {key: {"n": 1, "input": "PLANTED-INPUT-0099"} for key in results}
     runs = folder / ".evals-plus-plus" / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     (runs / f"{run_id}.json").write_text(json.dumps(data, indent=2))
@@ -158,7 +165,7 @@ def shop(root: Path) -> Path:
         "refund-small": {"owner": "support-team"},
         "store-hours": {"owner": "web-team"},
     }
-    drafts = ("20261204T090000-cccccc", "1111111", {"break-punts-01": (F, F, [])})
+    drafts = ("20261204T090000-cccccc", "1111111", {"break-punts-01": (F, F, [])}, True)
     first = {
         "angry-customer": (P, P, ["create_ticket"]),
         "order-status": (P, P, []),
@@ -253,7 +260,7 @@ def test_building_the_canvas_writes_nothing(tmp_path):
     folder = shop(tmp_path)
     before = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
     shop_canvas_again = build_canvas(folder, WHEN, BUILD)
-    assert shop_canvas_again["runs_read"] == 3
+    assert shop_canvas_again["runs_read"] == 2
     assert {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
 
 
@@ -878,15 +885,15 @@ def test_a_first_run_has_no_previous_and_no_change(tmp_path):
         assert (s["previous"], s["change"]) == (None, None)
 
 
-def test_runs_that_count_for_no_saved_case_are_read_but_change_nothing(tmp_path):
+def test_a_round_whose_drafts_were_not_kept_changes_nothing(tmp_path):
     c = shop_canvas(tmp_path)
-    # The break round's drafts were not kept: its file is read and counts for no case.
-    assert c["runs_read"] == 3
+    assert c["runs_read"] == 2
     assert c["agents"][0]["previous_run"]["run_id"] == RUN_1
 
 
 def test_a_draft_kept_under_its_key_counts_its_round(tmp_path):
-    drafts = (RUN_1, "1", {"break-punts-01": (F, F, ["refund"]), "break-punts-02": (P, P, [])})
+    ran = {"break-punts-01": (F, F, ["refund"]), "break-punts-02": (P, P, [])}
+    drafts = (RUN_1, "1", ran, True)
     folder = make_folder(tmp_path, SHOP_TOOLS, {"break-punts-01": {}}, [drafts])
     c = build_canvas(folder, WHEN, None)
     assert c["agents"][0]["latest_run"]["cases"] == 1

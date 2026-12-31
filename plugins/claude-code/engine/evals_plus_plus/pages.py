@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from evals_plus_plus import report, scorecard, sharecard
+from evals_plus_plus import report, sharecard
 from evals_plus_plus.engine import REPEATS, _strict, id_order
 from evals_plus_plus.fix import NO_TEST, _not_evidence, broken
 from evals_plus_plus.report import _e, _id, _text
@@ -134,7 +134,8 @@ def summary(canvas: dict, card: dict, fix: dict | None) -> dict:
     out = {
         "agent": card["agent"],
         "run_id": run.get("run_id"),
-        "build": run.get("build") if run else card["build"],
+        # The page says that every case ran at this build.
+        "build": (run["build"] if run["one_build"] else None) if run else card["build"],
         "drafts": bool(run.get("drafts")),
         "cases": len(cases),
         "passed_both": v.count("PASS"),
@@ -173,18 +174,6 @@ def summary(canvas: dict, card: dict, fix: dict | None) -> dict:
     return out
 
 
-def _result_rows(folder: Path, card: dict) -> dict[str, list[dict]]:
-    """Each case's rows, run by run, from the result file the scorecard read."""
-    run = card["run"]
-    if not run:
-        return {}
-    path = Path(run["file"])
-    data = scorecard._load(path if path.is_absolute() else folder / path)
-    if data is None:
-        return {}
-    return {k: [v[r] for r in range(REPEATS)] for k, v in scorecard._rows(data).items()}
-
-
 def build(folder: Path, canvas: dict, card: dict) -> tuple[dict, dict[str, str]]:
     """The canvas with the run's summary in it, and the files for .evals-plus-plus/: the local
     page and the card. The shared page is drawn from the returned canvas."""
@@ -192,7 +181,8 @@ def build(folder: Path, canvas: dict, card: dict) -> tuple[dict, dict[str, str]]
     fix = latest_fix(folder, run_id)
     facts = summary(canvas, card, fix)
     shared = dict(canvas, summary=facts)
-    local = report.html_report(shared, local=explorer(card, fix, _result_rows(folder, card)))
+    rows = card["run"]["rows"] if card["run"] else {}
+    local = report.html_report(shared, local=explorer(card, fix, rows))
     return shared, {LOCAL_PAGE: local, CARD: sharecard.card_svg(facts, canvas)}
 
 

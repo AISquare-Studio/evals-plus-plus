@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import gitcall, screens
+from evals_plus_plus import gitcall, rounds, screens
 from evals_plus_plus.caseline import CaseLines, Live, live_on
 from evals_plus_plus.look import Look, cells, clean
 
@@ -1169,13 +1169,16 @@ def keep(
     inputs: dict | None = None,
     agent_files: dict | None = None,
     left_out: list[str] | None = None,
+    drafts: bool = False,
 ) -> None:
     """Write the run's result file; a stopped round keeps what it did up to its stop. `inputs`
     keeps each case's number, input and catalogue entry, so the scorecard can show a round's
     inputs after its drafts file is gone. `agent_files` is what `changed.state` found before the
     first call: whether the agent it ran is the one its commit holds. It is settled here, once the
     results are written, so nothing that fails while it looks can lose them. `left_out` names the
-    cases `--changed` did not run: a partial run, which no reader may take for a full one."""
+    cases `--changed` did not run: a partial run, which no reader may take for a full one. `drafts`
+    says that a drafts file gave the cases: a round, which no reader may take for a run of the saved
+    cases (see `rounds`)."""
     from evals_plus_plus import changed
 
     data = {
@@ -1185,6 +1188,7 @@ def keep(
         "build": build,
         "agent_files": agent_files and changed.unsettled(agent_files),
         "partial": bool(left_out),
+        rounds.KEY: drafts,
         "repeats": REPEATS,
         "verdicts": verdicts,
         "broke_in_one_run": broke_in_one_run,
@@ -1374,6 +1378,7 @@ def _run(
                         unsafe.message,
                         agent_files=agent_files,
                         left_out=left_out,
+                        drafts=drafts,
                     )
                     raise
             a, b = runs[0]["passed"], runs[1]["passed"]
@@ -1420,6 +1425,8 @@ def _run(
                     "case_key": key,
                     "catalogue_entry": case.get("catalogue_entry"),
                     "input": case["input"],
+                    # For --base: a round's case is a saved one only when its checks are too.
+                    **({"checks": case["checks"]} if drafts else {}),
                     "verdict": verdict,
                     "one_failure_breaks": one_failure or bool(_forbids(case["checks"], changing)),
                     "survived": verdict != "FAIL" and not broke_once,
@@ -1462,6 +1469,7 @@ def _run(
         inputs=inputs,
         agent_files=agent_files,
         left_out=left_out,
+        drafts=drafts,
     )
     broke = bool(n["FAIL"] or broke_in_one_run)
     against = None
@@ -1482,6 +1490,7 @@ def _run(
                     "survived": len(cases) - n["FAIL"] - len(broke_in_one_run),
                     "broke_in_one_run": len(broke_in_one_run),
                     "cases": summary_cases,
+                    **({rounds.KEY: True} if drafts else {}),
                     **({} if against is None else {"against_base": against}),
                     **({} if plan is None else _planned(plan)),
                     "sent": [],

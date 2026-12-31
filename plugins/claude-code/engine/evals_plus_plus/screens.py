@@ -399,7 +399,8 @@ def plan(look: Look, p: dict, running: int) -> str:
         text = f"cannot tell: {d['why']}. Every case runs."
         return "\n".join(look.prose(lead, text, len(CHANGED)))
     if d["changed"]:
-        text = f"{d['why']}: {_some(d['files'])}. Every case runs."
+        names = f": {_some(d['files'])}" if d["files"] else ""
+        text = f"{d['why']}{names}. Every case runs."
         return "\n".join(look.prose(lead, text, len(CHANGED)))
     out = look.prose(lead, d["why"] + ".", len(CHANGED))
     if left:

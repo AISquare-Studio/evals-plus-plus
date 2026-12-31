@@ -10,7 +10,6 @@ names, builds and next steps only. Raw answers stay in .evals-plus-plus/runs/.
 from __future__ import annotations
 
 import datetime
-import hashlib
 import json
 import math
 import posixpath
@@ -21,7 +20,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import coverage, gitcall, save, screens
+from evals_plus_plus import coverage, gitcall, rounds, save, screens
 from evals_plus_plus.engine import (
     REPEATS,
     Refused,
@@ -91,8 +90,8 @@ def _owned(case: dict) -> bool:
 
 class _Run:
     """One result file, cut down to what the canvas reads: each current case's verdict, the
-    tools each case reported calling, the cases that ran at all, the ones that broke, and the
-    sha256 of each case as it was then."""
+    tools each case reported calling, the cases that ran at all, the ones that broke, the sha256
+    of each case as it was then, and whether it is a round of drafts (`rounds`)."""
 
     def __init__(
         self,
@@ -104,9 +103,11 @@ class _Run:
         ran: set[str],
         broke: set[str],
         forms: dict[str, str],
+        drafts: bool = False,
     ):
         self.run_id, self.build, self.verdicts, self.called = run_id, build, verdicts, called
         self.counts, self.ran, self.broke, self.forms = counts, ran, broke, forms
+        self.drafts = drafts
 
     def calls(self, tool: str, keys: list[str]) -> int:
         """How many calls to `tool` the cases in `keys` reported in this run, both repeats."""
@@ -120,16 +121,16 @@ class _Run:
 
         held = [rest(d) for d in (self.verdicts, self.called, self.counts)]
         ran, broke = self.ran - keys, self.broke - keys
-        return _Run(self.run_id, self.build, *held, ran, broke, rest(self.forms))
+        return _Run(self.run_id, self.build, *held, ran, broke, rest(self.forms), self.drafts)
 
 
-def _read_run(path: Path, keys: set[str]) -> _Run | None:
-    """A result file's verdicts for the cases in `keys`, from its rows: PASS when both repeats
-    passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has none. A case
-    broke when it failed both, when the run says one run was enough (a leak or an act), or when
-    the round stopped at it, since a tool may have acted for real there. None when the file is
-    not a result file, or is a partial run's (`evals++ run --changed`): its counts would read as
-    the whole agent's."""
+def _read_run(path: Path, saved: dict[str, tuple]) -> _Run | None:
+    """A result file's verdicts for the saved cases, `rounds.hashed`'s, from its rows: PASS when
+    both repeats passed, FAIL when both failed, FLIP when one did. A case cut short by a stop has
+    none. A case broke when it failed both, when the run says one run was enough (a leak or an
+    act), or when the round stopped at it, since a tool may have acted for real there. None when
+    the file is not a result file, or is a partial run's (`evals++ run --changed`): its counts
+    would read as the whole agent's."""
     try:
         data = _strict(path.read_bytes())
     except (OSError, ValueError):
@@ -137,6 +138,8 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
     rows = data.get("results") if isinstance(data, dict) else None
     if not isinstance(rows, list) or data.get("partial") not in (None, False):
         return None
+    data = rounds.count(data, saved)
+    rows = data["results"]
     run_id = data.get("run_id")
     run_id = run_id if isinstance(run_id, str) and run_id else path.stem
     build = data.get("build") if isinstance(data.get("build"), str) else None
@@ -146,7 +149,7 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
     forms: dict[str, str] = {}
     for row in rows:
         key = row.get("case_key") if isinstance(row, dict) else None
-        if not isinstance(key, str) or key not in keys:
+        if not isinstance(key, str) or key not in saved:
             continue
         if isinstance(row.get("case_sha256"), str):
             forms[key] = row["case_sha256"]
@@ -172,35 +175,51 @@ def _read_run(path: Path, keys: set[str]) -> _Run | None:
     if data.get("stopped") and isinstance(rows[-1] if rows else None, dict):
         last = rows[-1].get("case_key")
         broke |= {last} if isinstance(last, str) else set()
-    return _Run(run_id, build, verdicts, called, counts, ran, broke & ran, forms)
+    drafts = rounds.of_round(data)
+    return _Run(run_id, build, verdicts, called, counts, ran, broke & ran, forms, drafts)
 
 
-def _read_runs(folder: Path, keys: set[str]) -> tuple[list[_Run], int]:
-    """Every result file read, newest first by run id, and how many there were."""
+def _read_runs(folder: Path, saved: dict[str, tuple]) -> tuple[list[_Run], int]:
+    """Every run read, newest first by run id, and how many there were: a round of drafts is one
+    only when a row of it counts for a saved case."""
     found = []
     runs_dir = folder / ".evals-plus-plus" / "runs"
     for path in sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []:
-        run = _read_run(path, keys)
-        if run is not None:
+        run = _read_run(path, saved)
+        if run is not None and (run.ran or not run.drafts):
             found.append((id_order(run.run_id), path.name, run))
     found.sort(key=lambda t: (t[0], t[1]), reverse=True)
     return [run for _, _, run in found], len(found)
 
 
-def _newest_forms(runs: list[_Run], loaded: list[tuple[str, bytes, dict, int]]) -> list[_Run]:
+def _whole(runs: list[_Run]) -> list[_Run]:
+    """The runs of the saved cases, newest first, each with what the rounds after it say of the
+    cases they ran: a round is never the latest run of the rest (`rounds.whole`)."""
+    out = []
+    for picture in rounds.whole([run for run in runs if run.ran], lambda run: run.drafts):
+        by = rounds.named_by(picture, lambda run: run.drafts)
+        verdicts: dict[str, str] = {}
+        counts: dict[str, dict[str, int]] = {}
+        for run in picture:
+            for key in run.ran - verdicts.keys():
+                if key in run.verdicts:
+                    verdicts[key], counts[key] = run.verdicts[key], run.counts.get(key, {})
+                else:  # Cut short by a stop: it has calls and no verdict.
+                    counts.setdefault(key, run.counts.get(key, {}))
+        out.append(_Run(by.run_id, by.build, verdicts, {}, counts, set(counts), set(), {}))
+    return out
+
+
+def _newest_forms(runs: list[_Run], saved: dict[str, tuple]) -> list[_Run]:
     """The runs, newest first, with a case left out of each that ran another form of it than the
     newest run that holds it: what a case reached before it was edited counts only until it has
-    run again. A round of drafts names a case by its JSON and a run of the saved cases by the
-    file's bytes, so for the case as it is saved now the two are one form. A result that does not
-    say what the case was counts."""
-    saved = {}
-    for key, raw, case, _ in loaded:
-        both = (raw, json.dumps(case, sort_keys=True).encode())
-        saved[key] = {hashlib.sha256(text).hexdigest() for text in both}
-    newest: dict[str, set[str]] = {}
+    run again. `saved` is `rounds.hashed`'s, with the two hashes of the case as it is saved now,
+    which are one form. A result that does not say what the case was counts."""
+    newest: dict[str, tuple] = {}
     for run in runs:
         for key, sha in run.forms.items():
-            newest.setdefault(key, saved[key] if sha in saved[key] else {sha})
+            hashes = saved[key][0]
+            newest.setdefault(key, hashes if sha in hashes else (sha,))
     out = []
     for run in runs:
         old = {key for key, sha in run.forms.items() if sha not in newest[key]}
@@ -550,12 +569,13 @@ def build_canvas(
     loaded = load_cases(case_dir) if case_dir.is_dir() else []
     cases = {key: case for key, _, case, _ in loaded}
     keys = sorted(cases)
-    runs, runs_read = _read_runs(folder, set(keys))
+    saved = rounds.hashed(loaded)
+    runs, runs_read = _read_runs(folder, saved)
     rows = _agent_rows(folder)
     name, row_i = _wired(folder, agent_cfg["command"], rows)
 
     # Which steps a case reaches, here and in the coverage, is what its newest form reached.
-    reached = _newest_forms(runs, loaded)
+    reached = _newest_forms(runs, saved)
     reaches: dict[str, set[str]] = {}
     for run in reached:
         for key, tools in run.called.items():
@@ -564,7 +584,7 @@ def build_canvas(
     for tool, entry in agent_cfg["tools"].items():
         on = [k for k in keys if tool in reaches.get(k, ())]
         plan.append((f"tool:{tool}", "tool", tool, entry, on))
-    steps, reply_runs, needs = [], None, {}
+    steps, reply_runs, needs, runs = [], None, {}, _whole(runs)
     for sid, kind, step_name, entry, on in plan:
         step, pair, facts = _step(sid, kind, step_name, entry, on, cases, runs)
         step["why"], step["next"] = _why_and_next(kind, step_name, name, facts)

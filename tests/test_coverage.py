@@ -120,7 +120,7 @@ def test_a_step_says_its_cases_the_build_that_last_reached_it_and_who_reached_it
 def test_before_a_saved_case_has_run_there_is_no_figure(tmp_path):
     folder = make_folder(tmp_path, SHOP_TOOLS, {"a": {}, "b": {}})
     # A break round's drafts are not saved cases, so their run measures nothing here.
-    write_run(folder, RUN_1, "1", {"break-punts-01": (F, F, ["refund"])})
+    write_run(folder, RUN_1, "1", {"break-punts-01": (F, F, ["refund"])}, True)
     block = block_of(folder)
     assert (block["state"], block["percent"], block["covered"]) == ("not tested yet", None, 0)
     assert set(states(block).values()) == {"not tested yet"}
@@ -373,8 +373,7 @@ Evals++ 0.3.0 · eval coverage · shoe-shop-support
 
 3 of 4 steps covered (75%) · 1 of them broken
 █████████████████████████████████████████████░░░░░░░░░░░░░░░
-Out of date: git cannot show that the agent is what it was in the runs behind
-it.
+Out of date: git cannot show what the agent's files are.
 A step is covered when at least one saved case reached it in a run. Covered
 does not mean it passes.
 
