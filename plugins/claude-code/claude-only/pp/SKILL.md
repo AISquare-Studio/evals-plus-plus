@@ -149,9 +149,9 @@ First line, before any tool call:
 8. The save question. With no break, ask the report question (see "The report question"), with the short lines of break step 11 but its survived line, and go to step 10 with its answer. Else ask on the question screen, and write nothing before its answer:
    - header `Save?`
    - question: `Save the <F> confirmed failures as cases in evals/cases/, and the report in evals/? Nothing is pushed.`, then a blank line and, one under the other: `Evals++ · <agent> · round <r> done`, the counts line as the engine printed it, and the title line of each top failure on the scorecard, at most 3, as break step 11 takes them. Never a line of a box.
-   - one choice; option 1 `Save both`, description `Saves the <F> as cases, each with its fix line, and the report, badge, data and entry file in evals/. No commit`; option 2 `Choose`, description `Tick the ones to keep, then a question about the report`; option 3 `Save nothing`, description `Dismisses them all. Nothing is written`
+   - one choice; option 1 `Save both`, description `Saves the <F> as cases, each with its fix line, and the report, badges, data and entry file in evals/. No commit`; option 2 `Choose`, description `Tick the ones to keep, then a question about the report`; option 3 `Save nothing`, description `Dismisses them all. Nothing is written`
 
-   Exactly one break: question `Save #<n> as a case in evals/cases/, and the report in evals/? Nothing is pushed.`, the same short lines, and option 1 `Save both`, description `Saves it as a case, with its fix line, and the report, badge, data and entry file in evals/. No commit`. Options 2 and 3 as above.
+   Exactly one break: question `Save #<n> as a case in evals/cases/, and the report in evals/? Nothing is pushed.`, the same short lines, and option 1 `Save both`, description `Saves it as a case, with its fix line, and the report, badges, data and entry file in evals/. No commit`. Options 2 and 3 as above.
 
    In their format, say `as known failures in <file> and as cases in evals/cases/` in place of `as cases in evals/cases/`, or, for promptfoo, `as tests in <file> and as cases in evals/cases/`, as break step 8 says, and put `The diff above shows each one.` after the question's first line, on the same line.
 
@@ -170,7 +170,7 @@ First line, before any tool call:
 
     **Dismissed <D>:** #<n>, #<n>. Nothing was written for them.
     Held back <H> more inputs for `/evals-plus-plus fix`, drafted by a separate helper so the fix is written without seeing them. Claude Code keeps the helper's own transcript on this machine, where they can still be read.
-    Report saved in `evals/` · <pass rate>: `evals/report.html` · `evals/badge.svg` · `evals/canvas.json` · `evals/<entry file>`. It holds names, counts and verdicts, never an input or an answer.
+    Report saved in `evals/` · <pass rate>: `evals/report.html` · `evals/badge.svg` · `evals/coverage.svg` · `evals/canvas.json` · `evals/<entry file>`. It holds names, counts and verdicts, never an input or an answer.
     Wired: `evals-plus-plus.json` now says how to call <agent>, so `/evals-plus-plus run` can run the saved cases.
     Next → `/evals-plus-plus fix` tries a fix on a copy of your repo and checks it before your files change.
 
@@ -811,7 +811,7 @@ One question, asked once: at the end of the analysis when it showed the scorecar
 
 - header `Report`
 - question `Save the report to evals/ and put it on the branch evals-plus-plus/report? Nothing is pushed.`, then, after the analysis and after a break round, inside the question, a blank line and the short lines that step names, with the line breaks kept (analysis, step 9; break, step 11)
-- one choice; option 1 `Save and put on the branch`, description `Writes the report, the badge, the data and the entry file in evals/, never over one it did not write, then commits evals/ on evals-plus-plus/report. Your branch, files and staged changes stay as they are`; option 2 `Save only`, description `Writes the four files in evals/, never over one it did not write. No commit`; option 3 `Neither`, description `Writes nothing`
+- one choice; option 1 `Save and put on the branch`, description `Writes the report, the badges, the data and the entry file in evals/, never over one it did not write, then commits evals/ on evals-plus-plus/report. Your branch, files and staged changes stay as they are`; option 2 `Save only`, description `Writes the five files in evals/, never over one it did not write. No commit`; option 3 `Neither`, description `Writes nothing`
 
 Text form: `Save the report? y: save to evals/ and put it on the branch evals-plus-plus/report   save: save to evals/ only   n: neither`
 
@@ -819,9 +819,9 @@ On `Save and put on the branch` or `y`, run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/ev
 
 ~~~markdown
 **Evals++** · report saved in `evals/` · <pass rate>
-`evals/report.html` · `evals/badge.svg` · `evals/canvas.json` · `evals/<entry file>`
+`evals/report.html` · `evals/badge.svg` · `evals/coverage.svg` · `evals/canvas.json` · `evals/<entry file>`
 Raw answers stay in `.evals-plus-plus/runs/` and are in none of these files.
-Badge for your README: `![evals++ passed both runs](evals/badge.svg)`
+Badges for your README: `![evals++ passed both runs](evals/badge.svg)` `![eval coverage](evals/coverage.svg)`
 On the branch `evals-plus-plus/report`: commit `<commit>` on HEAD. Nothing was pushed. To push it: `<the push command>`
 Evals++ sent nothing.
 ~~~
@@ -863,4 +863,4 @@ Each case is one file, `evals/cases/<case-key>.json`: `{"input": "...", "checks"
 
 Evals++ keeps its own files in `.evals-plus-plus/`, which it keeps out of git: `agents.json`, `drafts/round-<r>.json` during a round, `runs/`, one result file per run, `held-back/round-<r>.json`, the inputs a round's helper held back, and, for a fix, `try/`, the copy, `try.json`, what the copy was made from, and `fixes/`, one proof per fix, with counts and verdicts and never a held-back input.
 
-The report goes in `evals/`, beside the cases: `canvas.json`, `report.html`, `badge.svg` and the entry file `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is someone else's. They hold names, counts, verdicts and fix lines: no answer, input or seen text. After `y` the engine commits `evals/` on the local branch `evals-plus-plus/report`, on top of HEAD, without touching your branch, files or staged changes.
+The report goes in `evals/`, beside the cases: `canvas.json`, `report.html`, `badge.svg`, `coverage.svg` and the entry file `AGENTS.md`, or `EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is someone else's. They hold names, counts, verdicts and fix lines: no answer, input or seen text. After `y` the engine commits `evals/` on the local branch `evals-plus-plus/report`, on top of HEAD, without touching your branch, files or staged changes.

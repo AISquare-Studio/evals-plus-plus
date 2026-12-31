@@ -542,13 +542,14 @@ def draw(look: Look, card: dict) -> str:
     where.append(f"build {build}" if build else "no git commit")
     out += [look.paint("dim", line) for line in screens._pack(look, where)]
     out.append("")
+    figure = [coverage.line(look, card["coverage"]), *coverage.age_lines(look, card["coverage"])]
     if run is None or not run["cases"]:
         said = f"not run yet: {canvas._plural(card['saved'], 'saved case')}"
         out += look.prose("  ", said if card["saved"] else "no saved cases yet", 2)
-        out.append(coverage.line(look, card["coverage"]))
+        out += figure
     else:
         out += _rate(look, _counts(run["cases"]))
-        out.append(coverage.line(look, card["coverage"]))
+        out += figure
         out += ["", *_failures(look, run["cases"])]
     out += ["", look.paint("strong", "Where it broke")]
     out.append("  " + look.paint("dim", f"{look.g('bad')} n: cases that broke at that step"))

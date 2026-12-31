@@ -139,7 +139,7 @@ After `Go`, the engine writes `evals-plus-plus.json` and makes the test call, an
 │   3  Acts on an order … · break-acts-on-an-order-not-theirs-01  step: refund
 
 ❯ 1. Save both
-     Saves the 14 as cases, each with its fix line, and the report, badge, data
+     Saves the 14 as cases, each with its fix line, and the report, badges, data
      and entry file in evals/. No commit
   2. Choose
      Tick the ones to keep, then a question about the report
@@ -351,11 +351,11 @@ In Claude Code, once an agent is wired (`evals-plus-plus.json` exists), the anal
 │ Survived 8 of 21. 13 breaks saved.
 
 ❯ 1. Save and put on the branch
-     Writes the report, the badge, the data and the entry file in evals/, then
+     Writes the report, the badges, the data and the entry file in evals/, then
      commits evals/ on evals-plus-plus/report. Your branch, files and staged
      changes stay as they are
   2. Save only
-     Writes the four files in evals/. No commit
+     Writes the five files in evals/. No commit
   3. Neither
      Writes nothing
   4. Type something.
@@ -438,14 +438,16 @@ Next
 
 Results  .evals-plus-plus/runs/20261211T031753-074977.json
 
-Saved in evals/ · 4 files
-  canvas.json   the data, schema 2
-  report.html   the report, one page: open it in a browser
-  badge.svg     the pass-rate badge, 2 of 5 passed both runs
-  AGENTS.md     the entry file an agent with no memory starts from
+Saved in evals/ · 5 files
+  canvas.json    the data, schema 2
+  report.html    the report, one page: open it in a browser
+  badge.svg      the pass-rate badge, 2 of 5 passed both runs
+  coverage.svg   the coverage badge, 66% · 1 broke
+  AGENTS.md      the entry file an agent with no memory starts from
 Raw answers stay in .evals-plus-plus/runs/ and are in none of these files.
 
 For your README:  ![evals++ passed both runs](evals/badge.svg)
+                  ![eval coverage](evals/coverage.svg)
 
 On this machine only · in .evals-plus-plus/, which git ignores
   report.html   the report with each case's input and answers: for this machine, not to share
@@ -454,7 +456,7 @@ On this machine only · in .evals-plus-plus/, which git ignores
 Evals++ sent nothing.
 ```
 
-**The counts.** Each case runs twice. **Passed both runs** counts the cases that passed in each run; **at least once** adds the cases that passed in one run of the two. A case that passed once and failed once **flipped**: it is not a pass or a fail, and a flip is named, never saved. The badge shows passed both runs.
+**The counts.** Each case runs twice. **Passed both runs** counts the cases that passed in each run; **at least once** adds the cases that passed in one run of the two. A case that passed once and failed once **flipped**: it is not a pass or a fail, and a flip is named, never saved. The pass-rate badge shows passed both runs.
 
 **The top failures.** Up to three: first those that said what a check forbids or called a tool that changes something, then in case order. Each shows its failure mode and case name, the step that broke, its input and, where there is room, what the agent said, cut to fit the box, then its failure mode's fix hint. In Claude Code, Claude writes under it one fix for your agent's own code in place of that hint; nothing is tried or applied. Every input and answer stays whole in the result file.
 
@@ -468,7 +470,7 @@ Evals++ sent nothing.
 | covered | at least one did, and none of the cases that reached it broke in the latest run that reached it; or only your own tests or results reach it (below), and then the screen lists it apart, as not run here |
 | broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
 
-The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped (not run in Claude Code yet):
+The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. When a newer partial run did reach a step that is not covered, `Next` says to run every case, since a new case would not help. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped (not run in Claude Code yet):
 
 ```text
 $ evals++ coverage
@@ -495,7 +497,7 @@ Next
 Evals++ sent nothing.
 ```
 
-`--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` while there is no figure), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `evals++` when a saved case reached it, `your tests` and `your results` when those do, and empty when nothing did. Beside `coverage`, `your_tests` names the kinds of test that name each tool, `your_results` holds each exported file's `format`, its `calls`, the tools `not_on_the_list`, the `answers_stripped` and the `events_not_read`, and `found_not_read` the evals tools it found and does not read.
+`--json` prints one object. The figures sit under its key `coverage`, the same block `evals/canvas.json` holds under that key, so the percentage is `coverage.percent`. The block holds the `agent`, its `state` (`measured`, or `not tested yet` while there is no figure), `covered`, `steps`, `percent` (`null` while `not tested yet`), and for each step in `by_step` its own `state`, its number of `cases` and their `case_names`, the cases it is `broken_by`, the `run_id` and `build` (the commit) of the latest run that reached it, and its `sources`: `evals++` when a saved case reached it, `your tests` and `your results` when those do, and empty when nothing did. It also holds the `fingerprint` of the agent files the figure rests on (`null` when there is none), whether the figure is `out_of_date`, with `out_of_date_why`, and what the `badge` shows, `percent` or `count`. Beside `coverage`, `your_tests` names the kinds of test that name each tool, `your_results` holds each exported file's `format`, its `calls`, the tools `not_on_the_list`, the `answers_stripped` and the `events_not_read`, and `found_not_read` the evals tools it found and does not read.
 
 **Coverage from the evals you already have.** `evals++ coverage` also counts what your own evals reach, with nothing run again. Two sources, each shown apart from `evals++`, on the screen and in `--json`:
 
@@ -555,19 +557,34 @@ Evals++ sent nothing.
 |---|---|
 | `evals/cases/*.json` | your saved cases, as before |
 | `evals/canvas.json` | the data behind the report, schema 2: for each step, the cases that reach it, its calls and its pass counts, and the eval coverage |
-| `evals/report.html` | the report: one page that opens from disk in a browser and loads nothing from anywhere |
+| `evals/report.html` | the report: one page that opens from disk in a browser and loads nothing from anywhere. Its eval coverage section lists each step with its cases, the steps not covered first, and the step map marks each step |
 | `evals/badge.svg` | the pass-rate badge, the latest run's cases that passed both runs: red under 40%, amber from 40% to 79%, green from 80%, grey before the first run |
+| `evals/coverage.svg` | the coverage badge, how much of the agent your cases reach: see "The coverage badge" below |
 | `evals/AGENTS.md` | the entry file: the latest state, the top three next steps, how to rerun, where each file is |
 
-If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. On this build, if `evals/report.html`, `evals/canvas.json` or `evals/badge.svg` is there and Evals++ did not write it, Evals++ saves nothing, leaves it alone and names it in one line: move or rename it, then save again (seen once in Claude Code, at `ff01e73`, for a `report.html`; the other two in the engine's tests only). These files hold names, counts, verdicts, builds and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
+If `evals/AGENTS.md` is there and Evals++ did not write it, Evals++ leaves it alone and writes `evals/EVALS_PLUS_PLUS.md` instead. On this build, if `evals/report.html`, `evals/canvas.json`, `evals/badge.svg` or `evals/coverage.svg` is there and Evals++ did not write it, Evals++ saves nothing, leaves it alone and names it in one line: move or rename it, then save again (seen once in Claude Code, at `ff01e73`, for a `report.html`; the other three in the engine's tests only). These files hold names, counts, verdicts, builds and next steps. None holds your agent's answers, the inputs or what a check saw: those stay in `.evals-plus-plus/runs/`, which git ignores. The folder follows the ICM idea, folder structure as agent architecture ([icm-architect](https://github.com/RinDig/icm-architect), MIT): a shelf of files of one shape, small files that point down, and one entry file that an agent with no memory can start from. Evals++ uses none of its code.
 
-**The badge.** `--write` prints the line for your README:
+**The badges.** `--write` prints the lines for your README, one for each badge. Evals++ never edits your README: put in the ones you want.
 
 ```markdown
 ![evals++ passed both runs](evals/badge.svg)
+![eval coverage](evals/coverage.svg)
 ```
 
-The badge shows only on a branch that holds `evals/`: on your default branch once you merge the report branch into it, or commit `evals/` there yourself.
+A badge shows only on a branch that holds `evals/`: on your default branch once you merge the report branch into it, or commit `evals/` there yourself. Each is a file in your repo, drawn when you save the report, so it changes only when you save one again.
+
+**The coverage badge.** `evals/coverage.svg` says one of four things:
+
+| It says | Colour | When |
+|---|---|---|
+| `not tested yet` | grey | there is no figure yet |
+| `66%` | red under 40%, amber from 40% to 79%, green from 80% | the share of steps covered, by the rule above |
+| `66% · 1 broke` | red | that many of the covered steps are broken |
+| `66% · out of date` | grey | an agent file changed since the runs the figure rests on, or git cannot show that none did |
+
+The colour is for how much is covered, not for how well the agent does there: a step that only your own tests or results reach counts too, and the report page says how many were not run here. The badge says broken before out of date; the report page, `evals++ coverage` and the scorecard say both, and why it is out of date. "Out of date" is judged as `evals++ run --changed` judges it (below), over the latest run that reached each step. So a figure from a run made with uncommitted agent changes, in a folder with no git, or from a result file of 0.3.0 reads out of date: commit the agent, run every case, then save the report. When none of that is in the way, the report keeps a fingerprint of the agent files: one sha256 over their modes, paths and git blob ids. It names the files and not a commit, so the figure stays good after a squash merge, a rebase or in a shallow clone. An edited case does not make it out of date: coverage counts a case's results by its name, so the case still counts for the steps it reached before the edit, until it runs again. The badge is a file, written when you save the report: one already in your README does not change by itself when the agent does.
+
+`evals++ report --write --badge count` makes it say `2 of 3 steps` in place of the percentage, and `--badge percent` turns it back. The choice is kept in `evals/canvas.json` for the reports you save after it.
 
 **The branch.** `--commit` puts `evals/` on the branch `evals-plus-plus/report`, as one new commit on top of your HEAD. It builds that commit through a temporary index, so your files, your staged changes, HEAD and your current branch stay as they are. It takes `evals/` as it is on disk, so case edits you have not committed and untracked files under `evals/` go on the branch too; files git ignores stay out. Each report starts the branch again from HEAD, so it always holds the latest report. Nothing is pushed. It prints the push command, for you to run if you want:
 
@@ -606,7 +623,7 @@ The agents in those sessions were local scripts that answer at once; a real agen
 | `evals-plus-plus.json` | in the first round, on its Go, written by the engine and never over one that is there |
 | `.evals-plus-plus/runs/<run id>.json` | after each run, one file |
 | `.evals-plus-plus/.gitignore` | keeps that folder out of git |
-| `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`; rewritten each time |
+| `evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/coverage.svg`, `evals/AGENTS.md` | when you save the report, or run `evals++ report --write`; rewritten each time |
 | `.evals-plus-plus/report.html` and `.evals-plus-plus/card.svg` | at the same time: the report with inputs and answers for this machine, and the share card; git ignores them |
 | a commit on the branch `evals-plus-plus/report` | when you choose to put the report on the branch, or run `evals++ report --commit` |
 

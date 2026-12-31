@@ -104,14 +104,19 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
   your yes to "Apply the fix", and only if they did not change since the copy was made.
 
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
-`evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or
-`evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names, counts,
+`evals/canvas.json`, `evals/report.html`, `evals/badge.svg`, `evals/coverage.svg` and
+`evals/AGENTS.md`, or `evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names, counts,
 verdicts, builds, tool names, each step's pass counts, which cases reached each step and next
-steps: no answer, no input and no text a check saw. Evals++ knows its own files by a comment line
-in `report.html`, `badge.svg` and `AGENTS.md`, and by `"tool": "evals-plus-plus"` in
+steps: no answer, no input and no text a check saw. When the eval coverage is out of date they say
+how many agent files changed and name none: git's own reason can hold a path on your machine, so it
+stays out. The `coverage` block in `canvas.json` also holds one sha256 over the modes, paths and git
+blob ids of all the agent files together, by which a later checkout tells whether they changed. It
+names no file and shows none, but someone who has the very same files can tell that they are the
+same. Evals++ knows its own files by a comment line
+in `report.html`, `badge.svg`, `coverage.svg` and `AGENTS.md`, and by `"tool": "evals-plus-plus"` in
 `canvas.json`. When `canvas.json`,
-`report.html` or `badge.svg` is there and is not Evals++'s, a link included, none of the four is
-written: one line names it, and the command exits 2. Each is written beside the old one and then
+`report.html`, `badge.svg` or `coverage.svg` is there and is not Evals++'s, a link or a pipe
+included, none of the five is written: one line names it, and the command exits 2. Each is written beside the old one and then
 swapped in, so a write never goes through a link. `--commit` also adds one commit to the local
 branch `evals-plus-plus/report`.
 

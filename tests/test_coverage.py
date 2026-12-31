@@ -31,6 +31,7 @@ from test_engine import run_cli
 
 RUN_3 = "20261207T100000-dddddd"
 BLOCK = ["agent", "state", "covered", "steps", "percent", "by_step"]
+BLOCK += ["fingerprint", "out_of_date", "out_of_date_why", "badge"]
 STEP = [
     "id",
     "kind",
@@ -297,6 +298,8 @@ Evals++ 0.3.0 · eval coverage · shoe-shop-support
 
 3 of 4 steps covered (75%) · 1 of them broken
 █████████████████████████████████████████████░░░░░░░░░░░░░░░
+Out of date: git cannot show that the agent is what it was in the runs behind
+it.
 A step is covered when at least one saved case reached it in a run. Covered
 does not mean it passes.
 
@@ -639,6 +642,8 @@ def own_shop(tmp_path):
 
 def test_the_screen_with_their_own_evals_word_for_word(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(own_shop(tmp_path))
+    # In a repo, so that git can show what the agent's files are.
+    subprocess.run(["git", "init", "--quiet"], check=True)
     assert run_cli(monkeypatch, "coverage", "--results", "export.json") == 0
     assert capsys.readouterr().out == OWN_SCREEN + "\n"
 

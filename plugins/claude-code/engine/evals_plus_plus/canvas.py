@@ -552,8 +552,12 @@ def build_canvas(
         "repo": folder.resolve().name,
         "build": build,
         "pass_rate": pass_rate(wired["latest_run"]),
-        "coverage": coverage.measure(
-            name, list(agent_cfg["tools"]), runs, own or coverage.own_evals(folder, agent_cfg)
+        "coverage": coverage.read(
+            folder,
+            name,
+            list(agent_cfg["tools"]),
+            runs,
+            own or coverage.own_evals(folder, agent_cfg),
         ),
         "agents": agents,
         "next": _next_items(agents, needs),
@@ -759,11 +763,13 @@ def report(
     write: bool = False,
     commit: bool = False,
     run_file: str | None = None,
+    badge: str | None = None,
 ) -> int:
     """`evals++ report`: the scorecard of the current folder on stdout: the latest run of the
     saved cases, or with `run_file` that result file whole. With --json, the canvas.json dict.
-    Writes nothing unless `write` (evals/) or `commit` (evals/, then its branch). Exit 2, as a
-    run is, with no config or a result file it cannot read."""
+    Writes nothing unless `write` (evals/) or `commit` (evals/, then its branch); `badge` is what
+    the coverage badge is to say from then on. Exit 2, as a run is, with no config or a result
+    file it cannot read."""
     # The scorecard reads the canvas, so it is loaded only when drawn.
     from evals_plus_plus import scorecard
 
@@ -774,6 +780,7 @@ def report(
         return 2
     try:
         canvas = read_canvas(Path("."))
+        canvas["coverage"]["badge"] = badge or canvas["coverage"]["badge"]
         card = scorecard.read_card(Path("."), canvas, run_file)
     except Refused as refused:
         return _halt(err_look, as_json, 2, refused.message, refused.hint)

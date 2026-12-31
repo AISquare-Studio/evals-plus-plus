@@ -50,7 +50,7 @@ jobs:
           min: 60
 ```
 
-It needs `python3`, 3.9 or later, on the runner, which GitHub's Linux and macOS runners have. It installs nothing: the engine comes from the same checkout as the action.
+It needs `python3`, 3.9 or later, on the runner, which GitHub's Linux and macOS runners have. It installs nothing: the engine comes from the same checkout as the action. Check out the whole tree, not a sparse one: the check reads your agent's files, your saved cases and the tests of yours that the figure counts.
 
 The job summary shows the figure, the steps no case reached, what is out of date or broken, and the agent files that changed.
 
