@@ -555,6 +555,8 @@ def load_cases(source: Path) -> list[tuple[str, bytes, dict, int]]:
         found = []
         for p in sorted(source.glob("*.json")):
             try:
+                if p.exists() and not (p.is_file() or p.is_dir()):  # reading one would wait
+                    raise OSError("it is a pipe or a device, not a file")
                 raw = p.read_bytes()
             except OSError as e:
                 raise Stop(
