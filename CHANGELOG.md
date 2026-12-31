@@ -128,6 +128,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Only regular files are read.
 - **A file `keep` writes has ordinary permissions**, not ones private to you, and a folder it
   cannot write in is one plain line, not a traceback.
+- **`Already have evals?` knows the tool checks Evals++ keeps.** After a tool check was kept, the
+  answer could still say that nothing checks tool calls and that no case reaches that tool. It now
+  reads those checks in our pytest, DeepEval, LangSmith and promptfoo files, 0.3.0's too. A kept
+  DeepEval case that checks only the answer's text no longer counts as a tool check.
 - The layout tests open their page in Chrome with its encoding named. Chrome had to guess it, and
   when it guessed wrong, arrows and dots became three letters each and the tests failed on a
   correct report. The CI test job may now take 20 minutes, not 10: on macOS the suite had reached
