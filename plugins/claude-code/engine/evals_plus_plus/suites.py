@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import configparser
+import contextlib
 import csv
 import fnmatch
 import json
@@ -162,6 +163,8 @@ OTHERS = {
 _TEMPLATE_VAR = re.compile(r"\{\{\s*([A-Za-z_]\w*)")
 _JS_REPEAT = re.compile(r"\brepeat\s*:\s*(\d+)")
 _JS_VAR = re.compile(r"""\bvars\s*:\s*\{\s*["']?([A-Za-z_]\w*)""")
+# The tool a kept promptfoo test checks, in the code keep writes where our provider calls the agent.
+_KEPT_JS = re.compile(r'^return !?calls\.some\(\(c\) => c\.name === ("(?:[^"\\\n]|\\.)*")', re.M)
 _REPEAT = {
     "promptfoo": re.compile(r"promptfoo(@\S+)?\s+(redteam\s+)?eval\b[^\n]*?--repeat[\s=]+(\d+)"),
     "deepeval": re.compile(r"deepeval\s+test\s+run\b[^\n]*?\s(-r|--repeat)[\s=]+(\d+)"),
@@ -193,10 +196,17 @@ class Suite:
     # gives back the agent's tool calls.
     listed: bool = False
     calls_agent: bool = False
+    # A test Evals++ kept checks a tool call. It is apart from tool_check, by which keep takes a
+    # LangSmith suite to have agentevals.
+    kept_check: bool = False
 
     @property
     def name(self) -> str:
         return NAMES[self.kind]
+
+    @property
+    def checks_a_tool(self) -> bool:
+        return self.tool_check or self.kept_check
 
     @property
     def writable(self) -> bool:
@@ -393,6 +403,28 @@ def _words(node: ast.AST) -> set[str]:
     return out
 
 
+def _asks(fn: ast.AST) -> bool:
+    """Whether a test in our file is one keep wrote: each sends its input through `_ask`."""
+    return any(isinstance(n, ast.Call) and _dotted(n) == "_ask" for n in ast.walk(fn))
+
+
+def _kept_tools(fn: ast.AST) -> set[str]:
+    """The tools a kept Python test checks, from the lines keep writes for a tool check and no
+    other: a check of the answer's text, or a tool's argument, may hold a tool's name too."""
+    named: list[ast.AST] = []
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Compare) and _dotted(n.comparators[0]) == "names":
+            named.append(n.left)
+        elif isinstance(n, ast.Call) and _dotted(n) == "_called_with":
+            named += n.args[1:2]
+        elif isinstance(n, ast.Call) and _dotted(n) == "_trajectory":
+            named += [v for d in ast.walk(n) if isinstance(d, ast.Dict) for v in d.values]
+        elif isinstance(n, ast.keyword) and n.arg == "expected_tools":
+            tools = [k for k in ast.walk(n.value) if isinstance(k, ast.keyword)]
+            named += [k.value for k in tools if k.arg == "name"]
+    return {n.value for n in named if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+
+
 def _keyword_ints(tree: ast.AST, arg: str) -> list[int]:
     return [
         v
@@ -551,6 +583,12 @@ class _Finder:
             for v in _keyword_ints(tree, "num_repetitions") + _keyword_ints(tree, "repetitions")
         ):
             suite.twice = True
+        if path.name in OURS.values():
+            for fn in tests:
+                self.kept_tools(suite, _kept_tools(fn))
+            # The rest of our file is helpers, and any test somebody added by hand.
+            tests = [fn for fn in tests if not _asks(fn)]
+            tree = ast.Module(body=tests, type_ignores=[])
         words = _words(tree)
         if kind == "deepeval":
             checked = bool(words & {"ToolCorrectnessMetric", "tools_called", "expected_tools"})
@@ -565,6 +603,11 @@ class _Finder:
         if checked:
             suite.tool_check = True
             suite.reached |= _strings(tree) & self.tools
+
+    def kept_tools(self, suite: Suite, names: set[str]) -> None:
+        """What one kept test checks: the tools it names, if it checks a tool at all."""
+        suite.kept_check = suite.kept_check or bool(names)
+        suite.reached |= names & self.tools
 
     def promptfoo(self, path: Path) -> None:
         json_config = path.name.lower() in PROMPTFOO_JSON
@@ -720,6 +763,10 @@ class _Finder:
             if not isinstance(a, dict) or not isinstance(a.get("type"), str):
                 continue
             kind = a["type"][4:] if a["type"].startswith("not-") else a["type"]
+            if kind == "javascript" and isinstance(a.get("value"), str):
+                with contextlib.suppress(ValueError):  # changed by hand: keep writes JSON there
+                    named = map(json.loads, _KEPT_JS.findall(a["value"]))
+                    self.kept_tools(suite, set(named))
             if kind not in PROMPTFOO_TOOL_ASSERTS:
                 continue
             suite.tool_check = True
@@ -921,7 +968,7 @@ def _parts(s: Suite, short: bool) -> list[str]:
         service = "Confident AI" if s.kind == "deepeval" else "LangSmith"
         parts.append(f"{_plural(len(kept), 'dataset')} in {service}, not read without a key")
     if [f for f in s.files if f not in s.exports]:
-        if not s.tool_check:
+        if not s.checks_a_tool:
             parts.append((NO_TOOL_CHECK_SHORT if short else NO_TOOL_CHECK)[s.kind])
         if not s.twice:
             parts.append((RUNS_ONCE_SHORT if short else RUNS_ONCE)[s.kind])
@@ -1020,7 +1067,7 @@ def lines(
                 out.append(lead + _fit(kept[0], room) + tail)
         if len(suites) > 2 and [f for f in s.files if f not in s.exports]:
             # The question has room for two kinds' gaps: with more, each is said here.
-            gaps = [NO_TOOL_CHECK[s.kind]] if not s.tool_check else []
+            gaps = [NO_TOOL_CHECK[s.kind]] if not s.checks_a_tool else []
             gaps += [RUNS_ONCE[s.kind]] if not s.twice else []
             out += _join(gaps or ["checks a tool call · runs twice"], "   ")
             unreached = _unreached(s, list(tools))
