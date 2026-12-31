@@ -938,11 +938,11 @@ def have_evals(agent: dict) -> list[str]:
 
     tools = list(agent["tools"])
     try:
-        found = suites.find(Path.cwd(), tools, agent["command"])
+        found, others = suites.look(Path.cwd(), tools, agent["command"])
     except (OSError, ValueError, RecursionError) as e:
         why = clean(str(e))[:30]
         return [f"Already have evals? Not read ({why}): kept failures go in evals/cases/."]
-    return suites.lines(found, tools)
+    return suites.lines(found, tools, others)
 
 
 def load_catalogue(folder: Path | None = None) -> list[dict]:
