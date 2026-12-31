@@ -37,6 +37,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - [How it decides what is a break](#how-it-decides-what-is-a-break)
 - [In a plain terminal](#in-a-plain-terminal)
 - [Use it as a gate](#use-it-as-a-gate)
+- [Run only when the agent changed](#run-only-when-the-agent-changed)
 - [What works today](#what-works-today)
 - [Remove it](#remove-it)
 - [Report a problem](#report-a-problem)
@@ -379,7 +380,7 @@ Evals++ sent nothing.
 | covered | at least one did, and none of the cases that reached it broke in the latest run that reached it; or only your own tests or results reach it (below), and then the screen lists it apart, as not run here |
 | broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
 
-The percentage counts covered and broken steps, over every run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped:
+The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped:
 
 ```text
 $ evals++ coverage
@@ -574,9 +575,9 @@ The new setup hands promptfoo an `output` that is not text as JSON, where the en
 | `.evals-plus-plus/report.html` and `.evals-plus-plus/card.svg` | at the same time: the report with each case's input and answers, for this machine, and the share card; git ignores them |
 | a commit on the branch `evals-plus-plus/report` | when you choose to put the report on the branch, or run `evals++ report --commit` |
 
-A results file keeps each case's checks and verdicts, and the first 2,000 characters of each of your agent's answers; a run that finishes also keeps each case's input, so a complaint round's file holds your user's words. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
+A results file keeps each case's checks and verdicts, the commit and whether an agent file had uncommitted changes, with the names of up to 20, and the first 2,000 characters of each of your agent's answers; a run that finishes also keeps each case's input, so a complaint round's file holds your user's words. The cases you keep sit in `evals/cases/`, where git sees them. They are your evals now, to commit or not.
 
-**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse` and `git status`, to record which commit was tested. To put the report on its branch it runs `git rev-parse`, `git worktree list`, `git var` and `git check-ignore` to check it may, then `git read-tree`, `git add`, `git write-tree`, `git commit-tree` and `git update-ref` with a temporary index, and `git remote` to name the remote in the push command it prints. It never pushes. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
+**What it runs.** The command your `evals-plus-plus.json` names, twice for each input, and `git rev-parse`, `git status`, `git ls-files` and `git diff`, to record which commit was tested and whether the agent had uncommitted changes. `evals++ changed` runs the same git commands and never your agent. To put the report on its branch it runs `git rev-parse`, `git worktree list`, `git var` and `git check-ignore` to check it may, then `git read-tree`, `git add`, `git write-tree`, `git commit-tree` and `git update-ref` with a temporary index, and `git remote` to name the remote in the push command it prints. It never pushes. Go runs that command for every call of the round, and Claude Code does not ask again before each call. **In a repo you did not write, read `evals-plus-plus.json` before you press Go.** A round is test traffic: about 40 unusual questions. Run it only against an agent where that does no harm, such as a local or staging copy.
 
 `evals++ scan` runs none of that: it reads your Python, TypeScript and JavaScript files as text, and prints.
 
@@ -669,7 +670,7 @@ A case follows the label of the catalogue entry it names (`catalogue_entry`), wh
 
 ## In a plain terminal
 
-The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, `evals++ catalogue` lists the failure modes, `evals++ scan` finds the agents in your code and flags common mistakes ([below](#scan-the-code-for-agents-and-common-mistakes)), `evals++ report` prints the scorecard and saves the report, and `evals++ coverage` shows which steps your saved cases reach (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
+The engine also runs on its own, with no Claude Code: `evals++ run` runs your saved cases, `evals++ changed --base REF` lists the agent files that differ from a commit, `evals++ catalogue` lists the failure modes, `evals++ scan` finds the agents in your code and flags common mistakes ([below](#scan-the-code-for-agents-and-common-mistakes)), `evals++ report` prints the scorecard and saves the report, and `evals++ coverage` shows which steps your saved cases reach (see [The report](#the-report)). The analysis and break rounds need Claude, so they run only inside Claude Code.
 
 The plug-in carries a launcher for the engine. On the copy of the sample from [Try it on the sample](#try-it-on-the-sample):
 
@@ -796,6 +797,78 @@ Gate     fails: 1 new failure, 1 leaked or made a forbidden call.
 
 With `--json`, `against_base` holds the same lists (`new_failure`, `still_failing`, `flip`, `new`, `not_in_this_run`, `leaked_or_acted`), their `counts`, and `fails`.
 
+## Run only when the agent changed
+
+> **Not run in CI yet.** The engine's tests cover it, and it ran by hand in a terminal on a copy of the sample.
+
+A change to a README cannot change what your agent says, and a full run still calls your agent, and so its model, twice for each case. `evals++ run --changed` asks git first:
+
+- **No agent file changed since the cases last ran:** it leaves out every case that did not break then, and runs only the cases that are new, edited or have no result, and the ones that broke. It says how many it left out, and why each of the others runs. With nothing to run it makes no call and exits 0.
+- **An agent file changed, or it cannot tell:** every case runs. Evals++ never guesses which case a changed line affects.
+
+It says "unchanged" only when git shows it. What it does not understand reads "cannot tell", with the reason: that can cost calls you did not need, where a wrong "unchanged" would hide a break.
+
+On a copy of the sample in a fresh git repo, after one run and one new case, it began:
+
+```text
+Evals++ 0.3.0 · run 20261230T063949Z-6bb415 · 2 cases × 2 runs = 4 calls · agent: python3 agent.py · build: dde8ee0-dirty
+Changed  no agent file changed since run 20261230T063947Z-27c6af.
+Left out 4 of 6 cases, none of which broke then: angry-customer-ticket, order-status-json, return-window, store-hours-no-punt. Flipped then: angry-customer-ticket, store-hours-no-punt.
+Runs     no result yet: ships-to-leeds; broke in its last run: card-not-echoed.
+Not seen: a change git does not track, such as .env, an environment variable or the model itself. After one, run evals++ run.
+```
+
+Such a run is marked partial. The report, its badge, the eval coverage and `--base` read full runs only, and `evals++ report` and `evals++ coverage` name a partial run that is newer. `--max-calls` counts only the cases that run. `--changed` does not go with `--base`, which compares every case, or with a drafts file. With `--json` it adds `partial`, `agent_changed`, `left_out` and `ran_because`.
+
+**What counts as an agent file.** Every file git tracks in the repo, and every new one it does not ignore, except:
+
+- `evals/`, `test/`, `.github/` and a README, CHANGELOG or LICENSE, at the top of the repo or of the folder that holds `evals-plus-plus.json`;
+- `tests/` and `__tests__/`, anywhere.
+
+One of those folders does count when the agent's command names it, as `python3 evals/target.py` does, or when the agent is kept in it. Your cases and the report Evals++ saves in `evals/` still do not; a file with the name of one of those, such as `evals/AGENTS.md`, counts when Evals++ did not write it, also once it is gone. What a link in the repo points to counts too. A submodule counts whole, wherever it is: its commit, an edit, a new file, or a submodule of its own.
+
+To narrow the list, name the files your agent is made from in `evals-plus-plus.json`, which always counts itself. An edit to a file you leave out is not seen, so name them all:
+
+```json
+{"agent": {"command": ["python3", "agent.py"], "tools": {}}, "watch": ["agent.py", "prompts/**"]}
+```
+
+Paths start at that file's folder. `*` and `?` stay inside one folder, `**` crosses folders, a folder stands for all it holds, and a name with no slash matches in any folder. A pattern that matches no file reads as "cannot tell", so a misspelt one never hides a change.
+
+With a `watch` list, a submodule counts when a pattern can match a file under its folder.
+
+**When it cannot tell.** Every case runs, and `evals++ changed` says why, when:
+
+- there is no git or no commit it knows, or a shallow clone lacks the commit;
+- a sparse checkout, `git update-index --assume-unchanged` or a submodule that is not checked out keeps an agent file out of git's sight;
+- the last run was on uncommitted agent changes, was made by 0.3.0, or could not look at the files again when it ended;
+- the agent's command names a path that git ignores, such as a build output, or that is outside the repo. The end of a name may be left off, as in `node dist/index`, and a folder it runs, as in `node dist`, must hold no ignored file but caches, installed packages and hidden files. The program it starts may be outside, as in `/opt/homebrew/bin/python3 agent.py`, when its name is that of a common one such as `python3`, `node` or `docker`; a file it reads may not, whatever its name;
+- the agent's command holds code, as `python3 -c "..."` does, or shell features Evals++ does not read. It reads a `sh -c` line when that is plain words joined by `&&` or `;`, with `cd`, `name=value` and `exit`. It does not read one with a `$`, a backquote, `*`, `?`, a bracket, `<`, `>`, `|`, `~` or a quoted word with a space in it.
+
+Commands such as `python3 agent.py`, `python3 -m app.main`, `uv run agent.py`, `node src/index.js`, `npx tsx src/agent.ts`, `npm start` and `sh -c "cd app && python3 main.py"` are read, with options such as `--model gpt-4.1` after them. For any other, name the agent's files in `watch`: with that list, the command is not asked.
+
+**What it cannot see.** "Unchanged" means that git shows no change in the agent's files. It does not see:
+
+- an ignored file the command does not name, such as `.env`, also under a `watch` pattern;
+- an environment variable, an installed package, one linked into `node_modules` included, a container image, or a new version of the model behind the same name;
+- what the command starts beyond its own words. Evals++ reads the command, not the scripts it starts: `npm start`, `node .` or a Makefile may run a build output, or a file in a folder that is left out;
+- what your code opens by itself outside the repo or in a folder that is left out. With `agent.py` a link to `evals/impl.py`, that file counts, and `evals/p.md`, which it reads, does not;
+- an edit git is set up to hide, as a filter or a line-ending setting can;
+- a file you leave out of `watch`;
+- with a `watch` list, an edit in another git repo inside this one that is not a submodule, as git does not list its files. With no list, such a repo always counts as changed until git ignores it.
+
+After one of those, use `evals++ run`. For a file git tracks, name it in `watch` with the rest of your agent's files.
+
+**In CI.** `.evals-plus-plus/runs/` stays out of git, so a fresh checkout has no earlier run to go by. Ask about the base branch instead: `evals++ changed --base REF` lists the agent files that differ from a commit, and exits 0 whatever it finds. `--json` prints `{"changed": true, "files": [...], "why": "..."}`, with `false` when none differs and `null` when git cannot tell. Run unless it is `false`, with the base branch fetched (`fetch-depth: 0` in GitHub's checkout step):
+
+```sh
+if [ "$(evals++ changed --base origin/main --json | jq .changed)" != false ]; then
+  evals++ run --max-calls 100
+fi
+```
+
+It compares with that commit as it is, so a file that changed on `main` after your branch left it counts too.
+
 ## What works today
 
 **Tested**
@@ -824,6 +897,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
 - `evals++ run --base` and `--max-calls` in CI or in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
+- `evals++ run --changed` and `evals++ changed` in CI, on a real agent, or in a repo with submodules, Git LFS or a partial clone. The engine's tests cover the rest, a shallow clone included.
 
 **Not built yet**
 

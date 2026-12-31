@@ -16,18 +16,16 @@ import io
 import json
 import os
 import re
-import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unicodedata
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
 from evals_plus_plus import engine, screens
-from evals_plus_plus.engine import REPEATS, Refused, Stop, say
+from evals_plus_plus.engine import REPEATS, Refused, Stop, new_id, say
 from evals_plus_plus.look import Look, cells, shown
 
 HOME = Path(".evals-plus-plus")
@@ -396,7 +394,7 @@ def make_copy() -> dict:
     manifest = {
         "tool": "evals-plus-plus",
         "version": VERSION,
-        "copy_id": time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3),
+        "copy_id": new_id(),
         "files": kept,
         "copied": copied,
         "linked": linked,
@@ -874,7 +872,7 @@ def _proof(
     return {
         "tool": "evals-plus-plus",
         "version": VERSION,
-        "fix_id": time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3),
+        "fix_id": new_id(),
         "calls": plan.calls,
         "target": plan.target,
         "saved": saved,

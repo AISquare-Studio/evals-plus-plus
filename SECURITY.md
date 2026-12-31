@@ -23,7 +23,9 @@ reproduce. We aim to acknowledge a report within 3 business days.
 An inventory, to help you judge the surface.
 
 **Keeps**, in the folder you run it in: `.evals-plus-plus/runs/<run id>.json`, one file per run,
-holding each case's checks, verdicts and ids, the cases that broke in one run, each tool listed
+holding each case's checks, verdicts and ids, the commit and whether an agent file had uncommitted
+changes (with the names of up to 20 such files), for a run that left cases out
+(`evals++ run --changed`) their names, the cases that broke in one run, each tool listed
 as mocked or run for real with its reason, each tool call your agent reported with its arguments,
 and the first 2,000 characters of each of your agent's answers. A run that finishes also keeps each
 case's input, with its number and failure mode, so a complaint round's file holds your user's words
@@ -146,7 +148,18 @@ that field would show them. No key is read and no service is called for any of t
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when
 a tool is mocked, `EVALS_PLUS_PLUS_MOCKS` (the mocked tools' names; their results go on stdin with
-the input); and `git rev-parse` and `git status` in that folder, to record which commit was tested.
+the input); and `git rev-parse` and `git status` in that folder, to record which commit was tested,
+with `git ls-files` (in each submodule too) and `git diff`, before the first call and after the
+last, to record whether an agent file had uncommitted changes. It also looks up whether each path
+your agent's command names is there, one outside the repo too, what files beside it have the same
+name with an ending, and where links lead, without reading those files, and asks
+`git check-ignore` about a path that is not there. `evals++ changed` and `evals++ run --changed` run
+the same git commands to list the agent files that differ from a commit. They read file names, and
+the text of a file in `evals/` that has the name of one Evals++ writes, on disk and with
+`git cat-file`, to tell whose it is. They never print a file's text, and tell git to fetch nothing
+(`GIT_NO_LAZY_FETCH`; an older git ignores it, and there a partial clone may ask its own server for
+a missing object). Git may run a filter your own git config sets, as Git LFS does. `evals++ changed`
+never runs your agent and writes nothing.
 When a tool is mocked, the command also runs once before the first call, with no input and
 `EVALS_PLUS_PLUS_PROBE=mocks`, to check it names every mocked tool.
 

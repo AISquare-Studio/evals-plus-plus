@@ -286,10 +286,17 @@ GROUPS = (
 
 
 @shown
-def draw(look: Look, canvas: dict, step: dict | None, own: dict | None = None) -> str:
+def draw(
+    look: Look,
+    canvas: dict,
+    step: dict | None,
+    own: dict | None = None,
+    partial: str | None = None,
+) -> str:
     """The screen of `evals++ coverage`: the figure, the rule, every step under its state with
     the ones not covered first and the ones only the repo's own evals reach last, then the next
-    command. `step` is `next_step`'s and `own` is `own_evals`'s."""
+    command. `step` is `next_step`'s and `own` is `own_evals`'s; `partial` names a newer run that
+    left cases out, which no figure here counts."""
     own = own or {"your_tests": {}, "your_results": [], "found_not_read": []}
     width = min(look.width, MAX_WIDTH) if look.fit else PIPED_WIDTH
     look = Look(look.colour, look.g("cut") == "...", True, width)
@@ -345,7 +352,10 @@ def draw(look: Look, canvas: dict, step: dict | None, own: dict | None = None) -
             out.append("  " + text + tail + command)
         else:
             out += ["  " + look.cut(text, width - 2), f"  {look.g('arrow')} {command}"]
-    return "\n".join([*out, "", screens.SENT_NOTHING])
+    out.append("")
+    if partial:
+        out += screens.partial_note(look, partial)
+    return "\n".join([*out, screens.SENT_NOTHING])
 
 
 def command(as_json: bool = False, no_color: bool = False, files: list[str] | tuple = ()) -> int:
@@ -356,6 +366,7 @@ def command(as_json: bool = False, no_color: bool = False, files: list[str] | tu
     # The canvas takes its block from here, so it is loaded only when the command runs.
     from evals_plus_plus.canvas import read_canvas
     from evals_plus_plus.engine import Refused, Stop, _halt, load_agent, say
+    from evals_plus_plus.scorecard import newer_partial
 
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
     if not Path("evals-plus-plus.json").is_file():
@@ -383,5 +394,6 @@ def command(as_json: bool = False, no_color: bool = False, files: list[str] | tu
         said = {**{k: canvas[k] for k in top}, **own, "next": step, "sent": []}
         say(json.dumps(said, indent=2))
         return 0
-    say(draw(Look.for_stream(sys.stdout, False, no_color), canvas, step, own))
+    look = Look.for_stream(sys.stdout, False, no_color)
+    say(draw(look, canvas, step, own, newer_partial(Path("."))))
     return 0

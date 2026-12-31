@@ -330,6 +330,8 @@ PASSED BOTH RUNS (2)  order-status-json, return-window
 
 Colour follows your terminal's theme, light or dark. `NO_COLOR=1` or `--no-color` turns it off; every meaning is also in a mark and a word. Piped into a file or another program, it prints the same words with no colour and no live line. `--json` prints one JSON object for machines.
 
+`evals++ run --changed` asks git first. When no agent file changed since the cases last ran, it leaves out the ones that did not break then and runs only the new, the edited and the broken ones; it says how many it left out. When an agent file changed, or it cannot tell, every case runs. It says "unchanged" only when git shows it: a command that names a build output or a place outside the repo, or a shell line with a `$` or a `*`, reads "cannot tell". It sees only what git sees: after a change to `.env`, an environment variable or the model itself, use `evals++ run`. Such a run is marked partial, and the report and the eval coverage keep to full runs. `evals++ changed --base main` lists the agent files that differ from a commit, with `--json` for a CI step. A `"watch"` list in `evals-plus-plus.json` names the files that count, and then the command is not asked: see the README's [Run only when the agent changed](README.md#run-only-when-the-agent-changed). Both ran by hand in a terminal on a copy of the sample, not yet in CI.
+
 ### Scan the code first
 
 In a plain terminal, `evals++ scan` reads the code in the folder and calls nothing. It costs no calls, so it is a good first step before a round:
@@ -477,7 +479,7 @@ Evals++ sent nothing.
 | covered | at least one did, and none of the cases that reached it broke in the latest run that reached it; or only your own tests or results reach it (below), and then the screen lists it apart, as not run here |
 | broken | covered, but in the latest run that reached it, a case that reached it failed both runs, leaked or acted; a case a round stopped at counts, since a tool may have acted for real |
 
-The percentage counts covered and broken steps, over every run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped (not run in Claude Code yet):
+The percentage counts covered and broken steps, over every full run kept on this machine in `.evals-plus-plus/runs/`, and rounds down, so 100% means every step. A partial run, which `evals++ run --changed` makes when it leaves cases out, is not counted: it neither adds a step nor takes one away, and `evals++ coverage` names one that is newer. Before a saved case has run, and with no tool that your own tests or results reach, there is no percentage: it says `not tested yet`. A break round's drafts do not count until you keep them. Only the wired agent is counted, and with no tools listed its reply is the only step. On another copy of the sample, after two runs seeded the same way, piped (not run in Claude Code yet):
 
 ```text
 $ evals++ coverage

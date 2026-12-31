@@ -1048,7 +1048,7 @@ def test_no_color_and_NO_COLOR_turn_colour_off(tmp_path, monkeypatch, capsys, ar
 
 
 def without_run_ids(text: str) -> str:
-    return re.sub(r"\d{8}T\d{6}-[0-9a-f]{6}", "<RUN_ID>", text)
+    return re.sub(r"\d{8}T\d{6}Z-[0-9a-f]{6}", "<RUN_ID>", text)
 
 
 @pytest.mark.parametrize(
