@@ -470,6 +470,7 @@ def test_no_developer_output_of_a_sample_run_names_a_level(tmp_path, monkeypatch
         visible((folder / "evals" / "report.html").read_text()),
         (folder / "evals" / "AGENTS.md").read_text(),
         visible((folder / "evals" / "badge.svg").read_text()),
+        visible((folder / "evals" / "coverage.svg").read_text()),
     ]
     docs = [
         ROOT / "README.md",
@@ -540,7 +541,8 @@ def test_control_characters_in_a_name_reach_no_written_file(tmp_path, monkeypatc
     assert "\x1b" not in out.out + out.err
     assert "bad [31mtool" in out.out
     written = sorted(p for p in (folder / "evals").iterdir() if p.is_file())
-    assert [p.name for p in written] == ["AGENTS.md", "badge.svg", "canvas.json", "report.html"]
+    names = ["AGENTS.md", "badge.svg", "canvas.json", "coverage.svg", "report.html"]
+    assert [p.name for p in written] == names
     for path in written:
         assert "\x1b" not in path.read_text(), path.name
     assert "bad [31mtool" in visible((folder / "evals" / "report.html").read_text())

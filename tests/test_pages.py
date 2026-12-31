@@ -14,7 +14,7 @@ import pytest
 from evals_plus_plus import pages, report, sharecard
 from evals_plus_plus.canvas import build_canvas
 from test_engine import run_cli
-from test_save import FOUR, sample_repo, strings
+from test_save import FIVE, sample_repo, strings
 from test_scorecard import BUILD, CASES, LATEST, RUN_1, RUN_2, WHEN, card_of, level_words, shop
 from test_scorecard import visible as page_text
 
@@ -182,7 +182,7 @@ def test_the_local_page_and_card_are_written_only_in_the_folder_git_ignores(
     new = {p.relative_to(work).as_posix() for p in work.rglob("*") if ".git" not in p.parts}
     new -= {p.relative_to(work).as_posix() for p in before}
     local = {".evals-plus-plus/report.html", ".evals-plus-plus/card.svg"}
-    assert new == {f"evals/{n}" for n in FOUR} | local
+    assert new == {f"evals/{n}" for n in FIVE} | local
     ignored = subprocess.run(
         ["git", "check-ignore", *sorted(local)], cwd=work, capture_output=True, text=True
     )

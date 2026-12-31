@@ -1,6 +1,6 @@
-"""What a report leaves in a repo's `evals/` folder: one HTML page, the pass-rate badge, and
-the entry file an agent with no memory starts from. Each renderer takes the canvas dict (schema
-2) and returns a string; writing the files is the caller's.
+"""What a report leaves in a repo's `evals/` folder: one HTML page, the pass-rate badge, the
+coverage badge, and the entry file an agent with no memory starts from. Each renderer takes the
+canvas dict (schema 2) and returns a string; writing the files is the caller's.
 
 The renderers read the canvas's known keys and nothing else, and take text only from a str or
 an int, so only names, counts, verdicts, tool names and fix lines reach these files.
@@ -13,12 +13,16 @@ import re
 from datetime import datetime
 from typing import NamedTuple
 
+from evals_plus_plus import coverage
 from evals_plus_plus.look import clean
 
 # A standalone .svg renders as an image only inside this namespace: a name, not an address.
 SVG_NS = "http://www.w3.org/2000/svg"
 MARKER = "<!-- evals-plus-plus: written by Evals++ on each report; edits here are replaced -->"
 README_LINE = "![evals++ passed both runs](evals/badge.svg)"
+COVERAGE_LINE = f"![{coverage.LABEL}](evals/coverage.svg)"
+OUT_OF_DATE = coverage.OUT_OF_DATE
+_GREY = "#6e7781"
 FOOT = "Evals++ sent nothing. Raw answers stay in .evals-plus-plus/runs/ and are not in this file."
 LOCAL_FOOT = (
     "Evals++ sent nothing. Made on this machine from .evals-plus-plus/runs/; this page loads "
@@ -32,6 +36,7 @@ _LOCAL_BANNER = (
 ALL_KEPT = "Nothing to raise: every step has cases with owners, and two runs to compare."
 NONE_LISTED = "No next step was listed with this report."
 UNREACHED = "no case reaches it"
+MAP_NOTE = f" The wired agent's boxes also say each step's {coverage.LABEL}."
 
 RERUN = (
     "- In Claude Code: `/evals++ run` runs the saved cases, then `/evals++` shows the canvas.",
@@ -49,29 +54,35 @@ _RUNS_COLUMNS = (
     ("Steps reached", 12), ("Builds", 15), ("Cases that changed", 23),
 )  # fmt: skip
 _VERDICT_COLUMNS = (("Case", 28), ("Verdict", 18), ("Failure mode", 22), ("Step", 16), ("Fix", 16))
+_REACH_COLUMNS = (("Step", 26), ("Coverage", 24), ("Cases", 32), ("Last reached", 18))
 # Case names listed per change: a step's cell and an agent's row. The rest are in canvas.json.
 _STEP_NAMES, _AGENT_NAMES = 3, 6
 # The spec's ceiling for the page. A page that would pass it draws less, and says how much less.
 PAGE_LIMIT = 200_000
 # On a page over the limit, unwired agents past these are one row each in a shared table.
 _UNWIRED_DRAWN = 3
+# The coverage table's rows on such a page.
+_REACH_ROWS = 10
 
 
 class _Fit(NamedTuple):
-    """How much one rendering of the page holds; `unwired_drawn` None draws every agent."""
+    """How much one rendering of the page holds; `unwired_drawn` None draws every agent. A
+    `tight` one lists the first _REACH_ROWS steps of the coverage table, as the step map marks
+    every step, and a step's row does not name the step again before what is next for it."""
 
     step_names: int = _STEP_NAMES
     agent_names: int = _AGENT_NAMES
     unwired_drawn: int | None = None
+    tight: bool = False
 
 
 # Tried in turn until the page is under PAGE_LIMIT: first unwired agents as rows, since a row
 # keeps all an unwired agent's canvas says, then fewer case names.
 _FITS = (
     _Fit(),
-    _Fit(unwired_drawn=_UNWIRED_DRAWN),
-    _Fit(1, 2, _UNWIRED_DRAWN),
-    _Fit(0, 0, _UNWIRED_DRAWN),
+    _Fit(unwired_drawn=_UNWIRED_DRAWN, tight=True),
+    _Fit(1, 2, _UNWIRED_DRAWN, True),
+    _Fit(0, 0, _UNWIRED_DRAWN, True),
 )
 
 # Canvas geometry. The middle of three tool boxes sits under the reply's centre, so the trunk
@@ -90,8 +101,8 @@ _LONG_WORD = re.compile(r"\S{17,}")
 # the same width, so the two halves always fit their words.
 _VERDANA = {
     " ": 3.87, "%": 11.84, "+": 9.22, "a": 6.61, "b": 6.85, "c": 5.73, "d": 6.85, "e": 6.56,
-    "f": 3.87, "g": 6.85, "h": 6.96, "i": 3.01, "l": 3.01, "n": 6.96, "o": 6.68, "p": 6.85,
-    "r": 4.70, "s": 5.73, "t": 4.33, "u": 6.96, "v": 6.51, "y": 6.51,
+    "f": 3.87, "g": 6.85, "h": 6.96, "i": 3.01, "k": 6.51, "l": 3.01, "n": 6.96, "o": 6.68,
+    "p": 6.85, "r": 4.70, "s": 5.73, "t": 4.33, "u": 6.96, "v": 6.51, "y": 6.51, "·": 4.00,
     **{str(d): 7.0 for d in range(10)},
 }  # fmt: skip
 
@@ -268,13 +279,17 @@ def _percent(canvas: dict) -> int | None:
 
 def _badge(canvas: dict, standalone: bool) -> str:
     rate = _rate(canvas)
-    left = "evals++"
     right = "not run yet" if rate is None else f"{rate[0]}/{rate[2]} passed both runs"
+    colour = _GREY if rate is None else badge_colour(rate[0] * 100 // rate[2])[1]
+    return _draw_badge("evals++", right, colour, "evpp-badge-round", standalone)
+
+
+def _draw_badge(left: str, right: str, colour: str, clip: str, standalone: bool) -> str:
+    """A flat badge. `clip` is the id of its rounded corners: two badges on one page need two."""
     lw, rw = _badge_width(left), _badge_width(right)
     a, b = round(lw + 12), round(rw + 12)
     w = a + b
-    label = f"evals++: {right}"
-    colour = "#6e7781" if rate is None else badge_colour(rate[0] * 100 // rate[2])[1]
+    label = f"{left}: {right}"
     ns = f' xmlns="{SVG_NS}"' if standalone else ""
     text = "".join(
         f'<text x="{x}" y="{y}"{fill} textLength="{tw:.1f}">{t}</text>'
@@ -284,8 +299,8 @@ def _badge(canvas: dict, standalone: bool) -> str:
     return (
         f'<svg{ns} class="badge" width="{w}" height="20" viewBox="0 0 {w} 20" role="img" '
         f'aria-label="{label}"><title>{label}</title>'
-        f'<clipPath id="evpp-badge-round"><rect width="{w}" height="20" rx="3" fill="#fff"/>'
-        f'</clipPath><g clip-path="url(#evpp-badge-round)">'
+        f'<clipPath id="{clip}"><rect width="{w}" height="20" rx="3" fill="#fff"/>'
+        f'</clipPath><g clip-path="url(#{clip})">'
         f'<rect width="{a}" height="20" fill="#555"/>'
         f'<rect x="{a}" width="{b}" height="20" fill="{colour}"/></g>'
         '<g fill="#fff" text-anchor="middle" '
@@ -298,6 +313,63 @@ def badge_svg(canvas: dict) -> str:
     """`evals/badge.svg`: a flat badge, left "evals++", right "<p>/<n> passed both runs", the
     latest run's cases that passed in each of their two runs. Its first line is MARKER."""
     return MARKER + "\n" + _badge(canvas, standalone=True) + "\n"
+
+
+class _Reach(NamedTuple):
+    """The canvas's `coverage` block, read with care: `percent` None before there is a figure."""
+
+    covered: int
+    steps: int
+    percent: int | None
+    broken: int
+    old: str
+    count: bool
+    by_step: list[dict]
+
+
+def _reach(canvas: dict) -> _Reach | None:
+    """None when the canvas carries no coverage."""
+    block = _dict(canvas.get("coverage"))
+    steps = [
+        {**s, "id": _text(s.get("id")), "sources": _names(s.get("sources"))}
+        for s in block.get("by_step") or []
+        if isinstance(s, dict) and isinstance(s.get("state"), str)
+    ]
+    covered, total = _num(block.get("covered")), _num(block.get("steps"))
+    if not steps or not total or covered is None:
+        return None
+    percent = _num(block.get("percent")) if block.get("state") == coverage.MEASURED else None
+    broken = sum(1 for s in steps if s["state"] == coverage.BROKEN)
+    # Anything but a plain "no" is out of date: only what git showed counts as current.
+    old = "" if block.get("out_of_date") is False else _text(block.get("out_of_date_why"))
+    old = old or ("" if block.get("out_of_date") is False else "it cannot be told")
+    count = block.get("badge") == coverage.COUNT
+    return _Reach(covered, total, percent, broken, old if percent is not None else "", count, steps)
+
+
+def coverage_badge(canvas: dict) -> tuple[str, str]:
+    """The coverage badge's words after its name, and their colour: grey before a figure and
+    when it is out of date, red when a covered step is broken, which is said first."""
+    r = _reach(canvas)
+    if r is None or r.percent is None:
+        return coverage.NOT_TESTED, _GREY
+    said = f"{r.covered} of {_plural(r.steps, 'step')}" if r.count else f"{r.percent}%"
+    if r.broken:
+        return f"{said} · {r.broken} broke", badge_colour(0)[1]
+    if r.old:
+        return f"{said} · {OUT_OF_DATE}", _GREY
+    return said, badge_colour(r.percent)[1]
+
+
+def _coverage_badge(canvas: dict, standalone: bool) -> str:
+    words, colour = coverage_badge(canvas)
+    return _draw_badge(coverage.LABEL, words, colour, "evpp-coverage-round", standalone)
+
+
+def coverage_svg(canvas: dict) -> str:
+    """`evals/coverage.svg`: the coverage badge, in the pass-rate badge's shape. Its first line
+    is MARKER."""
+    return MARKER + "\n" + _coverage_badge(canvas, standalone=True) + "\n"
 
 
 # The canvas, drawn as inline SVG: the page's style sheet gives it its fonts and colours.
@@ -317,13 +389,44 @@ def _drop(x: float, y1: float, y2: float) -> str:
     return f'<path class="wire" d="M{x:g} {y1:g}V{y2:g}m-5-7l5 7 5-7"/>'
 
 
-def _frame(x: float, y: float, w: int, h: int, dashed: bool, kind: str) -> str:
+# How the page marks a step's coverage: the mark, the words on the map and in the table, and the
+# style. A step only the repo's own evals reach has a mark of its own, never a pass's or a break's.
+_COVER_MARKS = {
+    coverage.NOT_TESTED: ("-", "not tested yet", "quiet"),
+    coverage.NOT_COVERED: ("-", "not covered", "gap"),
+    coverage.BROKEN: ("✗", "covered, broken", "broke"),
+    coverage.COVERED: ("✓", "covered", "quiet"),
+}
+_THEIRS_MARK = ("○", "not run here", "quiet")
+
+
+def _cover_mark(step: dict) -> tuple[str, str, str]:
+    if step["sources"] and coverage.SOURCE not in step["sources"]:
+        return _THEIRS_MARK
+    return _COVER_MARKS.get(step["state"], _COVER_MARKS[coverage.NOT_TESTED])
+
+
+def _tag(right: float, y: float, step: dict, marks: dict) -> str:
+    """A step's coverage at the right edge of its box on the map."""
+    if _text(step.get("id")) not in marks:
+        return ""
+    mark, words, cls = marks[_text(step["id"])]
+    return _t(right, y, f"{mark} {words}", f"tag {cls}")
+
+
+def _frame(x: float, y: float, w: int, h: int, dashed: bool, kind: str, cls: str = "") -> str:
     dash = ' stroke-dasharray="6 5"' if dashed else ""
     return (
         f'<g class="step" data-kind="{kind}"{" data-unreached" if dashed else ""}>'
         f'<rect x="{x:g}" y="{y:g}" width="{w}" height="{h}" rx="10" '
-        f'class="box{" dashed" if dashed else ""}"{dash}/>'
+        f'class="box{" dashed" if dashed else ""}{" " + cls if cls else ""}"{dash}/>'
     )
+
+
+def _edge(step: dict, marks: dict) -> str:
+    """The style of a box's edge: only a broken step and one not covered stand out."""
+    cls = marks.get(_text(step.get("id")), ("", "", ""))[2]
+    return cls if cls in ("broke", "gap") else ""
 
 
 def _change_svg(change: object) -> str:
@@ -336,17 +439,18 @@ def _change_svg(change: object) -> str:
     return " · ".join(parts) or "= same"
 
 
-def _tool_box(x: float, y: float, step: dict, h: int) -> str:
+def _tool_box(x: float, y: float, step: dict, h: int, marks: dict) -> str:
     name = _step_label(step)
     px = x + 18
     lines = _wrap(name, _NAME_CHARS)
     out = [
-        _frame(x, y, _BW, h, _unreached(step), "tool"),
+        _frame(x, y, _BW, h, _unreached(step), "tool", _edge(step, marks)),
         *(_t(px, y + 30 + _LINE * i, _e(line), "n") for i, line in enumerate(lines)),
     ]
     y += _LINE * (len(lines) - 1)
     out.append(_t(px, y + 50, _e(_fit(_mode(step), 36)), "m"))
     cases, latest = _num(step.get("cases")) or 0, _dict(step.get("latest"))
+    out.append(_tag(x + _BW - 18, y + 78, step, marks))
     if _unreached(step):
         out.append(_t(px, y + 78, UNREACHED, "m"))
     else:
@@ -357,7 +461,7 @@ def _tool_box(x: float, y: float, step: dict, h: int) -> str:
     return "".join(out) + "</g>"
 
 
-def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
+def _reply_box(x: float, y: float, agent: dict, reply: dict | None, marks: dict) -> str:
     name = _fit(_text(agent.get("name"), "agent"), 44)
     px = x + 22
     if agent.get("wired") is False:
@@ -383,8 +487,9 @@ def _reply_box(x: float, y: float, agent: dict, reply: dict | None) -> str:
         facts = UNREACHED if not cases else f"{_plural(cases, 'case')} · not run yet"
     return "".join(
         (
-            _frame(x, y, _RW, _RH, not cases, "reply"),
+            _frame(x, y, _RW, _RH, not cases, "reply", _edge(step, marks)),
             _t(px, y + 34, first),
+            _tag(x + _RW - 22, y + 64, step, marks),
             _t(px, y + 64, _e(_plural(cases or 0, "case")) if cases else UNREACHED, "l"),
             _t(px, y + 92, _e(facts)),
             _t(px, y + 114, _change_svg(step.get("change")) if latest else ""),
@@ -402,7 +507,7 @@ def _why(step: dict) -> str:
     return _text(step["why"]) if isinstance(step.get("why"), str) else ""
 
 
-def _canvas_svg(agent: dict, k: int) -> str:
+def _canvas_svg(agent: dict, k: int, marks: dict) -> str:
     name = _text(agent.get("name"), "agent")
     steps = _steps(agent)
     wired = agent.get("wired") is not False
@@ -412,7 +517,7 @@ def _canvas_svg(agent: dict, k: int) -> str:
     out = [
         _t(cx, 22, "input", "m", "middle"),
         _drop(cx, 30, _TOP),
-        _reply_box((_W - _RW) / 2, _TOP, agent, reply),
+        _reply_box((_W - _RW) / 2, _TOP, agent, reply, marks),
     ]
     bottom = _TOP + _RH
     rows = [tools[i : i + 3] for i in range(0, len(tools), 3)]
@@ -430,7 +535,7 @@ def _canvas_svg(agent: dict, k: int) -> str:
         hi = max([*mids, cx]) if r == 0 else max(mids)
         out.append(_wire(lo, bus, hi, bus))
         for i, step in enumerate(row):
-            out += [_drop(mids[i], bus, y), _tool_box(mids[i] - _BW / 2, y, step, h)]
+            out += [_drop(mids[i], bus, y), _tool_box(mids[i] - _BW / 2, y, step, h, marks)]
         y += h + _ROW_GAP
     height = y - _ROW_GAP + 24 if rows else bottom + 24
     if len(rows) > 1:
@@ -514,7 +619,7 @@ def _next_cell(nxt: object) -> str:
     return _id(nxt.get("text")) + (f"<div>{cmd}</div>" if cmd else "")
 
 
-def _step_row(step: dict, builds: tuple, names: int) -> str:
+def _step_row(step: dict, builds: tuple, fit: _Fit) -> str:
     if step.get("kind") == "reply":
         label = "its reply"
     else:
@@ -529,14 +634,17 @@ def _step_row(step: dict, builds: tuple, names: int) -> str:
             last = f"{p} of {n} passed both{_sub(_e(_spread(latest)))}"
         else:
             last = '<span class="muted">not run yet</span>'
-        changed = _change_cell(step.get("change"), names, builds)
+        changed = _change_cell(step.get("change"), fit.step_names, builds)
+    nxt, own = step.get("next"), f"{_text(step.get('name'))}: "
+    if fit.tight and isinstance(nxt, dict) and _text(nxt.get("text")).startswith(own):
+        nxt = {**nxt, "text": _text(nxt["text"])[len(own) :]}
     cells = (
         label,
         _id(_why(step)),
         str(cases),
         last,
         changed,
-        _next_cell(step.get("next")),
+        _next_cell(nxt),
     )
     return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
 
@@ -571,7 +679,7 @@ def _steps_table(agent: dict, fit: _Fit) -> str:
     else:
         change = _dict(agent.get("change"))
         builds = (_text(change.get("from_build")), _text(change.get("to_build"))) if change else ()
-        rows = "".join(_step_row(s, builds, fit.step_names) for s in steps)
+        rows = "".join(_step_row(s, builds, fit) for s in steps)
     return _table("steps", _STEPS_COLUMNS, rows)
 
 
@@ -595,13 +703,13 @@ def _agent_note(agent: dict) -> str:
     return f"{reached} of {_plural(n, 'step')} reached by a saved case"
 
 
-def _agent_section(agent: dict, k: int, fit: _Fit) -> str:
+def _agent_section(agent: dict, k: int, fit: _Fit, marks: dict) -> str:
     return (
         f'<article class="agent" id="agent-{k}"><div class="agent-head">'
         f"<h3><code>{_id(agent.get('name'), 'agent')}</code></h3>"
         f"{_rate_html(agent)}"
         f'<span class="muted">{_id(_agent_note(agent))}</span></div>'
-        f'<figure class="panel">{_canvas_svg(agent, k)}</figure>'
+        f'<figure class="panel">{_canvas_svg(agent, k, marks)}</figure>'
         f"<h4>Steps</h4>{_steps_table(agent, fit)}</article>"
     )
 
@@ -801,6 +909,66 @@ def _summary_section(canvas: dict) -> str:
     )
 
 
+def _reach_row(step: dict, names: int) -> str:
+    label = "its reply" if step.get("kind") == "reply" else f"<code>{_id(step.get('name'))}</code>"
+    mark, words, cls = _cover_mark(step)
+    theirs = coverage.SOURCE not in step["sources"] and step["sources"]
+    if theirs:
+        state = f"{mark} covered{_sub(words + ': ' + _e(' and '.join(step['sources'])))}"
+    else:
+        state = f"{mark} {words}"
+    keys, broke = _names(step.get("case_names")), _names(step.get("broken_by"))
+    n = _num(step.get("cases")) or 0
+    cases = "none reached it" if not n else _plural(n, "case")
+    if keys and names:
+        cases += _sub(_list(keys, names))
+    if broke:
+        listed = _list(broke, names) if names else _plural(len(broke), "case")
+        cases += _sub(f'<span class="down">broke: {listed}</span>')
+    if coverage.SOURCE in step["sources"]:
+        build = _text(step.get("build"))
+        last = f"build <code>{_id(build)}</code>" if build else "no git commit"
+    else:
+        last = f'<span class="muted">{words if theirs else "never"}</span>'
+    return (
+        f'<tr><td>{label}</td><td><span class="tag {cls}">{state}</span></td>'
+        f"<td>{cases}</td><td>{last}</td></tr>"
+    )
+
+
+def _coverage_section(canvas: dict, fit: _Fit) -> str:
+    """The figure, the rule, and each step with its cases, the ones not covered first."""
+    r = _reach(canvas)
+    if r is None:
+        return ""
+    if r.percent is None:
+        big, said = coverage.NOT_TESTED, [_plural(r.steps, "step"), "no saved case has run"]
+    else:
+        big = f"{r.percent}%"
+        said = [f"{r.covered} of {_plural(r.steps, 'step')} covered"]
+        if r.broken:
+            said.append(f'<b class="down">{r.broken} of them broken</b>')
+        elsewhere = sum(1 for s in r.by_step if _cover_mark(s) == _THEIRS_MARK)
+        if elsewhere:
+            said.append(f"{elsewhere} of them not run here")
+    old = f'<p class="old"><b>Out of date:</b> {_id(r.old)}.</p>' if r.old else ""
+    own = any(set(s["sources"]) - {coverage.SOURCE} for s in r.by_step)
+    rule = coverage.RULE + (f" {coverage.OWN_RULE}" if own else "")
+    steps = [s for _, _, group in coverage.grouped(r.by_step) for s in group]
+    listed = steps[:_REACH_ROWS] if fit.tight else steps
+    rows = "".join(_reach_row(s, fit.step_names) for s in listed)
+    left = _plural(len(steps) - len(listed), "more step")
+    more = f'<p class="note">And {left}: the step map marks each, and canvas.json lists them.</p>'
+    return (
+        f'<section id="coverage"><h2>{_e(coverage.LABEL.capitalize())}</h2>'
+        f'<p class="lede">{_e(rule)}</p>'
+        f'<div class="figure"><div class="big">{big}</div><div><p>{" · ".join(said)}</p>{old}'
+        f"{_coverage_badge(canvas, standalone=False)}</div></div>"
+        f"{_table('reach', _REACH_COLUMNS, rows)}{more if len(listed) < len(steps) else ''}"
+        "</section>"
+    )
+
+
 def _verdicts_section(canvas: dict) -> str:
     s = _dict(canvas.get("summary"))
     rows = [v for v in s.get("verdicts") or [] if isinstance(v, dict)]
@@ -909,8 +1077,9 @@ def _read_section() -> str:
         '<p class="lede">Every case runs twice. <b>Passed both runs</b> counts the cases that '
         "passed in each run; <b>at least once</b> adds those that passed in one run of the two. "
         "A case that passed once and failed once flipped: it is not a pass or a fail.</p>"
-        '<p class="note">A dashed box is a step no saved case reaches yet. The badge shows the '
-        "latest run's cases that passed both runs.</p></section>"
+        '<p class="note">A dashed box is a step no saved case reaches yet. The evals++ badge '
+        "shows the latest run's cases that passed both runs, and the "
+        f"{coverage.LABEL} badge the steps your saved cases reach.</p></section>"
     )
 
 
@@ -948,9 +1117,13 @@ def _page(canvas: dict, fit: _Fit, local: str = "") -> str:
         rest = unwired[fit.unwired_drawn :]
         folded = {id(a) for a in rest}
         agents = [a for a in agents if id(a) not in folded]
-    body = "".join(_agent_section(a, k, fit) for k, a in enumerate(agents, 1)) or (
-        '<p class="lede">No agent found yet.</p>'
-    )
+    reach = _reach(canvas)
+    marks = {s["id"]: _cover_mark(s) for s in reach.by_step} if reach else {}
+    # Coverage counts the steps of the one agent the config wires.
+    wired = next((a for a in agents if a.get("wired") is not False), None)
+    body = "".join(
+        _agent_section(a, k, fit, marks if a is wired else {}) for k, a in enumerate(agents, 1)
+    ) or ('<p class="lede">No agent found yet.</p>')
     if rest:
         body += _unwired_rows(rest)
     title = "Evals++ report on this machine" if local else "Evals++ report"
@@ -961,12 +1134,26 @@ def _page(canvas: dict, fit: _Fit, local: str = "") -> str:
         f"<title>{title}: {_e(canvas.get('repo'), 'this repo')}</title>"
         f"<style>{_CSS}{_LOCAL_CSS if local else ''}</style></head><body><main>"
         f"{_LOCAL_BANNER if local else ''}{_head(canvas, _summary_section(canvas))}{local}"
+        f"{_coverage_section(canvas, fit)}"
         '<section id="canvas"><h2>The step map</h2><p class="lede">Each agent\'s steps: its '
-        "reply, then each tool it can call. A dashed box is a step no saved case reaches yet.</p>"
+        "reply, then each tool it can call. A dashed box is a step no saved case reaches yet."
+        f"{MAP_NOTE if marks else ''}</p>"
         f"{body}</section>{'' if local else _verdicts_section(canvas)}"
         f"{_runs_section(canvas, fit)}{_next_section(canvas)}{_read_section()}"
         f"{_foot(canvas, bool(local))}</main></body></html>\n"
     )
+
+
+def _entry_coverage(canvas: dict) -> list[str]:
+    r = _reach(canvas)
+    if r is None:
+        return []
+    said = coverage.NOT_TESTED
+    if r.percent is not None:
+        said = f"{r.covered} of {_plural(r.steps, 'step')} ({r.percent}%)"
+        said += f", {r.broken} of them broken" if r.broken else ""
+        said += f"; {OUT_OF_DATE}: {r.old}" if r.old else ""
+    return [f"- {coverage.LABEL.capitalize()}: {said}."]
 
 
 def entry_file(canvas: dict) -> str:
@@ -995,6 +1182,7 @@ def entry_file(canvas: dict) -> str:
             if rate is None
             else f"{rate[0]} of {rate[2]} in the latest run, at least once {rate[1]} of {rate[2]}."
         ),
+        *_entry_coverage(canvas),
         "- Each agent, with its latest run:",
     ]
     agents = _agents(canvas)
@@ -1032,6 +1220,7 @@ def entry_file(canvas: dict) -> str:
         "- `evals/canvas.json`: the data behind the report, schema 2.",
         "- `evals/report.html`: the report; open it in any browser.",
         f"- `evals/badge.svg`: the pass-rate badge. README line: `{README_LINE}`",
+        f"- `evals/coverage.svg`: the {coverage.LABEL} badge. README line: `{COVERAGE_LINE}`",
         "- This file: the entry point, rewritten on each report.",
         "- Raw answers are not in this folder. They stay in `.evals-plus-plus/runs/`, which git "
         "ignores.",
@@ -1053,7 +1242,7 @@ def _columns_css(cls: str, columns: tuple) -> tuple[str, str]:
 
 _CSS = """
 :root{--ink:#1f2328;--muted:#59636e;--line:#d8dee4;--soft:#eaeef2;--panel:#f6f8fa;
---accent:#3451b2;--accent-soft:#eef1fb;--up:#1a7f37;--down:#b42318}
+--accent:#3451b2;--accent-soft:#eef1fb;--up:#1a7f37;--down:#b42318;--gap:#8a5200}
 *{box-sizing:border-box}
 html{background:#fff}
 body{margin:0;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",
@@ -1105,6 +1294,11 @@ sans-serif;font-size:13px;fill:var(--ink)}
 .cv .box{fill:#fff;stroke:#c9d1d9;stroke-width:1.2}
 .cv .box.dashed{fill:#fbfcfd;stroke:#8c959f;stroke-width:1.4}
 .cv .wire{stroke:#aab4be;stroke-width:1.5;fill:none}
+.cv .box.gap{stroke:var(--gap)}
+.cv .box.broke{stroke:var(--down)}
+.cv .tag{font-size:12.5px;font-weight:650;fill:var(--muted);text-anchor:end}
+.cv .tag.gap{fill:var(--gap)}
+.cv .tag.broke{fill:var(--down)}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
 .steps,.runs{table-layout:fixed}
@@ -1163,6 +1357,7 @@ _CSS = _CSS.replace("WIDTHS", _STEPS_CSS[0] + _RUNS_CSS[0]).replace(
     "LABELS", _STEPS_CSS[1] + _RUNS_CSS[1]
 )
 _VERDICTS_CSS = _columns_css("verdicts", _VERDICT_COLUMNS)
+_REACH_CSS = _columns_css("reach", _REACH_COLUMNS)
 _CSS += (
     """
 .plain{margin-top:30px}
@@ -1175,21 +1370,34 @@ padding:18px 22px}
 .said-part ul{margin:0 0 8px;padding-left:20px}
 .said-part li{margin-top:3px}
 .said-part b{color:var(--accent)}
-.verdicts{table-layout:fixed}
-.verdicts td{overflow-wrap:anywhere}
+.figure{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;margin-bottom:22px}
+.figure .big{margin:0}
+.figure p{margin-bottom:8px}
+.figure .old{color:var(--gap)}
+.tag{font-weight:600}
+.tag small{font-weight:400}
+.tag.quiet{color:var(--muted)}
+.tag.gap{color:var(--gap)}
+.tag.broke{color:var(--down)}
+.verdicts,.reach{table-layout:fixed}
+.verdicts td,.reach td{overflow-wrap:anywhere}
 @media (max-width:760px){.said-grid{grid-template-columns:1fr}
-.verdicts,.verdicts tbody,.verdicts tr,.verdicts td{display:block}
-.verdicts thead{display:none}
-.verdicts tr{border:1px solid var(--line);border-radius:12px;padding:2px 16px;margin-top:10px}
-.verdicts td{position:relative;padding:8px 0 8px 112px;min-height:40px}
-.verdicts td:last-child{border-bottom:0}
-.verdicts td::before{position:absolute;left:0;top:11px;width:100px;font-size:11.5px;
-text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:650}
-.verdicts td:first-child{padding:12px 0 10px;min-height:0}}
+.verdicts,.verdicts tbody,.verdicts tr,.verdicts td,
+.reach,.reach tbody,.reach tr,.reach td{display:block}
+.verdicts thead,.reach thead{display:none}
+.verdicts tr,.reach tr{border:1px solid var(--line);border-radius:12px;padding:2px 16px;
+margin-top:10px}
+.verdicts td,.reach td{position:relative;padding:8px 0 8px 112px;min-height:40px}
+.verdicts td:last-child,.reach td:last-child{border-bottom:0}
+.verdicts td::before,.reach td::before{position:absolute;left:0;top:11px;width:100px;
+font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:650}
+.verdicts td:first-child,.reach td:first-child{padding:12px 0 10px;min-height:0}}
 """
     + _VERDICTS_CSS[0]
+    + _REACH_CSS[0]
     + "@media (max-width:760px){"
     + _VERDICTS_CSS[1]
+    + _REACH_CSS[1]
     + "}"
 )
 # Only the page in .evals-plus-plus/ has the click views.

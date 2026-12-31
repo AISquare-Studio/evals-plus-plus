@@ -3,10 +3,12 @@ and the steps the repo's own tests and exported results reach."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import socket
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
@@ -31,6 +33,7 @@ from test_engine import run_cli
 
 RUN_3 = "20261207T100000-dddddd"
 BLOCK = ["agent", "state", "covered", "steps", "percent", "by_step"]
+BLOCK += ["fingerprint", "out_of_date", "out_of_date_why", "badge"]
 STEP = [
     "id",
     "kind",
@@ -290,6 +293,79 @@ def test_next_goes_from_no_case_to_not_run_to_not_covered_to_broken_to_nothing(t
     assert "nothing: every step is covered and none is broken" in drawn(folder)
 
 
+# ----- a case that was edited -------------------------------------------------------------------
+
+
+def forms_shop(tmp_path, *forms: str | None) -> Path:
+    """One case, run once in each of these forms, oldest first, each calling a tool of its own:
+    `t0`, `t1` and so on. None is a run that does not say what the case was."""
+    tools = {f"t{n}": {"changes": False} for n in range(len(forms))}
+    folder = make_folder(tmp_path, tools, {"a": {"owner": "sam"}})
+    for n, sha in enumerate(forms):
+        rid = f"2026073{n}T090000Z-00000{n}"
+        write_run(folder, rid, str(n) * 7, {"a": (F, F, [f"t{n}"])})
+
+        def said(data: dict, sha: str | None = sha) -> None:
+            for result in data["results"]:
+                result["case_sha256"] = sha
+                if sha is None:
+                    del result["case_sha256"]
+
+        edit_run(folder, rid, said)
+    return folder
+
+
+def hashes(folder: Path) -> tuple[str, str]:
+    """The two ways a result names the saved case: by its JSON, and by the file's bytes."""
+    raw = (folder / "evals" / "cases" / "a.json").read_bytes()
+    text = json.dumps(json.loads(raw), sort_keys=True).encode()
+    return hashlib.sha256(text).hexdigest(), hashlib.sha256(raw).hexdigest()
+
+
+def reached(folder: Path) -> list[str]:
+    """The tools coverage counts, which the step map must agree with, and none broken there."""
+    canvas = build_canvas(folder, WHEN, None)
+    covered = [s["name"] for s in canvas["coverage"]["by_step"][1:] if s["case_names"]]
+    assert covered == [s["name"] for s in canvas["agents"][0]["steps"][1:] if s["cases"]]
+    broken = [s["name"] for s in canvas["coverage"]["by_step"][1:] if s["broken_by"]]
+    assert broken == covered
+    return covered
+
+
+@pytest.mark.parametrize(
+    ("forms", "counted"),
+    [
+        ("111", ["t0", "t1", "t2"]),
+        ("112", ["t2"]),
+        ("122", ["t1", "t2"]),
+        ("123", ["t2"]),
+        ("121", ["t0", "t2"]),
+        ((None, "1", "2"), ["t0", "t2"]),
+        (("1", "2", None), ["t1", "t2"]),
+        ((None, None, None), ["t0", "t1", "t2"]),
+    ],
+)
+def test_a_cases_results_count_only_from_runs_of_its_newest_form(tmp_path, forms, counted):
+    assert reached(forms_shop(tmp_path, *forms)) == counted
+
+
+def test_a_case_hashed_by_its_json_and_by_its_file_is_one_form(tmp_path):
+    # As a round of drafts names it, and as a run of the saved cases does.
+    drafted, saved = hashes(forms_shop(tmp_path / "x", "1"))
+    assert drafted != saved
+    folder = forms_shop(tmp_path / "y", "1", drafted, saved)
+    assert hashes(folder) == (drafted, saved)
+    assert reached(folder) == ["t1", "t2"]
+    assert reached(forms_shop(tmp_path / "z", saved, "1", drafted)) == ["t0", "t2"]
+
+
+def test_the_tallies_of_a_step_still_compare_the_last_two_runs(tmp_path):
+    folder = forms_shop(tmp_path, "1", "2")
+    wired = build_canvas(folder, WHEN, None)["agents"][0]
+    assert (wired["latest_run"]["build"], wired["previous_run"]["build"]) == ("1" * 7, "0" * 7)
+    assert wired["steps"][0]["runs"] == 2
+
+
 # ----- the screen ------------------------------------------------------------------------------
 
 SHOP_SCREEN = """\
@@ -297,6 +373,8 @@ Evals++ 0.3.0 · eval coverage · shoe-shop-support
 
 3 of 4 steps covered (75%) · 1 of them broken
 █████████████████████████████████████████████░░░░░░░░░░░░░░░
+Out of date: git cannot show that the agent is what it was in the runs behind
+it.
 A step is covered when at least one saved case reached it in a run. Covered
 does not mean it passes.
 
@@ -639,6 +717,8 @@ def own_shop(tmp_path):
 
 def test_the_screen_with_their_own_evals_word_for_word(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(own_shop(tmp_path))
+    # In a repo, so that git can show what the agent's files are.
+    subprocess.run(["git", "init", "--quiet"], check=True)
     assert run_cli(monkeypatch, "coverage", "--results", "export.json") == 0
     assert capsys.readouterr().out == OWN_SCREEN + "\n"
 
