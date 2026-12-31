@@ -28,6 +28,7 @@ HELP_ROWS = (
     ("evals++ report --json", "the report's data as JSON, for machines"),
     ("evals++ coverage", "the agent's steps your saved cases reach"),
     ("evals++ coverage --json", "the same as JSON, for machines"),
+    ("      --results FILE", "count another tool's exported results as well"),
     ("evals++ --version", "print the version"),
 )
 PAD = " " * 8

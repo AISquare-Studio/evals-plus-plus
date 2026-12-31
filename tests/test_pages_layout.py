@@ -13,7 +13,7 @@ import tempfile
 import pytest
 
 from evals_plus_plus import pages, report
-from page_layout import chrome, measure
+from page_layout import chrome, measure, write_host
 from test_pages import built, write_fix
 from test_scorecard import shop
 
@@ -95,19 +95,9 @@ addEventListener('load', () => {
 
 
 def probe(page_by_id: dict[str, tuple[str, int]]) -> dict:
-    frames = "".join(
-        f'<iframe id="{k}" style="width:{w}px;height:900px;border:0;display:block" '
-        f'srcdoc="{html.escape(p, quote=True)}"></iframe>'
-        for k, (p, w) in page_by_id.items()
-    )
-    host = (
-        f'<!doctype html><html><body style="margin:0"><pre id="found"></pre>{frames}'
-        f"<script>{_KEYS}</script></body></html>"
-    )
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "host.html")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(host)
+        write_host(path, page_by_id, _KEYS)
         done = subprocess.run(
             [
                 CHROME,
