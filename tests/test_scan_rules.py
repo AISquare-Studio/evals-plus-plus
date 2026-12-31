@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import time
 
 import pytest
@@ -162,6 +163,9 @@ def test_the_screen_puts_a_reason_many_files_share_on_one_row(tmp_path, monkeypa
 def test_an_argument_is_red_only_when_nothing_reads_it(tmp_path, name):
     want, code = SHAPES[name]
     found = steps.find(build(tmp_path, {"a" + name[-3:]: code}))
+    if name.startswith("match ") and sys.version_info < (3, 10):  # it parses with its own Python
+        assert ["cannot parse it" in u.why for u in found.repo.failed] == [True]
+        return
     raised = [f for f in flags.find(found) if f.rule.startswith("argument-in")]
     assert (found.agents or found.plain_calls) and not found.repo.failed
     assert {f.severity for f in raised} == ({want} if want != "quiet" else set())

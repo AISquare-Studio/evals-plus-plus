@@ -22,6 +22,7 @@ from evals_plus_plus.flow import CHECKED, WHOLE_WHY, Flow
 from evals_plus_plus.jsflow import JsFlow
 from evals_plus_plus.look import Look
 from evals_plus_plus.source import (
+    FUNCTIONS,
     Module,
     Repo,
     Scope,
@@ -461,6 +462,7 @@ def _nodes(module: Module):
     todo = [(s, module.top) for s in reversed(module.tree.body)]
     while todo:
         node, scope = todo.pop()
+        module.clock.check()
         yield node, scope
         inner = module.scopes.get(node, scope)
         todo += [(c, inner) for c in ast.iter_child_nodes(node)]
@@ -579,23 +581,23 @@ def _near(found: steps.Found) -> tuple[list[str], list[str]]:
     return sorted(own), sorted(near)
 
 
-def _timed(module: Module) -> set[int]:
-    """The calls inside something that already sets a time limit: `asyncio.wait_for(...)`, a
-    `with timeout(...)`, or a function whose decorator names one."""
-    out: set[int] = set()
-    for node in ast.walk(module.tree):
-        inside: list = []
+def _timed(module: Module, node: ast.AST) -> bool:
+    """Whether a call or a loop is inside something that already sets a time limit:
+    `asyncio.wait_for(...)`, a `with timeout(...)`, or a function whose decorator names one."""
+    parent = module.index().parent
+    while node is not None:
+        module.clock.check()
         if isinstance(node, ast.Call) and _dotted(node).split(".")[-1] == "wait_for":
-            inside = [node]
-        elif isinstance(node, (ast.With, ast.AsyncWith)):
-            if any(_LIMITS_TIME.search(_dotted(i.context_expr)) for i in node.items):
-                inside = node.body
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
-            "timeout" in ast.dump(d).lower() for d in node.decorator_list
-        ):
-            inside = node.body
-        out |= {id(n) for part in inside for n in ast.walk(part)}
-    return out
+            return True
+        up, limits = parent.get(node), []
+        if isinstance(up, (ast.With, ast.AsyncWith)) and not isinstance(node, ast.withitem):
+            limits = [_dotted(i.context_expr) for i in up.items]
+        elif isinstance(up, FUNCTIONS) and node not in up.decorator_list:
+            limits = [ast.dump(d) for d in up.decorator_list if "timeout" in ast.dump(d).lower()]
+        if any(map(_LIMITS_TIME.search, limits)):
+            return True
+        node = up
+    return False
 
 
 _LIMITS_TIME = re.compile(r"timeout|fail_after|move_on_after", re.IGNORECASE)
@@ -603,10 +605,9 @@ _LIMITS_TIME = re.compile(r"timeout|fail_after|move_on_after", re.IGNORECASE)
 
 def _python_flags(repo: Repo, module: Module, add) -> None:
     rel = module.rel
-    timed = _timed(module)
     for call, scope, _ in module.calls:
-        what = "" if id(call) in timed else _untimed(repo, call, scope)
-        if what:
+        what = _untimed(repo, call, scope)
+        if what and not _timed(module, call):
             add("no-timeout", rel, call.lineno, _forever(what))
         said = _limit_off(repo, call, scope)
         if said:
@@ -621,7 +622,7 @@ def _python_flags(repo: Repo, module: Module, add) -> None:
         if name:
             add("user-text-in-system-prompt", rel, e.lineno, _user(name))
     for node, scope in _nodes(module):
-        if isinstance(node, ast.While) and id(node) not in timed:
+        if isinstance(node, ast.While) and not _timed(module, node):
             body = _within(node.body, (*_DEFS, *_LOOPS))
             sent = {n: _history(repo, n, scope) for n in body if isinstance(n, ast.Call)}
             asked = [call for call, names in sent.items() if names]

@@ -711,7 +711,7 @@ It reads tools from LangChain and LangGraph, OpenAI Agents, pydantic-ai, CrewAI,
 
 A file that imports one of these libraries and shows no agent the scan knows is named once: `imports CrewAI, and no agent was found in a shape this reads`. A file where it found one agent and not another has no such line, so read the list as what the scan found, not as all there is.
 
-**It has a time limit.** Each file gets 3 seconds of processor time, and the whole scan 60. A file that needs more is listed as `too much to read in one file`, and every agent it may touch says `at least`. When the scan's own time is up it stops, says how many files were left, and every agent says `at least`. A file it cannot read for another reason, such as a syntax error, is one line too, and the rest of the repo is still scanned.
+**It has a time limit.** Each file gets 3 seconds of processor time, and the whole scan 60. A file that needs more is listed as `too much to read in one file`, and every agent it may touch says `at least`. When the scan's own time is up it stops, says how many files were left, and every agent says `at least`. A file it cannot read for another reason, such as a syntax error or, on Python 3.9, a `match` statement, is one line too, and the rest of the repo is still scanned.
 
 | Flag | Severity | Read in |
 |---|---|---|

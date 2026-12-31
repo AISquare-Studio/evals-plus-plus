@@ -1145,11 +1145,12 @@ def touched(out: Found) -> None:
     out.silent = [u for u in out.silent if u.file not in failed]  # one line a file
     if repo.clock.over:
         why = "the scan was out of time before it had read every use of this agent"
-        if repo.unfinished:
-            first, more = next(iter(repo.unfinished)), len(repo.unfinished) - 1
+        repo.failed = [u for u in repo.failed if "the scan was out of time" not in u.why]
+        left = [rel for rel in repo.unfinished if rel not in {u.file for u in repo.failed}]
+        if left:
+            first, more = left[0], len(left) - 1
             also = f", and so were {more} more files" if more else ""
             line = Unread(first, 1, f"the scan was out of time before this file was read{also}")
-            repo.failed = [u for u in repo.failed if "the scan was out of time" not in u.why]
             repo.failed.append(line)
         for agent in out.agents:
             agent.add([], [Unread(agent.file, agent.line, why)])
