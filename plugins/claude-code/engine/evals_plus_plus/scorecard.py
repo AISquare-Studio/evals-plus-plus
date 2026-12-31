@@ -1,6 +1,7 @@
 """The scorecard `evals++ report` prints: the pass rate as passed both runs and at least once,
-the top failures with the step that broke and their failure mode's fix hint, the step map, then
-what regressed since the run before, the untested steps and the flips.
+the eval coverage of the saved cases, the top failures with the step that broke and their failure
+mode's fix hint, the step map, then what regressed since the run before, the untested steps and
+the flips.
 
 It shows inputs and answers, cut to fit, so it is only ever printed, never written to a file:
 the files in evals/ come from the canvas, which holds none.
@@ -13,7 +14,7 @@ import json
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import canvas, screens, theme
+from evals_plus_plus import canvas, coverage, screens, theme
 from evals_plus_plus.engine import (
     LEAK_CHECKS,
     REPEATS,
@@ -236,6 +237,7 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         "tools": tools,
         "saved": len(saved),
         "next": canvas_["next"],
+        "coverage": canvas_["coverage"],
         "run": None,
         "newer_partial": None,
     }
@@ -534,8 +536,10 @@ def draw(look: Look, card: dict) -> str:
     if run is None or not run["cases"]:
         said = f"not run yet: {canvas._plural(card['saved'], 'saved case')}"
         out += look.prose("  ", said if card["saved"] else "no saved cases yet", 2)
+        out.append(coverage.line(look, card["coverage"]))
     else:
         out += _rate(look, _counts(run["cases"]))
+        out.append(coverage.line(look, card["coverage"]))
         out += ["", *_failures(look, run["cases"])]
     out += ["", look.paint("strong", "Where it broke")]
     out.append("  " + look.paint("dim", f"{look.g('bad')} n: cases that broke at that step"))

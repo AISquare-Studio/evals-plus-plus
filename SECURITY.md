@@ -97,9 +97,10 @@ In Claude Code, the plug-in's skill also writes, each only after you say yes:
 `evals++ report --write`, and in Claude Code your choice to save the report, writes
 `evals/canvas.json`, `evals/report.html`, `evals/badge.svg` and `evals/AGENTS.md`, or
 `evals/EVALS_PLUS_PLUS.md` when an `AGENTS.md` there is not Evals++'s. They hold case names, counts,
-verdicts, builds, tool names, each step's pass counts and next steps: no answer, no input and no
-text a check saw. Evals++ knows its own files by a comment line in `report.html`, `badge.svg` and
-`AGENTS.md`, and by `"tool": "evals-plus-plus"` in `canvas.json`. When `canvas.json`,
+verdicts, builds, tool names, each step's pass counts, which cases reached each step and next
+steps: no answer, no input and no text a check saw. Evals++ knows its own files by a comment line
+in `report.html`, `badge.svg` and `AGENTS.md`, and by `"tool": "evals-plus-plus"` in
+`canvas.json`. When `canvas.json`,
 `report.html` or `badge.svg` is there and is not Evals++'s, a link included, none of the four is
 written: one line names it, and the command exits 2. Each is written beside the old one and then
 swapped in, so a write never goes through a link. `--commit` also adds one commit to the local

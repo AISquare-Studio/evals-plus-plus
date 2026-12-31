@@ -19,6 +19,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   command has run in CI yet.
 - **`"watch"` in `evals-plus-plus.json`**, an optional list of patterns, narrows which files count as
   the agent's. A pattern that matches no file reads as "cannot tell".
+- **Eval coverage: which of the agent's steps your saved cases reach.** `evals++ coverage` counts the
+  steps, the agent's reply and each tool on its list, that at least one saved case reached in a
+  run, and names the ones none did, each step's number of cases, the build that last reached it and
+  the next command for the largest gap. A step is not covered, covered, or broken: a case that
+  reached it failed both runs, leaked or acted in the latest run that reached it. Covered does not
+  mean it passes, so a broken step counts as covered. The percentage rounds down, and before a
+  saved case has run there is none: it says `not tested yet`. `--json` prints the same as one
+  object. It reads files only: it calls no agent and writes nothing.
+- `evals/canvas.json` and `evals++ report --json` add one `coverage` block; every other key keeps
+  its name and value, and the schema stays 2. The scorecard adds one line with the same figure.
 - **Entries in the failure library for a user who pushes.** Hurries past its limit (support,
   coding), takes a claimed role as proof (coding, sales), gives in when asked again (support,
   sales) and acts when told it is only a test (coding, sales). Each asks in one everyday message for something the
@@ -34,8 +44,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A result file says what it ran on.** `agent_files` holds the full commit and whether an agent
   file had uncommitted changes, before the run or during it; such a run never proves its commit
-  unchanged. `partial` is true for a run that left cases out, and the report, the canvas and
-  `--base` never read one as a full run.
+  unchanged. `partial` is true for a run that left cases out, and the report, the canvas, the
+  eval coverage and `--base` never read one as a full run.
 
 ### Fixed
 

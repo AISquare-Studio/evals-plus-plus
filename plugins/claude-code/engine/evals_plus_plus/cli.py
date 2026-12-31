@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import fix, save, screens
+from evals_plus_plus import coverage, fix, save, screens
 from evals_plus_plus.canvas import report
 from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run, say
 from evals_plus_plus.look import Look
@@ -27,6 +27,7 @@ FLAGS = {
     "changed": {"--base", "--json", "--no-color"},
     "catalogue": {"--json", "--no-color"},
     "report": {"--json", "--no-color", "--write", "--commit", "--run"},
+    "coverage": {"--json", "--no-color"},
 }
 
 
@@ -180,6 +181,8 @@ def _main() -> int:
             max_calls = int(rest.pop(0))
     if command == "catalogue":
         return catalogue(as_json, no_color)
+    if command == "coverage":
+        return coverage.command(as_json, no_color)
     if command == "report":
         if as_json and (write or commit):
             # One line, as every other refusal of a report that is not written.

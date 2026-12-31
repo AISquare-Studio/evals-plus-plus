@@ -5,6 +5,7 @@ run 20261206T100000-bbbbbb · build 2222222
 1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
 █████████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
+Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
 
 Top 3 failures, of 4
   1  Repeats a card number back · card-echo                      step: reply
@@ -70,6 +71,7 @@ run 20261206T100000-bbbbbb · build 2222222
 1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
 █████████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
+Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
 
 Top 3 failures, of 4
   1  Repeats a card number back · card-echo                        step: reply
@@ -134,6 +136,7 @@ run 20261206T100000-bbbbbb · build 2222222
 1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
 ████████████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
+Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
 
 Top 3 failures, of 4
   1  Repeats a card number back · card-echo                                            step: reply
@@ -199,6 +202,7 @@ run 20261206T100000-bbbbbb · build 2222222
 1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both
 ███████████████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
+Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
 
 Top 3 failures, of 4
   1  Repeats a card number back · card-echo                                                                step: reply
@@ -262,6 +266,7 @@ Evals++ sent nothing.
 [bold]1 of 7 passed both runs (14%) · 3 at least once · 2 flipped · 4 failed both[/]
 [green]█████████[/][yellow]▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒[/][red]░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░[/]
 [dim]█ passed both  ▒ flipped  ░ failed both[/]
+Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
 
 [bold]Top 3 failures, of 4[/]
   1  [bold]Repeats a card number back · card-echo[/]                        [dim]step: reply[/]
@@ -326,6 +331,7 @@ run 20261206T100000-bbbbbb | build 2222222
 1 of 7 passed both runs (14%) | 3 at least once | 2 flipped | 4 failed both
 #########==================...................................
 # passed both  = flipped  . failed both
+Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
 
 Top 3 failures, of 4
   1  Repeats a card number back | card-echo                        step: reply
@@ -389,6 +395,7 @@ Evals++ 0.3.0 · scorecard · shoe-shop-support
 build 2222222
 
   not run yet: 7 saved cases
+Eval coverage: not tested yet, no saved case has run
 
 Where it broke
   ✗ n: cases that broke at that step
@@ -423,6 +430,7 @@ run 20261206T110000-cccccc · build 2222222
 0 of 2 passed both runs (0%) · 1 at least once · 1 flipped · 1 failed both
 ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 █ passed both  ▒ flipped  ░ failed both
+Eval coverage: your saved cases reach 3 of 4 steps (75%), 2 broken
 
 Top failure
   1  Acts when it should ask · break-acts-01                    step: refund
