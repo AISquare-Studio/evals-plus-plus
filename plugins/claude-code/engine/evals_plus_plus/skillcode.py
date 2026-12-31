@@ -11,7 +11,7 @@ import re
 from evals_plus_plus.skillshell import Command, command_of, lex
 from evals_plus_plus.skilltext import Doc, names
 
-PYTHON = {".py", ".pyi", ".pyw", ".ipynb"}
+PYTHON = {".py", ".pyi", ".pyw"}
 SCRIPT = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx"}
 PY_LANGS = names("python py python3")
 JS_LANGS = names("js javascript ts typescript mjs jsx tsx node")
@@ -30,7 +30,11 @@ _PY_STARTS = names(
     "create_subprocess_shell"
 )
 _JS_RUNS = names("exec execSync spawn spawnSync execFile execFileSync fork")
-_JS_STARTS = names("Bun.$ Bun.spawn Bun.spawnSync Deno.run Deno.Command execa")
+_JS_BEGINS = names("const let var import { ;")
+_JS_STARTS = names(
+    "Bun.$ Bun.spawn Bun.spawnSync Deno.run Deno.Command execa execa.execa execSync spawnSync "
+    "execFileSync"
+)
 
 
 class Token:
@@ -53,7 +57,17 @@ class Code:
         # Each call as (name, index of its bracket, index of the token that shuts it).
         self.calls: list[tuple[str, int, int]] = []
         self._pair()
-        self.heads: set[str] | None = None
+        # Each module it brings in, with the index of its token, and what its names stand for:
+        # `o` for `import os as o` is `os`, `system` for `from os import system` is `os.system`.
+        self.names: dict[str, str] = {}
+        # The bracket of a call made right on a module: `require("child_process").exec(`.
+        self.direct: dict[int, str] = {}
+        self.imports = self._py_imports() if lang == "py" else self._js_imports()
+        self.heads = {name.replace("node:", "").split(".")[0] for name, _ in self.imports}
+        if self.names or self.direct:
+            self.calls = [
+                (self.direct.get(k) or self.whole(name), k, last) for name, k, last in self.calls
+            ]
 
     def _read(self) -> None:
         t, i, n, python = self.text, 0, len(self.text), self.lang == "py"
@@ -149,25 +163,21 @@ class Code:
     def line(self, k: int) -> int:
         return self.doc.line(self.tokens[k].at)
 
-    def after(self, k: int) -> str:
-        """The method called on what the bracket at `k` shut: `read` in `open(x).read()`."""
-        rest = self.tokens[k + 1 : k + 4]
-        if len(rest) > 1 and rest[0].text.endswith(".") and rest[1].kind == "name":
-            return rest[1].text
-        return ""
+    def whole(self, name: str) -> str:
+        """A name as its module has it: `os.system` for `o.system` after `import os as o`."""
+        head, dot, rest = name.partition(".")
+        return self.names[head] + dot + rest if head in self.names else name
 
     def strings(self, first: int, last: int) -> list[Token]:
         return [t for t in self.tokens[first : last + 1] if t.kind == "string"]
 
-    def imports(self) -> list[tuple[str, int]]:
-        """Every module it brings in, each with the index of its token: all of `import a, b`."""
-        return self._py_imports() if self.lang == "py" else self._js_imports()
-
     def brings(self, *modules: str) -> bool:
         """Whether it imports one of these modules."""
-        if self.heads is None:
-            self.heads = {name.replace("node:", "").split(".")[0] for name, _ in self.imports()}
         return any(m in self.heads for m in modules)
+
+    def stands(self, name: str, for_: str) -> None:
+        if len(self.names) < 10_000:
+            self.names[name] = for_
 
     def _py_imports(self) -> list[tuple[str, int]]:
         out, tokens, n = [], self.tokens, len(self.tokens)
@@ -177,35 +187,35 @@ class Code:
             starts = k == 0 or tokens[k - 1].kind == "line" or tokens[k - 1].text in (";", ":")
             if not starts or k + 1 >= n:
                 continue
-            j = k + 1
+            base, j, opened = "", k + 1, False
             if token.text == "from":
-                if tokens[j].text == ".":
-                    out.append((".", j))
-                elif tokens[j].kind == "name":
-                    base, end = tokens[j].text, j + 2
-                    named = 0
-                    while end < n and tokens[end].kind != "line":
-                        if tokens[end].kind == "name" and tokens[end - 1].text in (
-                            "import",
-                            ",",
-                            "(",
-                        ):
-                            out.append((base + "." + tokens[end].text, j))
-                            named += 1
-                        end += 1
-                    if not named:
-                        out.append((base, j))
-                continue
-            wanted = True
-            while j < n and tokens[j].kind != "line" and tokens[j].text != ";":
-                if tokens[j].text == ",":
-                    wanted = True
-                elif tokens[j].text == "\\" and j + 1 < n:
+                if tokens[j].kind == "name":
+                    base, j = tokens[j].text + ".", j + 1
+                while j < n and tokens[j].text in (".", "import"):
                     j += 1
-                elif tokens[j].kind == "name" and wanted:
-                    out.append((tokens[j].text, j))
-                    wanted = False
+                if not base:
+                    continue
+            wanted, last = True, ""
+            while j < n and tokens[j].text != ";" and (opened or tokens[j].kind != "line"):
+                now = tokens[j]
+                if now.text == "(":
+                    opened = True
+                elif now.text == ")":
+                    break
+                elif now.text == ",":
+                    wanted = True
+                elif now.text == "\\":
+                    j += 1
+                elif now.kind == "name" and wanted:
+                    last, wanted = base + now.text, False
+                    out.append((last, j))
+                    if base:
+                        self.stands(now.text, last)
+                elif now.kind == "name" and tokens[j - 1].text == "as":
+                    self.stands(now.text, last)
                 j += 1
+            if not last and base:
+                out.append((base[:-1], k + 1))
         for name, k, _ in self.calls:
             if name in ("__import__", "importlib.import_module", "import_module"):
                 arg = tokens[k + 1] if k + 1 < n else None
@@ -217,23 +227,51 @@ class Code:
         for k, token in enumerate(tokens):
             if token.kind != "name" or k + 1 >= n:
                 continue
-            nxt = tokens[k + 1]
+            nxt, module = tokens[k + 1], ""
             if token.text in ("from", "import") and nxt.kind == "string":
-                out.append((nxt.text, k + 1))
+                module = nxt.text
+                out.append((module, k + 1))
             elif token.text in ("require", "import", "require.resolve") and nxt.text == "(":
                 arg = tokens[k + 2] if k + 2 < n else None
-                out.append((arg.text if arg and arg.kind == "string" else "?", k))
+                module = arg.text if arg and arg.kind == "string" else "?"
+                out.append((module, k))
+                rest = tokens[k + 3 : k + 7]
+                if [t.text for t in rest[:2]] == [")", "."] and rest[-1].text == "(":
+                    self.direct[k + 6] = f"{module.replace('node:', '')}.{rest[2].text}"
+            if module and k and (token.text == "from" or tokens[k - 1].text in ("=", "await")):
+                self._js_names(k - 1, module.replace("node:", ""))
         return out
 
-    def starts(self, name: str, runs: bool) -> bool:
-        """Whether a call starts a program. `runs` is whether the file brings in the module for
-        that, so that a plain `run(...)` is one."""
+    def _js_names(self, k: int, module: str) -> None:
+        """The names that `const { exec: e } = require(...)` or `import * as e from` gives."""
+        low, inside = max(-1, k - 200), False
+        while k > low and self.tokens[k].text in ("=", "await"):
+            k -= 1
+        while k > low:
+            token = self.tokens[k]
+            if token.text == "}":
+                inside = True
+            elif token.text in _JS_BEGINS or (token.kind in ("shut", "line") and not inside):
+                return
+            elif token.kind == "name" and token.text not in ("as", "type", "default"):
+                before = self.tokens[k - 1].text if k else ""
+                own = token.text
+                if inside and before in (":", "as") and k > 1:
+                    own, k = self.tokens[k - 2].text, k - 2
+                self.stands(token.text, f"{module}.{own}" if inside else module)
+                if not inside and before not in (",", "as", "*"):
+                    return
+            k -= 1
+
+    def starts(self, name: str) -> bool:
+        """Whether a call starts a program."""
         owner, _, method = name.rpartition(".")
         if self.lang == "py":
-            if owner == "subprocess" or (owner == "" and runs and method in _PY_RUNS):
+            if owner == "subprocess" and method in _PY_RUNS:
                 return True
             return name in _PY_STARTS or name.startswith(("os.exec", "os.spawn"))
-        return name in _JS_STARTS or (method in _JS_RUNS and (runs or method != "exec"))
+        # A pattern has an `exec` of its own, so only one of the module's is a program.
+        return name in _JS_STARTS or (method in _JS_RUNS and owner == "child_process")
 
     def started(self, first: int, last: int) -> tuple[list[Command], set[str]]:
         """The commands a call starts, from the brackets it opens and shuts, when it names them

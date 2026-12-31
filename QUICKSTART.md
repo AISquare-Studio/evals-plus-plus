@@ -538,7 +538,7 @@ sh <copy>/plugins/claude-code/scripts/evals-plus-plus audit
 sh <copy>/plugins/claude-code/scripts/evals-plus-plus audit ~/.claude/skills
 ```
 
-A folder outside this one is read only when you type its path. `--write` saves each file's sha256 in `evals/skills.json`, and a later audit then names the skills that changed, are new or are gone. `--strict` exits 1 on a red sign or a changed skill. An answer is no only when every file was read and every program and tool named is one it knows; else it is "cannot tell". It matches fixed rules, in English, so an instruction in other words or in another language slips through, and no sign does not mean a skill can be trusted. The [README](README.md#audit-a-skill) has the signs and a sample.
+A folder outside this one is read only when you type its path. `--write` saves each file's sha256 in `evals/skills.json`, and a later audit then names the skills that changed, are new or are gone. `--strict` exits 1 on a red sign or a changed skill. An answer is "yes", with the line, "none seen" or "cannot tell", and never no: "none seen" is about what the audit read. Red is kept for what has no everyday reading, and words that warn near a red sign make it orange, so read the orange ones too. It matches fixed rules, in English, so an instruction in other words or in another language can slip through, and no sign does not mean a skill can be trusted. The [README](README.md#audit-a-skill) has the signs and a sample.
 
 ## What it costs you
 

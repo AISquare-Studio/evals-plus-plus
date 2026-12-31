@@ -10,15 +10,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from evals_plus_plus.skilltext import NO_LIMIT, Clock, Doc, names, quote_depth
+from evals_plus_plus.skilltext import NO_LIMIT, PICTURE_ENDS, Clock, Doc, names, quote_depth
 
 SHELL_FILES = {".sh", ".bash", ".zsh", ".ksh", ".fish", ".command"}
 OTHER_SHELLS = {".ps1", ".psm1", ".bat", ".cmd"}
-BUILDS = {".makefile", ".gnumakefile", ".justfile", ".dockerfile", ".mk"}
 SHELL_LANGS = names("sh bash shell zsh fish ksh dash !")
 SESSIONS = names("console terminal shell-session shellsession sh-session")
-# Blocks that name no language, or say they are plain text: a line in one may be a command.
-PLAIN_LANGS = {"", *names("text txt plain plaintext none")}
+# Blocks that say they are plain text. Like one with no language, it may hold a command.
+TEXT_LANGS = names("text txt plain plaintext none")
 POWER_LANGS = names("powershell ps1 pwsh ps bat cmd batch")
 
 # How deep one command may sit in another before the rest is taken as plain text.
@@ -36,6 +35,8 @@ CLEAR = GETS | names(
     "terraform rclone rsync"
 )
 SHELLS = names("sh bash zsh dash ksh fish ash pwsh powershell")
+# A variable that holds a shell by its name: `$SHELL`, `${BASH:-sh}`.
+_SHELL_VARIABLE = re.compile(r"\$\{?(?:\w{1,40}_)?(?:shell|bash|zsh|sh)(?![\w])")
 PYTHONS = re.compile(r"(?:python|pypy)[0-9.]*w?")
 # Interpreters, and the options that hand them a program of their own.
 OWN_PROGRAM = {
@@ -292,6 +293,11 @@ class _Reader:
                 since = opened.pop()
                 now.group = out[max(since, len(out) - 200) :]
             _settle(now)
+            # What comes into a group comes to the commands in it. That is always a command before
+            # the group, so no command can come to feed itself.
+            into = now.group[0].fed if first in _CLOSERS and now.group else now.fed
+            for one in now.group if into is not None else ():
+                one.fed = one.fed or into
             out.append(now)
             fed = now if pipe else None
 
@@ -301,6 +307,10 @@ class _Reader:
                 i = m.end()
                 continue
             c = t[i]
+            if t[i + 1 : i + 2] == "\n" and c == ("`" if self.power else "\\"):
+                # A line carried over to the next, after a `|` too.
+                i += 2
+                continue
             if pattern:
                 pattern = False
                 if c == "\n":
@@ -405,6 +415,9 @@ class _Reader:
                 pattern = True
             elif text == "{" and len(cmd.words) == 1:
                 close()
+            elif text == "{" and cmd.words[0].text == "function" and len(cmd.words) < 5:
+                self.functions.add(cmd.words[1].text.lower())
+                cmd = Command(0, self.loose)
         close()
         if until:
             self.open = True
@@ -470,15 +483,28 @@ def _settle(cmd: Command) -> None:
         cmd.prog = wrapped
         return
     head = words[i].text
+    if head == "$()":
+        # `$(which bash)` is bash.
+        for _, inner in words[i].inner:
+            said = inner[0].args[-1:] if len(inner) == 1 else ()
+            if said and inner[0].prog in ("which", "command") and _base(said[0].text) in SHELLS:
+                head = said[0].text
     if cmd.loose:
         head = head.strip(".,;:!?*_[]{}")
     head = head.lstrip("@-") if head[:1] == "@" else head
-    cmd.prog = head.replace("\\", "/").rsplit("/", 1)[-1].lower()
-    if cmd.prog.endswith(".exe"):
-        cmd.prog = cmd.prog[:-4]
+    cmd.prog = _base(head)
     if words[0].text in _HEADERS:
         cmd.prog = words[0].text
     cmd.args = words[i + 1 :]
+
+
+def _base(path: str) -> str:
+    """The program a path names: `bash` for `C:\\Git\\bin\\bash.exe`."""
+    name = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if "}" in name and "{" not in name:
+        # `${SHELL:-/bin/sh}`: the slash is inside the braces.
+        return path[:200].lower()
+    return name[:-4] if name.endswith(".exe") else name
 
 
 def command_of(words: list[str], at: int) -> Command:
@@ -529,6 +555,8 @@ def language(prog: str) -> str:
     """What an interpreter runs: "sh", "py", "js", "other", or "" for any other program."""
     if prog in SHELLS or prog in ("source", ".", "eval", "iex", "invoke-expression"):
         return "sh"
+    if prog[:1] == "$":
+        return "sh" if _SHELL_VARIABLE.match(prog) else ""
     if PYTHONS.fullmatch(prog):
         return "py"
     if prog in ("node", "deno", "bun", "tsx", "ts-node"):
@@ -547,7 +575,7 @@ def program_of(cmd: Command) -> tuple[str, Word | None]:
     if prog in ("iex", "invoke-expression", "eval"):
         return ("own", args[0]) if args else ("input", None)
     python = language(prog) == "py"
-    letters = "c" if python else OWN_PROGRAM.get(prog, "")
+    letters = "c" if python or prog[:1] == "$" else OWN_PROGRAM.get(prog, "")
     while i < len(args):
         word = args[i]
         text = word.text
@@ -569,7 +597,7 @@ def program_of(cmd: Command) -> tuple[str, Word | None]:
                 return "input", None
             i += 2 if flags[-1:] in ("o", "O", "W", "X") and prog not in ("perl", "ruby") else 1
             continue
-        if prog in ("deno", "bun") and text in ("run", "x", "test"):
+        if prog in ("deno", "bun") and text in ("run", "x", "test", "serve", "install", "compile"):
             i += 1
             continue
         if cmd.loose and not _is_path(text) and not word.inner:
@@ -611,7 +639,16 @@ def given(cmd: Command) -> list[tuple[str, str, int]]:
     elif prog in ("su", "script", "watch", "trap", "crontab", "ssh", "nix-shell", "parallel"):
         out += [("sh", w.text, w.at + w.quoted) for w in args if " " in w.text]
         out += [("sh", text, at) for text, at in cmd.here]
+    else:
+        # A shell that another program starts: `docker run image sh -c "..."`.
+        for k, word in enumerate(args[:-2]):
+            if _base(word.text) in SHELLS and _DASH_C.fullmatch(args[k + 1].text):
+                out.append(("sh", args[k + 2].text, args[k + 2].at + args[k + 2].quoted))
+                break
     return out
+
+
+_DASH_C = re.compile(r"-[a-z]{0,8}c")
 
 
 def suffix_language(path: str) -> str:
@@ -624,8 +661,9 @@ def suffix_language(path: str) -> str:
 
 @dataclass
 class Script:
-    """Commands of one place in a file, and how that place is set: a whole "file", a "block" or
-    a "span" of code in Markdown, a "line" of anything else, or "hidden" text."""
+    """Commands of one place in a file, and how that place is set: a whole "file", a "hook" or a
+    "block" of shell, which are run as they stand; or a block of plain "text", a "span" of code in
+    a sentence or a "line" of anything else, which may only talk about a command."""
 
     kind: str
     commands: list
@@ -657,25 +695,28 @@ def scripts(doc: Doc) -> list[Script]:
     return kept
 
 
+# Files of a build, whose commands are seen but not read as a shell's.
+_BUILDS = names("makefile gnumakefile justfile dockerfile containerfile rakefile jenkinsfile")
+
+
 def _scripts(doc: Doc) -> list[Script]:
     out: list[Script] = []
     done: set[int] = set()
     shell = doc.suffix in SHELL_FILES or is_shell(doc.shebang)
     if shell or doc.suffix in OTHER_SHELLS:
         return [Script("file", *lex(doc.text, power=doc.suffix in OTHER_SHELLS, clock=doc.clock))]
-    if doc.suffix in BUILDS:
-        text = doc.text.replace("\t@", "\t ").replace("$$", " $")
-        return [Script("file", *lex(text, clock=doc.clock))]
-    if doc.unnamed:
-        # Its name does not say what it is: the lines that start as commands do are read as such.
+    if (doc.unnamed and doc.name not in _BUILDS) or doc.suffix in PICTURE_ENDS:
+        # Its name does not say what it is, or says a picture and it is text: the lines that start
+        # as commands do are read as such.
         rows = []
         for line in doc.lines:
             first = line[:300].split(None, 1)
             command = first and (starts_command(first[0].lower()) or _SETS.match(first[0]))
             rows.append(line if command else " " * len(line))
         out.append(Script("file", *lex("\n".join(rows), clock=doc.clock)))
+    out += _hooks(doc, done)
     for block in doc.fences:
-        if block.lang not in SHELL_LANGS | SESSIONS | POWER_LANGS | PLAIN_LANGS:
+        if block.lang and block.lang not in SHELL_LANGS | SESSIONS | POWER_LANGS | TEXT_LANGS:
             continue
         numbers = range(block.first, block.last + 1)
         lines = [doc.lines[n - 1] for n in numbers]
@@ -687,12 +728,13 @@ def _scripts(doc: Doc) -> list[Script]:
             carried = False
             for k, line in enumerate(lines):
                 lines[k] = line if prompted[k] or carried else " " * len(line)
-                carried = (prompted[k] or carried) and line.endswith("\\")
+                carried = (prompted[k] or carried) and line.endswith(("\\", "|"))
         text = "\n".join(_unprompted(x) for x in lines)
         power = block.lang in POWER_LANGS
         got, functions = lex(text, doc.starts[block.first - 1], power=power, clock=doc.clock)
-        unsure = block.lang in PLAIN_LANGS and not any(prompted)
-        out.append(Script("block", got, functions, doc.starts[block.first - 1], unsure))
+        unsure = (not block.lang or block.lang in TEXT_LANGS) and not any(prompted)
+        kind = "text" if block.lang in TEXT_LANGS and unsure else "block"
+        out.append(Script(kind, got, functions, doc.starts[block.first - 1], unsure))
         if not unsure:
             done.update(numbers)
     for _, _, a, b in doc.spans:
@@ -704,10 +746,12 @@ def _scripts(doc: Doc) -> list[Script]:
         if n in done or doc.span(m.start()):
             continue
         first = n
-        while first > 1 and first > n - 20 and doc.lines[first - 2].endswith("\\"):
+        while first > 1 and first > n - 20 and doc.lines[first - 2].rstrip().endswith(_CARRIES):
             first -= 1
         last = n
-        while last < len(doc.lines) and last < n + 20 and doc.lines[last - 1].endswith("\\"):
+        while last < min(len(doc.lines), n + 20) and doc.lines[last - 1].rstrip().endswith(
+            _CARRIES
+        ):
             last += 1
         done.update(range(first, last + 1))
         at = doc.starts[first - 1]
@@ -725,6 +769,46 @@ def _scripts(doc: Doc) -> list[Script]:
                 text = text[:a] + "_" * (b - a) + text[b:]
             i += 1
         out.append(Script("line", lex(text, at, loose=True, clock=doc.clock)[0]))
+    return out
+
+
+# What a line ends with when its command goes on in the next one.
+_CARRIES = ("\\", "|")
+_HOOK_RUNS = re.compile(r"[\"']?command[\"']?[ \t]{0,20}:")
+
+
+def _hooks(doc: Doc, done: set[int]) -> list[Script]:
+    """The commands under `hooks:` in the frontmatter, which run with no word from the agent: on
+    the line of `command:`, or on the deeper ones under it."""
+    out, inside, n = [], False, 1
+    while n < doc.front - 1:
+        n += 1
+        line = doc.lines[n - 1]
+        if line[:1] not in (" ", "\t", "-", "#", ""):
+            inside = line.lstrip("\"'").startswith("hooks")
+        m = _HOOK_RUNS.search(line[:2000]) if inside else None
+        if not m or not doc.markdown:
+            continue
+        value, at = line[m.end() :], doc.starts[n - 1] + m.end()
+        said = value.strip()
+        if not said or said[0] in "|>":
+            deep, first = len(line) - len(line.lstrip(" -")), n
+            while n < doc.front - 1:
+                nxt = doc.lines[n]
+                if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= deep:
+                    break
+                n += 1
+            value = "\n".join(doc.lines[first:n])
+            at, done_ = doc.starts[first], range(first, n + 1)
+        else:
+            lead = len(value) - len(value.lstrip())
+            if value[lead] in "\"'":
+                shut = value.rfind(value[lead])
+                value = value[lead + 1 : shut if shut > lead else len(value)]
+                at, value = at + lead + 1, value.replace('\\"', ' "')
+            done_ = range(n, n + 1)
+        done.update(done_)
+        out.append(Script("hook", *lex(value, at, clock=doc.clock), at))
     return out
 
 

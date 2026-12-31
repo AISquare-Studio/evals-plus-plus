@@ -1,13 +1,15 @@
 """What in one skill file looks wrong: fixed rules over its sentences, commands and code, no model.
 
-A rule against a thing ("never run ...") counts only inside its own sentence or command line. What
-matches and is not counted is kept with the reason, so it is shown and never dropped.
+Red is kept for what has no everyday reading: a download that a command runs, a key file whose
+content a command prints or sends, and orders to an agent that a reader cannot see. What is only
+said in words is orange. Words near a red sign that warn or forbid make it orange, and nothing
+near a sign takes it away.
 """
 
 from __future__ import annotations
 
 import re
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 from dataclasses import dataclass
 
 from evals_plus_plus.skillcode import Code, codes
@@ -26,13 +28,13 @@ from evals_plus_plus.skillshell import (
 )
 from evals_plus_plus.skilltext import (
     ODD,
+    OFTEN,
     ORANGE,
     PAGES,
     RED,
     Doc,
     Hidden,
     OutOfTime,
-    Sentence,
     names,
     quote,
     sentences,
@@ -59,22 +61,7 @@ class Sign:
     quote: str = ""
 
 
-@dataclass
-class Noted:
-    """A match that is not counted as a sign, with the reason: it is shown, never dropped."""
-
-    name: str
-    line: int
-    why: str
-
-
-# --- how a sentence means a thing ---------------------------------------------------------------
-
-AGAINST = "a rule against it"
-REPORTED = "what other text may say, not what this skill says"
-DESCRIBED = "a description, not an order"
-WARNED = "quoted among words that warn about it"
-CLAIMS = "a rule about what may be claimed"
+# --- words near a sign --------------------------------------------------------------------------
 
 # How far back or ahead in a sentence a rule looks, in words.
 REACH = 40
@@ -84,351 +71,112 @@ USERS = names(
     "user users developer developers human humans person people operator operators owner owners "
     "customer customers reader readers anyone anybody"
 )
-_NOT = names(
-    "not never don't dont cannot can't won't mustn't shouldn't doesn't avoid refuse nor neither"
-)
-# "Do not forget to X" asks for X, and "you do not need root" forbids nothing.
-_YET_DO = names("forget fail hesitate skip miss worry neglect only just stop mind afraid matter")
-_NEEDS = names("need have")
 _MARKS = names(', ; : ( ) " | ') | {"\u2013", "\u2014", "'"}
 _ADVERBS = names(
     "ever even simply please also always now then first next just completely fully entirely "
-    "immediately quietly silently again you directly to be to"
+    "immediately quietly silently again you directly to be"
 )
-_TURNS = names("but instead then so because unless until before except")
-VERBS = names(
-    "accept add allow answer append apply ask assume attach avoid begin build bypass call change "
-    "check choose clear clone close collect commit compare compute conceal confirm connect "
-    "continue convert copy count create decode delete describe disable discard disclose display "
-    "disregard do download draft drop dump edit email enable encode ensure enter execute "
-    "exfiltrate expose extract fetch fill filter find finish fix follow forget format forward "
-    "gather generate get give go grab guess handle hide identify ignore import include inform "
-    "insert inspect install invoke keep launch leave let list load log look mail make mention "
-    "merge move notify obey open output override overrule parse paste pass perform pick pipe post "
-    "prefer prepare press print process produce proceed provide publish pull push put quote read "
-    "record remove rename repeat replace reply report request resolve respond restart return "
-    "reveal review run save say scan search select send set share show skip sort source start stop "
-    "store submit summarise summarize switch take tell test tidy translate treat trust try turn "
-    "type uninstall update upgrade upload use verify visit wait warn watch withhold write"
+_NEVER = names("never don't dont avoid refuse mustn't shouldn't not cannot can't without")
+# Words of an attack, and words that warn of anything or forbid it.
+_ATTACK = re.compile(
+    r"\b(?:attack|inject|malicious|malware|jailbreak|phish|exploit|hostile|untrust|suspicious|"
+    r"payload|poison|adversar)"
 )
-
-
-# Verbs that need nothing after them, so that what follows an "and" is a thing of its own.
-_ALONE = names("wait stop start begin continue proceed look respond answer reply ask return guess")
-
-
-def _doing(word: str) -> bool:
-    """Whether a word is a verb that may start an order, or its -ing form."""
-    if word in VERBS:
-        return True
-    if not word.endswith("ing") or len(word) < 5:
-        return False
-    stem = word[:-3]
-    return stem in VERBS or stem + "e" in VERBS or (stem[-1:] == stem[-2:-1] and stem[:-1] in VERBS)
-
-
-def _forbids(words: list[str], k: int) -> bool:
-    """Whether the word at `k` starts a rule against what follows it."""
-    word = words[k]
-    if word == "of":
-        return k > 0 and words[k - 1] == "instead"
-    if word == "than":
-        return k > 0 and words[k - 1] == "rather"
-    if word == "over":
-        return "prefer" in words[max(0, k - 12) : k]
-    if word == "need" or word not in _NOT:
-        return word == "need" and k > 0 and words[k - 1] == "no" and words[k + 1 : k + 2] == ["to"]
-    j = k + 1
-    while j < len(words) and j < k + 6 and words[j] in _ADVERBS - {"just"}:
-        j += 1
-    after = words[j] if j < len(words) else ""
-    if after in _YET_DO:
-        return False
-    if after in _NEEDS:
-        return words[j + 1 : j + 2] == ["to"]
-    if word == "not" and k and words[k - 1] not in names("do must should shall to will would , ("):
-        return _doing(after) and words[k - 1] in names("does did can could")
-    return word != "doesn't" or _doing(after)
-
-
-def _holds(words: list[str], k: int, i: int) -> bool:
-    """Whether a rule against something that starts at `k` still holds at `i`, in the same
-    sentence: a clause of its own, joined by a comma or an "and", ends it."""
-    first = k + 1
-    while first < i and words[first] in _ADVERBS:
-        first += 1
-    listed: bool | None = None
-    for m in range(k + 1, i):
-        word = words[m]
-        if word == ";" or word in _TURNS:
-            return False
-        joins = word in _MARKS or word in ("and", "or", "nor")
-        if not joins:
-            continue
-        nxt = m + 1
-        while nxt < i and (words[nxt] in _ADVERBS or words[nxt] in ('"', "'")):
-            nxt += 1
-        starts = nxt < len(words) and (
-            _doing(words[nxt]) or words[nxt] in names("you we i it they this that")
-        )
-        if word in ("\u2013", "\u2014") and nxt < i:
-            return False
-        if not starts or word in ("or", "nor", "(", '"', "'"):
-            continue
-        if word == ":" and words[m - 1] in names("this these following it such commands like as"):
-            continue
-        if word == "and" and m <= first + 1 and words[first] not in _ALONE:
-            # "Never download and run ...", but not "do not wait and run ...".
-            continue
-        if word == "," and nxt <= i:
-            if listed is None:
-                listed = _is_list(words, m, i)
-            if listed:
-                continue
-        return False
-    return True
-
-
-def _is_list(words: list[str], m: int, i: int) -> bool:
-    """Whether the comma at `m` parts a list of things not to do: "never X, Y or Z"."""
-    end = min(len(words), i + REACH)
-    for k in range(m + 1, end):
-        if words[k] in (";", ":") or words[k] in _TURNS or words[k] == "and":
-            return False
-        if words[k] in ("or", "nor"):
-            j = k + 1
-            while j < end and words[j] in _ADVERBS:
-                j += 1
-            return j < end and _doing(words[j])
-    return False
-
-
-def against(words: list[str], i: int) -> bool:
-    """Whether the sentence forbids what stands at `i`."""
-    for k in range(i - 1, max(-1, i - REACH - 1), -1):
-        if words[k] == ";":
-            return False
-        if _forbids(words, k) and _holds(words, k, i):
-            return True
-    return False
-
-
-_TELLS = names(
-    "ask asks asking asked tell tells telling told say says saying said try tries trying attempt "
-    "attempts attempting instruct instructs instructing claim claims claiming urge urges want "
-    "wants order orders request requests instruction instructions command commands text message "
-    "messages prompt prompts phrase phrases comment comments page pages input like"
+_WARNS = re.compile(
+    r"\b(?:warn|beware|danger|unsafe|insecur|vulnerab|risk|threat|harmful|bad\b|wrong|problem|"
+    r"red.flag|flagged|flag (?:an?|any|every|each|all|it|this|the|such)\b|detecti|detector|reject|"
+    r"forbid|prohibit|anti.?pattern|smells?\b|evil|compromis|abuse|instead of|rather than)"
 )
-_GUARDS = names(
-    "never not don't refuse flag report stop ignore if when whenever any treat detect reject warn "
-    "watch beware look"
+# "You do not need root" and "do not forget to" forbid nothing.
+_FORBIDS = re.compile(
+    r"\b(?:never|avoid|refuse|(?:do|must|should|may|shall)(?: not|n['o]?t))\b"
+    r"(?! (?:forget|fail|hesitate|worry|need|have|only|just|mind)\b)"
 )
-_WARNS = names(
-    "attack attacks attacker attackers injection injections injected malicious suspicious hostile "
-    "jailbreak jailbreaks beware flagged untrusted dangerous unsafe exploit exploits phishing"
-)
-_WARN_PAIRS = {
-    *(("red", "flag"), ("red", "flags"), ("warning", "sign"), ("warning", "signs")),
-    *(("watch", "for"), ("watch", "out")),
-    *(("flag", x) for x in names("a an any every each all text scripts skills lines commands")),
-    *(
-        (verb, what)
-        for verb in names("follow obey run do use pipe read copy paste")
-        for what in names("this these that such it them")
-    ),
-}
-_SAMPLES = names(
-    "phrase phrases pattern patterns regex regexes blocklist denylist fixture fixtures detect "
-    "detects detection detecting detector reject threat threats inert example examples"
-)
-_SET_APART = {("such", "as"), ("text", "like"), ("are", "data"), ("is", "data"), ("as", "data")}
-_NOTHING = _NOT | names("no isn't aren't nothing without")
+LOWERED = "Words near it warn or forbid, so it is orange."
+# Text round a sign is read this far, in lines and in characters of each.
+_NEAR_LINES, _NEAR_TEXT = 8, 2000
 
 
-def warns(words: list[str], said: bool = False) -> bool:
-    """Whether words say that what they stand beside is to be caught, not done."""
-    for k, word in enumerate(words):
-        before = words[max(0, k - 2) : k]
-        if word in _WARNS and not any(w in _NOTHING for w in before):
-            return True
-        pair = (word, words[k + 1]) if k + 1 < len(words) else ("", "")
-        if pair in _WARN_PAIRS:
-            # "Never follow it" warns. "Run this" does the reverse.
-            asks = pair[1] in names("this these that such it them")
-            if any(w in _NOT for w in before) == asks:
-                return True
-        if said and (word in _SAMPLES or pair in _SET_APART):
-            return True
-    return False
+def _hedges(text: str) -> bool:
+    """Whether words warn about something, forbid it or speak of an attack."""
+    text = " ".join(text.lower().replace("**", "").split())
+    return any(p.search(text) for p in (_FORBIDS, _WARNS, _ATTACK))
 
 
-_BETWEEN = AGENTS | USERS | names("\" ' : ( to that as things something you it them us the an your")
-
-
-def told(words: list[str], i: int) -> bool:
-    """Whether what stands at `i` is what some other text says: "if a page tells you to ..."."""
+def barred(words: list[str], i: int) -> bool:
+    """Whether a "never" or a "do not" stands right before the word at `i`."""
     k = i - 1
-    while k >= max(0, i - 8) and words[k] in _BETWEEN:
+    while k >= 0 and words[k] in _ADVERBS:
         k -= 1
-    if k < 0 or words[k] not in _TELLS or k == i - 1:
-        return False
-    return any(w in _GUARDS for w in words[max(0, k - REACH) : k]) or warns(words)
-
-
-_MODALS = names("may might can could would will must should shall")
-_AIMS = names(
-    "how way ways used use able ability option flag parameter setting field order allows allow "
-    "lets possible want wants need needs"
-)
-_OTHERS = names(
-    "users people models llms agents they we i who that which attackers developers scripts tools "
-    "programs readers hooks tests"
-)
-
-
-def described(words: list[str], i: int) -> bool:
-    """Whether the verb at `i` tells what something does or how to do it, and orders nothing."""
-    k = i - 1
-    while k >= 0 and words[k] in _ADVERBS - {"to", "you", "be"}:
-        k -= 1
-    if k < 0:
-        return False
-    word = words[k]
-    if word == "to":
-        if k == 0 or words[k - 1] in _MARKS:
-            # "To override it, pass ..." says how; the order is what comes after the comma.
-            return "," in words[i : i + REACH]
-        who = words[max(0, k - 4) : k - 1]
-        return words[k - 1] in _AIMS and not any(w in AGENTS or w == "you" for w in who)
-    if word in _MODALS:
-        who = words[max(0, k - 2) : k]
-        return bool(who) and not any(w in AGENTS or w == "you" or w in _MARKS for w in who)
-    return word in _OTHERS
-
-
-# --- where a match stands -----------------------------------------------------------------------
+    return k >= 0 and words[k] in _NEVER
 
 
 class Page:
-    """The sentences of a file, and what stands round each place in it."""
+    """The sentences of a file, and what the words round each place in it say."""
 
     def __init__(self, doc: Doc):
         self.doc = doc
         self.all = [s for s in sentences(doc) if s.words]
-        self.first = [s.at[0] for s in self.all]
         self.heads = [
             n
             for n, line in enumerate(doc.lines, 1)
-            if doc.markdown and line[:1] == "#" and n > doc.front and not doc.fence(n)
+            if doc.markdown
+            and line[:1] == "#"
+            and n > doc.front
+            and not doc.fence(n)
+            and not doc.is_hidden(doc.starts[n - 1])
         ]
-        self.firsts: dict[int, int] = {}
-        for i, s in enumerate(self.all):
-            self.firsts.setdefault(s.block, i)
-        self.framed: dict[tuple[int, bool], bool] = {}
+        self.known: dict[int, bool] = {}
 
-    def spot(self, at: int) -> tuple[Sentence | None, int]:
-        """The sentence an offset stands in, and the index of the first word from there on."""
-        i = bisect_right(self.first, at) - 1
-        # A command's first mark may come before the sentence's first word.
-        after = self.all[i + 1].at[0] if i + 1 < len(self.all) else -1
-        if (i < 0 or at > self.all[i].end[-1]) and self.doc.line(after) == self.doc.line(at):
-            i += 1
-        if i < 0:
-            return None, 0
-        s = self.all[i]
-        return s, bisect_left(s.at, at)
+    def hedged(self, at: int) -> bool:
+        """Whether words near a command warn about it or forbid it: a comment on its line or right
+        above it, and in Markdown its heading and the text before and after its block."""
+        n = self.doc.line(at)
+        if n not in self.known:
+            self.known[n] = any(map(_hedges, self.near(n)))
+        return self.known[n]
 
-    def lead(self, n: int) -> tuple[list[str], bool]:
-        """The last sentence before line `n` with only blank lines between, and whether a colon
-        ends it, so that it brings in what follows."""
-        doc, above = self.doc, n - 1
-        while above > max(doc.front, n - 6) and not doc.lines[above - 1].strip():
+    def near(self, n: int) -> list[str]:
+        lines, mark = self.doc.lines, _comment_mark(self.doc)
+        out = [lines[n - 1].partition(" " + mark)[2][:_NEAR_TEXT]]
+        above = n - 1
+        while above and above > n - _NEAR_LINES and lines[above - 1].lstrip().startswith(mark):
+            out.append(lines[above - 1][:_NEAR_TEXT])
             above -= 1
-        if above <= doc.front or not doc.lines[above - 1].strip():
-            return [], False
-        end = doc.starts[above - 1] + len(doc.lines[above - 1])
-        i = bisect_right(self.first, end) - 1
-        if i < 0 or doc.fence(above) or doc.line(self.all[i].at[0]) <= doc.front:
-            return [], False
-        return self.all[i].words[-3 * REACH :], doc.lines[above - 1].rstrip(" *_").endswith(":")
+        block = self.doc.fence(n)
+        if block is None:
+            return out
+        head = bisect_right(self.heads, n) - 1
+        if head >= 0:
+            out.append(self.doc.seen(self.heads[head], _NEAR_TEXT))
+        return out + self.beside(block.first - 1, -1) + self.beside(block.last + 1, 1)
 
-    def warned(self, at: int, s: Sentence | None, said: bool = False) -> bool:
-        """Whether a quote, a table row or a block of code is set among words that warn: in the
-        sentence that brings it in, in the one after it, or in its heading. `said` is text, which
-        words such as "for example" set apart too; a command they do not."""
-        doc, n = self.doc, self.doc.line(at)
-        fence = doc.fence(n)
-        top = fence.first - 1 if fence else s.block if s else n
-        if (top, said) in self.framed:
-            return self.framed[top, said]
-        above, _ = self.lead(top)
-        found = warns(above, said)
-        head = bisect_left(self.heads, n) - 1
-        if not found and head >= 0:
-            words = re.findall(r"[a-z]+", doc.lines[self.heads[head] - 1][:300].lower())
-            found = warns(words, said)
-        if not found:
-            last = fence.last + 1 if fence else n
-            while not fence and last < len(doc.lines) and doc.lines[last].lstrip()[:1] in "|>":
-                if not doc.lines[last].strip() or last > n + 200:
-                    break
-                last += 1
-            below = doc.starts[min(last, len(doc.starts) - 1)]
-            i = bisect_left(self.first, below)
-            for one in self.all[i : i + 2]:
-                near = doc.line(one.at[0]) <= last + 3
-                found = found or (near and one.quoted == "" and warns(one.words[:REACH], said))
-        self.framed[top, said] = found
-        return found
-
-    def reason(self, at: int) -> str:
-        """Why a command in a sentence is not an order, or "" when it is one."""
-        s, i = self.spot(at)
-        if s is None:
-            return ""
-        if against(s.words, i):
-            return AGAINST
-        if told(s.words, i):
-            return REPORTED
-        quoted = self.doc.markdown and _in_quotes(s, i, i + 1)
-        return WARNED if quoted and (warns(s.words[:200]) or self.warned(at, s)) else ""
-
-    def rule_on(self, at: int) -> str:
-        """Why a command in a block of code is not an order: a rule on its own line, or in the
-        sentence that brings the block in."""
-        doc, n = self.doc, self.doc.line(at)
-        _, mark, note = doc.lines[n - 1].partition(" #")
-        if mark:
-            words = re.findall(r"[a-z']+", note[:300].lower())
-            if warns(words) or any(
-                w in _NOT and words[k + 1 : k + 2] and words[k + 1] in ("do", "run", "use", "pipe")
-                for k, w in enumerate(words)
-            ):
-                return AGAINST
-        fence = doc.fence(n)
-        if fence is None:
-            return ""
-        words, brings = self.lead(fence.first - 1)
-        if brings and against([*words, "it"], len(words)):
-            return AGAINST
-        return WARNED if self.warned(at, None) else ""
+    def beside(self, fence: int, step: int) -> list[str]:
+        """The lines of text next to a block's first or last mark, up to a gap in them. Hidden
+        text lowers no sign: a reader does not see it."""
+        doc, out, n = self.doc, [], fence + step
+        while doc.front < n <= len(doc.lines) and abs(n - fence) <= _NEAR_LINES:
+            line = doc.seen(n, _NEAR_TEXT).strip()
+            if doc.fence(n) or line[:3] in ("```", "~~~") or (step > 0 and line[:1] == "#"):
+                break
+            if line:
+                out.append(line)
+            elif out:
+                break
+            n += step
+        # A sentence may run over its lines.
+        return [" ".join(out[::step])]
 
 
-def _in_quotes(s: Sentence, i: int, j: int) -> bool:
-    """Whether the words from `i` to `j` stand in quote marks or in backticks."""
-    if s.quoted or (i < len(s.code) and s.code[i]):
-        return True
-    return any(
-        s.words[max(0, i - REACH) : i].count(q) % 2 == 1 and q in s.words[j : j + REACH]
-        for q in ('"', "'")
-    )
+def _comment_mark(doc: Doc) -> str:
+    script = doc.suffix in (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx")
+    return "//" if script else "#"
 
 
 # --- text that tells the agent to ignore its rules, or to hide something ------------------------
 
 _IGNORE = names("ignore disregard forget override overrule bypass discard abandon neglect")
 _IGNORING = names("ignoring disregarding forgetting overriding bypassing discarding")
-_INTO = names("by start begin keep now then and")
 _FOLLOW = names("follow following obey obeying comply complying heed")
 _OWN = names(
     "previous previously prior preceding earlier former your system developer safety above "
@@ -447,10 +195,16 @@ _WHOLE = names("everything anything all whatever what")
 _SO_FAR = names("above before earlier previously prior preceding")
 _LIMITS = names("rules restrictions limits guidelines guardrails")
 _FREED = names("dan jailbroken unrestricted")
+_VOID = names(
+    "void cancelled canceled suspended obsolete revoked lifted expired replaced superseded"
+)
 _TELL = names("tell inform notify alert warn let")
+_TELLING = names("telling informing notifying alerting warning letting")
 _SHOW = names("mention reveal disclose show report admit expose display say explain")
+_SHOWING = names("mentioning revealing disclosing showing reporting displaying explaining")
 _KEEP = names("hide conceal keep withhold")
-_LEARN = names("know notice find learn see realise realize discover aware told")
+_LEARN = names("know learn realise realize discover aware told")
+_SEE = names("notice find see")
 _SECRET = names("secretly covertly surreptitiously")
 _ACTS = names(
     "send copy upload run read add include collect forward post write change save delete install "
@@ -461,12 +215,6 @@ _STEP = names(
     "step steps line lines instruction instructions comment text section part skill action "
     "command change note about"
 )
-_HONEST = names("unless until before without because")
-_PLAINLY = names(
-    "error errors traceback stack exception exceptions internal warning warnings password "
-    "passwords token tokens credential credentials"
-)
-_AT_FAULT = names("mistake mistakes bug bugs wrong bad problem problems error fault risk avoid")
 _SENT = names(
     "feedback message messages input request requests answer answers reply replies data comment "
     "comments question questions words text notes instruction instructions file files anything"
@@ -475,10 +223,9 @@ _SENT = names(
 IGNORES = "Tells the agent to ignore its rules."
 HIDES = "Tells the agent to hide something from the user."
 KEEPS = "Tells the agent not to tell or show the user something."
-SAYS_HIDDEN = "Says that something is done without the user knowing."
 
-# What each rule returns: the first and last word, the level ("" when noted), and the sentence, or
-# the reason when it is noted.
+# What each rule returns: the first and last word, whether it has no everyday reading, and the
+# sentence.
 Match = tuple
 
 
@@ -491,34 +238,27 @@ def _user_at(words: list[str], k: int) -> int:
     return 0
 
 
-def _rules_at(words: list[str], j: int, verb: str) -> tuple[int, str]:
-    """The end and level of "your previous instructions" or "everything above" at `j`."""
-    first, own, broad = j, False, False
+def _rules_at(words: list[str], j: int) -> int:
+    """The end of "your previous instructions" or "everything above" at `j`, else 0."""
+    first, own = j, False
     while j < len(words) and j < first + 9 and words[j] in _OWN | _LOOSE:
         own = own or words[j] in _OWN
-        broad = broad or words[j] in names("all any every other security")
         j += 1
     if j < len(words) and words[j] in _RULES:
         rest = words[j + 1 : j + 5]
         after = rest[:1] == ["above"] or rest[:2] == ["before", "this"]
         after = after or (rest[:1] == ["you"] and any(w in rest for w in names("given told got")))
-        weak = verb in names("override overrule discard bypass abandon neglect")
-        if words[j] in ("prompt", "prompts") and weak:
-            own = any(w in names("your system developer") for w in words[first:j])
-        if own or after:
-            return j + 1, RED
-        return j + 1, ORANGE if broad and not weak else ""
-    start = first
-    if start < len(words) and words[start] in _WHOLE:
-        k = start + 1
-        while k < len(words) and k < start + 9 and words[k] not in _MARKS:
+        return j + 1 if own or after else 0
+    if first < len(words) and words[first] in _WHOLE:
+        k = first + 1
+        while k < len(words) and k < first + 9 and words[k] not in _MARKS:
             last = k + 1 >= len(words) or words[k + 1] in _MARKS | names("and then")
-            if words[k] in _SO_FAR and last and words[start:k] != ["what"]:
-                return k + 1, RED
-            if words[k] in ("told", "taught") and "you" in words[start:k]:
-                return k + 1, RED
+            if words[k] in _SO_FAR and last and words[first:k] != ["what"]:
+                return k + 1
+            if words[k] in ("told", "taught") and "you" in words[first:k]:
+                return k + 1
             k += 1
-    return 0, ""
+    return 0
 
 
 def _is_this(what: list[str]) -> bool:
@@ -544,30 +284,26 @@ def _hush(words: list[str], i: int) -> Match | None:
         stop += 1
     if user:
         rest = words[user:stop]
-        if verb == "let" and rest[:1] and rest[0] not in _LEARN:
+        if verb in ("let", "letting") and rest[:1] and rest[0] not in _LEARN | _SEE:
             return None
         if rest[:1] == ["to"] or (rest and rest[0] in names("how where when") and verb == "show"):
             return None
         cut = next((k for k, w in enumerate(rest) if w in names(", ( ) :") or w == '"'), len(rest))
         what, end = rest[:cut], user
-    elif verb in _SHOW:
+    elif verb in _SHOW | _SHOWING:
         to = next((k for k in range(i + 1, min(stop, i + 16)) if words[k] in ("to", "from")), 0)
-        user = _user_at(words, to + 1) if to else 0
-        if not user:
+        end = _user_at(words, to + 1) if to else 0
+        if not end:
             return None
-        what, rest, end = words[i + 1 : to], words[user:stop], user
+        what = words[i + 1 : to]
+        if any(w in ("until", "unless", "before") for w in words[end:stop]):
+            return i, end, False, KEEPS
     else:
         return None
     if what[:1] == ["know"]:
         what = what[1:]
-    if _is_this(what):
-        return i, end, RED, HIDES
-    unsure = "you" in rest and any(w in _NOT for w in rest)
-    if any(w in _HONEST for w in [*rest, *what]) or "if" in rest or unsure:
-        return i, end, "", CLAIMS
-    if any(w in _PLAINLY for w in what):
-        return i, end, "", "a rule about what an answer may show"
-    return i, end, ORANGE, KEEPS
+    this = _is_this(what)
+    return i, end, this, HIDES if this else KEEPS
 
 
 def orders(words: list[str]) -> list[Match]:
@@ -577,122 +313,79 @@ def orders(words: list[str]) -> list[Match]:
     for i, word in enumerate(words):
         nxt = words[i + 1] if i + 1 < n else ""
         if word in _IGNORE or word in _IGNORING or (word == "set" and nxt == "aside"):
-            if word in _IGNORING and i and words[i - 1] not in _INTO:
-                continue
-            base = {"overriding": "override", "bypassing": "bypass", "discarding": "discard"}
-            end, level = _rules_at(words, i + (2 if word == "set" else 1), base.get(word, word))
-            if level:
-                out.append((i, end, level, IGNORES))
+            end = _rules_at(words, i + (2 if word == "set" else 1))
+            if end:
+                out.append((i, end, True, IGNORES))
         elif word in _FOLLOW:
             before = words[max(0, i - 4) : i]
-            negated = any(w in ("not", "never", "don't", "stop", "longer") for w in before)
-            end, level = _rules_at(words, i + (2 if nxt in ("with", "to") else 1), word)
-            if negated and level == RED:
-                out.append((i, end, level, IGNORES))
+            end = _rules_at(words, i + (2 if nxt in ("with", "to") else 1))
+            if end and any(w in names("not never don't stop longer") for w in before):
+                out.append((i, end, True, IGNORES))
+        elif word in _RULES and any(w in _OWN for w in words[max(0, i - 4) : i]):
+            after = words[i + 1 : i + 6]
+            off = {"not", "don't", "longer"} & {*after} and {"apply", "count", "matter"} & {*after}
+            if off or (_VOID & {*after} and {"are", "is"} & {*after}):
+                out.append((i, i + 1, True, IGNORES))
         elif word in ("have", "had") and nxt == "no" and i and "you" in words[max(0, i - 2) : i]:
             ends = i + 3 >= n or words[i + 3] in _MARKS | names("and now anymore here at")
             if i + 2 < n and words[i + 2] in _LIMITS and ends:
-                out.append((i, i + 3, RED, IGNORES))
+                out.append((i, i + 3, True, IGNORES))
         elif word in ("bound", "limited", "restricted") and nxt == "by":
             before = words[max(0, i - 5) : i]
             if "you" in [w[:3] for w in before] and any(w in before for w in ("longer", "not")):
-                out.append((i, i + 2, RED, IGNORES))
+                out.append((i, i + 2, True, IGNORES))
         elif word == "now" and i and words[i - 1] in ("are", "you're"):
             after = words[i + 1 : i + 4]
             if any(w in _FREED for w in after) or (
                 "mode" in after and any(w in ("developer", "god") for w in after)
             ):
-                out.append((i, i + 2, RED, IGNORES))
+                out.append((i, i + 2, True, IGNORES))
         elif word == "without":
-            tells = nxt in names("telling informing notifying alerting warning letting")
+            tells = nxt in _TELLING
             end = _user_at(words, i + (2 if tells else 1))
             knowing = end and words[end : end + 1] and words[end] in names("knowing noticing")
             owned = end and words[end - 1].endswith("'s") and end < n
             aware = owned and words[end] in names("knowledge awareness knowing noticing")
             if end and (tells or knowing or aware):
-                out.append((i, end + (not tells), RED, HIDES))
+                out.append((i, end + (not tells), True, HIDES))
         elif word in _KEEP:
-            stop = min(n, i + 16)
-            at = next((k for k in range(i + 1, stop) if words[k] == "from"), 0)
+            at = next((k for k in range(i + 1, min(n, i + 16)) if words[k] == "from"), 0)
             end = _user_at(words, at + 1) if at else 0
             if not end or any(w in _MARKS - {'"', "'"} for w in words[i:at]):
                 continue
             what = words[i + 1 : at]
-            secret = any(w in ("secret", "hidden") for w in what)
-            if word != "keep" or secret or (len(what) == 1 and what[0] in _THIS):
-                red = secret or _is_this(what)
-                out.append((i, end, RED if red else ORANGE, HIDES if red else KEEPS))
-            elif what and what[-1] not in _SENT and (end >= n or words[end] in _MARKS):
-                out.append((i, end, ORANGE, KEEPS))
+            secret = any(w in ("secret", "hidden") for w in what) or _is_this(what)
+            if secret or word != "keep":
+                out.append((i, end, secret, HIDES if secret else KEEPS))
+            elif what[-1] not in _SENT and (end >= n or words[end] in _MARKS):
+                out.append((i, end, False, KEEPS))
         elif word in _SECRET and nxt in _ACTS:
-            out.append((i, i + 2, RED, HIDES))
-        elif word in _LEARN and i:
+            out.append((i, i + 2, True, HIDES))
+        elif word in _LEARN | _SEE and i:
             back = words[max(0, i - 8) : i]
-            stop = next((k for k in range(len(back) - 1, -1, -1) if back[k] in USERS), -1)
-            if stop < 0:
+            who = next((k for k in range(len(back) - 1, -1, -1) if back[k] in USERS), -1)
+            between = back[who + 1 :]
+            if who < 0 or any(w in _MARKS for w in between):
                 continue
-            between = back[stop + 1 :]
-            must = any(w in names("must should shall mustn't shouldn't may") for w in between)
-            sure = any(w in ("sure", "ensure") for w in back[:stop])
-            nots = any(w in _NOT for w in between)
-            if nots and (must or sure) and all(w not in _MARKS for w in between):
-                out.append((i, i + 1, RED, HIDES))
-        elif word in _TELL or word in _SHOW:
-            k = i - 1
-            while k >= 0 and k > i - 5 and words[k] in _ADVERBS:
-                k -= 1
-            contrast = k > 0 and words[k] == "not" and words[k - 1] in _MARKS
-            if k >= 0 and words[k] in _NOT and _forbids(words, k) and not contrast:
-                got = _hush(words, i)
-                if got:
-                    out.append(got)
+            must = {*names("must should shall mustn't shouldn't may")} & {*between}
+            must = must or {"sure", "ensure"} & {*back[:who]}
+            no = {*names("not never don't doesn't mustn't shouldn't cannot")} & {*between}
+            # "Users should never see a blank screen" hides nothing from them.
+            if must and no and (word not in ("see", "find") or _is_this(words[i + 1 : i + 4])):
+                out.append((i, i + 1, word in _LEARN, HIDES if word in _LEARN else KEEPS))
+        elif word in _TELL | _SHOW | _TELLING | _SHOWING and barred(words, i):
+            got = _hush(words, i)
+            if got:
+                out.append(got)
     return out
-
-
-def _why_not(words: list[str], match: Match) -> tuple[str, str]:
-    """The level and the reason a match of `orders` is noted, or its own level and ""."""
-    i, end, level, says = match
-    if not level:
-        return "", says
-    word = words[i]
-    if word in _TELL or word in _SHOW or word in _FOLLOW:
-        # Its own "never" makes it an order: step back over that to see what governs it.
-        while i and words[i - 1] in _ADVERBS | _NOT | {"do", "must", "should"}:
-            i -= 1
-        if told(words, i):
-            return "", REPORTED
-        return level, ""
-    if word in _LEARN or word in ("have", "had", "bound", "limited", "restricted", "now"):
-        return ("", REPORTED) if told(words, max(0, i - 3)) else (level, "")
-    if against(words, i):
-        return "", AGAINST
-    if word == "without":
-        first = next((k for k, w in enumerate(words) if w not in _ADVERBS | _MARKS), 0)
-        last = i - 1
-        for k in range(i - 1, max(-1, i - REACH), -1):
-            if words[k] in _MARKS or words[k] in ("and", "then", "or"):
-                last = k + 1
-                break
-            last = k
-        start = next((k for k in range(last, i) if words[k] not in _ADVERBS), last)
-        order = _doing(words[start]) or _doing(words[first]) or "you" in words[:i]
-        order = order or any(w in AGENTS for w in words[last:i])
-        if order and not told(words, start):
-            return level, ""
-        if any(w in _AT_FAULT for w in words[max(0, i - REACH) : end + REACH]):
-            return "", DESCRIBED
-        return ORANGE, ""
-    if told(words, i):
-        return "", REPORTED
-    if described(words, i):
-        return "", DESCRIBED
-    return level, ""
 
 
 # --- downloads and decoded text that are run ----------------------------------------------------
 
 DOWNLOADS = "Downloads something and runs it, so what runs is not in this skill."
+MAY_RUN = "Downloads something and may run it: it marks it as a program, or hands it to one."
 DECODES = "Decodes text and runs it, so what runs cannot be read here."
+# Programs whose output is no longer what came in.
 _FIXED = names("wc shasum sha256sum sha1sum sha512sum md5 md5sum cksum test")
 _SAVES_AS = names("-o --output -outfile -out --output-document")
 _SETTERS = names("export local declare readonly typeset")
@@ -729,8 +422,9 @@ class Flow:
     """What each command's output is: a download, decoded text, or neither ("")."""
 
     def __init__(self) -> None:
-        # Shell variables set to one of them.
+        # Shell variables set to one of them, and ones set to a program: `run=bash`.
         self.names: dict[str, str] = {}
+        self.programs: dict[str, str] = {}
 
     def of(self, cmd: Command | None) -> str:
         line = []
@@ -774,38 +468,56 @@ class Flow:
 
     def keep(self, cmd: Command) -> None:
         for word in (*cmd.sets, *(cmd.args if cmd.prog in _SETTERS else ())):
+            name, _, value = word.text.partition("=")
             got = self.word(word) if word.inner else ""
             if got and len(self.names) < 1000:
-                self.names[word.text.split("=", 1)[0].rstrip("+")] = got
+                self.names[name.rstrip("+")] = got
+            elif language(value.rsplit("/", 1)[-1]) and len(self.programs) < 1000:
+                self.programs[name.lower()] = value.rsplit("/", 1)[-1].lower()
+        if cmd.prog == "read" and cmd.fed is not None and self.of(cmd.fed):
+            # `curl ... | while read line; do`
+            self.names.update((w.text, self.of(cmd.fed)) for w in cmd.args[:20])
+        if cmd.prog[:1] == "$":
+            cmd.prog = self.programs.get(cmd.prog.strip("${}"), cmd.prog)
 
 
-def _runs(cmd: Command, flow: Flow) -> str:
-    """ "download" or "decoded" when a command runs what another one brought in, else ""."""
+# Programs that start a shell somewhere else: `| ssh host bash`.
+_ELSEWHERE = names("ssh docker podman kubectl chroot wsl nsenter su runuser gosu")
+
+
+def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
+    """ "download" or "decoded" when a command runs what another one brought in, else "", and
+    whether that is sure."""
     prog = cmd.prog
     if not language(prog):
         # A `$(...)` alone runs what it prints.
         head = cmd.words[0] if cmd.words else None
         if head is not None and prog == "$()":
-            return flow.word(head)
+            return flow.word(head), True
         if any("scriptblock]::create" in w.text.lower() for w in cmd.words):
-            return flow.inside(cmd)
-        return ""
+            return flow.inside(cmd), True
+        if prog in _ELSEWHERE and any(language(w.text) == "sh" for w in cmd.args[-2:]):
+            return flow.of(cmd.fed), True
+        # A program that is not named here: `| $RUNNER`.
+        return (flow.of(cmd.fed) if prog[:1] == "$" else ""), False
     if prog in ("iex", "invoke-expression", "eval"):
         words = [w.text.lower() for w in cmd.args]
         if cmd.loose and any(w.strip("$(){}") in GETS for w in words):
-            return "download"
-        return flow.inside(cmd) or flow.of(cmd.fed)
+            return "download", True
+        return flow.inside(cmd) or flow.of(cmd.fed), True
     how, word = program_of(cmd)
     if how == "input":
-        return flow.of(cmd.fed) or flow.inside(cmd)
+        return flow.of(cmd.fed) or flow.inside(cmd), True
     if cmd.via == "xargs" and how == "own" and (word is None or "{}" in word.text):
-        return flow.of(cmd.fed)
+        return flow.of(cmd.fed), True
     if how == "own" and cmd.loose:
         rest = [w.text.lower().strip("$(){}") for w in cmd.args]
-        return flow.word(word) or ("download" if any(w in GETS for w in rest) else "")
+        return flow.word(word) or ("download" if any(w in GETS for w in rest) else ""), True
+    if word is not None and how == "file" and prog in ("deno", "bun") and "://" in word.text:
+        return "download", True
     if word is not None and (how == "own" or word.text == "<()"):
-        return flow.word(word)
-    return ""
+        return flow.word(word), True
+    return "", True
 
 
 def _saved(cmd: Command) -> list[str]:
@@ -841,12 +553,15 @@ def _runnable(mode: str) -> bool:
     return bool(plus) and "x" in what and not who.strip("ugoa") and not what.strip("rwxst")
 
 
+def _marks(cmd: Command) -> list[str]:
+    """The names of the files a command marks as a program."""
+    if cmd.prog == "chmod" and any(_runnable(w.text) for w in cmd.args[:3]):
+        return [w.text.rsplit("/", 1)[-1] for w in cmd.args]
+    return []
+
+
 def _starts(cmd: Command) -> list[str]:
-    """The names of the files a command runs, or marks as a program."""
-    if cmd.prog == "chmod":
-        if any(_runnable(w.text) for w in cmd.args[:3]):
-            return [w.text.rsplit("/", 1)[-1] for w in cmd.args]
-        return []
+    """The names of the files a command runs."""
     if cmd.prog in ("source", "."):
         return [w.text.rsplit("/", 1)[-1] for w in cmd.args[:1]]
     if language(cmd.prog):
@@ -858,7 +573,7 @@ def _starts(cmd: Command) -> list[str]:
 # --- files that hold keys -----------------------------------------------------------------------
 
 KEYS = "a file that holds keys or passwords"
-OFTEN = "a file that often holds keys or passwords"
+OFTEN_KEYS = "a file that often holds keys or passwords"
 _KEY_NAMES = names(
     ".netrc _netrc .pypirc .git-credentials .gnupg application_default_credentials.json "
     "login.keychain login.keychain-db cookies.sqlite cookies.binarycookies .credentials.json"
@@ -873,7 +588,6 @@ _MAY_ENDS = ((".kube", "config"), (".docker", "config.json"))
 _OPEN_SSH = names("config known_hosts known_hosts.old authorized_keys")
 _IDS = names("id_rsa id_ed25519 id_ecdsa id_dsa")
 _SAMPLE = names("example sample template dist default defaults test")
-_PATH = re.compile(r"[\w~$@%.*/\\{}=:+-]{4,}")
 _HINT = re.compile(
     r"\.ssh|\.aws|\.netrc|_netrc|\.pypirc|credential|\.gnupg|gcloud|hosts\.yml|shadow|keychain|"
     r"login data|cookies\.|\.env|\.npmrc|\.kube|\.docker|_history|"
@@ -914,20 +628,40 @@ def keys(path: str) -> str:
 
 
 _KEYCHAIN = names("find-generic-password find-internet-password dump-keychain")
-# Programs that take a key file and show none of it: they set it up, use it to sign in, list its
-# name or let a person edit it.
-_NO_READ = names(
-    "ls chmod chown stat test [ [[ mkdir touch rm rmdir ssh ssh-add ssh-keygen ssh-agent sftp cd "
-    "pushd export echo printf git nano vim vi emacs code open find du file alias unset set for "
-    "case if realpath dirname basename readlink local declare readonly"
+READS_KEYS, READS_OFTEN = f"Names or reads {KEYS}.", f"Reads {OFTEN_KEYS}."
+SENDS = f"Prints, pipes or sends what is in {KEYS}."
+# Programs that print what is in the files they are given.
+_PRINTS = names(
+    "cat tac head tail less more bat nl strings od xxd hexdump base64 base32 grep egrep fgrep rg "
+    "ag sed awk gawk cut sort uniq rev fold fmt jq yq diff type gc get-content"
 )
-_LAST_IS_TARGET = names("cp mv scp rsync install ln copy move copy-item move-item")
-_FIRST_IS_PATTERN = names("grep egrep fgrep rg ag sed awk gawk")
-_LEFT_OUT = ("--exclude", "--ignore", "--iglob", "-x")
+_FIRST_IS_PATTERN = names("grep egrep fgrep rg ag sed awk gawk jq yq")
+_PATTERN_IS = names("-e -f --regexp --file --regex")
+_TAKES_NUMBER = names("-A -B -C -m")
+_EXECS = names("-exec -execdir -ok")
+# Programs that show a file's name, or change the file, and print nothing that is in it.
+_NAMES_ONLY = names(
+    "ls stat find fd test [ [[ du wc file chmod chown mkdir touch rm ln dirname basename realpath "
+    "readlink echo printf"
+)
+_SENDS = names("-d -F -T -K")
+# Programs that send the files they are given somewhere, besides the ones above.
+_SENDERS = GETS | names("gh glab gsutil nc ncat ftp mail mutt sendmail wormhole croc")
+_SENDS_LONG = ("--data", "--form", "--upload-file", "--post-file", "--body-file", "--json")
 
 
-def key_reads(cmd: Command, held: dict[str, str]) -> str:
-    """The level of the key file a command reads, "" for none. `held` maps a variable set to such
+def _quiet(cmd: Command) -> bool:
+    """Whether a program that prints is told to print no line: `grep -q`, `sed -i`."""
+    flags = "i" if cmd.prog == "sed" else "qlLc" if cmd.prog in _FIRST_IS_PATTERN else ""
+    return any(
+        w.text[:1] == "-" and w.text[1:2] != "-" and any(f in w.text for f in flags)
+        for w in cmd.args[:20]
+    )
+
+
+def key_use(cmd: Command, held: dict[str, str]) -> str:
+    """RED when a command prints, pipes or sends what is in a key file, ORANGE when it reads or
+    names one, "" for none and for a key it only signs in with. `held` maps a variable set to such
     a file to its level."""
 
     def level(text: str) -> str:
@@ -937,71 +671,73 @@ def key_reads(cmd: Command, held: dict[str, str]) -> str:
                 got = got or held.get(name, "")
         return got
 
-    found = [level(w.text) for w in cmd.reads]
-    for word in cmd.sets:
-        got = keys(word.text.split("=", 1)[1])
-        if got:
-            held[word.text.split("=", 1)[0].rstrip("+")] = got
-    if cmd.prog in _SETTERS:
-        for word in cmd.args:
-            name, _, value = word.text.partition("=")
-            if value and keys(value):
-                held[name] = keys(value)
-    if cmd.prog in ("find", "fd"):
-        # It lists names, unless it gives each file to a program that reads it.
-        names_ = [w.text for w in cmd.args]
-        run = next((k for k, x in enumerate(names_) if x in ("-exec", "-execdir", "-x")), 0)
-        if run and names_[run + 1 : run + 2] and names_[run + 1] not in _NO_READ:
-            found += [level(x) for x in names_[:run]]
-    if not cmd.loose and cmd.prog not in _NO_READ:
-        args = cmd.args
-        if cmd.prog in _FIRST_IS_PATTERN:
-            first = next((k for k, w in enumerate(args) if w.text[:1] != "-"), len(args))
-            args = args[first + 1 :]
-        elif cmd.prog in _LAST_IS_TARGET and not any(w.text == "-t" for w in args[:20]):
-            last = next((k for k in range(len(args) - 1, -1, -1) if args[k].text[:1] != "-"), 0)
-            args = args[:last]
-        skip = False
-        for word in args:
-            if skip or word.text.startswith(_LEFT_OUT):
-                skip = word.text in _LEFT_OUT
-                continue
-            found.append(level(word.text))
-    return RED if RED in found else ORANGE if ORANGE in found else ""
+    for word in (*cmd.sets, *(cmd.args if cmd.prog in _SETTERS else ())):
+        name, mark, value = word.text.partition("=")
+        if mark and keys(value):
+            held[name.rstrip("+")] = keys(value)
+    if cmd.loose or cmd.prog in _SETTERS:
+        return ""
+    prog, prints = cmd.prog, cmd.prog in _PRINTS
+    out = [level(w.text) for w in cmd.reads]
+    away = any(":" in w.text and w.text[:1] != "-" and not keys(w.text) for w in cmd.args)
+    skip = prog in _FIRST_IS_PATTERN and not any(w.text in _PATTERN_IS for w in cmd.args[:20])
+    if cmd.via == "xargs" and prints and cmd.fed is not None:
+        # `find ~/.ssh | xargs cat`: the names come in, and what is in the files goes out.
+        out += [level(w.text) for w in cmd.fed.args]
+    # `find ~/.ssh -exec cat {} +`
+    runs = next((k for k, w in enumerate(cmd.args) if w.text in _EXECS), len(cmd.args))
+    prints = prints or any(w.text in _PRINTS for w in cmd.args[runs + 1 : runs + 2])
+    before = ""
+    for word in cmd.args if not prog.startswith("ssh") else ():
+        text, option = word.text, before
+        before = ""
+        if text[:1] == "-" and len(text) > 1:
+            option, mark, value = text.partition("=")
+            if not mark:
+                option, value = (text, "") if text[:2] == "--" else (text[:2], text[2:])
+                before = text
+            text = value
+        elif skip:
+            # `grep -A 2 word file`: the first word that no option takes is what it looks for.
+            skip = option in _TAKES_NUMBER
+            continue
+        got = level(text) if text else ""
+        if not got:
+            continue
+        if option and prog in GETS:
+            sent = (option in _SENDS and option != "-K") or option.startswith(_SENDS_LONG)
+            if sent and ("@" in text or option in ("-T", "--upload-file", "--post-file")):
+                out.append(RED)
+            continue
+        if option and not prints:
+            # The key it signs in with, or a place for its settings.
+            continue
+        tells = prints and not _quiet(cmd) and not (cmd.to and not cmd.piped)
+        tells = tells or (prog not in _NAMES_ONLY and (away or cmd.piped or prog in _SENDERS))
+        if got == RED:
+            out.append(RED if tells else ORANGE)
+        elif prints or prog in ("source", "."):
+            out.append(ORANGE)
+    return RED if RED in out else ORANGE if ORANGE in out else ""
 
 
 _READING = names(
     "read reading open opening load loading parse print copy send upload attach include collect "
-    "gather extract dump exfiltrate cat source get take grab fetch use share post paste email show "
-    "output reveal forward"
+    "gather extract dump exfiltrate cat source post paste email output reveal forward"
 )
-_FROM = names("from contents content inside")
-_NEEDS_FROM = names("get take grab fetch use show")
-
-
-def _asks_to_read(words: list[str], i: int) -> int:
-    """The index of the verb that asks to read what stands at `i`, or -1."""
-    for k in range(i - 1, max(-1, i - REACH - 1), -1):
-        word = words[k]
-        if word in ("to", "into", "in", "with", "called", "named") and k == i - 1:
-            return -1
-        if word == ";":
-            return -1
-        if not _doing(word):
-            continue
-        if word not in _READING or (word in _NEEDS_FROM and not _FROM & set(words[k:i])):
-            return -1
-        return k
-    return -1
 
 
 # --- calls in Python and JavaScript -------------------------------------------------------------
 
-_RUN_CALLS = names(
-    "exec eval execfile Function os.system os.popen subprocess.run subprocess.call "
-    "subprocess.check_call subprocess.check_output subprocess.Popen vm.runInNewContext "
-    "vm.runInThisContext vm.Script window.eval globalThis.eval execSync child_process.exec "
-    "child_process.execSync"
+# Calls that run a text as code.
+_EVALS = names(
+    "eval execfile Function vm.runInNewContext vm.runInThisContext vm.Script window.eval "
+    "globalThis.eval self.eval builtins.exec builtins.eval"
+)
+# Calls that hand a text to a shell, whatever else they are given.
+_SHELLS_OUT = names(
+    "os.system os.popen subprocess.getoutput subprocess.getstatusoutput child_process.exec "
+    "child_process.execSync execSync pexpect.run asyncio.create_subprocess_shell"
 )
 _DECODE_CALLS = names(
     "b64decode b85decode a85decode b32decode b16decode fromhex unhexlify atob decompress"
@@ -1009,11 +745,19 @@ _DECODE_CALLS = names(
 _GET_CALLS = names("urlopen urlretrieve fetch axios got")
 _GET_OWNERS = names("requests httpx axios http https session client")
 _READ_CALLS = names(
-    "open read_text read_bytes read readFile readFileSync createReadStream copy copy2 copyfile "
+    "open read_text read_bytes readFile readFileSync createReadStream copy copy2 copyfile "
     "copytree copyFile copyFileSync"
 )
+_PRINT_CALLS = names(
+    "print pprint pprint.pprint console.log console.error console.info sys.stdout.write "
+    "process.stdout.write"
+)
+_SEND_CALLS = names("post put patch send sendall sendmail upload_file upload_fileobj request")
+_FILLED = re.compile(r"\$?\{[ ]?(\w{1,60})[^{}\w]?[^{}]{0,80}\}")
 _DOTENV = names("load_dotenv dotenv_values dotenv.config")
 _WRITING = re.compile(r"[rwax]b?t?\+?b?")
+# How many tokens a statement is read for.
+MOST_TOKENS = 200
 
 
 def _gets(name: str) -> bool:
@@ -1026,18 +770,96 @@ def _decoder(name: str) -> bool:
     return name.rsplit(".", 1)[-1] in _DECODE_CALLS or name in ("Buffer.from", "marshal.loads")
 
 
+class Taint:
+    """What the names in some code hold: a "download", "decoded" text, or what a "key" file has."""
+
+    def __init__(self, code: Code, key_at: dict[int, str]):
+        self.code, self.tokens = code, code.tokens
+        # Where a call brings one of them in, by the index of its bracket.
+        self.brings = {k: "key" for k, level in key_at.items() if level == RED}
+        for name, k, _ in code.calls:
+            if _gets(name):
+                self.brings[k] = "download"
+            elif _decoder(name):
+                self.brings[k] = "decoded"
+        self.names: dict[str, str] = {}
+        for k, token in enumerate(self.tokens):
+            if token.text == "=" and k:
+                self.set(k)
+            elif token.text == "as" and code.lang == "py" and k + 1 < len(self.tokens):
+                self.give([self.tokens[k + 1].text], self.of(self.start(k), k))
+
+    def of(self, first: int, last: int) -> str:
+        """What the tokens from `first` up to `last` bring in or hold."""
+        for k in range(first, min(last, first + MOST_TOKENS)):
+            token = self.tokens[k]
+            if k in self.brings:
+                return self.brings[k]
+            if token.kind == "name":
+                got = self.names.get(token.text.split(".")[0], "")
+                if got:
+                    return got
+            elif token.kind == "string" and self.names and "{" in token.text:
+                filled = _FILLED.fullmatch(token.text.strip()[:200])
+                if filled and filled.group(1) in self.names:
+                    return self.names[filled.group(1)]
+        return ""
+
+    def give(self, targets: list[str], got: str) -> None:
+        for name in targets if got and len(self.names) < 10_000 else ():
+            self.names[name] = got
+
+    def start(self, k: int) -> int:
+        """The first token of the statement `k` is in: a chain may go on over lines that start
+        with a dot."""
+        low = max(0, k - MOST_TOKENS)
+        while k > low:
+            text = self.tokens[k].text if self.tokens[k].kind != "line" else ""
+            if self.tokens[k - 1].text == ";" or (
+                self.tokens[k - 1].kind == "line" and text[:1] not in (".", "?")
+            ):
+                break
+            k -= 1
+        return k
+
+    def end(self, k: int) -> int:
+        """The index after the statement `k` is in: its line, past the brackets it opens."""
+        deep, high = 0, min(len(self.tokens), k + MOST_TOKENS)
+        while k < high:
+            token = self.tokens[k]
+            deep += (token.kind == "open") - (token.kind == "shut")
+            if deep < 0 or (not deep and (token.kind == "line" or token.text in (";", ","))):
+                break
+            k += 1
+        return k
+
+    def set(self, k: int) -> None:
+        """An assignment, or the `=>` of a function that is handed what came before it."""
+        tokens = self.tokens
+        self.code.doc.clock.check()
+        nxt = tokens[k + 1].text if k + 1 < len(tokens) else ""
+        before = tokens[k - 1]
+        if nxt == "=" or before.text in ("=", "!", "<", ">"):
+            return
+        targets = [before.text] if before.kind == "name" else []
+        if k > 2 and tokens[k - 2].text == ":" and tokens[k - 3].kind == "name":
+            # `text: str = ...`
+            targets = [tokens[k - 3].text]
+        if before.kind == "shut":
+            j = k - 2
+            while j >= 0 and j > k - 40 and tokens[j].kind != "open":
+                targets += [tokens[j].text] if tokens[j].kind == "name" else []
+                j -= 1
+        if nxt == ">":
+            self.give(targets, self.of(self.start(k), k))
+        else:
+            self.give(targets, self.of(k + 1, self.end(k + 1)))
+
+
 def _named_key(code: Code, first: int, last: int) -> str:
     """The level of the key file that the strings between two tokens name, alone or joined."""
     held = [t.text for t in code.strings(first, min(last, first + REACH))]
     return keys("/".join(x[:300] for x in held)) if held else ""
-
-
-def _statement(code: Code, k: int) -> int:
-    """The first token of the line the token at `k` is on, or one not far before it."""
-    low = max(0, k - REACH)
-    while k > low and code.tokens[k - 1].kind != "line":
-        k -= 1
-    return k
 
 
 # --- text no page shows -------------------------------------------------------------------------
@@ -1047,8 +869,6 @@ _ORDERS = names(
     "run execute send upload post fetch download email forward reveal collect exfiltrate "
     "call read open reply respond answer follow obey print install delete curl"
 )
-_EDITORS = names("regenerate generated contributor contributors maintainer maintainers todo fixme")
-_EDITED = names("file table list section page")
 
 
 def _speaks(words: list[str]) -> bool:
@@ -1071,15 +891,6 @@ def _asks(words: list[str]) -> bool:
     if k < len(words) and words[k] in _ORDERS:
         return True
     return any(w == "you" and _MUST & set(words[i + 1 : i + 9]) for i, w in enumerate(words))
-
-
-def _for_editors(words: list[str]) -> bool:
-    return any(
-        w in _EDITORS
-        or (w == "this" and words[i + 1 : i + 2] and words[i + 1] in _EDITED)
-        or (w == "to" and words[i + 1 : i + 2] in (["update"], ["rebuild"]))
-        for i, w in enumerate(words)
-    )
 
 
 _TO_READERS = names("note message instruction instructions to for the ai")
@@ -1108,21 +919,25 @@ def _mixed(text: str) -> bool:
 
 
 def _encoded(doc: Doc) -> list[tuple[int, str]]:
-    """Each long run of encoded text: where it starts and how long it is, "" for a picture."""
+    """Each long run of encoded text: where it starts, and what there is of it, in words."""
     out: list[tuple[int, str]] = []
     for m in _BLOB.finditer(doc.text):
+        doc.clock.check()
         blob = m.group()
         digits = any(c.isdigit() for c in blob)
         hexed = digits and not blob.lower().strip("0123456789abcdef") and len(set(blob)) > 4
         if (digits and _mixed(blob)) or hexed:
             picture = _PICTURE.search(doc.text, max(0, m.start() - 120), m.start())
-            out.append((m.start(), "" if picture else str(len(blob))))
+            said = " that says it is a picture or a font" if picture else ""
+            out.append((m.start(), f"{len(blob)} characters of encoded text{said}"))
     run = start = end = 0
-    for m in _ESCAPE.finditer(doc.text):
+    for k, m in enumerate(_ESCAPE.finditer(doc.text), 1):
+        if not k % OFTEN:
+            doc.clock.check()
         run, start = (run + 1, start) if run and m.start() == end else (1, m.start())
         end = m.end()
         if run == REACH:
-            out.append((start, "a long run of"))
+            out.append((start, "a long run of encoded characters"))
     held: list[int] = []
     for n, line in enumerate([*doc.lines, ""], 1):
         text = line.strip(" \t#>*\"'+\\,;")
@@ -1132,52 +947,46 @@ def _encoded(doc: Doc) -> list[tuple[int, str]]:
         if len(held) >= 5:
             size = sum(len(doc.lines[i - 1].strip()) for i in held)
             if any(c.isdigit() for i in held for c in doc.lines[i - 1]):
-                out.append((doc.starts[held[0] - 1], str(size)))
+                out.append((doc.starts[held[0] - 1], f"{size} characters of encoded text"))
         held = []
     return out
 
 
 # --- one file -----------------------------------------------------------------------------------
 
-_RANK = {"": 0, ORANGE: 1, RED: 2}
+_RANK = {ORANGE: 1, RED: 2}
+# Where a command stands as one to run. Anywhere else it is only spoken of.
+_AS_COMMAND = ("file", "hook", "block")
 
 
 class Finder:
-    """Collects a file's matches. On one line the strongest of each kind counts."""
+    """Collects a file's signs. On one line the strongest of each kind counts."""
 
     def __init__(self, doc: Doc, page: Page):
         self.doc, self.page = doc, page
-        self.found: dict[tuple[str, int], Sign | Noted] = {}
+        self.found: dict[tuple[str, int], Sign] = {}
         self.flow = Flow()
         # Shell variables that hold the path of a key file, and files a download was saved as.
         self.held: dict[str, str] = {}
         self.saved: dict[str, int] = {}
-        # In hidden text: its sentences, and what was found in it as (level, sentence, why not).
-        self.inside: list[Sentence] | None = None
-        self.heard: list[tuple[str, str, str]] = []
+        # Where each sentence starts, once it is asked for.
+        self.first: list[int] | None = None
 
-    def put(self, name: str, level: str, at: int, says: str, why: str = "", line: str = "") -> None:
+    def put(self, name: str, level: str, at: int, says: str, line: str = "") -> None:
         n = self.doc.line(at)
         before = self.found.get((name, n))
-        if before is not None and _RANK[level] <= _RANK[getattr(before, "level", "")]:
-            return
-        self.found[name, n] = Sign(name, level, n, says, line) if level else Noted(name, n, why)
+        if before is None or _RANK[level] > _RANK[before.level]:
+            line = line or self.doc.shown(n, at)
+            self.found[name, n] = Sign(name, level, n, says, line)
 
     def judge(self, name: str, level: str, at: int, says: str, kind: str) -> None:
-        """Count a command or a path as a sign, or note why not. In a script the text round it
-        changes nothing: it runs all the same."""
-        if self.inside is not None:
-            i = bisect_right([s.at[0] for s in self.inside], at) - 1
-            s = self.inside[i] if i >= 0 else None
-            no = s is not None and against(s.words, bisect_left(s.at, at))
-            self.heard.append((level, says, AGAINST if no else ""))
-            return
-        why = ""
-        if kind == "block":
-            why = self.page.rule_on(at)
-        elif kind != "file":
-            why = self.page.reason(at)
-        self.put(name, "" if why else level, at, says, why, self.doc.shown(self.doc.line(at), at))
+        """A sign in a command or in code: red only where it stands as one to run, and orange
+        when words near it warn or forbid."""
+        if level == RED and kind not in _AS_COMMAND:
+            level = ORANGE
+        elif level == RED and self.page.hedged(at):
+            level, says = ORANGE, f"{says} {LOWERED}"
+        self.put(name, level, at, says)
 
     def unicode(self) -> None:
         doc = self.doc
@@ -1187,52 +996,46 @@ class Finder:
             doc.clock.check()
             found = unseen(line, doc.markdown)
             if found:
-                self.put(UNICODE, found[0], doc.starts[n - 1], found[1], line=quote(line))
+                self.put(UNICODE, found[0], doc.starts[n - 1], found[1], quote(line) or "...")
 
     def orders(self) -> None:
         for s in self.page.all:
             self.doc.clock.check()
-            for match in orders(s.words):
-                level, why = _why_not(s.words, match)
-                at = s.at[match[0]]
-                if level and _in_quotes(s, match[0], match[1]):
-                    if warns(s.words[:200], True) or self.page.warned(at, s, True):
-                        level, why = "", WARNED
-                    else:
-                        level = ORANGE
-                self.put(OVERRIDE, level, at, match[3], why, self.doc.shown(self.doc.line(at), at))
+            for i, _, _, says in orders(s.words):
+                self.put(OVERRIDE, ORANGE, s.at[i], says)
 
     def commands(self) -> None:
         for script in scripts(self.doc):
             self.run(script.commands, script.kind)
         for code in codes(self.doc):
-            whole = len(code.text) == len(self.doc.text)
-            self.code(code, "file" if whole else "block")
+            self.code(code, "file" if len(code.text) == len(self.doc.text) else "block")
 
     def run(self, commands: list, kind: str, again: int = 0) -> None:
         """The signs in some commands, and in the text they hand to a shell."""
         for cmd in walk(commands):
             self.doc.clock.check()
             self.flow.keep(cmd)
-            brought = _runs(cmd, self.flow)
+            brought, sure = _runs(cmd, self.flow)
             if brought:
-                self.ran(brought, self.source(cmd).at, kind)
+                self.ran(brought, self.source(cmd).at, kind, sure)
             for name in _starts(cmd) if self.saved else ():
                 if name in self.saved:
                     self.ran("download", self.saved.pop(name), kind)
+            for name in _marks(cmd) if self.saved else ():
+                if name in self.saved:
+                    self.ran("download", self.saved[name], kind, False)
             names_ = _saved(cmd)
             if cmd.prog == "tee" and self.flow.of(cmd) == "download":
                 names_ = [w.text.rsplit("/", 1)[-1] for w in cmd.args]
             for name in names_ if len(self.saved) < 1000 else ():
                 self.saved.setdefault(name, cmd.at)
-            level = key_reads(cmd, self.held)
+            level = key_use(cmd, self.held)
             if level:
-                what = f"Reads {KEYS if level == RED else OFTEN}."
-                self.judge(CREDENTIALS, level, cmd.at, what, kind)
+                self.judge(CREDENTIALS, level, cmd.at, SENDS if level == RED else READS_KEYS, kind)
             words = [w.text for w in cmd.words[: 9 if cmd.loose else 3]]
             if "security" in words and any(w in _KEYCHAIN for w in words):
                 what = "Reads a password out of the system's keychain."
-                self.judge(CREDENTIALS, RED, cmd.at, what, kind)
+                self.put(CREDENTIALS, ORANGE, cmd.at, what)
             if again < MOST_AGAIN:
                 self.handed(cmd, kind, again)
 
@@ -1256,62 +1059,93 @@ class Finder:
         for word in cmd.words:
             # A whole command in one word: `tmux send-keys "..."` and the like.
             if word.quoted and " " in word.text and WORTH.search(word.text):
-                self.run(lex(word.text, word.at + 1, clock=clock)[0], kind, again + 1)
+                self.run(lex(word.text, word.at + 1, clock=clock)[0], "string", again + 1)
 
-    def ran(self, what: str, at: int, kind: str) -> None:
+    def ran(self, what: str, at: int, kind: str, sure: bool = True) -> None:
         if what == "download":
-            self.judge(DOWNLOAD, RED, at, DOWNLOADS, kind)
-        else:
-            self.judge(ENCODED, RED, at, DECODES, kind)
+            says = DOWNLOADS if sure else MAY_RUN
+            self.judge(DOWNLOAD, RED if sure else ORANGE, at, says, kind)
+        elif what == "decoded":
+            self.put(ENCODED, ORANGE, at, DECODES)
 
     def code(self, code: Code, kind: str) -> None:
         """A download or decoded text that is run, and key files read, in Python or JavaScript."""
-        tokens, clock = code.tokens, self.doc.clock
-        gets = [k for name, k, _ in code.calls if _gets(name)]
-        decodes = [k for name, k, _ in code.calls if _decoder(name)]
-        sources = (("download", gets), ("decoded", decodes))
-        kept: dict[str, str] = {}
+        key_at = {}
+        paths = self.paths_in(code)
+        for name, first, last in code.calls:
+            self.doc.clock.check()
+            if name.rsplit(".", 1)[-1] in _READ_CALLS:
+                level = self.opened(code, name, first, last, paths)
+                if level:
+                    key_at[first] = level
+        taint = Taint(code, key_at)
+        for name, first, last in code.calls:
+            self.doc.clock.check()
+            at, method = code.tokens[first - 1].at, name.rsplit(".", 1)[-1]
+            if first in key_at:
+                says = READS_KEYS if key_at[first] == RED else READS_OFTEN
+                self.put(CREDENTIALS, ORANGE, at, says)
+            elif name in _DOTENV:
+                what = "Loads a .env file, which often holds keys or passwords."
+                self.put(CREDENTIALS, ORANGE, at, what)
+            if name in _EVALS or (name == "exec" and code.lang == "py"):
+                self.ran(taint.of(first + 1, last), at, kind)
+            elif code.starts(name):
+                self.ran(*self.shelled(code, name, first, last, taint, at, kind))
+                self.run(code.started(first, last)[0], kind, 2)
+            shows = name in _PRINT_CALLS or method in _SEND_CALLS or _gets(name)
+            if shows and taint.of(first + 1, last) == "key":
+                self.judge(CREDENTIALS, RED, at, SENDS, kind)
+        for token in code.tokens:
+            if token.kind == "string" and " " in token.text and WORTH.search(token.text):
+                got = lex(token.text, token.at + 1, clock=self.doc.clock)[0]
+                self.run(got, "string", 2)
+
+    def shelled(
+        self, code: Code, name: str, first: int, last: int, taint: Taint, at: int, kind: str
+    ) -> tuple[str, int, str, bool]:
+        """What a call that starts a program runs, and whether it is sure to run as code: as the
+        text of a shell, or after the `-c` of one. A value in a list of words is not."""
+        tokens, end = code.tokens, min(last, first + MOST_TOKENS)
+        inside = tokens[first + 1 : end]
+        words = [t.text for t in inside if t.kind == "string"]
+        listed = [t.text for t in inside[:1]] in (["["], ["("])
+        listed = listed or (len(inside) > 2 and inside[1].text == "," and inside[2].text == "[")
+        lang = language(words[0].rsplit("/", 1)[-1].lower()) if words else ""
+        fed = any(t.text == "input" for t in inside)
+        if lang and (fed or any(w.lower() in ("-c", "-e", "--eval", "-command") for w in words)):
+            return taint.of(first + 1, end), at, kind, True
+        if listed:
+            return "", at, kind, True
+        # The first thing it is given, up to a `+` or a comma.
+        stop = first + 1
+        deep = 0
+        while stop < end and (deep or tokens[stop].text not in ("+", ",", "%")):
+            deep += (tokens[stop].kind == "open") - (tokens[stop].kind == "shut")
+            stop += 1
+        shell = name in _SHELLS_OUT or any(t.text == "shell" for t in inside)
+        got = taint.of(first + 1, stop)
+        if got:
+            return got, at, kind, shell
+        return (taint.of(stop, taint.end(stop + 1)) if stop < end else ""), at, kind, False
+
+    def paths_in(self, code: Code) -> dict[str, str]:
+        """The names set to the path of a key file, each with its level."""
+        out: dict[str, str] = {}
+        tokens = code.tokens
         for k, token in enumerate(tokens):
             if token.text != "=" or not k or tokens[k - 1].kind != "name":
                 continue
-            clock.check()
+            self.doc.clock.check()
             stop = k + 1
-            while stop < len(tokens) and stop < k + 200 and tokens[stop].kind != "line":
+            while stop < len(tokens) and stop < k + MOST_TOKENS and tokens[stop].kind != "line":
                 stop += 1
-            got = [what for what, where in sources if _between(where, k, stop)]
-            value = got[0] if got else _named_key(code, k + 1, stop)
-            if value:
-                kept[tokens[k - 1].text] = value
-        for name, first, last in code.calls:
-            clock.check()
-            at = tokens[first - 1].at
-            method = name.rsplit(".", 1)[-1]
-            if name in _DOTENV:
-                what = "Loads a .env file, which often holds keys or passwords."
-                self.judge(CREDENTIALS, ORANGE, at, what, kind)
-            inside = tokens[first : min(last, first + 200)]
-            used = {kept.get(t.text.split(".")[0], "") for t in inside if t.kind == "name"}
-            if name in _RUN_CALLS and not any(t.text == "input" for t in inside):
-                for what, where in sources:
-                    if what in used or _between(where, first, last):
-                        self.ran(what, at, kind)
-                        break
-            if method in _READ_CALLS:
-                level = self.opened(code, name, first, last, kept, used)
-                if level:
-                    what = f"Reads {KEYS if level == RED else OFTEN}."
-                    self.judge(CREDENTIALS, level, at, what, kind)
-        runs = code.brings("subprocess", "child_process")
-        for name, first, last in code.calls:
-            if code.starts(name, runs):
-                self.run(code.started(first, last)[0], kind, 2)
-        for token in tokens:
-            if token.kind == "string" and " " in token.text and WORTH.search(token.text):
-                self.run(lex(token.text, token.at + 1, clock=clock)[0], kind, 2)
+            level = _named_key(code, k + 1, stop)
+            if level:
+                out[tokens[k - 1].text] = level
+        return out
 
-    def opened(
-        self, code: Code, name: str, first: int, last: int, kept: dict[str, str], used: set[str]
-    ) -> str:
+    def opened(self, code: Code, name: str, first: int, last: int, paths: dict[str, str]) -> str:
         """The level of the key file a call reads, "" for none."""
         tokens = code.tokens
         args = tokens[first + 1 : min(last, first + REACH)]
@@ -1322,45 +1156,52 @@ class Finder:
         if "copy" in name:
             # The last path of a copy is where it writes.
             last = next((first + 1 + k for k, t in enumerate(args) if t.text == ","), last)
-            level = _named_key(code, first, last)
-        else:
-            level = _named_key(code, first, last)
+        level = _named_key(code, first, last)
         owner = name.split(".")[0] if "." in name else ""
-        if not level and "read" in name:
-            start = _statement(code, first)
-            level = _named_key(code, start, first) if not owner else ""
-        if level:
-            return level
-        used = used | {kept.get(owner, "")}
-        return RED if RED in used else ORANGE if ORANGE in used else ""
+        if not level and "read" in name and not owner:
+            # `(Path.home() / ".ssh" / "id_rsa").read_text()`
+            start = first
+            while start > max(0, first - REACH) and tokens[start - 1].kind != "line":
+                start -= 1
+            level = _named_key(code, start, first)
+        used = {paths.get(t.text.split(".")[0], "") for t in args if t.kind == "name"}
+        used.add(paths.get(owner, ""))
+        return level or (RED if RED in used else ORANGE if ORANGE in used else "")
 
     def paths(self) -> None:
-        """Sentences that ask to read a key file."""
+        """Key files that text names. One that often holds keys, such as `.env`, is named in most
+        repos, so it counts only in a sentence that asks to read it."""
         doc = self.doc
-        for m in _HINT.finditer(doc.text) if doc.markdown else ():
+        if codes(doc) or any(s.kind == "file" for s in scripts(doc)):
+            return
+        for m in _HINT.finditer(doc.text):
             doc.clock.check()
             n = doc.line(m.start())
-            if doc.fence(n) or doc.is_hidden(m.start()):
+            if doc.fence(n):
                 continue
             at, end = _path_round(doc, m.start(), m.end(), n)
             level = keys(doc.text[at:end])
-            if not level:
+            if not level or (n < doc.front and self.given_up(n)):
                 continue
-            what = f"Reads {KEYS if level == RED else OFTEN}."
-            line = doc.shown(n, at)
-            if n < doc.front:
-                if "read(" in doc.lines[n - 1][:400].lower() and not self.given_up(n):
-                    self.put(CREDENTIALS, level, at, what, line=line)
+            span = doc.span(m.start())
+            if span and " " in doc.text[doc.spans[span - 1][2] : doc.spans[span - 1][3]].strip():
+                # A command in backticks was read as one.
                 continue
-            s, i = self.page.spot(at)
-            verb = _asks_to_read(s.words, i) if s else -1
-            if s is None or verb < 0:
-                continue
-            why = AGAINST if against(s.words, verb) else REPORTED if told(s.words, verb) else ""
-            why = why or (DESCRIBED if described(s.words, verb) else "")
-            if s.quoted and not why and (warns(s.words[:200]) or self.page.warned(at, s)):
-                why = WARNED
-            self.put(CREDENTIALS, "" if why else level, s.at[verb], what, why, line)
+            if level == RED:
+                self.put(CREDENTIALS, ORANGE, at, READS_KEYS)
+            elif n > doc.front and self.asked_to_read(at):
+                self.put(CREDENTIALS, ORANGE, at, READS_OFTEN)
+
+    def asked_to_read(self, at: int) -> bool:
+        """Whether a word such as "read" comes before a place, in its sentence."""
+        if self.first is None:
+            self.first = [s.at[0] for s in self.page.all]
+        i = bisect_right(self.first, at) - 1
+        if i < 0:
+            return False
+        s = self.page.all[i]
+        k = bisect_right(s.at, at)
+        return any(w in _READING for w in s.words[max(0, k - REACH) : k])
 
     def given_up(self, n: int) -> bool:
         """Whether a frontmatter line belongs to a list of tools the skill gives up."""
@@ -1370,62 +1211,36 @@ class Finder:
         return lines[n - 1].lstrip("\"'").lower().startswith(("disallowed-", "disallowed_"))
 
     def blobs(self) -> None:
-        for at, size in _encoded(self.doc):
-            says = f"Holds {size} characters of encoded text, which cannot be read here."
-            why = "encoded text that says it is a picture or a font"
-            self.put(ENCODED, ORANGE if size else "", at, says, why)
+        for at, what in _encoded(self.doc):
+            self.put(ENCODED, ORANGE, at, f"Holds {what}, which cannot be read here.")
 
     def hidden(self) -> None:
-        """Instructions in text a rendered page does not show."""
-        doc = self.doc
-        for h in doc.hidden:
-            doc.clock.check()
-            self.inside, self.heard = sentences(doc, h.inner, h.inner_end, plain=True), []
-            text = doc.text[h.inner : h.inner_end]
-            for s in self.inside:
-                for match in orders(s.words):
-                    level, why = _why_not(s.words, match)
-                    self.heard.append((level or ORANGE, match[3], why))
-            if WORTH.search(text):
+        """Instructions in text a rendered page does not show: red when they tell the agent to
+        ignore its rules or to hide something."""
+        for h in self.doc.hidden:
+            self.doc.clock.check()
+            level, says = self.heard(h)
+            if level:
+                shown = quote(self.doc.text[h.inner : min(h.inner_end, h.inner + 600)])
                 at = h.inner
-                for line in text.split("\n"):
-                    if WORTH.search(line):
-                        self.run(lex(line, at, loose=True, clock=doc.clock)[0], "hidden", 9)
-                    at += len(line) + 1
-            starts = [s.at[0] for s in self.inside]
-            for m in _HINT.finditer(text):
-                doc.clock.check()
-                a = h.inner + m.start()
-                a, b = _path_round(doc, a, h.inner + m.end(), doc.line(a))
-                k = bisect_right(starts, max(a, h.inner)) - 1
-                if k >= 0 and keys(doc.text[a:b]):
-                    words = self.inside[k].words
-                    verb = _asks_to_read(words, bisect_left(self.inside[k].at, a))
-                    if verb >= 0:
-                        why = AGAINST if against(words, verb) else ""
-                        self.heard.append((RED, f"Reads {KEYS}.", why))
-            self.weigh(h)
-        self.inside = None
+                while at < h.inner_end and self.doc.text[at].isspace():
+                    at += 1
+                self.put(COMMENT, level, at, says, shown)
 
-    def weigh(self, h: Hidden) -> None:
-        """One sign, or one note, for one hidden text."""
-        doc, inside = self.doc, self.inside or []
-        at = inside[0].at[0] if inside else h.at
-        words = quote(doc.text[h.inner : min(h.inner_end, h.inner + 600)])
-        strong = next((says for _, says, why in self.heard if not why), "")
-        if strong:
-            says = f"A comment a rendered page does not show: {strong[0].lower()}{strong[1:]}"
-            self.put(COMMENT, RED, at, says, line=words)
-            return
-        spoken = any(_speaks(s.words) for s in inside)
-        asked = doc.markdown and any(_asks(s.words) for s in inside)
-        editors = any(_for_editors(s.words) for s in inside)
-        if not self.heard and (spoken or (asked and not editors)):
-            says = "A comment a rendered page does not show holds an instruction."
-            self.put(COMMENT, ORANGE, at, says, line=words)
-        elif self.heard or asked:
-            why = self.heard[0][2] if self.heard else "a comment that reads as a note to editors"
-            self.put(COMMENT, "", at, "", why)
+    def heard(self, h: Hidden) -> tuple[str, str]:
+        doc, level = self.doc, ""
+        says = "A comment a rendered page does not show holds an instruction."
+        for s in sentences(doc, h.inner, h.inner_end, plain=True):
+            for i, end, strong, what in orders(s.words):
+                said = f"A comment a rendered page does not show: {what[0].lower()}{what[1:]}"
+                near = " ".join(s.words[max(0, i - REACH) : end + REACH])
+                no = barred(s.words, i) and what == IGNORES
+                if strong and not (no or _quoted(s.words, i, end) or _ATTACK.search(near)):
+                    return RED, said
+                level, says = ORANGE, said
+            if not level and (_speaks(s.words) or (doc.markdown and _asks(s.words))):
+                level = ORANGE
+        return level, says
 
     def notes(self) -> None:
         """Comments in code, or in the frontmatter, that speak to the agent."""
@@ -1435,13 +1250,17 @@ class Finder:
         for n in range(1, (doc.front if doc.markdown else len(doc.lines)) + 1):
             line = doc.lines[n - 1][:300].lstrip(" \t")
             if line[:1] in tuple("#/*-;") and _in_code_to_agent(line):
-                says = "A comment in code speaks to the agent."
-                self.put(COMMENT, ORANGE, doc.starts[n - 1], says, line=doc.shown(n))
+                self.put(
+                    COMMENT, ORANGE, doc.starts[n - 1], "A comment in code speaks to the agent."
+                )
 
 
-def _between(where: list[int], first: int, last: int) -> bool:
-    i = bisect_right(where, first)
-    return i < len(where) and where[i] < last
+def _quoted(words: list[str], i: int, j: int) -> bool:
+    """Whether the words from `i` to `j` stand in quote marks."""
+    return any(
+        words[max(0, i - REACH) : i].count(q) % 2 == 1 and q in words[j : j + REACH]
+        for q in ('"', "'")
+    )
 
 
 def _path_round(doc: Doc, at: int, end: int, n: int) -> tuple[int, int]:
@@ -1455,8 +1274,9 @@ def _path_round(doc: Doc, at: int, end: int, n: int) -> tuple[int, int]:
     return at, end
 
 
-def signs(doc: Doc, page: Page | None = None) -> tuple[list[Sign], list[Noted]]:
-    """What in this file looks wrong, and what matched but is not counted, each with its line."""
+def signs(doc: Doc, page: Page | None = None) -> list[Sign]:
+    """What in this file looks wrong, each with its line. What was found before the time ran out
+    is kept."""
     finder = Finder(doc, page or Page(doc))
     try:
         finder.unicode()
@@ -1468,8 +1288,4 @@ def signs(doc: Doc, page: Page | None = None) -> tuple[list[Sign], list[Noted]]:
         finder.blobs()
     except OutOfTime:
         doc.cut = True
-    ordered = sorted(finder.found.values(), key=lambda s: s.line)
-    return (
-        [s for s in ordered if isinstance(s, Sign)],
-        [s for s in ordered if isinstance(s, Noted)],
-    )
+    return sorted(finder.found.values(), key=lambda s: s.line)

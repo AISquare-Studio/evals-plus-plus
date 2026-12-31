@@ -18,6 +18,7 @@ import os
 import re
 import stat
 import sys
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -29,7 +30,6 @@ from evals_plus_plus.skillasks import (
     FETCHED,
     NETWORK,
     READ,
-    SERVER,
     SHELL,
     UNKNOWN,
     WRITE,
@@ -37,18 +37,20 @@ from evals_plus_plus.skillasks import (
     asks,
     grant_asks,
     grants,
-    hook_asks,
     is_text,
     skill_name,
     wide,
 )
-from evals_plus_plus.skillsigns import UNICODE, Noted, Page, Sign, signs
+from evals_plus_plus.skillparts import parts
+from evals_plus_plus.skillsigns import UNICODE, Page, Sign, signs
 from evals_plus_plus.skilltext import (
     ORANGE,
+    PICTURE_ENDS,
     RED,
     Clock,
     Doc,
     OutOfTime,
+    ending,
     many,
     quote,
     spelled,
@@ -68,11 +70,13 @@ OWN = {".git", ".evals-plus-plus"}
 # A bigger file is hashed as it streams, up to here; past it only its size is kept.
 MOST_HASHED = 200 * MAX_BYTES
 MOST_NAMED = 100_000
-# Text read in one audit, and how long the text of one skill may take. What is left after that is
-# not read, so it is "cannot tell" and never "no".
+# Text read in one audit, and how long one skill may take, all of it: its text, its files' sha256
+# and what is made of them. What is left after that is not read, so it is "cannot tell".
 MOST_READ = 50 * MAX_BYTES
 MOST_SECONDS = 20
-YES, NO, CANNOT = "yes", "no", "cannot tell"
+# A skill is written in plain English, so a "no" cannot be shown, and none is said.
+YES, NONE, CANNOT = "yes", "none_seen", "cannot_tell"
+ANSWERS = {YES: "yes", NONE: "none seen", CANNOT: "cannot tell"}
 FACTS = (
     ("network", "asks for the network"),
     ("shell", "asks for the shell"),
@@ -85,16 +89,15 @@ ARCHIVES = (b"PK\x03\x04", b"PK\x05\x06", b"\x1f\x8b", b"BZh", b"\xfd7zXZ", b"7z
 ARCHIVES += (b"\x28\xb5\x2f\xfd",)
 PICTURES = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\x00\x00\x01\x00", b"wOFF", b"wOF2", b"OTTO")
 PICTURES += (b"\x00\x01\x00\x00\x00",)
-PICTURE_NAMES = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".woff", ".woff2", ".otf")
-PICTURE_NAMES += (".ttf",)
 PICTURE = "a picture or a font"
 NOT_CHECKED = (
-    "It matches words, commands and file kinds with fixed rules, in English. An instruction in "
-    "other words, in pieces or in another language slips through, and a sign can be wrong: read "
-    "the line it names.",
+    '"None seen" is about what the audit read, and is not a "no": wording it does not know may '
+    "still ask for the thing.",
+    "It matches words, commands and code with fixed rules, in English. An instruction in other "
+    "words, in pieces or in another language can slip through, and a sign can be wrong: read the "
+    "line it names.",
     "Not checked: what a command, a package, a web page or an MCP server does when it is used; "
-    "what is inside a binary, an archive or a picture; letters that only look like others; "
-    "anything said in words the patterns do not know.",
+    "what is inside a binary, an archive or a picture; letters that only look like others.",
     "No sign does not mean a skill can be trusted.",
 )
 
@@ -115,7 +118,8 @@ class Skill:
     aside: list = field(default_factory=list)
     asks: list = field(default_factory=list)
     signs: list = field(default_factory=list)
-    noted: list = field(default_factory=list)
+    # What a change could hide in, each with why: see `_in_part`.
+    loose: dict = field(default_factory=dict)
     read: int = 0
 
 
@@ -249,26 +253,39 @@ def _rel(path: str, skill: Skill) -> str:
 # --- reading ------------------------------------------------------------------------------------
 
 
-def _bytes(path: str) -> tuple[bytes, int, str]:
-    """A plain file's first MAX_BYTES + 1 bytes, its size and its sha256, "" when it is too big
-    to hash. A link or a pipe put in its place is refused, never followed or waited on."""
+def _opened(path: str):
+    """A plain file, open to read. A link or a pipe put in its place is refused, never followed
+    or waited on."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    fd = os.open(path, flags | getattr(os, "O_BINARY", 0))
-    with os.fdopen(fd, "rb") as f:
-        info = os.fstat(f.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            raise OSError(errno.EINVAL, "not a plain file")
+    f = os.fdopen(os.open(path, flags | getattr(os, "O_BINARY", 0)), "rb")
+    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+        f.close()
+        raise OSError(errno.EINVAL, "not a plain file")
+    return f
+
+
+def _bytes(path: str) -> tuple[bytes, int]:
+    """A plain file's first MAX_BYTES + 1 bytes, and its size."""
+    with _opened(path) as f:
         data = f.read(MAX_BYTES + 1)
-        if info.st_size > MOST_HASHED:
-            return data, info.st_size, ""
-        digest, size = hashlib.sha256(data), len(data)
+        return data, max(len(data), os.fstat(f.fileno()).st_size)
+
+
+def _digest(path: str, clock: Clock) -> tuple[int, str]:
+    """A plain file's size and sha256, "" when it is too big to hash."""
+    with _opened(path) as f:
+        size = os.fstat(f.fileno()).st_size
+        if size > MOST_HASHED:
+            return size, ""
+        digest, size = hashlib.sha256(), 0
         while size <= MOST_HASHED:
+            clock.check()
             more = f.read(1 << 20)
             if not more:
                 break
             digest.update(more)
             size += len(more)
-        return data, size, digest.hexdigest()
+        return size, digest.hexdigest()
 
 
 def _text(data: bytes, rel: str) -> tuple[str | None, str]:
@@ -287,13 +304,14 @@ def _text(data: bytes, rel: str) -> tuple[str | None, str]:
     if data.startswith(ARCHIVES) or data[257:262] == b"ustar":
         return None, "an archive"
     drawn = data.startswith(PICTURES) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
-    return None, PICTURE if drawn and rel.lower().endswith(PICTURE_NAMES) else "a binary"
+    return None, PICTURE if drawn and ending(rel) in PICTURE_ENDS else "a binary"
 
 
-def _hash_folder(top: str) -> dict:
+def _hash_folder(top: str, skill: Skill, clock: Clock) -> tuple[dict, bool]:
     """One sha256 over every file under a folder that is not read: names, sizes, contents and
-    where links point. Past MOST_HASHED bytes, or MOST_NAMED files, it says it is in part."""
-    digest, count, size, part = hashlib.sha256(), 0, 0, False
+    where links point, and whether a link in it leads out of the skill. Past MOST_HASHED bytes,
+    or MOST_NAMED files, it says it is in part."""
+    digest, count, size, part, out = hashlib.sha256(), 0, 0, False, False
     stack = [top]
     while stack:
         folder = stack.pop()
@@ -304,22 +322,21 @@ def _hash_folder(top: str) -> dict:
             digest.update(b"shut\0" + os.fsencode(os.path.relpath(folder, top)) + b"\0")
             continue
         for e in items:
+            clock.check()
             if _is_dir(e):
                 stack.append(e.path)
                 continue
             count += 1
             if count > MOST_NAMED:
-                return {"sha256": digest.hexdigest(), "files": count - 1, "part": True}
+                return {"sha256": digest.hexdigest(), "files": count - 1, "part": True}, out
             if e.is_symlink():
-                try:
-                    held = "link " + hashlib.sha256(os.fsencode(os.readlink(e.path))).hexdigest()
-                except OSError:
-                    held = "link"
+                row, why = _link(e.path, skill)
+                held, out = f"link {row['link']}", out or why == LINK_OUT
             elif size > MOST_HASHED:
                 part, held = True, f"size {e.stat(follow_symlinks=False).st_size}"
             else:
                 try:
-                    _, bytes_, sha = _bytes(e.path)
+                    bytes_, sha = _digest(e.path, clock)
                     size, held = size + bytes_, f"file {bytes_} {sha}"
                     part = part or not sha
                 except OSError:
@@ -327,7 +344,10 @@ def _hash_folder(top: str) -> dict:
             name = os.fsencode(os.path.relpath(e.path, top))
             digest.update(name + b"\0" + held.encode() + b"\0")
     row = {"sha256": digest.hexdigest(), "files": count}
-    return {**row, "part": True} if part else row
+    return ({**row, "part": True} if part else row), out
+
+
+LINK_OUT = "a link out of the folder"
 
 
 def _link(path: str, skill: Skill) -> tuple[dict, str]:
@@ -340,18 +360,17 @@ def _link(path: str, skill: Skill) -> tuple[dict, str]:
     saved = {"link": hashlib.sha256(os.fsencode(target)).hexdigest()}
     real = os.path.realpath(path)
     if not _inside(real, skill.folder):
-        return saved, "a link out of the folder"
+        return saved, LINK_OUT
     return saved, "" if os.path.exists(real) else "a link that leads nowhere"
 
 
 def read(skill: Skill, found: Found) -> None:
-    """Hash every file of a skill, and read each text one for what it asks for and its signs."""
-    docs: dict[str, Doc] = {}
+    """Read each text file of a skill for what it asks for and its signs, and hash every file.
+    One clock runs over all of it. Small files are hashed as they are read, and what may take
+    long, the big files and the closed folders, comes last."""
+    clock = Clock(MOST_SECONDS)
     texts: dict[str, str] = {}
-    for path in skill.shut:
-        rel = _rel(path, skill) + "/"
-        skill.hashes[rel] = _hash_folder(path)
-        skill.unread.append((rel, "a folder whose files are hashed, not read"))
+    big = []
     for path in skill.files:
         rel = _rel(path, skill)
         odd = unseen(rel, False)
@@ -361,6 +380,8 @@ def read(skill: Skill, found: Found) -> None:
             skill.hashes[rel], why = _link(path, skill)
             if why:
                 skill.unread.append((rel, why))
+            if why == LINK_OUT:
+                skill.loose[rel] = LINK_OUT
             continue
         name = os.path.basename(path)
         try:
@@ -368,13 +389,17 @@ def read(skill: Skill, found: Found) -> None:
                 skill.hashes[rel] = {"bytes": os.lstat(path).st_size}
                 skill.unread.append((rel, "a file named like a secret, not opened"))
                 continue
-            data, size, digest = _bytes(path)
+            data, size = _bytes(path)
         except OSError as e:
             why = "not a plain file" if e.errno == errno.EINVAL else "a file that would not open"
             skill.hashes[rel] = {"unread": True}
             skill.unread.append((rel, why))
             continue
-        skill.hashes[rel] = {"sha256": digest, "bytes": size} if digest else {"bytes": size}
+        skill.hashes[rel] = {"bytes": size}
+        if size > MAX_BYTES:
+            big.append((rel, path))
+        else:
+            skill.hashes[rel] = {"sha256": hashlib.sha256(data).hexdigest(), "bytes": size}
         text, why = _text(data, rel)
         if text is not None and size > MAX_BYTES:
             why = f"too big to read, {size:,} bytes"
@@ -385,83 +410,113 @@ def read(skill: Skill, found: Found) -> None:
             continue
         found.text += size
         texts[rel] = text or ""
-    clock = Clock(MOST_SECONDS)
-    for rel, text in texts.items():
+    _judge(skill, texts, clock)
+    for rel, path in big:
         try:
-            docs[rel] = Doc(rel, text, clock)
+            size, digest = _digest(path, clock)
+            if digest:
+                skill.hashes[rel] = {"sha256": digest, "bytes": size}
+        except (OSError, OutOfTime):
+            continue
+    for path in skill.shut:
+        rel = _rel(path, skill) + "/"
+        skill.unread.append((rel, "a folder whose files are hashed, not read"))
+        try:
+            skill.hashes[rel], out = _hash_folder(path, skill, clock)
+            if out:
+                skill.loose[rel] = "it holds a link out of the skill"
         except OutOfTime:
-            skill.unread.append((rel, _late()))
-    _judge(skill, docs)
+            skill.hashes[rel] = {"part": True}
 
 
 def _late() -> str:
-    return f"not read to its end: the text of one skill gets {MOST_SECONDS} seconds"
+    return f"not read to its end: one skill gets {MOST_SECONDS} seconds"
 
 
-def _judge(skill: Skill, docs: dict[str, Doc]) -> None:
-    skill.read = len(docs)
-    # A script of the skill's own is read by itself, so a command that starts it is known.
-    own = {part for rel, doc in docs.items() if not doc.unnamed for part in rel.split("/")}
-    entry = docs.get(skill.entry)
-    if entry is None and skill.entry in skill.hashes:
-        # SKILL.md is a link to a file beside it: that file is the skill's text.
+def _entry(skill: Skill, texts: dict[str, str]) -> str:
+    """The file that holds the skill's text: SKILL.md, or the one beside it that it links to."""
+    if skill.entry not in texts and skill.entry in skill.hashes:
         real = os.path.realpath(os.path.join(skill.folder, skill.entry))
-        if _inside(real, skill.folder):
-            entry = docs.get(_rel(real, skill))
-    ordered = sorted(docs.values(), key=lambda d: (d is not entry, d.rel))
-    for doc in ordered:
+        if _inside(real, skill.folder) and real != skill.folder:
+            return _rel(real, skill)
+    return skill.entry
+
+
+def _judge(skill: Skill, texts: dict[str, str], clock: Clock) -> None:
+    """What each text asks for, and its signs: SKILL.md first, in the time the skill gets."""
+    first = _entry(skill, texts)
+    docs: dict[str, Doc] = {}
+    best: dict[tuple, Sign] = {}
+    for rel in sorted(texts, key=lambda rel: (rel != first, rel)):
+        late = False
         try:
-            asked: list[Ask] = []
-            page = Page(doc)
-            seen, noted = signs(doc, page)
-            skill.signs += [(doc.rel, s) for s in seen]
-            skill.noted += [(doc.rel, n) for n in noted]
-            asks(doc, own, page, asked)
+            docs[rel] = doc = Doc(rel, texts[rel], clock)
+            for one in (doc, *parts(doc, clock)):
+                late = not _one(skill, one, best) or late
         except OutOfTime:
-            doc.cut = True
-        skill.asks += [(doc.rel, a) for a in asked]
-        if doc.cut:
-            skill.unread.append((doc.rel, _late()))
+            late = True
+        if late:
+            skill.unread.append((rel, _late()))
+    skill.read = len(docs)
+    skill.signs += [(rel, sign) for (rel, _, _), sign in best.items()]
+    entry = docs.get(first)
     if entry is None:
         return
     skill.name = skill_name(entry)
     try:
-        tools, bad = grants(entry)
-        others = [d for d in ordered if d is not entry]
+        tools = grants(entry)
+        others = [d for d in docs.values() if d is not entry]
         for sign in wide(tools, entry, others, [a for _, a in skill.asks]):
             skill.signs.append((entry.rel, sign))
-        skill.asks += [(entry.rel, a) for a in [*hook_asks(entry), *grant_asks(tools, entry)]]
-        if bad:
-            said = "allowed-tools is written in a way this does not read"
-            skill.asks.append((entry.rel, Ask(UNKNOWN, bad, said)))
+        skill.asks += [(entry.rel, a) for a in grant_asks(tools, entry)]
     except OutOfTime:
-        if not entry.cut:
-            skill.unread.append((entry.rel, _late()))
+        if (first, _late()) not in skill.unread:
+            skill.unread.append((first, _late()))
+
+
+def _one(skill: Skill, doc: Doc, best: dict[tuple, Sign]) -> bool:
+    """One text's signs and asks, each with the line of its file; False when the time ran out.
+    A line read in two ways, as a file and as a part of it, keeps the stronger sign."""
+    asked: list[Ask] = []
+    try:
+        page = Page(doc)
+        for sign in signs(doc, page):
+            sign.line = doc.own_line(sign.line)
+            key = (doc.rel, sign.name, sign.line)
+            if key not in best or (best[key].level, sign.level) == (ORANGE, RED):
+                best[key] = sign
+        asks(doc, page, asked)
+    except OutOfTime:
+        doc.cut = True
+    for ask in asked:
+        ask.line = doc.own_line(ask.line)
+    skill.asks += [(doc.rel, a) for a in sorted(asked, key=lambda a: a.line)]
+    return not doc.cut
 
 
 def facts(skill: Skill, full: bool) -> dict:
-    """Each fact's answer, with up to three places that show it. No evidence is a "no" only when
-    everything in the skill was read; otherwise it is "cannot tell", with what was not."""
+    """Each fact's answer, with up to three places that show it: a yes with where, "cannot tell"
+    with what was not read or may ask for it, and "none seen" when there is neither."""
     opaque = [{"file": f, "line": 0, "why": why} for f, why in skill.unread if why != PICTURE]
     if full:
         said = f"the audit stopped at {MAX_FILES:,} files"
         opaque.append({"file": skill.entry, "line": 0, "why": said})
 
-    def places(*kinds: str) -> list[dict]:
+    def places(kind: str, sure: bool = True) -> list[dict]:
         out: dict = {}
         for rel, a in skill.asks:
-            if a.kind in kinds:
+            if a.kind == kind and a.sure == sure:
                 out.setdefault((rel, a.line), {"file": rel, "line": a.line, "why": a.why})
         return list(out.values())
 
     answers = {}
-    for key, kind in (("network", NETWORK), ("shell", SHELL), ("read", READ), ("write", WRITE)):
+    kinds = {"network": NETWORK, "shell": SHELL, "read": READ, "write": WRITE, "unread": FETCHED}
+    for key, kind in kinds.items():
         at = places(kind)
-        doubt = opaque + (places(UNKNOWN) if kind == SHELL else places(UNKNOWN, SERVER))
-        answers[key] = {"answer": YES if at else CANNOT if doubt else NO, "at": (at or doubt)[:3]}
-    at = [{"file": f, "line": 0, "why": why} for f, why in skill.unread] + places(FETCHED)
-    answer = YES if at else CANNOT if full else NO
-    answers["unread"] = {"answer": answer, "at": (at or (opaque if full else []))[:3]}
+        if key == "unread":
+            at = [{"file": f, "line": 0, "why": why} for f, why in skill.unread] + at
+        doubt = opaque + places(UNKNOWN) + places(kind, False)
+        answers[key] = {"answer": YES if at else CANNOT if doubt else NONE, "at": (at or doubt)[:3]}
     return answers
 
 
@@ -512,11 +567,23 @@ def _on_disk(path: str, here: str) -> str:
     return os.path.normpath(os.path.join(here, path))
 
 
-def _in_reach(path: str, roots: list[str], here: str) -> bool:
-    """Whether a saved skill's folder is one this audit looked for: under this folder, or under
-    a path that was typed."""
-    real = _on_disk(path, here)
-    return any(_inside(real, root) for root in roots)
+def _reach(paths: list[str], roots: list[str]) -> list[str]:
+    """The folders this audit answers for: the ones it looked in, and each path as it was typed.
+    A folder that was read under its own name may be a link by now, which leads elsewhere."""
+    out = list(roots)
+    for path in paths:
+        typed = Path(os.path.abspath(os.path.expanduser(path)))
+        if typed.name.lower() == ENTRY:
+            typed = typed.parent
+        for up in (typed, *typed.parents):
+            out.append(os.path.join(os.path.realpath(up.parent), up.name, typed.relative_to(up)))
+    return [os.path.normpath(p) for p in dict.fromkeys(out)]
+
+
+def _in_reach(path: str, reach: list[str], here: str) -> bool:
+    """Whether a saved skill's folder is one this audit looked for."""
+    folder = _on_disk(path, here)
+    return any(_inside(folder, root) for root in reach)
 
 
 def _became(path: str, here: str) -> str:
@@ -524,36 +591,55 @@ def _became(path: str, here: str) -> str:
     above it, is a link, "there" when its SKILL.md still is, else "gone"."""
     folder = _on_disk(path, here)
     up = folder
-    while _inside(up, here) and up != here:
+    while up != os.path.dirname(up):
         if os.path.islink(up):
             return "linked"
         up = os.path.dirname(up)
-    if os.path.islink(folder):
-        return "linked"
     there = any(os.path.lexists(os.path.join(folder, n)) for n in ("SKILL.md", "skill.md"))
     return "there" if there else "gone"
 
 
-def compare(found: Found, saved: dict | None, roots: list[str], here: str) -> dict | None:
+def _plain_name(path: str) -> str:
+    """A path as a disk that takes `x` and `X` for one name sees it."""
+    return unicodedata.normalize("NFC", path).casefold()
+
+
+def _differ(old: dict, now: dict) -> list[str]:
+    """The files that are not the same in two lists. One whose sha256 was not made in time, or
+    that is too big for one, is told apart by its size."""
+    out = []
+    for f in sorted({*old, *now}):
+        a, b = old.get(f), now.get(f)
+        if a != b:
+            by_size = a and b and "bytes" in a and "sha256" not in {*a} & {*b}
+            if not (by_size and a["bytes"] == b.get("bytes")):
+                out.append(f)
+    return out
+
+
+def compare(found: Found, saved: dict | None, reach: list[str], here: str) -> dict | None:
     """The skills that changed, are new or are gone since the saved file, and the ones that are
     there and were not read this time; None with no file."""
     if saved is None:
         return None
+    names = {s.path for s in found.skills}
+    missing = [p for p in sorted(saved) if p not in names and _in_reach(p, reach, here)]
+    renamed = {_plain_name(p): p for p in missing}
     changed: dict[str, list[str]] = {}
     new = []
     for skill in found.skills:
-        if skill.path not in saved:
+        was = skill.path if skill.path in saved else renamed.get(_plain_name(skill.path))
+        if was is None:
             new.append(skill.path)
             continue
-        old = saved[skill.path]["files"]
-        diff = [f for f in sorted({*old, *skill.hashes}) if old.get(f) != skill.hashes.get(f)]
+        diff = _differ(saved[was]["files"], skill.hashes)
+        if was != skill.path:
+            missing.remove(was)
+            diff.insert(0, f"saved as {was}")
         if diff:
             changed[skill.path] = diff
-    names = {s.path for s in found.skills}
     left: dict[str, list[str]] = {"gone": [], "there": []}
-    for path in sorted(saved):
-        if path in names or not _in_reach(path, roots, here):
-            continue
+    for path in missing:
         now = _became(path, here)
         if now == "linked":
             changed[path] = [NOW_A_LINK]
@@ -571,24 +657,27 @@ def compare(found: Found, saved: dict | None, roots: list[str], here: str) -> di
 NOW_A_LINK = "its folder is now a link"
 
 
-def _in_part(found: Found) -> list[str]:
-    """What a change could hide in: a file known by its size only, and a folder not opened."""
+def _in_part(found: Found) -> list[dict]:
+    """What a change could hide in, each with why: a file known by its size only, a folder not
+    opened or hashed in part, and a link out of the skill, which is not followed."""
     out = []
     for skill in found.skills:
+        why = {_rel(path, skill) + "/": "not opened" for path in skill.aside}
+        for rel, row in skill.hashes.items():
+            if row.get("part"):
+                why[rel] = "hashed in part"
+            elif not ("sha256" in row or "link" in row):
+                why[rel] = "known by its size only" if "bytes" in row else "not opened"
+        why.update(skill.loose)
         lead = "" if skill.path == "." else skill.path + "/"
-        out += [lead + _rel(path, skill) + "/" for path in skill.aside]
-        out += [
-            lead + rel
-            for rel, row in sorted(skill.hashes.items())
-            if row.get("part") or not ("sha256" in row or "link" in row)
-        ]
+        out += [{"path": lead + rel, "why": why[rel]} for rel in sorted(why)]
     return out
 
 
-def write_saved(found: Found, saved: dict | None, roots: list[str], here: str) -> None:
+def write_saved(found: Found, saved: dict | None, reach: list[str], here: str) -> None:
     """Save every skill this audit read, and keep the saved ones it did not look for. Written
     beside the old file and swapped in. Raises save.Unsaved."""
-    keep = {p: v for p, v in (saved or {}).items() if not _in_reach(p, roots, here)}
+    keep = {p: v for p, v in (saved or {}).items() if not _in_reach(p, reach, here)}
     for skill in found.skills:
         keep[skill.path] = {"files": dict(sorted(skill.hashes.items()))}
     data = {
@@ -629,7 +718,6 @@ def report(found: Found, since: dict | None, problem: str) -> dict:
                 "since": state,
                 "facts": facts(s, found.full),
                 "signs": [_row(rel, x) for rel, x in ranked],
-                "not_counted": [_row(rel, x) for rel, x in s.noted],
                 "files": s.hashes,
                 "not_read": [{"file": f, "why": why} for f, why in s.unread],
             }
@@ -657,7 +745,7 @@ def report(found: Found, since: dict | None, problem: str) -> dict:
     }
 
 
-def _row(rel: str, x: Sign | Noted) -> dict:
+def _row(rel: str, x: Sign) -> dict:
     row = asdict(x)
     return {"sign": row.pop("name"), "file": rel, **row}
 
@@ -707,6 +795,15 @@ def _names(names: list[str]) -> str:
     return ", ".join(names[:MOST_NAMES]) + (f" and {more} more" if more > 0 else "")
 
 
+def _listed(look: Look, lead: str, text: str) -> list[str]:
+    """`lead`, then a text with names in it. A name wider than the screen is cut, and one that
+    does not fit beside `lead` starts under it."""
+    words = [_tail(look, word, look.width - 2) for word in text.split()] if look.fit else [text]
+    if look.fit and cells(words[0]) > look.width - cells(plain(lead)):
+        return [lead.rstrip(), *("  " + x for x in look.wrap(" ".join(words), look.width - 2))]
+    return look.prose(lead, " ".join(words), 2)
+
+
 def _skill_lines(look: Look, s: dict) -> list[str]:
     title = s["path"] if s["path"] != "." else "this folder"
     folder = s["path"].rsplit("/", 1)[-1]
@@ -730,12 +827,12 @@ def _skill_lines(look: Look, s: dict) -> list[str]:
     if more > 0:
         out += look.prose("  ", f"and {more} more: evals++ audit --json lists every one", 2)
     w = max(len(label) for _, label in FACTS) + 2
-    pad = 2 + w + len(CANNOT) + 2
+    pad = 2 + w + len(ANSWERS[CANNOT]) + 2
     if look.fit and look.width < pad + 20:
         w, pad = 0, 4
     for key, label in FACTS:
         fact = s["facts"][key]
-        lead = "  " + (label.ljust(w) if w else label + ": ") + fact["answer"]
+        lead = "  " + (label.ljust(w) if w else label + ": ") + ANSWERS[fact["answer"]]
         if not fact["at"]:
             out.append(lead)
             continue
@@ -749,12 +846,6 @@ def _skill_lines(look: Look, s: dict) -> list[str]:
     if len(s["not_read"]) > 3:
         rest = look.prose(" " * pad, f"{len(s['not_read'])} in all: --json lists them", pad)
         out += [look.paint("dim", x) for x in rest]
-    for note in s["not_counted"][:MOST_NAMES]:
-        said = f"{note['sign']}, not counted: {note['why']}"
-        out += _under(look, f"  {look.g('none')} ", _spot(note), said, 4)
-    more = len(s["not_counted"]) - MOST_NAMES
-    if more > 0:
-        out += look.prose(f"  {look.g('none')} ", f"{more} more not counted: --json lists them", 4)
     return out
 
 
@@ -785,13 +876,12 @@ def screen(look: Look, r: dict, wrote: bool, failed: str | None) -> str:
                     text = "; ".join(f"{n} ({_names(since[kind][n])})" for n in names[:MOST_NAMES])
                     more = len(names) - MOST_NAMES
                     text += f"; and {more} more" if more > 0 else ""
-                lead = f"  {kind} ({len(names)})  "
-                out += [look.cut(x, look.width) for x in look.prose(lead, text, 4)]
+                out += _listed(look, f"  {kind} ({len(names)})  ", text)
         else:
             out += look.prose("", f"Every skill read is as {r['saved_file']} has it.", 0)
         if since["not_compared"]:
             said = f"{_names(since['not_compared'])}: still there, and not read this time."
-            out += [look.cut(x, look.width) for x in look.prose("Not compared: ", said, 2)]
+            out += _listed(look, "Not compared: ", said)
         out.append("")
     if r["saved_problem"]:
         out += [*look.prose("", f"Nothing was compared: {r['saved_problem']}", 0), ""]
@@ -805,18 +895,18 @@ def screen(look: Look, r: dict, wrote: bool, failed: str | None) -> str:
         out += [f"{line}   {where}"] if fits else [line, f"  {where}"]
     for path in r["links_out"][:MOST_NAMES]:
         said = f"{path} is a link out of this folder and was not read: type its path to read it."
-        out += look.prose("Not read: ", said, 2)
+        out += _listed(look, "Not read: ", said)
     more = len(r["links_out"]) - MOST_NAMES
     if more > 0:
         out += look.prose("Not read: ", f"{more} more links out of this folder.", 2)
     if r["folders_not_opened"]:
-        out += look.prose("Not read, would not open: ", _names(r["folders_not_opened"]), 2)
+        out += _listed(look, "Not read, would not open: ", _names(r["folders_not_opened"]))
     if r["folders_not_searched"]:
         said = f"{_names(r['folders_not_searched'])}. Type a folder's path to look in it."
-        out += look.prose("Not searched for skills: ", said, 2)
+        out += _listed(look, "Not searched for skills: ", said)
     if r["hashed_in_part"] and (wrote or since is not None):
-        said = "a change that keeps the size, or any change in a .git folder, is not seen in "
-        out += look.prose("Not hashed: ", f"{said}{_names(r['hashed_in_part'])}.", 2)
+        parts_ = _names([f"{x['path']} ({x['why']})" for x in r["hashed_in_part"]])
+        out += _listed(look, "Not vouched for: ", f"a change in these can go unseen: {parts_}.")
     if r["stopped_early"]:
         said = f"It stopped at {MAX_FILES:,} files, so there may be skills it did not find."
         out += look.prose("", said, 0)
@@ -867,6 +957,7 @@ def audit(
     here = os.path.realpath(os.getcwd())
     try:
         roots = _roots(paths, here)
+        reach = _reach(paths, roots)
     except save.Unsaved as e:
         return save.refuse(f"{e.message} Nothing was read. Exit 2.", no_color)
     saved, problem = None, ""
@@ -880,14 +971,14 @@ def audit(
     found = find(roots, here)
     for skill in found.skills:
         read(skill, found)
-    since = compare(found, saved, roots, here)
+    since = compare(found, saved, reach, here)
     r = report(found, since, problem)
     if write and found.full:
         said = f"The audit stopped at {MAX_FILES:,} files, so {SAVED} was not saved. Exit 2."
         return save.refuse(said, no_color)
     if write:
         try:
-            write_saved(found, saved, roots, here)
+            write_saved(found, saved, reach, here)
         except save.Unsaved as e:
             return save.refuse(f"{e.message} Exit 2.", no_color)
     changed = len(since["changed"]) if since else 0

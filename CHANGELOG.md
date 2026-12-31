@@ -34,22 +34,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the folder it runs in, `.claude/skills` and `.agents/skills` included; a folder outside it is read
   only when its path is typed.
   - For each skill: whether it asks for the network, the shell, files to read and files to write,
-    and whether it holds something the audit cannot read. Each is yes, no or cannot tell, with the
-    file and line; it is no only when every file was read, pictures, fonts and a `.git` folder
-    aside, and every program, module and tool named is one it knows. The text of one skill gets 20
-    seconds, and what is left then is "cannot tell".
+    and whether it holds something the audit cannot read. Each is yes, with the file and line; none
+    seen, which is about what the audit read; or cannot tell, with the reason. It never says no.
+    All that a skill runs, all code in it and every file of a kind the audit does not parse is
+    "cannot tell". One skill gets 20 seconds in all, and what is left then is "cannot tell" too.
   - Signs, red or orange, each with its line and one sentence: invisible or direction-changing
     text, instructions hidden in comments, text that tells the agent to ignore its rules or hide
-    something from the user, a download that is run, long encoded text, reads of credential files,
-    and `allowed-tools` wider than the text needs. A rule against a thing, within its own sentence,
-    and an attack quoted to warn about it are not signs; they are listed as not counted, with
-    their line.
+    something from the user, a download that is run, long encoded text, credential files, and
+    `allowed-tools` wider than the text needs. Red is only a download run as a command, a
+    credential file whose content is printed, piped on or sent, and orders to the agent that a
+    reader cannot see. Words near a red sign that warn or forbid make it orange; none take it away.
   - `--write` saves each file's sha256 in `evals/skills.json`, never over a file Evals++ did not
     write. A later audit names the skills that changed, are new or are gone; a skill whose folder
-    became a link counts as changed. `--strict` exits 1 on a red sign or a changed skill.
-  - The screen says what was not checked and which folders were not searched. The rules are fixed
-    and in English, so an instruction in other words or in another language slips through: no sign
-    does not mean a skill can be trusted.
+    became a link, or that was renamed by letter case only, counts as changed. `--strict` exits 1
+    on a red sign or a changed skill.
+  - The screen says what was not checked, which folders were not searched and where a change could
+    go unseen. The rules are fixed and in English, so an instruction in other words or in another
+    language can slip through: no sign does not mean a skill can be trusted.
 
 ## [0.3.0]
 

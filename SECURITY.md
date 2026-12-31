@@ -115,8 +115,8 @@ each file in it, its size and sha256, or a hash of where a link points. It holds
 A skill in your home folder is saved as `~/...`, without your account's name. A folder whose
 text is not read, such as `node_modules`, has one sha256 over all its files. Only the size is kept
 for a file named like a secret (`.env`, `*.pem`, `*.key`), which is not opened, and for one over
-200 MB, so a change that keeps the size of either is not seen, and nor is one in a `.git` folder.
-The audit names each of these when it compares. The file is known as Evals++'s by
+200 MB, so a change that keeps the size of either is not seen, and nor is one in a `.git` folder or
+behind a link out of the skill's folder. The audit names each of these when it compares. The file is known as Evals++'s by
 `"tool": "evals-plus-plus"` and `"kind": "skills"`: any other `evals/skills.json`, a link included,
 is left alone, and the command exits 2. It sits in `evals/`, so `evals++ report --commit` takes it
 along.
@@ -128,13 +128,15 @@ folder; one from your repo to a skill elsewhere is named and not read until you 
 `.git` folder in a skill is not opened. The files in its `node_modules`, `__pycache__` or virtual
 environment are opened to hash them, and their text is not read; the audit names those folders as
 unread. In your repo, folders such as `vendor`, `dist` and `node_modules`, and hidden ones, are not
-searched for skills, and the audit names the ones it passed over. The text of one skill is given 20
-seconds: what is left then is named as unread, and its answers are "cannot tell". What
-is shown of a line is cut to 100 characters, with every control, invisible or direction-changing
+searched for skills, and the audit names the ones it passed over. One skill is given 20 seconds in
+all, for its text and its files' sha256: what is left then is named, and its answers are "cannot
+tell". What is shown of a line is cut to 100 characters, with every control, invisible or direction-changing
 character written as its code point, such as `<U+202E>`. That line is still the skill's own words:
 an agent that reads the audit reads them too, so treat them as data there as well. The audit
-matches fixed rules, in English: an attack in other words, in pieces or in another language slips
-through, and a skill with no sign is not shown to be trustworthy.
+matches fixed rules, in English: an attack in other words, in pieces or in another language can slip
+through. It never answers that a skill does not ask for a thing, only that none was seen in what it
+read. A warning next to a red sign makes it orange, and `--strict` fails on red only. No sign does
+not mean a skill can be trusted.
 
 **Runs**: the agent command your `evals-plus-plus.json` names, twice per case, with your
 environment plus `TRACEPARENT`, `EVALS_PLUS_PLUS_CASE_KEY` and `EVALS_PLUS_PLUS_REPEAT`, and, when

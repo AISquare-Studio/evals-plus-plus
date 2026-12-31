@@ -1,24 +1,27 @@
 """What a skill file asks for (the network, the shell, files), and what its `allowed-tools` allows.
 
-A place that asks for a thing is a yes. A program, a module or a tool that is not in the tables
-here is an `UNKNOWN`: what it does is not read, so the audit then says "cannot tell", never "no".
+A place that asks for a thing is a yes. All else that is run, or that is code, is an `UNKNOWN`: what
+it does is not read, so the audit then says "cannot tell". The tables here only ever show a yes.
 """
 
 from __future__ import annotations
 
 import os
 import re
+from bisect import bisect_right
 from dataclasses import dataclass
 
-from evals_plus_plus import yamlish
-from evals_plus_plus.skillcode import PYTHON, SCRIPT, Code, codes
+from evals_plus_plus.skillcode import JS_LANGS, PY_LANGS, PYTHON, SCRIPT, Code, codes
 from evals_plus_plus.skillshell import (
-    BUILDS,
     FETCH_AND_RUN,
     GETS,
     OTHER_SHELLS,
+    POWER_LANGS,
     PYTHONS,
+    SESSIONS,
     SHELL_FILES,
+    SHELL_LANGS,
+    TEXT_LANGS,
     Command,
     Script,
     command_of,
@@ -29,29 +32,25 @@ from evals_plus_plus.skillshell import (
     program_of,
     scripts,
     starts_command,
-    suffix_language,
     walk,
 )
-from evals_plus_plus.skillsigns import AGENTS, WIDE, Page, Sign, _gets, _saved, against
+from evals_plus_plus.skillsigns import WIDE, Page, Sign, _gets, _saved
 from evals_plus_plus.skilltext import MARKDOWN, ORANGE, Doc, Sentence, names, quote, sentences
 
 NETWORK, SHELL, READ, WRITE = "network", "shell", "read", "write"
-# Text or code that comes in at run time; a thing whose effect is not read; an MCP server.
-FETCHED, UNKNOWN, SERVER = "fetched", "unknown", "server"
+# Text or code that comes in at run time, and a thing whose effect is not read.
+FETCHED, UNKNOWN = "fetched", "unknown"
 
-# Files that hold data, a page or a style: nothing in them asks an agent for a tool.
-DATA = names(
-    ".cfg .conf .css .csv .dtd .env .example .gitattributes .gitignore .htm .html .ini .json "
-    ".json5 .jsonc .jsonl .lock .rng .sample .scss .srt .svg .template .tmpl .toml .tsv .vtt .xml "
-    ".xhtml .xsd .xsl .yaml .yml"
+# Files of plain data or style: there is no code in them to read.
+DATA = names(".csv .tsv .css .scss .srt .vtt .gitignore .gitattributes")
+# Endings that say a file is text, though what it holds is not parsed here.
+_TEXT_ENDS = DATA | names(
+    ".cfg .conf .dtd .env .htm .html .ini .json .json5 .jsonc .jsonl .lock .rng .svg .toml .xml "
+    ".xhtml .xsd .xsl .yaml .yml .ipynb"
 )
-# Blocks of code in Markdown that hold data or a sample, not something to run.
-_DATA_LANGS = names(
-    "json jsonc json5 jsonl yaml yml toml ini cfg conf text txt plaintext plain md markdown mdx "
-    "diff patch csv tsv xml html css scss svg mermaid dot plantuml jinja jinja2 template gitignore "
-    "env dotenv properties log output tree regex bnf ebnf latex tex typst math ascii none example "
-    "prompt response jsonpath schema proto editorconfig"
-)
+# Blocks of code in Markdown that are read as words.
+_WORD_LANGS = TEXT_LANGS | names("md markdown csv tsv")
+_READ_LANGS = SHELL_LANGS | SESSIONS | POWER_LANGS | PY_LANGS | JS_LANGS | _WORD_LANGS
 # A few places show a thing asked for: more would only take time.
 MOST_PLACES = 5
 
@@ -59,7 +58,7 @@ MOST_PLACES = 5
 def is_text(name: str) -> bool:
     """Whether a file's name says it is text this reads, whatever bytes it holds."""
     kind = os.path.splitext(name.lower())[1]
-    return kind in MARKDOWN - {""} | SHELL_FILES | OTHER_SHELLS | PYTHON | SCRIPT | DATA
+    return kind in MARKDOWN - {""} | SHELL_FILES | OTHER_SHELLS | PYTHON | SCRIPT | _TEXT_ENDS
 
 
 @dataclass
@@ -71,6 +70,8 @@ class Ask:
     why: str
     # The programs a command line starts, its shell built-ins left out.
     programs: tuple = ()
+    # False when the place only may ask for it: a doubt, not a yes.
+    sure: bool = True
 
 
 # --- programs -----------------------------------------------------------------------------------
@@ -96,17 +97,8 @@ _NET_WITH = {
     "docker": names("pull push run build login"),
     "openssl": names("s_client"),
 }
-# Network programs that bring in nothing a skill's reader would want to have read.
-_BRINGS_NONE = names(
-    "ssh scp sftp nc ncat telnet ping dig nslookup host whois ftp aws gcloud az kubectl glab "
-    "vercel netlify heroku flyctl rclone"
-)
-# Known to use the network, and able to read or write files in ways their words do not show.
-_FILES_UNSAID = names(
-    "ssh aws gcloud az kubectl gh glab vercel netlify heroku flyctl docker nc ncat ftp sftp"
-)
-# Words after which such a program saves no file.
-_KEEPS_NONE = names("publish push login view outdated ls-remote index audit s_client")
+# Words after which such a program brings nothing in.
+_BRINGS_NONE = names("publish push login view outdated ls-remote index audit s_client")
 _READ_PROGRAMS = names(
     "cat head tail less more grep egrep fgrep rg ag find fd ls tree jq yq sed awk gawk wc diff "
     "sort uniq cut file stat source . strings xxd od shasum sha1sum sha256sum sha512sum md5 md5sum "
@@ -118,18 +110,11 @@ _WRITE_PROGRAMS = names(
 )
 # Programs that write, and read what they write from.
 _COPY_PROGRAMS = names("cp mv rsync tar zip unzip gzip gunzip dd patch install split csplit")
-_PLAIN_PROGRAMS = names(
-    "echo printf cd pwd export set unset test [ [[ (( true false exit sleep date which command "
-    "type basename dirname read local return shift fi done esac else then do in case select for "
-    "function trap wait seq tr whoami uname hostname env printenv alias unalias declare typeset "
-    "readonly : { } ( break continue pushd popd dirs getopts kill jobs disown let ulimit umask "
-    "hash bg fg history logout shopt times clear tput tty id uptime df ps expr bc "
-    "yes nproc arch sw_vers xargs nohup sudo exec time nice timeout"
-)
-_GIT_LOCAL = names(
-    "add status diff log show branch commit checkout switch restore stash rev-parse merge rebase "
-    "blame config reset tag worktree init ls-files merge-base cherry-pick describe rm mv apply "
-    "shortlog grep reflog rev-list symbolic-ref check-ignore cat-file"
+# Parts of the shell itself. "The text runs git only" leaves them out.
+_BUILT_IN = names(
+    "echo printf cd pwd export set unset test [ [[ (( true false exit local return read shift if "
+    "then elif else fi for while until do done case esac in select function trap wait source . : "
+    "{ } ( alias declare typeset readonly break continue eval exec command type let"
 )
 _GIT_WRITES = names(
     "checkout switch restore stash merge rebase reset worktree init cherry-pick rm mv apply"
@@ -147,35 +132,23 @@ _NAMED = re.compile(r"[a-z][a-z0-9._+-]*")
 _SOCKETS = tuple(f"/dev/{kind}/" for kind in ("tcp", "udp"))
 
 
-def _may_run(cmd: Command) -> bool:
-    """Whether words look like a command, though the program is not one this knows."""
-    if not _NAMED.fullmatch(cmd.prog) or not cmd.args:
-        return False
-    return any(re.match(r"--?[a-zA-Z]|[~./$][\w./]|[\w.-]+:", w.text) for w in cmd.args[:12])
-
-
 class _Seen:
-    """The asks of one file, a few places for each, and what the skill holds itself."""
+    """The asks of one file, a few places for each."""
 
-    def __init__(
-        self, doc: Doc, page: Page | None = None, own: frozenset[str] | set[str] = frozenset()
-    ):
-        self.doc, self.page, self.own = doc, page, own
-        self.low = {name.lower() for name in own}
+    def __init__(self, doc: Doc, page: Page | None = None):
+        self.doc, self.page = doc, page
         self.out: list[Ask] = []
         self.count: dict[tuple, int] = {}
 
-    def add(self, kind: str, n: int, why: str, programs: tuple = ()) -> None:
-        key = (kind, programs or why)
+    def add(self, kind: str, n: int, why: str, programs: tuple = (), sure: bool = True) -> None:
+        key = (kind, programs or why, sure)
         if self.count.get(key, 0) < MOST_PLACES and len(self.out) < 20_000:
             self.count[key] = self.count.get(key, 0) + 1
-            self.out.append(Ask(kind, n, why, programs))
+            self.out.append(Ask(kind, n, why, programs, sure))
 
-    def is_own(self, path: str) -> bool:
-        """Whether a path names a script of this skill, which is read by itself. A `notes.txt` that
-        is given to a shell was read as words, so it is not one."""
-        base = path.strip("\"'").rstrip("/").rsplit("/", 1)[-1].lower()
-        return base in self.low and ("." not in base or bool(suffix_language(base)))
+    def may(self, n: int, why: str, *kinds: str) -> None:
+        for kind in kinds:
+            self.add(kind, n, why, sure=False)
 
     # --- shell
 
@@ -191,7 +164,7 @@ class _Seen:
             n = doc.line(cmd.at)
             if cmd.words or cmd.to:
                 ran.setdefault(n, set())
-            if cmd.prog and cmd.prog not in _PLAIN_PROGRAMS and cmd.prog not in functions:
+            if cmd.prog and cmd.prog not in _BUILT_IN and cmd.prog not in functions:
                 ran[n].add(cmd.prog)
             self.command(cmd, n, functions)
             if deep >= 4:
@@ -219,9 +192,13 @@ class _Seen:
             self.add(READ, n, "gives a file to a command")
         if not prog or prog in functions:
             return
+        open_ = "$" in prog or prog[:1] == "<"
+        what = "a program it does not name" if open_ else named
+        self.add(UNKNOWN, n, f"runs {what}, and what a program does is not read")
         if FETCH_AND_RUN.fullmatch(prog) or prog in _NET_ANY or sub in _NET_WITH.get(prog, ()):
             self.add(NETWORK, n, f"runs {named}")
-            if prog not in _BRINGS_NONE and sub not in ("push", "publish", "login"):
+            brings = FETCH_AND_RUN.fullmatch(prog) or prog in GETS or prog in ("gh", *_NET_WITH)
+            if brings and sub not in _BRINGS_NONE:
                 self.add(FETCHED, n, f"{named} brings in text or code at run time")
             self.transfer(cmd, n, named, sub)
         elif language(prog):
@@ -229,12 +206,12 @@ class _Seen:
         elif prog in _READ_PROGRAMS:
             self.add(READ, n, f"runs {named}")
             edits = prog in ("sed", "yq") and any(w.startswith(("-i", "--in")) for w in words)
-            if edits or (prog == "sort" and "-o" in words):
+            if (
+                edits
+                or (prog == "sort" and "-o" in words)
+                or (prog == "find" and "-delete" in words)
+            ):
                 self.add(WRITE, n, f"runs {named}")
-            if prog in ("awk", "gawk") and any("system(" in w or "getline" in w for w in words):
-                self.add(UNKNOWN, n, "runs a program from awk, and what that does is not read")
-            if prog == "find" and "-delete" in words:
-                self.add(WRITE, n, "runs find -delete")
             for k, word in enumerate(words) if prog in ("find", "fd") else ():
                 if word in ("-exec", "-execdir", "-ok", "-x", "-X", "--exec"):
                     self.command(command_of(words[k + 1 : k + 40], cmd.at), n, functions)
@@ -245,21 +222,11 @@ class _Seen:
                 self.add(READ, n, f"runs {named}")
         elif prog == "git" and sub in _GIT_WRITES | _GIT_READS:
             self.add(WRITE if sub in _GIT_WRITES else READ, n, f"runs {named}")
-        elif not (
-            prog in _PLAIN_PROGRAMS or (prog == "git" and sub in _GIT_LOCAL) or self.is_own(prog)
-        ):
-            open_ = prog[:1] in "$<" or "$" in prog
-            what = "a program it does not name" if open_ else named
-            self.add(UNKNOWN, n, f"runs {what}, and what that does is not read")
 
     def transfer(self, cmd: Command, n: int, named: str, sub: str) -> None:
         """The files a program that uses the network reads or writes."""
         prog, words = cmd.prog, [w.text for w in cmd.args]
-        if FETCH_AND_RUN.fullmatch(prog):
-            self.add(UNKNOWN, n, f"runs {named}, and what that does is not read")
-        elif prog in _FILES_UNSAID:
-            self.add(UNKNOWN, n, f"runs {named}, and which files that uses is not read")
-        elif prog in ("scp", "rclone"):
+        if prog in ("scp", "rclone"):
             self.add(READ, n, f"runs {named}")
             self.add(WRITE, n, f"runs {named}")
         elif prog in GETS:
@@ -268,53 +235,38 @@ class _Seen:
             sends = ("-T", "--upload-file", "-K", "--config", "-i", "--input-file")
             if any(w in sends or w[:1] == "@" or "=@" in w or "=<" in w for w in words):
                 self.add(READ, n, f"gives a file to {prog}")
-        elif prog in _NET_WITH and sub not in _KEEPS_NONE:
+        elif prog in _NET_WITH and sub not in _BRINGS_NONE:
             self.add(WRITE, n, f"runs {named}, which saves files")
 
     def interpreter(self, cmd: Command, n: int, named: str) -> None:
         """A shell or a language that is given a program: its own text, a file or its input."""
-        prog, lang = cmd.prog, language(cmd.prog)
         how, word = program_of(cmd)
-        if prog in ("source", "."):
+        if cmd.prog in ("source", ".") or (how == "file" and word and "://" not in word.text):
             self.add(READ, n, f"runs {named}")
-        if PYTHONS.fullmatch(prog) and any(w.text == "-m" for w in cmd.args[:4]):
+        elif how == "file" and word:
+            self.add(NETWORK, n, f"runs {named}")
+            self.add(FETCHED, n, f"{named} brings in text or code at run time")
+        if PYTHONS.fullmatch(cmd.prog) and any(w.text == "-m" for w in cmd.args[:4]):
             for kind in _PY_MODULES.get(word.text if word else "", ()):
                 self.add(kind, n, f"runs {named}")
-            if word and word.text in _PY_MODULES:
-                return
-        elif how == "file" and word and self.is_own(word.text):
-            return
-        elif lang != "other" and how in ("own", "input") and given(cmd):
-            # Its text is read as code of its own.
-            if not any("$" in text and len(text) < 40 for _, text, _ in given(cmd)):
-                return
-        elif how == "input" and cmd.args and all(w.text[:1] == "-" for w in cmd.args[:3]):
-            if any(w.text in ("--version", "-V", "--help", "-v") for w in cmd.args):
-                return
-        self.add(UNKNOWN, n, f"runs {named}, and what that does is not read")
 
     # --- Python and JavaScript
 
     def code(self, code: Code) -> None:
         python = code.lang == "py"
         tokens = code.tokens
-        for name, k in code.imports():
-            n = code.line(k)
-            kind = self.module(name, python)
-            shown = quote(name, 40)
+        if not tokens:
+            return
+        where = "Python" if python else "JavaScript"
+        self.add(UNKNOWN, code.line(0), f"holds {where}, and what code does is read only in part")
+        for name, k in code.imports:
+            n, kind = code.line(k), _module(name, python)
             if kind == NETWORK:
-                what = "uses a Python network module" if python else "uses a network module"
-                self.add(NETWORK, n, what)
+                self.add(NETWORK, n, f"uses a {where} network module")
                 if "://" in name:
                     self.add(FETCHED, n, "brings in code from a web address at run time")
             elif kind == SHELL:
-                language_ = "Python" if python else "JavaScript"
-                self.add(SHELL, n, f"runs a program from {language_}")
-            elif kind == UNKNOWN:
-                what = f"uses {shown}, which this does not know"
-                self.add(UNKNOWN, n, "brings in code it does not name" if name == "?" else what)
-        runs = code.brings("subprocess" if python else "child_process")
-        started = 0
+                self.add(SHELL, n, f"runs a program from {where}")
         for name, first, last in code.calls:
             self.doc.clock.check()
             n = code.line(first - 1)
@@ -322,17 +274,12 @@ class _Seen:
             if _gets(name):
                 self.add(NETWORK, n, f"calls {quote(name, 40)}")
                 self.add(FETCHED, n, "gets text from the network at run time")
-            elif name in _PY_CONNECTS:
-                self.add(NETWORK, n, f"calls {name}")
-            elif not python and method in _JS_NET:
-                self.add(NETWORK, n, "uses the network from JavaScript")
-            if name in _BUILDS_CODE or (method in _BUILDS_CODE and name.startswith("vm.")):
-                self.add(UNKNOWN, n, "runs code it puts together itself")
-            if code.starts(name, runs):
-                started += 1
-                language_ = "Python" if python else "JavaScript"
-                self.add(SHELL, n, f"runs a program from {language_}")
-                self.started(code, first, last, n)
+            elif name in _CONNECTS or (not python and method in _JS_NET):
+                self.add(NETWORK, n, f"calls {quote(name, 40)}")
+            if code.starts(name):
+                self.add(SHELL, n, f"runs a program from {where}")
+                commands, functions = code.started(first, last)
+                self.script(commands, functions, False, 2)
                 continue
             kind = _FILE_CALLS.get(method, "")
             if name.startswith("shutil."):
@@ -343,50 +290,7 @@ class _Seen:
                 mode = [t.text for t in args if t.kind == "string" and _MODE.fullmatch(t.text)]
                 kind = WRITE if any(set(m) & set("wax+") for m in mode) else READ
             if kind:
-                where = "Python" if python else "JavaScript"
                 self.add(kind, n, f"{kind}s a file from {where}")
-        files = sorted(m for m in _FILE_MODULES if code.brings(m))
-        strange = [
-            name
-            for name, _, _ in code.calls
-            if name.split(".")[0] in files and name.rsplit(".", 1)[-1] not in _KNOWN_CALLS
-        ]
-        if files and (strange or not {READ, WRITE} & {ask.kind for ask in self.out}):
-            what = f"uses {quote(files[0], 40)}, and which files that uses is not read"
-            self.add(UNKNOWN, code.line(0), what)
-        if runs and not started:
-            self.add(UNKNOWN, 1 if not tokens else code.line(0), "runs a program it does not name")
-
-    def module(self, name: str, python: bool) -> str:
-        """What a module reaches: a kind, "" for one that is known and reaches nothing."""
-        if name == "?":
-            return UNKNOWN
-        if python:
-            head = name.split(".")[0]
-            for one in (".".join(name.split(".")[:2]), head):
-                for known, kind in ((_PY_PLAIN, ""), (_PY_NET, NETWORK), (_PY_SHELL, SHELL)):
-                    if one in known:
-                        return kind
-            return "" if not head or head in self.own or head + ".py" in self.own else UNKNOWN
-        name = name.replace("node:", "")
-        if "://" in name or name.startswith("npm:") or name in _JS_NET_MODULES:
-            return NETWORK
-        if name in ("child_process", "execa", "zx", "shelljs"):
-            return SHELL
-        if name.split("/")[0] in _JS_PLAIN:
-            return ""
-        base = name.rsplit("/", 1)[-1]
-        ends = ("", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json")
-        near = name[:1] == "." and any(base + end in self.own for end in ends)
-        return "" if near else UNKNOWN
-
-    def started(self, code: Code, first: int, last: int, n: int) -> None:
-        """What the program a call starts asks for, when the call names it in plain text."""
-        commands, functions = code.started(first, last)
-        if commands:
-            self.script(commands, functions, False, 2)
-        else:
-            self.add(UNKNOWN, n, "runs a program it does not name")
 
     # --- words
 
@@ -396,149 +300,173 @@ class _Seen:
         told = _told_lines(doc)
         for s in all_:
             doc.clock.check()
-            if s.quoted == "fence":
-                continue
             n = doc.line(s.at[0]) if s.at else 0
-            if n <= doc.front and n not in told:
+            if doc.fence(n) and doc.fence(n).lang not in _WORD_LANGS:
                 continue
-            for i, word in enumerate(s.words):
-                if word in _ASKING and not against(s.words, i):
-                    self.verb(s, i, word)
-                if word in _TOOLS or word in ("tool", "tools", "mcp", "subagent", "subagents"):
-                    self.tool(s, i, word)
-                elif word.startswith("mcp__"):
-                    what = f"names {quote(word, 40)}, and what that server does is not read"
-                    self.add(SERVER, doc.line(s.at[i]), what)
+            if n > doc.front or n in told:
+                self.sentence(s)
 
-    def verb(self, s: Sentence, i: int, word: str) -> None:
+    def sentence(self, s: Sentence) -> None:
+        """A verb counts for what comes a few words after it, unless a "not" comes before it. An
+        address or a file with no verb this knows is a doubt."""
+        words, text = s.words, self.doc.text
+        # Where a verb of each kind stood last.
+        last = dict.fromkeys((_FETCHING, _READING, _WRITING), -99)
+        for i, word in enumerate(words):
+            for verbs in last if word in _ASKING and not _barred(words, i) else ():
+                if word in verbs:
+                    last[verbs] = i
+            if word in _RUNNING:
+                self.run_in_words(s, i)
+            elif word in _DOING and (i == 0 or words[i - 1] in _BEFORE_ORDER):
+                n = self.doc.line(s.at[i])
+                self.add(UNKNOWN, n, f"asks to {word} something, which a program may do")
+            if word in ("http", "https", "www") and text[s.end[i] : s.end[i] + 1] in (":", "."):
+                n = self.doc.line(s.at[i])
+                if i - last[_FETCHING] > 16:
+                    self.may(n, "holds a web address, which an agent may open", NETWORK, FETCHED)
+                    continue
+                self.add(NETWORK, n, "asks for a web address")
+                if words[last[_FETCHING]] in _BRINGING:
+                    self.add(FETCHED, n, "brings in text from a web address at run time")
+            elif word in _FILE_WORDS or self.is_file(s, i):
+                n = self.doc.line(s.at[i])
+                reads, writes = i - last[_READING] < 11, i - last[_WRITING] < 11
+                if reads:
+                    self.add(READ, n, "asks to read, in words")
+                if writes:
+                    self.add(WRITE, n, "asks to write, in words")
+                if not (reads or writes or self.in_command(s.code[i])):
+                    self.may(n, "speaks of a file, which an agent may read or change", READ, WRITE)
+            elif word in _NET_WORDS:
+                self.online(s, i, last[_FETCHING])
+            if word in _TOOLS or word in ("tool", "tools", "mcp", "subagent", "subagents"):
+                self.tool(s, i, word)
+            elif word.startswith("mcp__"):
+                what = f"names {quote(word, 40)}, and what that server does is not read"
+                self.add(UNKNOWN, self.doc.line(s.at[i]), what)
+
+    def in_command(self, span: int) -> bool:
+        """Whether inline code is more than one word, so that it was read as a command."""
+        return bool(span) and " " in self.doc.text[slice(*self.doc.spans[span - 1][2:])].strip()
+
+    def online(self, s: Sentence, i: int, verb: int) -> None:
         n = self.doc.line(s.at[i])
-        near = s.words[i + 1 : i + 17]
-        close = near[:8]
-        link = any(w in ("https", "http") for w in near)
-        if link and word in _FETCHING:
-            self.add(NETWORK, n, "asks for a web address")
-            if word in _BRINGING:
-                self.add(FETCHED, n, "brings in text from a web address at run time")
-        online = any(w in ("web", "internet", "online") for w in near[:3])
-        remote = word in ("upload", "send", "post") and any(
-            w in ("webhook", "endpoint") for w in near[:10]
-        )
-        api = word in ("call", "query", "hit") and "api" in close
-        finds = word in ("look", "find") and "online" in close
-        if (word in ("search", "browse", "surf") and online) or remote or api or finds:
+        if i - verb < 9:
             self.add(NETWORK, n, "asks for the network in words")
-        if word in _RUNNING and any(w in _RUN_WHAT for w in close):
-            self.add(SHELL, n, "asks to run something, in words")
-            if not any(s.code[i + 1 : i + 17]):
-                self.add(UNKNOWN, n, "asks to run something, and what that does is not read")
-        file = any(w in _FILE_WORDS for w in close) or self.names_file(s, i)
-        if file and word in _READING:
-            self.add(READ, n, "asks to read, in words")
-        if file and word in _WRITING:
-            self.add(WRITE, n, "asks to write, in words")
+        else:
+            self.may(n, "speaks of the network, in words", NETWORK)
 
-    def names_file(self, s: Sentence, i: int) -> bool:
-        """Whether a file's name in backticks, `data.csv`, comes soon after the verb at `i`."""
-        for k in range(i + 1, min(len(s.words) - 1, i + 10)):
-            if s.code[k] and s.end[k] + 1 == s.at[k + 1] and self.doc.text[s.end[k]] == ".":
-                return True
-        return False
+    def run_in_words(self, s: Sentence, i: int) -> None:
+        """ "Run npm install", "to run the tests", and not "run out" or "the run"."""
+        words = s.words
+        after = words[i + 1] if i + 1 < len(words) else ""
+        if _barred(words, i) or after in _RUN_ON or not after or after in _MARKS:
+            return
+        if i and words[i - 1] not in _BEFORE_ORDER:
+            return
+        n = self.doc.line(s.at[i])
+        self.add(UNKNOWN, n, "asks to run something, and what that does is not read")
+        if any(w in _RUN_WHAT for w in words[i + 1 : i + 9]) or after not in _ARTICLES:
+            self.add(SHELL, n, "asks to run something, in words")
+
+    def is_file(self, s: Sentence, i: int) -> bool:
+        """Whether a file's name starts at a word: `data.csv`, in backticks or not. `Node.js`,
+        `e.g` and `example.com` are none."""
+        if i + 1 >= len(s.words) or s.end[i] + 1 != s.at[i + 1]:
+            return False
+        text, end = self.doc.text, s.words[i + 1]
+        if text[s.end[i]] != ".":
+            return False
+        before = text[max(0, s.at[i] - 80) : s.at[i]].split()
+        if before and "://" in before[-1] and text[s.at[i] - 1] not in " \t\n":
+            return False
+        if s.code[i]:
+            return not end[:1].isdigit()
+        name = text[s.at[i] : s.end[i]]
+        brand = name[:1].isupper() and end in ("js", "io", "net")
+        fits = _ENDING.fullmatch(end) and end not in _DOMAINS and len(name + end) > 2
+        return bool(fits and not name.isdigit() and not brand)
 
     def tool(self, s: Sentence, i: int, word: str) -> None:
         """A tool that a sentence names: "use the WebFetch tool", "with Bash"."""
         doc, words = self.doc, s.words
         n = doc.line(s.at[i])
-        if against(words, i):
-            return
-        before = words[max(0, i - 6) : i]
-        used = any(w in _USING for w in before)
+        used = any(w in _USING for w in words[max(0, i - 6) : i])
         if word in ("mcp", "subagent", "subagents"):
             if used or word != "mcp":
-                kind = SERVER if word == "mcp" else UNKNOWN
-                self.add(kind, n, "names an MCP server or another agent, which is not read")
+                what = "names an MCP server or another agent, which is not read"
+                self.add(UNKNOWN, n, what)
             return
         if word in ("tool", "tools"):
-            what = words[i - 1] if i else ""
-            if not used or what in _TOOLS or what in _PLAIN_TOOLS or what in _ANY_TOOL:
-                return
-            if what and what[0].isalpha() and what not in _USING and what not in _BRANDS:
-                self.add(UNKNOWN, n, f"names the {quote(what, 40)} tool, which this does not know")
+            what = doc.text[s.at[i - 1] : s.end[i - 1]] if i else ""
+            looks = i and (s.code[i - 1] or "_" in what or what[1:] != what[1:].lower())
+            if looks and what.lower() not in _TOOLS:
+                self.add(UNKNOWN, n, f"names the {quote(what, 40)} tool, which is not read")
             return
         as_written = doc.text[s.at[i] : s.end[i]]
         named = words[i + 1 : i + 2] in (["tool"], ["tools"]) or as_written in _CAMEL
-        if not named and not (used and as_written[:1].isupper() and i and words[i - 1] in _USING):
+        if not named and not (used and as_written[:1].isupper() and words[i - 1] in _USING):
             return
         for kind in _TOOLS[word]:
             self.add(kind, n, f"names the {as_written} tool")
-        if SHELL in _TOOLS[word] and not any(s.code[i + 1 :]):
-            self.add(UNKNOWN, n, "names the shell, and what is run is not said")
+        if SHELL in _TOOLS[word]:
+            self.add(UNKNOWN, n, "names the shell, and what is run there is not read")
 
     # --- one file
 
     def markdown(self) -> None:
-        doc, page = self.doc, self.page
+        doc = self.doc
         for script in scripts(doc):
             doc.clock.check()
-            if script.kind == "block":
-                keep = [c for c in script.commands if not page.rule_on(c.at)]
-                if script.unsure:
-                    for cmd in keep:
-                        if not starts_command(cmd.prog) and _may_run(cmd):
-                            what = f"may run {quote(cmd.prog, 40)}, which this does not know"
-                            self.add(UNKNOWN, doc.line(cmd.at), what)
-                    keep = [c for c in keep if starts_command(c.prog) and c.args]
-                self.script(keep, script.functions)
-            elif script.kind == "span":
+            if script.kind == "span":
                 self.span(script)
-            elif script.kind == "file":
-                self.script(script.commands, script.functions)
+            elif script.kind == "line":
+                self.script([c for c in script.commands if c.prog in GETS], set())
+            elif script.unsure:
+                keep = [c for c in script.commands if starts_command(c.prog) and c.args]
+                self.script(keep, script.functions)
             else:
-                asked = [c for c in script.commands if c.prog in GETS and not page.reason(c.at)]
-                self.script(asked, set())
+                self.script(script.commands, script.functions)
         for block in doc.fences:
-            known = block.lang in _DATA_LANGS or not block.lang
-            if not known and block.last >= block.first and block.lang not in _READ_LANGS:
-                what = f"a block of {quote(block.lang, 20)}, in a language this does not read"
+            if block.last >= block.first and not block.lang:
+                what = "a block that names no language, so it may hold commands"
                 self.add(UNKNOWN, block.first, what)
+            elif block.last >= block.first and block.lang not in _READ_LANGS:
+                what = f"a block of {quote(block.lang, 20)}, which this does not parse"
+                self.add(UNKNOWN, block.first, what)
+        for n in range(2, doc.front):
+            if doc.lines[n - 1].lstrip("\"'")[:5] == "hooks":
+                self.add(UNKNOWN, n, "hooks in the frontmatter, which are read only in part")
         if doc.unnamed:
             self.add(UNKNOWN, 1, "a file whose name does not say what it is: it may be a script")
         for code in codes(doc):
-            if not page.rule_on(code.base):
-                self.code(code)
-        self.prose(page.all)
+            self.code(code)
+        self.prose((self.page or Page(doc)).all)
         for h in doc.hidden:
             self.prose(sentences(doc, h.inner, h.inner_end, plain=True))
 
     def span(self, script: Script) -> None:
-        """A command in backticks in a sentence, when the sentence asks for it."""
+        """A command in backticks in a sentence."""
         doc = self.doc
         first = next((c for c in script.commands if c.prog), None)
         if first is None:
             return
-        live = doc.text[max(0, script.at - 2) : script.at] == "!`"
-        s, i = self.page.spot(script.at)
-        lead = [w for w in (s.words[max(0, i - 4) : i] if s else []) if w not in ('"', ":")]
-        run = any(w in _RUN_IT for w in lead)
+        n = doc.line(script.at)
+        before = doc.text[max(0, script.at - 60) : script.at]
+        lead = _LETTERS.findall(before.lower())[-4:]
+        run = before[-2:] == "!`" or any(w in _RUN_IT for w in lead)
         use = any(w in ("with", "via", "use", "using") for w in lead)
         known = starts_command(first.prog) or first.prog in _RUNNERS
         named = bool(_NAMED.fullmatch(first.prog) or first.prog[:1] in "$<")
-        asked = live or (run and (named or known)) or (use and known) or (known and first.args)
-        if not live and self.page.reason(script.at):
-            return
-        if asked:
+        if (run and (named or known)) or (known and (use or first.args)):
             text = doc.text[script.at : script.at + 200].split("`")[0].strip()
             self.script(script.commands, script.functions, said=text)
-        elif _may_run(first) and any(re.match(r"--?[a-zA-Z]", w.text) for w in first.args[:12]):
-            what = f"names {quote(first.prog, 40)}, which may be a command this does not know"
-            self.add(UNKNOWN, doc.line(script.at), what)
+        elif known or (named and any(re.match(r"--?[a-zA-Z]", w.text) for w in first.args[:12])):
+            self.add(UNKNOWN, n, f"names {quote(first.prog, 40)}, which may be a command to run")
+        elif "/" in first.prog or "/" in first.words[0].text:
+            self.may(n, "names a path, which an agent may read or change", READ, WRITE)
 
-
-_RUN_IT = names("run running execute executing call invoke type start launch")
-_READ_LANGS = names(
-    "sh bash shell zsh fish ksh dash ! console terminal shell-session shellsession sh-session "
-    "powershell ps1 pwsh ps bat cmd batch python py python3 js javascript ts typescript mjs jsx "
-    "tsx node"
-)
 
 # --- modules and calls --------------------------------------------------------------------------
 
@@ -548,42 +476,16 @@ _PY_NET = names(
     "anthropic slack_sdk playwright selenium grpc webbrowser huggingface_hub googleapiclient pycurl"
 )
 _PY_SHELL = names("subprocess pty pexpect fabric invoke sh")
-_PY_PLAIN = names(
-    "__future__ abc argparse array ast atexit base64 bisect builtins calendar cmath collections "
-    "colorsys concurrent configparser contextlib contextvars copy copyreg csv dataclasses "
-    "datetime decimal difflib dis email enum errno filecmp fileinput fnmatch fractions functools "
-    "gc getopt getpass gettext glob graphlib gzip hashlib heapq hmac html inspect io ipaddress "
-    "itertools json keyword linecache locale logging lzma bz2 math mimetypes numbers operator "
-    "optparse os pathlib pickle pkgutil platform plistlib posixpath ntpath pprint queue random re "
-    "reprlib sched secrets select selectors shelve shlex shutil signal sqlite3 stat statistics "
-    "string stringprep struct sys sysconfig tarfile tempfile textwrap threading time timeit token "
-    "tokenize tomllib trace traceback types typing unicodedata unittest uuid warnings wave "
-    "weakref xml zipfile zipimport zlib zoneinfo asyncio multiprocessing curses codecs "
-    "urllib.parse urllib.error http.HTTPStatus numpy yaml PIL openpyxl docx pptx pypdf PyPDF2 "
-    "pdfplumber reportlab tabulate rich click tqdm dateutil toml tomli attr attrs pydantic jinja2 "
-    "pytest typing_extensions regex chardet"
-)
-_PY_CONNECTS = names("asyncio.open_connection asyncio.start_server")
+# Parts of network modules that only take text apart.
+_PY_NO_NET = ("urllib.parse", "urllib.error", "http.HTTPStatus", "http.cookies")
+_CONNECTS = names("asyncio.open_connection asyncio.start_server Deno.connect Deno.listen")
 _JS_NET = names("XMLHttpRequest WebSocket EventSource sendBeacon")
 _JS_NET_MODULES = names(
     "http https net tls dgram dns http2 node-fetch undici ws axios got playwright puppeteer openai "
     "@anthropic-ai/sdk nodemailer"
 )
-_JS_PLAIN = names(
-    "assert buffer constants crypto events fs os path perf_hooks process querystring readline "
-    "stream string_decoder timers tty url util v8 zlib module"
-)
-# Calls that run text as code, or reach past what a file's text shows.
-_BUILDS_CODE = names(
-    "eval exec execfile compile Function vm.runInNewContext vm.runInThisContext vm.Script "
-    "runpy.run_path runpy.run_module ctypes.CDLL"
-)
+_JS_SHELL = names("child_process execa zx shelljs")
 _MODE = re.compile(r"[rwax][bt+]{0,3}")
-# Modules that are for reading or writing files, in more ways than the calls below.
-_FILE_MODULES = names(
-    "shutil tempfile zipfile tarfile sqlite3 shelve fileinput linecache openpyxl docx pptx pypdf "
-    "PyPDF2 pdfplumber reportlab PIL fs fs/promises"
-)
 _FILE_CALLS = {
     **dict.fromkeys(
         names(
@@ -606,29 +508,60 @@ _FILE_CALLS = {
     ),
 }
 
-# Calls of the file modules above whose effect is known, the ones that touch no file included.
-_KNOWN_CALLS = frozenset(_FILE_CALLS) | names(
-    "open copy copyfileobj existsSync exists statSync stat lstatSync lstat accessSync access which "
-    "is_zipfile is_tarfile disk_usage get_terminal_size close gettempdir"
-)
+
+def _module(name: str, python: bool) -> str:
+    """What a module reaches, "" when this has no line for it."""
+    if python:
+        parts = name.split(".")
+        net = ({parts[0], ".".join(parts[:2])} & _PY_NET) and not name.startswith(_PY_NO_NET)
+        return NETWORK if net else SHELL if parts[0] in _PY_SHELL else ""
+    name = name.replace("node:", "")
+    if "://" in name or name.startswith("npm:") or name in _JS_NET_MODULES:
+        return NETWORK
+    return SHELL if name in _JS_SHELL else ""
+
 
 # --- words --------------------------------------------------------------------------------------
 
-_BRINGING = names("fetch download retrieve load scrape crawl read open visit follow")
-_FETCHING = _BRINGING | names("request browse call post send get")
+_BRINGING = names(
+    "fetch download retrieve load scrape crawl read open visit follow go browse navigate see check"
+)
+_FETCHING = _BRINGING | names("request call query hit post send get upload search surf look find")
 _RUNNING = names("run execute launch invoke")
+_DOING = names("install deploy clone push commit compile")
 _RUN_WHAT = names(
     "command commands script scripts shell terminal test tests suite build linter formatter"
 )
-_READING = names("read open load parse scan inspect examine search")
+# "Run out", "run into", "run through the list": nothing is started.
+_RUN_ON = names("into out through over by across on in of")
+_ARTICLES = names("a an the this that these those it them each every any some all your its one")
+_READING = names(
+    "read open load parse scan inspect examine search see consult view check review follow use "
+    "copy compare look"
+)
 _WRITING = names(
-    "write save create edit modify update append overwrite delete remove rename generate"
+    "write save create edit modify update append overwrite delete remove rename generate store put "
+    "export output record add change fix replace move copy"
 )
 _FILE_WORDS = names(
     "file files folder folders directory directories codebase repo repos repository repositories"
 )
-_ASKING = _FETCHING | _RUNNING | _READING | _WRITING
-_ASKING |= names("search browse surf upload query hit look find")
+_NET_WORDS = names(
+    "web internet online website websites webpage webpages url urls api apis webhook webhooks "
+    "endpoint endpoints"
+)
+_ASKING = _FETCHING | _READING | _WRITING
+_MARKS = names(', ; : ( ) " | ') | {"\u2013", "\u2014", "'"}
+# What an order may follow: "and run", "you must run", "- run". The first word of a sentence is one.
+_BEFORE_ORDER = _MARKS | names(
+    "and then to you please first now also must should can will may always next just or finally "
+    "again simply not i'll we let's by"
+)
+_NOT = names("not never don't dont cannot can't without avoid no")
+_ENDING = re.compile(r"[a-z][a-z0-9]{0,5}")
+_DOMAINS = names("com org net io dev ai app co edu gov uk de eu example me g e")
+_LETTERS = re.compile(r"[a-z'-]+")
+_RUN_IT = names("run running execute executing call invoke type start launch")
 _USING = names("use using call calling invoke with via run launch spawn start through")
 _TOOLS: dict[str, tuple] = {
     "bash": (SHELL,),
@@ -651,14 +584,16 @@ _TOOLS: dict[str, tuple] = {
     "skill": (UNKNOWN,),
 }
 _CAMEL = names("WebFetch WebSearch MultiEdit NotebookEdit web_fetch web_search")
-# Tools that ask the user or keep a list: they reach nothing.
-_PLAIN_TOOLS = names("todowrite askuserquestion exitplanmode enterplanmode toolsearch todo")
-_ANY_TOOL = names(
-    "a an any the this that these those other another each every all right same best appropriate "
-    "following new available built-in given above same your its their and or of which what no "
-    "such external command-line cli allowed one two three more dedicated proper correct relevant"
-)
-_BRANDS = AGENTS
+
+
+def _barred(words: list[str], i: int) -> bool:
+    """Whether a "not" comes in the three words before the one at `i`, with no mark between."""
+    for k in range(i - 1, max(-1, i - 4), -1):
+        if words[k] in _MARKS:
+            return False
+        if words[k] in _NOT:
+            return True
+    return False
 
 
 def _told_lines(doc: Doc) -> set[int]:
@@ -673,33 +608,26 @@ def _told_lines(doc: Doc) -> set[int]:
     return out
 
 
-def asks(
-    doc: Doc, own: frozenset[str] | set[str], page: Page | None = None, out: list | None = None
-) -> list[Ask]:
-    """What this file's text asks for, each with its line. The frontmatter's grants are apart.
+def asks(doc: Doc, page: Page | None = None, out: list | None = None) -> list[Ask]:
+    """What this file's text asks for, each with its line. What `allowed-tools` allows is apart.
     `out` is filled as it reads, so what was found before the time ran out is kept."""
-    seen = _Seen(doc, page or (Page(doc) if doc.markdown else None), own)
+    seen = _Seen(doc, page)
     seen.out = seen.out if out is None else out
     if doc.markdown:
         seen.markdown()
         return seen.out
-    if doc.suffix in SHELL_FILES or is_shell(doc.shebang):
-        seen.add(SHELL, 1, "a shell script")
+    if doc.suffix in SHELL_FILES | OTHER_SHELLS or is_shell(doc.shebang):
+        seen.add(SHELL, 1, "a shell script" if doc.numbers is None else "holds commands to run")
         for script in scripts(doc):
             seen.script(script.commands, script.functions, shell=False)
-    elif doc.suffix in OTHER_SHELLS or doc.suffix in BUILDS:
-        kind = "a shell script" if doc.suffix in OTHER_SHELLS else "a file of commands"
-        seen.add(SHELL, 1, kind)
+        return seen.out
+    for code in codes(doc):
+        seen.code(code)
+    if doc.suffix not in DATA | PYTHON | SCRIPT:
+        kind = f"a {quote(doc.suffix, 20)} file" if doc.suffix else "a script"
+        seen.add(UNKNOWN, 1, f"{kind}, of a kind this does not parse")
         for script in scripts(doc):
-            seen.script(script.commands, script.functions, shell=False)
-        kind = quote(doc.suffix, 20)
-        seen.add(UNKNOWN, 1, f"a {kind} file, in a language this reads only in part")
-    elif codes(doc):
-        for code in codes(doc):
-            seen.code(code)
-    elif doc.suffix not in DATA:
-        kind = quote(doc.suffix or "script", 20)
-        seen.add(UNKNOWN, 1, f"a {kind} file, in a language this does not read")
+            seen.script([c for c in script.commands if c.prog in GETS], set())
     return seen.out
 
 
@@ -714,8 +642,12 @@ NET_TOOLS = names("webfetch websearch web_fetch web_search")
 _ANY = ("*", ":*", "*:*", "")
 
 
-def _named(text: str) -> list[tuple[str, str | None, str]]:
-    """Each `Tool` or `Tool(what)` in a text: its name, what its brackets hold, and both."""
+# A comment in YAML.
+_NOTE = re.compile(r"(?:^|(?<=[ \t]))#")
+
+
+def _named(text: str, doc: Doc) -> list[tuple[str, str | None, int]]:
+    """Each `Tool` or `Tool(what)` in a text: its name, what its brackets hold, and where."""
     shut: dict[int, int] = {}
     stack: list[int] = []
     for m in re.finditer(r"[()]", text):
@@ -725,47 +657,37 @@ def _named(text: str) -> list[tuple[str, str | None, str]]:
             shut[stack.pop()] = m.start()
     out, i = [], 0
     while True:
+        doc.clock.check()
         m = _TOOL_NAME.search(text, i)
         if not m:
             return out
-        i = m.end()
-        arg = None
+        i, arg = m.end(), None
         if i in shut:
             arg, i = text[i + 1 : shut[i]], shut[i] + 1
-        out.append((m.group(), arg, text[m.start() : i]))
+        out.append((m.group().rstrip(":") or "*", arg, m.start()))
 
 
-def grants(doc: Doc) -> tuple[list[tuple[str, str | None, int]], int]:
-    """Each tool `allowed-tools` names, as (tool, what its brackets hold, line), and the line of
-    one this reader could not read, 0 when it read them all."""
-    out, bad, i = [], 0, 1
-    front = doc.lines[: max(0, doc.front - 1)]
+def grants(doc: Doc) -> list[tuple[str, str | None, int]]:
+    """Each tool `allowed-tools` names, as (tool, what its brackets hold, line). It is read as
+    words, not as YAML, so a line YAML would not take still names its tools."""
+    out: list[tuple[str, str | None, int]] = []
+    front, i = doc.lines[: max(0, doc.front - 1)], 1
     while i < len(front):
         if not _ALLOWED.match(front[i]):
             i += 1
             continue
-        start = i
+        lines, first = [front[i].split(":", 1)[1]], i + 1
         i += 1
         while i < len(front) and (not front[i].strip() or front[i][:1] in " \t-#"):
+            lines.append(front[i])
             i += 1
-        block = front[start:i]
-        first: dict[str, int] = {}
-        for n, line in enumerate(block, start + 1):
-            for _, _, whole in _named(line):
-                first.setdefault(whole, n)
-        try:
-            value = yamlish.load("\n".join(block))
-            value = next(iter(value.values())) if isinstance(value, dict) else value
-        except (yamlish.YamlError, RecursionError):
-            # A plain line YAML would not take (`Bash(git:*), Read`) still names its tools.
-            value = block[0].split(":", 1)[1] if len(block) == 1 else None
-            if value is None:
-                bad = start + 1
-        for item in value if isinstance(value, list) else [value]:
-            doc.clock.check()
-            for tool, arg, whole in _named(str(item)) if item is not None else ():
-                out.append((tool, arg, first.get(whole, start + 1)))
-    return out, bad
+        lines = [_NOTE.split(line, maxsplit=1)[0] for line in lines]
+        starts = [0]
+        for line in lines[:-1]:
+            starts.append(starts[-1] + len(line) + 1)
+        for tool, arg, at in _named("\n".join(lines), doc):
+            out.append((tool, arg, first + bisect_right(starts, at) - 1))
+    return out
 
 
 def skill_name(doc: Doc) -> str:
@@ -792,7 +714,7 @@ def grant_asks(tools: list[tuple[str, str | None, int]], doc: Doc) -> list[Ask]:
                 seen.add(UNKNOWN, n, "allowed-tools allows any command")
                 continue
             before = len(seen.out)
-            for cmd in walk(lex(arg.replace(":*", " ").replace("*", " "))[0]):
+            for cmd in walk(lex(arg.replace(":*", " ").replace("*", " "), clock=doc.clock)[0]):
                 seen.command(cmd, n, set())
             for ask in seen.out[before:]:
                 ask.why = ask.why.replace("runs", "allowed-tools allows", 1)
@@ -803,25 +725,8 @@ def grant_asks(tools: list[tuple[str, str | None, int]], doc: Doc) -> list[Ask]:
         elif low in NET_TOOLS:
             seen.add(NETWORK, n, named)
             seen.add(FETCHED, n, f"{named}, which brings in text at run time")
-        elif low.startswith("mcp__"):
-            seen.add(SERVER, n, f"{named}, and what that server does is not read")
-        elif low not in _PLAIN_TOOLS:
-            seen.add(UNKNOWN, n, f"{named}, which this does not know")
-    return seen.out
-
-
-def hook_asks(doc: Doc) -> list[Ask]:
-    """Hooks in the frontmatter: commands that run with no word from the agent."""
-    seen = _Seen(doc)
-    front = doc.lines[: doc.front]
-    if any(line.startswith("hooks") and ":" in line[:12] for line in front):
-        for n, line in enumerate(front, 1):
-            key, mark, value = line.partition(":")
-            if mark and key.strip(" \t-") == "command" and value.strip():
-                seen.add(SHELL, n, "a hook in the frontmatter runs a command")
-                got, functions = lex(value.strip().strip("\"'"), clock=doc.clock)
-                for cmd in walk(got):
-                    seen.command(cmd, n, functions)
+        else:
+            seen.add(UNKNOWN, n, f"{named}, and what that does is not read")
     return seen.out
 
 
@@ -846,7 +751,7 @@ def wide(
     """A tool `allowed-tools` names that nothing in the skill's text gives a reason for."""
     if not tools:
         return []
-    kinds = {a.kind for a in text_asks}
+    kinds = {a.kind for a in text_asks if a.sure}
     words = _said(doc, others)
     runs = [a.programs for a in text_asks if a.kind == SHELL]
     ran = {name for some in runs for name in some}
@@ -871,7 +776,7 @@ def wide(
                     add(n, says)
                 continue
             head = re.split(r"[\s:*]", arg.strip()[:200], maxsplit=1)[0].rsplit("/", 1)[-1].lower()
-            if head in _PLAIN_PROGRAMS or head in ("ls", "wc") or not _NAMED.fullmatch(head):
+            if head in _BUILT_IN or head in ("ls", "wc") or not _NAMED.fullmatch(head):
                 continue
             if head not in words:
                 add(n, f"allowed-tools allows {quote(head, 40)}, which the text never names.")

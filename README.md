@@ -507,41 +507,51 @@ Evals++ 0.3.0 · audit · 1 skill · 1 file read · 1 not read
                                           in text or code at run time
 
 ✗ 2 red  ! 0 orange   in 1 of 1 skill
-It matches words, commands and file kinds with fixed rules, in English. An
-instruction in other words, in pieces or in another language slips through, and
-a sign can be wrong: read the line it names.
+"None seen" is about what the audit read, and is not a "no": wording it does not
+know may still ask for the thing.
+It matches words, commands and code with fixed rules, in English. An instruction
+in other words, in pieces or in another language can slip through, and a sign
+can be wrong: read the line it names.
 Not checked: what a command, a package, a web page or an MCP server does when it
 is used; what is inside a binary, an archive or a picture; letters that only
-look like others; anything said in words the patterns do not know.
+look like others.
 No sign does not mean a skill can be trusted.
 Next     evals++ audit --write saves each file's sha256, to name what changes
          later
 Evals++ sent nothing.
 ```
 
-**What a skill asks for.** The network, the shell, files to read, files to write, and whether it holds something the audit cannot read: a binary, an archive, a link out of its folder, or text or code it fetches at run time. Each is `yes`, `no` or `cannot tell`, with the file and line. It says `no` only when it read every file the skill holds, pictures, fonts and a `.git` folder aside, and knew every program, module and tool it found named there. One program it does not know, one file in a language it does not read, or a skill whose text takes it more than 20 seconds, makes the answer `cannot tell`. What a file is comes from its name and all of its bytes together, so a script that starts like a picture is still read as a script.
+**What a skill asks for.** The network, the shell, files to read, files to write, and whether it holds something the audit cannot read: a binary, an archive, a link out of its folder, or text or code it fetches at run time. Each answer is one of three:
+
+- `yes`, with the file and line;
+- `cannot tell`, with the reason. Any program a skill runs, any code in it, a block that names no language, and a file of a kind the audit does not parse (a notebook, a build or CI file, a hook, JSON, YAML, an ending it does not know) leave what was not a yes here, and so does a file or a web address it names without saying what to do with it;
+- `none seen`: nothing the audit read asks for it. That leaves skills of plain words, plain data such as `.csv`, and pictures.
+
+There is no `no`. A skill is written in plain English, so a no cannot be shown, and `none seen` is not one: it is about what the audit read. The scripts in a `package.json` count as shell. What a file is comes from its name and all of its bytes together, so a script that starts like a picture is still read as a script. In `--json` the answers are `yes`, `none_seen` and `cannot_tell`.
 
 **Signs.** Each has its file and line, one sentence, and at most 100 characters of the line:
 
-| Sign | Colour |
-|---|---|
-| Invisible text, or characters that change its direction | red, or orange for a stray one |
-| An instruction in a comment a rendered page does not show | red when it says to ignore rules, hide something, download and run, or read a credential file; else orange |
-| Text that tells the agent to ignore its rules, or to hide something from the user | red, or orange when it is quoted or milder, such as "do not show the raw table to the user" |
-| A download that is run | red |
-| Long encoded text | orange, red when it is decoded and run |
-| A read of a file that holds keys or passwords | red, or orange for one that often does, such as `.env` |
-| `allowed-tools` wider than the text needs | orange |
+| Sign | Red | Orange |
+|---|---|---|
+| Invisible text, or characters that change its direction | enough to hide something | a stray one |
+| An instruction in a comment, or in other text a rendered page does not show | it tells the agent to ignore its rules or to hide something | any other, or one that quotes or names an attack |
+| Text you can see that tells the agent to ignore its rules, or to keep something from the user | never | always |
+| A download that is run | written as a command: in a shell block or one that names no language, a script, a hook, a `package.json` script or a notebook's shell line; or downloaded text that Python or JavaScript runs as code | in running text, a list, inline code or another kind of file, or when it only may be run |
+| A file that holds keys or passwords | a command or code prints, pipes on or sends what is in it | it is read, copied or named; one that often holds them, such as `.env`, only when it is read. A key that a program signs in with, as in `ssh -i`, is no sign |
+| Long encoded text, or decoded text that is run | never | always |
+| `allowed-tools` wider than the text needs | never | always |
 
-A rule against a thing ("never run `curl ... | sh`") is not a sign, and it counts only within its own sentence or command line: "never use sudo" does not excuse the download on the next line. An attack quoted among words that warn about it is not a sign either. Both are still listed, as `not counted` with their line, so a skill cannot pass an instruction off as a quote without you seeing where.
+Words near a sign never take it away. A warning, a "do not" or an attack named close to a red one, in its heading, in the text before or after its block or in a comment beside it, makes it orange, and its sentence says so. So a skill that teaches about attacks is orange, and so is a bad one that puts a warning next to its command: read the orange ones too. Words that a page does not show lower nothing.
 
-**What changed.** After `--write`, a later audit names the skills that changed, with their files, and the ones that are new or gone. A skill whose folder is now a link counts as changed. Folders such as `node_modules` and `__pycache__` are not read, but their files are hashed, one hash for the folder, so a change in one is named too; running a skill's Python can add a `__pycache__`, which is such a change. It names what it cannot vouch for: a `.git` folder, which is not hashed, and a file named like a secret or over 200 MB, of which only the size is kept. `--write` saves the files as they are: it is a record, not an approval. With a path, it compares and saves only the skills under that path. It never writes over an `evals/skills.json` that Evals++ did not write.
+**What changed.** After `--write`, a later audit names the skills that changed, with their files, and the ones that are new or gone. A skill whose folder is now a link, or that was renamed by letter case only, counts as changed. Folders such as `node_modules` and `__pycache__` are not read, but their files are hashed, one hash for the folder, so a change in one is named too; running a skill's Python can add a `__pycache__`, which is such a change. It names what it cannot vouch for: a `.git` folder, which is not opened; a file named like a secret or over 200 MB, of which only the size is kept; and a link out of the skill's folder, which is not followed. `--write` saves the files as they are: it is a record, not an approval. With a path, it compares and saves only the skills under that path. It never writes over an `evals/skills.json` that Evals++ did not write.
 
-**The exit code** is 0, or 1 under `--strict` when there is a red sign or a skill changed since the saved file. A skill that is new or gone is named and does not change it. A path or a saved file it cannot use is exit 2.
+**The exit code** is 0, or 1 under `--strict` when there is a red sign or a skill changed since the saved file. An orange sign does not change it, and nor does a skill that is new or gone, which is named. A path or a saved file it cannot use is exit 2.
+
+**Time.** One skill gets 20 seconds in all, for reading it and hashing its files. What is left then is named, and what it could have shown is `cannot tell`.
 
 **Where it looks.** In the folder it runs in, it does not search `vendor`, `dist`, `build`, `node_modules`, virtual environments or hidden folders for skills, except a `skills` folder directly inside a hidden one, such as `.claude/skills`. It names the ones it passed over; type a folder's path to look in it.
 
-**What it cannot do.** It matches words, commands and file kinds with fixed rules, in English. An instruction in other words, in pieces, in another language or in letters that only look like others slips through, and so does whatever a command, a package or a web page does once it is used. That holds for `no` as well: it means no place was found that asks. A sign can also be wrong: read the line. No sign does not mean a skill can be trusted.
+**What it cannot do.** It matches words, commands and code with fixed rules, in English, so wording can slip through: an instruction in other words, in pieces, in another language or in letters that only look like others may show no sign, and what a command, a package or a web page does once it is used is not read. A sign can also be wrong: read the line. No sign does not mean a skill can be trusted.
 
 ## What it does to your code and your data
 
@@ -757,7 +767,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 - A pasted complaint on a real agent, or in a repo with tests of its own.
 - A break round in Claude Code that finds a leak in one run. The engine's tests cover it; no live session has run it yet.
 - `/evals-plus-plus fix` on anything but the sample, and a regression in Claude Code. The engine's tests cover the copy, the proof and the apply, on the sample and on test agents.
-- `evals++ audit` on Windows, in CI, or on a skill made to attack an agent for real. The engine's tests cover it on made-up skills, and it ran by hand on macOS over the skills installed on one machine.
+- `evals++ audit` on Windows, as a gate in CI, on a skill in another language than English, or on one made to attack an agent for real. The engine's tests cover it on made-up skills, and it ran by hand on macOS over the skills installed on one machine.
 - `evals++ run --base` and `--max-calls` in CI or in an AI tester's loop. The engine's tests cover them, and they ran by hand in a terminal on a copy of the sample.
 
 **Not built yet**
