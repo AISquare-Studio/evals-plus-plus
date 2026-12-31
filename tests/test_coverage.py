@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 
 import pytest
 
@@ -192,6 +193,41 @@ def test_the_state_comes_from_the_latest_run_that_reached_the_step(tmp_path):
     assert (states(block)["reply"], step(block, "reply")["build"]) == ("covered", "3")
 
 
+def test_the_latest_run_is_the_one_made_last_not_the_one_whose_id_sorts_last(tmp_path, monkeypatch):
+    # An id with no Z is local time: noon in Tokyo is 03:00 UTC, before the run at 09:00 UTC.
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        runs = [
+            ("20261207T120000-ffffff", "1", {"a": (F, F, ["refund"])}),
+            ("20261207T090000Z-000000", "2", {"a": (P, P, ["refund"])}),
+        ]
+        block = block_of(make_folder(tmp_path, SHOP_TOOLS, {"a": {}}, runs))
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert (states(block)["refund"], step(block, "refund")["build"]) == ("covered", "2")
+
+
+def test_a_partial_run_adds_no_step_takes_none_away_and_mends_none(tmp_path):
+    runs = [
+        (RUN_1, "1", {"a": (P, P, ["refund"]), "b": (F, F, ["create_ticket"])}),
+        (RUN_2, "2", {"b": (P, P, ["create_ticket"]), "c": (P, P, ["lookup_order"])}),
+    ]
+    cases = {"a": {}, "b": {}, "c": {}}
+    folder = make_folder(tmp_path, SHOP_TOOLS, cases, runs)
+    edit_run(folder, RUN_2, lambda d: d.update(partial=True, left_out=["a"]))
+    block = block_of(folder)
+    assert states(block) == {
+        "reply": "broken",
+        "refund": "covered",
+        "create_ticket": "broken",
+        "lookup_order": "not covered",
+    }
+    assert (block["covered"], block["percent"]) == (3, 75)
+    assert {s["run_id"] for s in block["by_step"]} == {RUN_1, None}
+
+
 def test_a_case_that_broke_without_reaching_the_step_does_not_break_it(tmp_path):
     runs = [
         (RUN_1, "1", {"a": (P, P, ["refund"]), "b": (P, P, ["refund"])}),
@@ -325,6 +361,17 @@ def test_no_line_passes_its_width_and_no_control_character_is_printed(tmp_path, 
     assert [line for line in commands if cells(line) > room] == []
     assert "\u202e" not in text and "\n\n\n" not in text
     assert plain(text).endswith("\nEvals++ sent nothing.")
+
+
+@pytest.mark.parametrize("width", [40, 80])
+def test_the_screen_names_a_newer_partial_run_that_it_does_not_count(tmp_path, width):
+    name = f".evals-plus-plus/runs/{RUN_3}.json"
+    canvas = build_canvas(shop(tmp_path), WHEN, BUILD)
+    text = coverage.draw(Look(fit=True, width=width), canvas, None, name)
+    said = " ".join(text.split())
+    assert f"{RUN_3}.json is newer and left cases out, so it is not counted here" in said
+    assert (name in said) == (width == 80)
+    assert max(map(cells, text.splitlines())) <= width
 
 
 def test_an_agent_with_no_tools_says_evals_cannot_see_one(tmp_path):

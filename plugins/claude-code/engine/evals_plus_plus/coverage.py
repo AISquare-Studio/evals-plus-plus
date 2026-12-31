@@ -158,9 +158,10 @@ GROUPS = (
 
 
 @shown
-def draw(look: Look, canvas: dict, step: dict | None) -> str:
+def draw(look: Look, canvas: dict, step: dict | None, partial: str | None = None) -> str:
     """The screen of `evals++ coverage`: the figure, the rule, every step under its state with
-    the ones not covered first, then the next command. `step` is `next_step`'s."""
+    the ones not covered first, then the next command. `step` is `next_step`'s; `partial` names
+    a newer run that left cases out, which no figure here counts."""
     width = min(look.width, MAX_WIDTH) if look.fit else PIPED_WIDTH
     look = Look(look.colour, look.g("cut") == "...", True, width)
     block = canvas["coverage"]
@@ -205,7 +206,10 @@ def draw(look: Look, canvas: dict, step: dict | None) -> str:
             out.append("  " + text + tail + command)
         else:
             out += ["  " + look.cut(text, width - 2), f"  {look.g('arrow')} {command}"]
-    return "\n".join([*out, "", screens.SENT_NOTHING])
+    out.append("")
+    if partial:
+        out += screens.partial_note(look, partial)
+    return "\n".join([*out, screens.SENT_NOTHING])
 
 
 def command(as_json: bool = False, no_color: bool = False) -> int:
@@ -215,6 +219,7 @@ def command(as_json: bool = False, no_color: bool = False) -> int:
     # The canvas takes its block from here, so it is loaded only when the command runs.
     from evals_plus_plus.canvas import read_canvas
     from evals_plus_plus.engine import Refused, Stop, _halt, say
+    from evals_plus_plus.scorecard import newer_partial
 
     err_look = Look.for_stream(sys.stderr, as_json, no_color)
     if not Path("evals-plus-plus.json").is_file():
@@ -233,5 +238,6 @@ def command(as_json: bool = False, no_color: bool = False) -> int:
         top = ("tool", "schema", "version", "generated_at", "repo", "build", "coverage")
         say(json.dumps({**{k: canvas[k] for k in top}, "next": step, "sent": []}, indent=2))
         return 0
-    say(draw(Look.for_stream(sys.stdout, False, no_color), canvas, step))
+    look = Look.for_stream(sys.stdout, False, no_color)
+    say(draw(look, canvas, step, newer_partial(Path("."))))
     return 0

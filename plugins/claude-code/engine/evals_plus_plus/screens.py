@@ -36,6 +36,21 @@ PAD = " " * 8
 SAID_PIPED = 160
 
 
+def path_tail(look: Look, path: str, room: int) -> str:
+    """A path that has no room, cut at its front: its end is what names the file."""
+    if cells(path) <= room:
+        return path
+    mark = look.g("cut")
+    return mark + path[len(path) - (room - len(mark)) :]
+
+
+def partial_note(look: Look, name: str) -> list[str]:
+    """Under figures read from full runs only: the newer run that left cases out."""
+    name = path_tail(look, name, look.width - 9)
+    text = f"{name} is newer and left cases out, so it is not counted here"
+    return look.prose(look.paint("dim", "Partial  "), text, 9)
+
+
 def _pack(look: Look, parts: list[str]) -> list[str]:
     """Facts joined by the separator in as few lines as fit the width; piped, one line."""
     sep, lines = look.g("sep"), [parts[0]]

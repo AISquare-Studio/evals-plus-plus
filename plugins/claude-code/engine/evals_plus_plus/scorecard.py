@@ -106,6 +106,20 @@ def _saved(folder: Path) -> dict[str, tuple[set[str], dict, int]]:
     return out
 
 
+def _latest(folder: Path, files: list, saved: dict) -> tuple[tuple | None, str | None]:
+    """The newest full run of a saved case among `files`, which are newest first, and the newest
+    partial one when it is newer still: no figure counts that one, so a screen names it."""
+    ran = [f for f in files if set(_rows(f[2])) & set(saved)]
+    full = next((f for f in ran if not is_partial(f[2])), None)
+    newer = bool(ran) and is_partial(ran[0][2])
+    return full, ran[0][1].relative_to(folder).as_posix() if newer else None
+
+
+def newer_partial(folder: Path) -> str | None:
+    """The partial run that is newer than the last full run of the saved cases, if there is one."""
+    return _latest(folder, result_files(folder), _saved(folder))[1]
+
+
 def _entry(entries: list[dict], case: dict, failed: list[str]) -> dict | None:
     """The case's catalogue entry; else the one entry a failed check's type can be."""
     hint = fix_for(case, failed, entries)
@@ -253,12 +267,7 @@ def read_card(folder: Path, canvas_: dict, run_file: str | None = None) -> dict:
         rid = _run_id(data, path)
         shown_as = run_file
     else:
-        picked = next(((rid, p, d) for rid, p, d in files if set(_rows(d)) & set(saved)), None)
-        for rid, p, d in every:
-            newer = picked is None or _made(rid, p) > _made(picked[0], picked[1])
-            if newer and is_partial(d) and set(_rows(d)) & set(saved):
-                card["newer_partial"] = p.relative_to(folder).as_posix()
-                break
+        picked, card["newer_partial"] = _latest(folder, every, saved)
         if picked is None:
             return card
         rid, path, data = picked
@@ -549,13 +558,9 @@ def draw(look: Look, card: dict) -> str:
         out += ["", *notes] if notes else []
     out += ["", *canvas.next_lines(look, card["next"]), ""]
     if card["newer_partial"]:
-        text = f"{card['newer_partial']} is newer and left cases out, so it is not counted here"
-        out += look.prose(look.paint("dim", "Partial  "), text, 9)
+        out += screens.partial_note(look, card["newer_partial"])
     if run:
-        file = run["file"]
-        if cells(file) > width - 9:
-            mark = look.g("cut")
-            file = mark + file[len(file) - (width - 9 - len(mark)) :]
+        file = screens.path_tail(look, run["file"], width - 9)
         res = look.paint("dim", "Results  ") + file
         if cells(f"Results  {file}  (kept on this machine)") <= width:
             res += look.paint("dim", "  (kept on this machine)")

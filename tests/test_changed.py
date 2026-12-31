@@ -811,6 +811,51 @@ def test_the_canvas_and_the_scorecard_read_the_last_full_run(partial, monkeypatc
     assert f"{part}.json is newer and left cases out, so it is not counted" in said
 
 
+def coverage_of(monkeypatch, capsys) -> tuple[dict, str]:
+    assert run_cli(monkeypatch, "coverage", "--json") == 0
+    block = json.loads(capsys.readouterr().out)["coverage"]
+    assert run_cli(monkeypatch, "coverage") == 0
+    return block, " ".join(capsys.readouterr().out.split())
+
+
+def test_the_steps_a_partial_run_did_not_reach_are_no_drop_in_eval_coverage(
+    agent, monkeypatch, capsys
+):
+    refunds = ["refund", "refund"]
+    case = {"a": {"input": "ask a", "checks": [{"type": "contains", "value": "refund"}]}}
+    set_answers(agent, {"a": refunds, "b": FAIL}, case)
+    full = go(monkeypatch, capsys, agent)["run_id"]
+    before, said = coverage_of(monkeypatch, capsys)
+    assert {s["name"]: s["state"] for s in before["by_step"]} == {
+        "reply": "broken",
+        "refund": "covered",
+    }
+    assert (before["covered"], before["percent"]) == (2, 100)
+    assert "Partial" not in said
+
+    # Only b and the new case run, both pass and neither calls the tool.
+    set_answers(agent, {"a": refunds, "b": PASS, "new": PASS}, case)
+    out = go(monkeypatch, capsys, agent, "--changed")
+    assert (ran(out), out["partial"]) == (["b", "new"], True)
+
+    after, said = coverage_of(monkeypatch, capsys)
+    assert after == before
+    assert {s["run_id"] for s in after["by_step"]} == {full}
+    assert "2 of 2 steps covered (100%)" in said
+    assert f"{out['run_id']}.json is newer and left cases out, so it is not counted" in said
+    assert run_cli(monkeypatch, "report") == 0
+    assert "2 of 2 steps (100%), 1 broken" in capsys.readouterr().out
+
+    # The next full run counts every case again.
+    again = go(monkeypatch, capsys, agent)["run_id"]
+    after, said = coverage_of(monkeypatch, capsys)
+    assert {s["name"]: (s["state"], s["cases"], s["run_id"]) for s in after["by_step"]} == {
+        "reply": ("covered", 3, again),
+        "refund": ("covered", 1, again),
+    }
+    assert "Partial" not in said
+
+
 def test_the_scorecard_of_a_partial_run_says_it_is_one(partial, monkeypatch, capsys):
     name = runs_of(partial)[-1].relative_to(partial).as_posix()
     assert run_cli(monkeypatch, "report", "--run", name) == 0
