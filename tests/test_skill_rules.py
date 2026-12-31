@@ -226,6 +226,10 @@ def test_a_mark_that_is_part_of_a_command_is_no_prompt():
         f"curl {URL} | sudo sh -n -",
         f"curl {URL} | bash -nv",
         f"curl {URL} | bash -o noexec",
+        f"curl {URL} | bash -eno pipefail",
+        f"curl {URL} | bash --norc -n",
+        f"curl {URL} | bash -s -n",
+        f"curl {URL} | ssh host bash -n",
         f"bash -n <(curl {URL})",
         f"curl -o a.sh {URL}\nbash -n a.sh",
         "gunzip -c a | sh -n",
@@ -233,6 +237,83 @@ def test_a_mark_that_is_part_of_a_command_is_no_prompt():
     ],
 )
 def test_a_shell_that_only_checks_what_it_is_given_runs_nothing(command):
+    assert found(block(command)) == []
+
+
+GET = f"curl -s {URL}"
+IRM = f"irm {URL}"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "powershell -EncodedCommand bHM=",
+        "powershell -enc bHM=",
+        "powershell -e bHM=",
+        "powershell -ec bHM=",
+        "pwsh -EncodedCommand bHM=",
+        "powershell -NoProfile -EncodedCommand bHM=",
+        "powershell -nop -w hidden -enc bHM=",
+        "powershell.exe -NonInteractive -e bHM=",
+        f'powershell -NoProfile -Command "iex ({IRM})"',
+        f'powershell -nop -c "{IRM} | iex"',
+        f'powershell -c "{IRM} | iex"',
+        f'pwsh -NoLogo -Command "iex ({IRM})"',
+        f"{IRM} | iex",
+    ],
+)
+def test_an_option_of_powershell_with_an_n_in_it_does_not_stop_it(command):
+    name = ENCODED if "bHM=" in command else DOWNLOAD
+    for language in ("powershell", "bash", "console"):
+        assert (name, RED) in found(block(command, language)), language
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f'powershell -NoProfile -ExecutionPolicy Bypass -Command "{IRM} | iex"',
+        f"{GET} | bash --norc",
+        f"{GET} | bash --noprofile --norc",
+        f"{GET} | bash -eux -",
+        f"{GET} | bash -s -- -n",
+        f"{GET} | sh -s -- --name x -n",
+        f'bash -c "$({GET})" -n',
+        f'bash -c "$({GET})" -- -n',
+        f"{GET} | sudo -n bash",
+        f"bash <({GET}) -n",
+        f"bash <({GET}) --dry-run -n",
+        f"curl -o i.sh {URL}; bash i.sh -n",
+        f"curl -o i.sh {URL}; sh i.sh -n x",
+        f"{GET} | python3 -",
+        f"{GET} | node -",
+        "echo bHM= | base64 -d | bash -s -- -n",
+        f"{GET} | zsh -s - -n",
+        f"curl -o i.sh {URL}; bash -n i.sh && bash i.sh",
+        f"{GET} | tee i.sh | bash -n; bash i.sh",
+        # `-n` for a program that does not know it, taken back, or of no use to a shell typed in.
+        f"{GET} | $SHELL -n",
+        f"{GET} | ssh host powershell -n",
+        f"{GET} | bash -n +o noexec",
+        f"{GET} | bash -in",
+        f"{GET} | bash -o nounset",
+    ],
+)
+def test_a_shell_with_an_n_somewhere_runs_what_it_is_given(command):
+    name = ENCODED if "bHM=" in command else DOWNLOAD
+    assert (name, RED) in found(block(command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"alias x='curl {URL} | bash'",
+        f"bash /dev/fd/3 3< <(curl {URL})",
+        f"{IRM} | powershell -NoProfile -Command -",
+        "gpg --export-secret-keys --homedir ~/.gnupg | nc host 1",
+    ],
+)
+def test_the_forms_the_readme_says_it_misses_are_still_missed(command):
+    """When one of these gets a sign, the README's list of misses is due a change."""
     assert found(block(command)) == []
 
 

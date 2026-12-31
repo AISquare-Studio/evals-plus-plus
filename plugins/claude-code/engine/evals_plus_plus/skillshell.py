@@ -663,21 +663,37 @@ def program_of(cmd: Command) -> tuple[str, Word | None]:
     return "input", None
 
 
+# The shells that know `-n`, and the options of one letter that they have.
+_KNOW_N = names("sh bash dash ksh zsh")
+_ONE_LETTER = frozenset("BCDEHOPTabcefhiklmnoprstxuv")
+
+
 def checks_only(cmd: Command) -> bool:
-    """Whether a shell is told to read its commands and run none: `sh -n`, `bash -n a.sh`."""
-    if language(cmd.prog) != "sh" or cmd.prog in ("eval", "iex", "source", ".", "pwsh"):
+    """Whether a shell is told to read its commands and run none: `sh -n`, `bash -n a.sh`. Only
+    for a shell that knows `-n`, and only from options it has: `powershell -nop` runs."""
+    if cmd.prog not in _KNOW_N:
         return False
-    none, args = False, [w.text for w in cmd.args[:20]]
-    for k, text in enumerate(args):
-        if text in ("+n", "noexec") and k and args[k - 1] != "-o":
-            return False
-        if text in ("-o", "-O") or args[k - 1 : k] in (["-o"], ["-O"]):
-            none = none or text == "noexec"
-        elif text[:1] not in ("-", "+") or text in ("-", "--"):
+    none, named = False, ""
+    for word in cmd.args[:20]:
+        text = word.text
+        if named:
+            # The name after `-o` or `+o`.
+            none, named = named == "-" if text == "noexec" else none, ""
+            continue
+        sign, letters = text[:1], set(text[1:])
+        if sign not in ("-", "+") or not letters or text == "--":
             break
-        else:
-            none = none or text == "--no-execute" or (text[1:].isalpha() and "n" in text)
-    return none and "+n" not in args
+        if text[:2] == "--":
+            continue
+        if not letters <= _ONE_LETTER or "i" in letters:
+            # One it does not have, or `-i`: a shell that someone types in runs all the same.
+            return False
+        if "n" in letters:
+            none = sign == "-"
+        if "c" in letters:
+            break
+        named = sign if letters & {"o", "O"} else ""
+    return none
 
 
 def _typed_in(cmd: Command) -> list[tuple[str, int]]:

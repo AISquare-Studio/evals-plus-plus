@@ -23,6 +23,7 @@ from evals_plus_plus.skillshell import (
     Command,
     Word,
     checks_only,
+    command_of,
     given,
     language,
     lex,
@@ -551,7 +552,8 @@ def _runs(cmd: Command, flow: Flow) -> tuple[str, bool]:
         if any("scriptblock]::create" in w.text.lower() for w in cmd.words):
             return flow.inside(cmd), True
         last = [w.text for w in cmd.args[-2:]]
-        if prog in _ELSEWHERE and "-n" not in last and any(language(x) == "sh" for x in last):
+        shell = next((k for k, x in enumerate(last) if language(x) == "sh"), 2)
+        if prog in _ELSEWHERE and shell < 2 and not checks_only(command_of(last[shell:], cmd.at)):
             return flow.of(cmd.fed), True
         # A program that is not named here: `| $RUNNER`.
         return (flow.of(cmd.fed) if prog[:1] == "$" else ""), False
