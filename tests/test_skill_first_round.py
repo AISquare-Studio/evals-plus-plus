@@ -205,7 +205,7 @@ def test_after_the_round_the_scorecard_comes_before_the_one_save_question():
     )
     assert (
         "option 1 `Save both`, description `Saves the <F> as cases, each with its fix line, and "
-        "the report, badge, data and entry file in evals/. No commit`" in eight
+        "the report, badges, data and entry file in evals/. No commit`" in eight
     )
     assert "option 2 `Choose`, description `Tick the ones to keep, then a question about" in eight
     assert "option 3 `Save nothing`, description `Dismisses them all. Nothing is written`" in eight

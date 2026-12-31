@@ -26,7 +26,7 @@ FLAGS = {
     },
     "changed": {"--base", "--json", "--no-color"},
     "catalogue": {"--json", "--no-color"},
-    "report": {"--json", "--no-color", "--write", "--commit", "--run"},
+    "report": {"--json", "--no-color", "--write", "--commit", "--run", "--badge"},
     "coverage": {"--json", "--no-color", "--results"},
 }
 
@@ -149,7 +149,7 @@ def _main() -> int:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
     write = commit = only_changed = False
-    run_file = None
+    run_file = badge = None
     results: list[str] = []
     base, max_calls = None, None
     while rest:
@@ -172,6 +172,11 @@ def _main() -> int:
             if not rest or rest[0].startswith("--"):
                 return _refuse("--run needs a result file after it.", no_color)
             run_file = rest.pop(0)
+        elif flag == "--badge":
+            if not rest or rest[0] not in (coverage.PERCENT, coverage.COUNT):
+                said = f"--badge needs {coverage.PERCENT} or {coverage.COUNT} after it."
+                return _refuse(said, no_color)
+            badge = rest.pop(0)
         elif flag == "--changed":
             only_changed = True
         elif flag == "--base" and command == "changed":
@@ -206,7 +211,13 @@ def _main() -> int:
         if run_file is not None and (as_json or write or commit):
             said = "evals++ report --run goes alone: it only prints. Nothing ran."
             return save.refuse(said, no_color)
-        return report(as_json, no_color, write, commit, run_file)
+        if badge is not None and not (write or commit):
+            said = (
+                "evals++ report --badge goes with --write or --commit: it is what the saved "
+                "coverage badge says. Nothing ran."
+            )
+            return save.refuse(said, no_color)
+        return report(as_json, no_color, write, commit, run_file, badge)
     if command == "changed":
         if base is None:
             return _refuse("evals++ changed needs --base and a commit to compare with.", no_color)

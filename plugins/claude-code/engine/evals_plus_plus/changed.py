@@ -3,6 +3,7 @@
 `since` is the one answer other modules read: the agent files that differ between a commit and
 now, or "cannot tell" with a reason. Cannot tell never counts as unchanged. `state` is what a
 run records about the files it ran on, and `plan` picks the cases `evals++ run --changed` runs.
+`fingerprint` names the agent files as they are now, so a checkout with no history can compare.
 
 It asks git for file names only. It writes nothing and fetches nothing.
 """
@@ -16,6 +17,7 @@ import os
 import posixpath
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import unicodedata
@@ -23,7 +25,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import screens
+from evals_plus_plus import gitcall, screens
 from evals_plus_plus.engine import Refused, Stop, _halt, id_order, load_config, say
 from evals_plus_plus.look import Look
 
@@ -105,18 +107,20 @@ class Unsure(Exception):
 _THIS_REPO = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR")
 
 
-def _git(args: list[str], cwd: str, module: bool = False, fine: tuple = (0,)) -> bytes:
+def _git(
+    args: list[str], cwd: str, module: bool = False, fine: tuple = (0,), given: bytes = b""
+) -> bytes:
     # No lazy fetch, so a partial clone asks no server; no optional lock, so nothing is written.
     env = dict(os.environ, LC_ALL="C", GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1")
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
     for name in _THIS_REPO if module else ():
         env.pop(name, None)
     try:
-        done = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", *args],
+        done = gitcall.run(
+            ["-c", "core.fsmonitor=false", *args],
             cwd=cwd,
             env=env,
-            stdin=subprocess.DEVNULL,
+            input=given,
             capture_output=True,
             timeout=GIT_SECONDS,
         )
@@ -371,6 +375,8 @@ class _Repo:
         self.around = self.named | (set(self.prefix.split("/")) & set(_NAMED))
         self.watch = [_Pattern(text) for text in watch]
         self.tracked: set[str] = set()
+        # The mode and the blob git's index holds for each path, a submodule's own files aside.
+        self.index: dict[str, tuple[str, str]] = {}
         self.modules: list[str] = []
         self.gone: set[str] = set()
         self.links: list[str] = []
@@ -396,8 +402,10 @@ class _Repo:
         for entry in _paths(_git(args, self._at(module), module=bool(module))):
             facts, _, name = entry.partition("\t")
             path = posixpath.join(module, name)
-            tag, mode = facts.split()[:2]
+            tag, mode, blob = facts.split()[:3]
             self.tracked.add(path)
+            if not module:
+                self.index[path] = (mode, blob)
             if mode == MODULE:
                 if os.path.lexists(self._at(posixpath.join(path, ".git"))):
                     self.modules.append(path)
@@ -720,9 +728,9 @@ class _Repo:
             raise Unsure("this repo has no commit yet")
         raise Unsure(f"git knows no commit {ref} here")
 
-    def _own(self, path: str, mode: str, blob: str) -> bool:
-        """What differs is a file Evals++ itself writes in evals/: its own there now, or gone, and
-        its own in the commit, or not in it. One the command or "watch" names always counts."""
+    def _ours(self, path: str) -> bool:
+        """A file Evals++ itself writes in evals/: its own there now, or gone. One the command or
+        "watch" names always counts."""
         from evals_plus_plus import save
 
         rel = self._rel(path)
@@ -732,11 +740,22 @@ class _Repo:
         if any(pattern.takes(rel, True) for pattern in self.watch):
             return False
         here = Path(self._at(path))
-        if here.is_symlink() or (os.path.lexists(here) and not save.wrote(name, here.read_bytes())):
+        if not os.path.lexists(here):
+            return True
+        # A pipe would never answer, and what a link leads to is not ours.
+        return not here.is_symlink() and here.is_file() and save.wrote(name, here.read_bytes())
+
+    def _own(self, path: str, mode: str, blob: str) -> bool:
+        """What differs is a file Evals++ itself writes in evals/, now and in the commit, or not
+        in the commit."""
+        from evals_plus_plus import save
+
+        if not self._ours(path):
             return False
         if mode == NOT_THERE:
             return True
-        return mode != LINK and save.wrote(name, _git(["cat-file", "blob", blob], self.top))
+        text = b"" if mode == LINK else _git(["cat-file", "blob", blob], self.top)
+        return mode != LINK and save.wrote(posixpath.basename(path), text)
 
     def _dirty(self) -> set[str]:
         """The submodules that differ from their own commit, or hold a new file, or a submodule
@@ -771,14 +790,77 @@ class _Repo:
         if files:
             verb = "file differs" if len(files) == 1 else "files differ"
             return Diff(True, files, f"{len(files)} agent {verb} from {name}")
+        why = self._unsure()
+        return Diff(None, [], why) if why else Diff(False, [], f"no agent file differs from {name}")
+
+    def _unsure(self) -> str:
+        """Why git's word that nothing changed could not be trusted, or ""."""
         if self.doubt:
-            return Diff(None, [], self.doubt)
+            return self.doubt
         for pattern in self.watch:
             # A misspelt pattern would read as an agent that never changes.
             if not any(pattern.takes(self._rel(p), self._out(p)) for p in self.tracked):
-                why = f'the "watch" pattern {pattern.text} in {CONFIG} matches no agent file'
-                return Diff(None, [], why)
-        return Diff(False, [], f"no agent file differs from {name}")
+                return f'the "watch" pattern {pattern.text} in {CONFIG} matches no agent file'
+        return ""
+
+    def fingerprint(self) -> str:
+        """sha256 over the mode, path and blob id of each agent file as it is on disk now, and of
+        each submodule that counts, by its commit. It needs no history. Raises Unsure where a
+        comparison would say it cannot tell."""
+        why = self._unsure()
+        if why:
+            raise Unsure(why)
+        held = dict(self.index)
+        # Unlike `git diff` it never writes the index; a file only touched is hashed for nothing.
+        said = _paths(_git(["diff-files", *PLAIN_DIFF, "--raw", "-z"], self.top))
+        # What is on disk is not what the index holds, or is not in it: hashed below.
+        held.update({path: ("", "") for path in (*said[1::2], *self.new)})
+        dirty = self._dirty()
+        found, to_hash = [], []
+        for path, (mode, blob) in held.items():
+            if path in self.modules:
+                if not self._whole(path):
+                    continue
+                if path in dirty:
+                    raise Unsure(f"the submodule {self._rel(path)} holds changes of its own")
+                sha = blob or _line(_git(["rev-parse", "HEAD"], self._at(path), True))
+                found.append((MODULE, path, sha))
+            elif path in self.gone or not self.counts(path) or self._ours(path):
+                continue
+            elif mode:
+                found.append((mode, path, blob))
+            elif os.path.lexists(self._at(path)):
+                to_hash.append(path)
+        blobs = self._blobs(to_hash)
+        found += [(self._mode(path), path, blobs[path]) for path in to_hash]
+        lines = sorted((mode, os.fsencode(path), blob) for mode, path, blob in found)
+        text = b"".join(b"%s %s %s\0" % (m.encode(), p, b.encode()) for m, p, b in lines)
+        return hashlib.sha256(text).hexdigest()
+
+    def _mode(self, path: str) -> str:
+        mode = os.lstat(self._at(path)).st_mode
+        if stat.S_ISLNK(mode):
+            return LINK
+        if not stat.S_ISREG(mode):
+            raise Unsure(f"{self._rel(path)} is not a file git can hold")
+        return "100755" if mode & stat.S_IXUSR else "100644"
+
+    def _blobs(self, paths: list[str]) -> dict[str, str]:
+        """The id git would give each file on disk, with nothing written to the repo."""
+        links = {path for path in paths if os.path.islink(self._at(path))}
+        # Git reads a list of names line by line, and one that starts with a quote as quoted.
+        alone = {path for path in paths if "\n" in path or path.startswith('"')} - links
+        rest = [path for path in paths if path not in links | alone]
+        names = b"".join(os.fsencode(path) + b"\n" for path in rest)
+        said = _git(["hash-object", "--stdin-paths"], self.top, given=names) if rest else b""
+        told = _line(said).split("\n") if rest else []
+        ids = {path: told[n] for n, path in enumerate(rest)}
+        for path in links:
+            text = os.fsencode(os.readlink(self._at(path)))
+            ids[path] = _line(_git(["hash-object", "--stdin"], self.top, given=text))
+        for path in alone:
+            ids[path] = _line(_git(["hash-object", "--", path], self.top))
+        return ids
 
 
 @contextlib.contextmanager
@@ -804,6 +886,18 @@ def since(commit: str, folder: Path = Path(".")) -> Diff:
         return _against(_repo(folder), commit)
     except Unsure as e:
         return Diff(None, [], str(e))
+
+
+def fingerprint(folder: Path = Path(".")) -> tuple[str, str]:
+    """A sha256 of the agent files as they are now and "", or "" and the reason when `since` would
+    say it cannot tell. The files alone decide it: two checkouts of the same files give the same
+    one, whatever their history. Raises Stop as `since` does."""
+    try:
+        repo = _repo(folder)
+        with _asking():
+            return repo.fingerprint(), ""
+    except Unsure as e:
+        return "", str(e)
 
 
 def _against(repo: _Repo, commit: str) -> Diff:
@@ -924,6 +1018,12 @@ def _proved(last: list[_Last], folder: Path) -> Diff:
     runs = {r.run_id: r.data for r in last}
     if not runs:
         return Diff(None, [], "no case, as it is now, has a finished result")
+    return since_runs(runs, folder)
+
+
+def since_runs(runs: dict[str, dict], folder: Path = Path(".")) -> Diff:
+    """The agent files that differ between any of these runs, result files by run id, and now.
+    Raises Stop as `since` does."""
     try:
         repo = _repo(folder)
     except Unsure as e:

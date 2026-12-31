@@ -91,6 +91,49 @@ def pass_rate(agents):
     }
 
 
+def coverage_of(agents, **more):
+    """The `coverage` block these agents' steps would have: a step is reached when it has cases
+    and a run, and broken when a case failed both runs of its latest."""
+    wired = next((a for a in agents if a.get("wired") is not False), None)
+    if wired is None or not wired["steps"]:
+        return None
+    ran = any(s["latest"] for s in wired["steps"])
+    by_step = []
+    for s in wired["steps"]:
+        latest = s["latest"] if s["cases"] else None
+        names = [f"{s['name']}-case-{i:02d}"[-40:] for i in range(s["cases"] if latest else 0)]
+        broke = names[: latest["failed_both"]] if latest else []
+        state = "broken" if broke else "covered" if latest else "not covered"
+        by_step.append(
+            {
+                "id": s["id"],
+                "kind": s["kind"],
+                "name": s["name"],
+                "state": state if ran else "not tested yet",
+                "cases": len(names),
+                "case_names": names,
+                "broken_by": broke,
+                "run_id": latest["run_id"] if latest else None,
+                "build": latest["build"] if latest else None,
+                "sources": ["evals++"] if latest else [],
+            }
+        )
+    covered = sum(1 for s in by_step if s["sources"])
+    return {
+        "agent": wired["name"],
+        "state": "measured" if ran else "not tested yet",
+        "covered": covered,
+        "steps": len(by_step),
+        "percent": covered * 100 // len(by_step) if ran else None,
+        "by_step": by_step,
+        "fingerprint": "0" * 64 if ran else None,
+        "out_of_date": False,
+        "out_of_date_why": "",
+        "badge": "percent",
+        **more,
+    }
+
+
 def canvas(repo, build, covered, steps, agents, next_steps, runs_read):
     return {
         "tool": "evals-plus-plus",
@@ -100,6 +143,7 @@ def canvas(repo, build, covered, steps, agents, next_steps, runs_read):
         "repo": repo,
         "build": build,
         "pass_rate": pass_rate(agents),
+        "coverage": coverage_of(agents),
         "agents": agents,
         "next": [{"n": i, **item} for i, item in enumerate(next_steps, 1)],
         "runs_read": runs_read,
@@ -507,7 +551,7 @@ def _long_names():
          "command": f"/evals++ break {LONG_UNWIRED}"},
         {"n": 3, "text": f"{LONG_TOOLS[3]}: 4 cases, one run so far", "command": "/evals++ run"},
     ]  # fmt: skip
-    c["coverage"] = {"covered": 7, "steps": 9, "percent": 77}
+    c["coverage"] = coverage_of(c["agents"])
     assert all(len(n) == 40 for n in (*LONG_TOOLS, LONG_AGENT, LONG_UNWIRED))
     return c
 
