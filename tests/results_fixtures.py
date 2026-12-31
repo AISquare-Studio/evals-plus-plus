@@ -210,5 +210,19 @@ GENAI = [
 ]
 
 
+# The log record that may hold a model's messages apart from its span:
+# https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/registry/events/
+EVENT = "gen_ai.client.inference.operation.details"
+
+
+def event_logs(n: int, snake: bool = False) -> dict:
+    """OTLP JSON logs, as a collector's file exporter writes them, with `n` such events."""
+    names = ("resource_logs", "scope_logs", "log_records", "event_name") if snake else None
+    logs, scopes, records, name = names or ("resourceLogs", "scopeLogs", "logRecords", "eventName")
+    said = otlp_attributes({"gen_ai.output.messages": GENAI_ASKS}, snake)
+    held = [{name: EVENT, "attributes": said} for _ in range(n)]
+    return {logs: [{scopes: [{records: [*held, {name: "another.event", "attributes": []}]}]}]}
+
+
 def lines(values: list) -> str:
     return "".join(json.dumps(v) + "\n" for v in values)

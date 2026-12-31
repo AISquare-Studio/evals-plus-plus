@@ -12,7 +12,7 @@ import pytest
 from evals_plus_plus import coverage, scorecard, screens
 from evals_plus_plus.canvas import build_canvas
 from evals_plus_plus.look import Look, cells, plain
-from results_fixtures import GENAI, LANGSMITH, OPENINFERENCE, promptfoo, row, run, span
+from results_fixtures import EVENT, GENAI, LANGSMITH, OPENINFERENCE, promptfoo, row, run, span
 from test_canvas import (
     BUILD,
     PLANTED,
@@ -543,6 +543,7 @@ def test_a_call_in_an_exported_file_covers_its_tool_and_an_unknown_name_is_only_
         "calls": {"refund": 1},
         "not_on_the_list": {"search_docs": 1},
         "answers_stripped": 0,
+        "events_not_read": 0,
     }
     text = coverage.draw(Look(), canvas, None, own)
     assert "your results (2 calls)" in text
@@ -617,6 +618,29 @@ def test_answers_promptfoo_stripped_are_said_and_not_taken_for_no_call(tmp_path)
     )
 
 
+@pytest.mark.parametrize("width", [40, 80])
+def test_a_file_whose_calls_may_sit_in_an_event_says_it_holds_none_it_can_read(tmp_path, width):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    held = span("s", "chat", {"gen_ai.operation.name": "chat"}, events=[{"name": EVENT}])
+    note = f"it holds no tool call --results can read: {EVENT[: width - 9]}"
+    for spans, said in (([held], True), ([held, *GENAI], False)):
+        canvas, own = own_block(folder, exported(folder, held=spans))
+        text = coverage.draw(Look(fit=True, width=width), canvas, None, own)
+        assert ("".join(note.split()) in "".join(text.split())) is said
+        assert all(cells(line) <= width for line in text.splitlines())
+        assert own["your_results"][0]["events_not_read"] == 1
+
+
+def test_one_file_under_two_names_is_counted_once(tmp_path, monkeypatch):
+    folder = make_folder(tmp_path, SHOP_TOOLS, {})
+    exported(folder)
+    (folder / "link.json").symlink_to(folder / "export.json")
+    monkeypatch.chdir(folder)
+    names = ["./export.json", "export.json", str(folder / "export.json"), "link.json"]
+    own = own_block(folder, *names)[1]
+    assert [r["file"] for r in own["your_results"]] == ["./export.json"]
+
+
 def test_json_shows_each_source_apart_and_no_input_or_answer(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(own_shop(tmp_path))
     args = ("coverage", "--json", "--results", "export.json", "--results", "export.json")
@@ -667,6 +691,12 @@ def test_a_file_it_cannot_count_is_one_line_and_exit_2(tmp_path, monkeypatch, ca
     assert "is in no format --results reads" in said.err and "PLANTED" not in said.err
     assert run_cli(monkeypatch, "coverage", "--json", "--results", "no.json") == 2
     assert "no.json is not there" in json.loads(capsys.readouterr().out)["reason"]
+    wrong = {"key": "gen_ai.tool.name", "value": {"arrayValue": {"values": 7}}}
+    spans = [{"traceId": "t", "spanId": "s", "name": "chat", "attributes": [wrong]}]
+    exported(folder, "bad.json", {"resourceSpans": [{"scopeSpans": [{"spans": spans}]}]})
+    assert run_cli(monkeypatch, "coverage", "--results", "bad.json") == 2
+    said = capsys.readouterr()
+    assert said.out == "" and said.err.count("\n") == 1 and "is in no format" in said.err
     assert run_cli(monkeypatch, "coverage", "--results", "--json") == 2
     assert "--results needs an exported file after it" in capsys.readouterr().err
 

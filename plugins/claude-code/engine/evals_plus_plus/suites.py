@@ -133,23 +133,25 @@ PROMPTFOO_JS = (
     "promptfooconfig.ts",
 )
 _SECRET = re.compile(r"(^\.env)|(\.env$)|(\.(pem|key|p12|pfx)$)", re.IGNORECASE)
-_DEEPEVAL = re.compile(r"^\s*(from|import)\s+deepeval\b", re.MULTILINE)
-_LANGSMITH = re.compile(r"^\s*(from|import)\s+langsmith\b|@pytest\.mark\.langsmith\b", re.MULTILINE)
+_DEEPEVAL = re.compile(r"^[^\S\n]*(from|import)\s+deepeval\b", re.MULTILINE)
+_LANGSMITH = re.compile(
+    r"^[^\S\n]*(from|import)\s+langsmith\b|@pytest\.mark\.langsmith\b", re.MULTILINE
+)
 _PROMPTFOO_KEYS = re.compile(r"^(tests|providers|targets)\s*:", re.MULTILINE)
 _JS_LANGSMITH = re.compile(r"""["']langsmith/(vitest|jest)["']""")
 _JS_TEST = re.compile(r"\bls\.test(\.each)?\s*[(\[]")
 # Found by their imports and named, not read: no format of theirs is known here.
 OTHERS = {
     "Phoenix/Arize": re.compile(
-        r"^\s*(?:import\s+phoenix\s+as\s+px\b|(?:from|import)\s+(?:arize\b|"
+        r"^[^\S\n]*(?:import\s+phoenix\s+as\s+px\b|(?:from|import)\s+(?:arize\b|"
         r"phoenix\.(?:client|evals|experiments|otel|session|trace)\b))"
         r"""|(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*["']@arizeai/""",
         re.MULTILINE,
     ),
-    "ragas": re.compile(r"^\s*(?:from|import)\s+ragas\b", re.MULTILINE),
-    "inspect_ai": re.compile(r"^\s*(?:from|import)\s+inspect_ai\b", re.MULTILINE),
+    "ragas": re.compile(r"^[^\S\n]*(?:from|import)\s+ragas\b", re.MULTILINE),
+    "inspect_ai": re.compile(r"^[^\S\n]*(?:from|import)\s+inspect_ai\b", re.MULTILINE),
     "braintrust": re.compile(
-        r"^\s*(?:from|import)\s+braintrust\b"
+        r"^[^\S\n]*(?:from|import)\s+braintrust\b"
         r"""|(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*["']braintrust["']""",
         re.MULTILINE,
     ),
@@ -238,7 +240,9 @@ def python_files(root: Path) -> tuple[str, ...]:
         if text is None:
             continue
         if name.endswith(".toml"):
-            m = re.search(r"^\s*python_files\s*=\s*(\[[^\]]*\]|\"[^\"]*\"|'[^']*')", text, re.M)
+            m = re.search(
+                r"^[^\S\n]*python_files\s*=\s*(\[[^\]]*\]|\"[^\"]*\"|'[^']*')", text, re.M
+            )
             if m:
                 return tuple(re.findall(r"[\"']([^\"']+)[\"']", m.group(1))) or DEFAULT_FILES
             continue

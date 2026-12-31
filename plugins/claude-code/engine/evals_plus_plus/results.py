@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from collections.abc import Iterable, Iterator
 
 from evals_plus_plus.look import clean
 
@@ -23,10 +24,12 @@ GENAI = "OpenTelemetry GenAI spans"
 FORMATS = (PROMPTFOO, LANGSMITH, OPENINFERENCE, GENAI)
 
 _SPACE = re.compile(r"\s*")
-_FENCED = re.compile(r"^[ \t]*```.*?(?:^[ \t]*```|\Z)", re.S | re.M)
-_BLOCK = re.compile(r"^[ \t]*(?=[\[{])", re.M)
-# Lines of one answer tried as JSON before the rest is left as text.
-MAX_TRIES = 50
+# What an answer's text is split by, as promptfoo's own check splits it: a fence in either of
+# Markdown's two marks, an item of a list, and the brackets that stand outside a string.
+_FENCE = re.compile(r"[ \t]*(`{3,}|~{3,})(.*)")
+_ITEM = re.compile(r"[ \t]*(?:[-+*]|[0-9]+[.)])[ \t]+")
+_MARK = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*("?)|[\[\]{}]')
+MAX_OPEN = 65_536
 MAX_NAME = 128
 _WORD = re.compile(r"[\w.:/-]+")
 # A part of a model's message that is a tool call, in OpenAI's, Anthropic's and LangSmith's words.
@@ -54,17 +57,17 @@ _HOLDERS = (
     "additional_kwargs",
 )
 _NOT_THE_MODEL = ("user", "human", "system", "developer", "tool", "function")
-# Attributes that hold what the model was given: earlier calls and tool lists, not new calls.
-_GIVEN = ("llm.input_messages", "llm.tools", "gen_ai.input", "gen_ai.tool.definitions", "input")
-_OPENINFERENCE_ASKED = re.compile(
-    r"llm\.output_messages\.\d+\.message\."
-    r"(?:tool_calls\.\d+\.tool_call\.function\.name|function_call_name)"
+# The attributes a span is read for, `#` a place in a list. No other is followed or kept.
+_KIND, _DOES = "openinference.span.kind", "gen_ai.operation.name"
+_OPENINFERENCE_ASKED = (
+    "llm.output_messages.#.message.tool_calls.#.tool_call.function.name",
+    "llm.output_messages.#.message.function_call_name",
 )
 # The same calls again, where a message keeps its parts in order.
-_OPENINFERENCE_PART = re.compile(
-    r"llm\.output_messages\.\d+\.message\.contents\.\d+\.tool_call\.function\.name"
-)
-_GENAI_PART = re.compile(r"(gen_ai\.output\.messages\.\d+\.parts\.\d+\.)type")
+_OPENINFERENCE_PART = "llm.output_messages.#.message.contents.#.tool_call.function.name"
+_GENAI_TYPE = "gen_ai.output.messages.#.parts.#.type"
+_GENAI_NAME = "gen_ai.output.messages.#.parts.#.name"
+_TOOLS = ("gen_ai.tool.name", "ai.toolCall.name", "tool.name", "function.name")
 _OPENINFERENCE_KINDS = (
     "LLM",
     "CHAIN",
@@ -80,8 +83,25 @@ _OPENINFERENCE_KINDS = (
 )
 
 
+def _tree(paths: tuple) -> dict:
+    """The paths as one tree, a level for each part, with the whole path at its end."""
+    tree: dict = {}
+    for path in paths:
+        *lead, last = path.split(".")
+        at = tree
+        for part in lead:
+            at = at.setdefault(part, {})
+        at[last] = path
+    return tree
+
+
+_READ = _tree(
+    (_KIND, _DOES, *_TOOLS, *_OPENINFERENCE_ASKED, _OPENINFERENCE_PART, _GENAI_TYPE, _GENAI_NAME)
+)
 # What promptfoo writes for an answer under PROMPTFOO_STRIP_RESPONSE_OUTPUT.
 STRIPPED = "[output stripped]"
+# The log record that may hold a model's messages apart from its span. It is named, not read.
+EVENT = "gen_ai.client.inference.operation.details"
 
 
 class Unread(Exception):
@@ -103,16 +123,28 @@ def _loads(text: str) -> object:
         return None
 
 
+def _dicts(value: object) -> list[dict]:
+    """The objects in a list, and none when it is no list."""
+    return [held for held in value if isinstance(held, dict)] if isinstance(value, list) else []
+
+
 def _one(value: object) -> Counter:
     name = _name(value)
     return Counter({name: 1}) if name else Counter()
+
+
+def _sum(counts: Iterable[Counter]) -> Counter:
+    total = Counter()
+    for count in counts:
+        total.update(count)
+    return total
 
 
 def _asked(value: object) -> Counter:
     """The tool calls a model's answer holds. A message may give the same call in two places, as
     LangChain does, so within one message the larger count of the two stands, not their sum."""
     if isinstance(value, list):
-        return sum((_asked(v) for v in value), Counter())
+        return _sum(_asked(v) for v in value)
     if not isinstance(value, dict) or value.get("role") in _NOT_THE_MODEL:
         return Counter()
     called = value.get("function")
@@ -136,78 +168,175 @@ def _asked(value: object) -> Counter:
 
 def _named(calls: object) -> Counter:
     """The names in a list that holds nothing but calls: each its own, or its `function`'s."""
-    found = Counter()
-    for call in calls if isinstance(calls, list) else []:
-        if isinstance(call, dict):
-            inner = call.get("function")
-            found += _one(inner.get("name") if isinstance(inner, dict) else call.get("name"))
+    held = [(call, call.get("function")) for call in _dicts(calls)]
+    return _sum(_one((c if isinstance(c, dict) else call).get("name")) for call, c in held)
+
+
+def _raw(value: object) -> Counter:
+    """The calls in what a model's API gave back, which some tools keep as a string of JSON."""
+    return _asked(_loads(value) if isinstance(value, str) else value)
+
+
+def _blocks(text: str) -> list[tuple]:
+    """The JSON blocks of a text that end their line, each as its start, its end, whether it
+    starts its line too, and the blocks inside it. This is promptfoo's own rule for a call in an
+    answer's text (`tool-call-f1`, src/assertions/toolCallF1.ts): what a fence holds is an example,
+    and no block runs over a fence, over a string its line leaves open or over a wrong bracket."""
+    found: list[tuple] = []
+    opened: list[tuple] = []
+    lists: list[int] = []
+    fence, inside, after = "", 0, 0
+    for line in text.split("\n"):
+        at, after = after, after + len(line) + 1
+        line = line.rstrip()
+        lead = len(line) - len(line.lstrip())
+        indent = len(line[:lead].expandtabs(4))
+        if fence and line and indent < inside:
+            # The list item that held the fence is over, and its fence with it.
+            fence = ""
+            opened.clear()
+        if fence:
+            shut = _FENCE.match(line)
+            if shut and indent <= inside + 3 and shut[1].startswith(fence) and not shut[2].strip():
+                fence = ""
+            continue
+        while line and lists and indent < lists[-1]:
+            lists.pop()
+        item = _ITEM.match(line)
+        if item:
+            lists.append(len(item[0].expandtabs(4)))
+        room = lists[-1] if lists else 0
+        starts = _FENCE.match(line, item.end() if item else 0)
+        if starts and (item or indent <= room + 3) and not ("`" in starts[1] and "`" in starts[2]):
+            fence, inside = starts[1], room
+            opened.clear()
+            continue
+        for mark in _MARK.finditer(line):
+            if mark[0][0] == '"':
+                if not mark[1]:
+                    opened.clear()
+            elif mark[0] in "[{":
+                opened.append((at + mark.start(), mark.start() == lead))
+                if len(opened) > MAX_OPEN:
+                    return []
+            elif opened and text[opened[-1][0]] + mark[0] in ("[]", "{}"):
+                start, first = opened.pop()
+                i = len(found)
+                while i and found[i - 1][0] > start:
+                    i -= 1
+                held = found[i:]
+                del found[i:]
+                if mark.end() == len(line) and (first or held):
+                    found.append((start, at + mark.end(), first, held))
+            else:
+                opened.clear()
     return found
 
 
+def _block_calls(block: object, listed: bool = False) -> Counter:
+    """The calls of one block of a text, in the shapes promptfoo's own check takes for a call
+    there. Any other shape is left out: a mention must never count as a call."""
+    if isinstance(block, list) and not listed:
+        return _sum(_block_calls(held, True) for held in block)
+    if not isinstance(block, dict):
+        return Counter()
+    bedrock = "type" not in block and _name(block.get("toolUseId")) and "input" in block
+    if block.get("type") in ("tool_use", "function_call") or bedrock:
+        return _one(block.get("name"))
+    called, live = block.get("functionCall"), block.get("toolCall")
+    if isinstance(called, dict):
+        return _one(called.get("name"))
+    if listed:
+        called = block.get("function")
+        given = isinstance(called, dict) and "arguments" in called
+        return _one(called.get("name")) if given else Counter()
+    if isinstance(block.get("tool_calls"), list):
+        return _named(block["tool_calls"])
+    return _named(live.get("functionCalls")) if isinstance(live, dict) else Counter()
+
+
 def _asked_in_text(text: str) -> Counter:
-    """promptfoo writes a call as JSON on a line of its own, between lines of the answer's text.
-    A block the answer fences is an example of a call, not one."""
+    """The calls in an answer that is text: the whole of it, or JSON that starts and ends on its
+    own line, as promptfoo writes a call between the lines of an answer."""
     whole = _loads(text)
     if whole is not None:
-        return _asked(whole)
-    text = _FENCED.sub("", text)
-    found, at, tries, decoder = Counter(), 0, 0, json.JSONDecoder()
-    while tries < MAX_TRIES:
-        start = _BLOCK.search(text, at)
-        if not start:
-            break
-        try:
-            value, at = decoder.raw_decode(text, start.end())
-            found += _asked(value)
-        except (ValueError, RecursionError):
-            tries, at = tries + 1, start.end() + 1
+        return _block_calls(whole)
+    found, blocks, left = Counter(), _blocks(text), 4 * len(text)
+    while blocks:
+        start, end, first, held = blocks.pop()
+        left -= end - start
+        if left < 0:
+            # Brackets in brackets that never parse: promptfoo gives up here as well.
+            return Counter()
+        block = _loads(text[start:end])
+        if block is None:
+            blocks += held
+        elif first:
+            found.update(_block_calls(block))
     return found
 
 
 def _answer(value: object) -> Counter:
-    return _asked_in_text(value) if isinstance(value, str) else _asked(value)
+    """The calls in a promptfoo row's `output`."""
+    if isinstance(value, str):
+        return _asked_in_text(value)
+    if isinstance(value, dict) and value.keys() == {"name", "arguments"}:
+        # OpenAI's old function call, which promptfoo keeps with nothing around it.
+        return _one(value["name"]) if isinstance(value["arguments"], str) else Counter()
+    return _asked(value)
 
 
 def _any(value: object) -> object:
-    """An OTLP AnyValue as a plain value; its keys in either of the two spellings files use."""
+    """An OTLP AnyValue as a plain value; its keys in either of the two spellings files use. None
+    for one that is empty, or whose value is not of the type its key names."""
     if not isinstance(value, dict):
         return value
     for key, held in value.items():
         if held is None:
             continue
         kind = key.replace("_", "").lower()
-        inner = held.get("values") if isinstance(held, dict) else None
-        if kind == "arrayvalue":
-            return [_any(v) for v in inner or []]
-        if kind == "kvlistvalue":
-            return _pairs(inner)
-        return held
+        if kind not in ("arrayvalue", "kvlistvalue"):
+            return held if isinstance(held, (str, int, float)) else None
+        inner = held.get("values", []) if isinstance(held, dict) else None
+        if not isinstance(inner, list):
+            return None
+        return [_any(v) for v in inner] if kind == "arrayvalue" else _pairs(inner)
     return None
 
 
 def _pairs(entries: object) -> dict:
-    return {
-        e["key"]: _any(e.get("value"))
-        for e in (entries if isinstance(entries, list) else [])
-        if isinstance(e, dict) and isinstance(e.get("key"), str)
-    }
+    """OTLP's list of keys and values as an object, without the ones that hold no value."""
+    held = [(e["key"], _any(e.get("value"))) for e in _dicts(entries) if "key" in e]
+    return {key: value for key, value in held if isinstance(key, str) and value is not None}
 
 
-def _flatten(path: str, value: object, out: dict) -> None:
-    """Attributes as dotted paths, however the file nests them: `llm.output_messages.0.message...`
-    is a list of objects in one export and one long key in another."""
-    if any(path == given or path.startswith(given + ".") for given in _GIVEN):
+def _follow(at: object, value: object, place: tuple, said: dict) -> None:
+    """Keep the text at the end of each path in `at`, by its place in the lists on the way. A file
+    may nest a path any way: `llm.output_messages.0.message...` is a list of objects in one export
+    and one long key in another. A key on no path ends there, however much it holds."""
+    if isinstance(at, str):
+        if isinstance(value, str):
+            said.setdefault(at, {})[place] = value
         return
-    if path in ("gen_ai.output.messages", "llm.output_messages") and isinstance(value, str):
+    if isinstance(value, str) and "#" in at and not place:
+        # The messages, which some tools keep as a string of JSON.
         value = _loads(value)
-    if isinstance(value, dict):
-        for key, held in value.items():
-            _flatten(f"{path}.{key}" if path else str(key), held, out)
-    elif isinstance(value, list):
+    if isinstance(value, list) and "#" in at:
         for i, held in enumerate(value):
-            _flatten(f"{path}.{i}", held, out)
-    else:
-        out[path] = value
+            _follow(at["#"], held, (*place, str(i)), said)
+    elif isinstance(value, dict):
+        for key, held in value.items():
+            here, to = place, at
+            # One more part than the longest path has is on none.
+            for part in key.split(".", 9):
+                if isinstance(to, dict) and part != "#" and part in to:
+                    to = to[part]
+                elif isinstance(to, dict) and "#" in to and part.isdigit():
+                    here, to = (*here, part), to["#"]
+                else:
+                    break
+            else:
+                _follow(to, held, here, said)
 
 
 def _attributes(span: dict) -> dict | None:
@@ -215,15 +344,23 @@ def _attributes(span: dict) -> dict | None:
     columns. None when it has none of the three."""
     held = span.get("attributes")
     if isinstance(held, list):
-        held = _pairs(held)
-    elif not isinstance(held, dict):
-        lead = "attributes."
-        held = {k[len(lead) :]: v for k, v in span.items() if k.startswith(lead)}
-        if not held and "span_kind" not in span and "attributes" not in span:
-            return None
-    out: dict = {}
-    _flatten("", held, out)
-    return out
+        return _pairs(held)
+    if isinstance(held, dict):
+        return held
+    lead = "attributes."
+    held = {k[len(lead) :]: v for k, v in span.items() if k.startswith(lead)}
+    return held if held or "span_kind" in span or "attributes" in span else None
+
+
+def _is_event(record: dict) -> bool:
+    """A log record or a span's event that is EVENT, by each name the exports give one."""
+    names = [
+        record.get(key) for key in ("eventName", "event_name", "name", "attributes.event.name")
+    ]
+    said = record.get("attributes")
+    if isinstance(said, list):
+        names += [_any(e.get("value")) for e in _dicts(said) if e.get("key") == "event.name"]
+    return EVENT in names or (isinstance(said, dict) and said.get("event.name") == EVENT)
 
 
 def _first(record: dict, *keys: str) -> object:
@@ -245,9 +382,10 @@ class _File:
         self.asked: dict = {}
         self.seen: set[tuple] = set()
         self.stripped: set = set()
+        self.events = 0
 
     def ask(self, trace: object, calls: Counter) -> None:
-        self.asked[trace] = self.asked.get(trace, Counter()) + calls
+        self.asked.setdefault(trace, Counter()).update(calls)
 
     def again(self, trace: object, own: object) -> bool:
         """The file already gave this run or span, as a page read twice does."""
@@ -261,13 +399,14 @@ class _File:
     def calls(self) -> Counter:
         tool_of = {(trace, own): tool for trace, own, _, tool in self.ran if own is not None}
         ran: dict = {}
-        for trace, _, parent, tool in self.ran:
-            # An MCP call is a span on each side of the wire, one right under the other.
-            if tool_of.get((trace, parent)) != tool:
+        for trace, own, parent, tool in self.ran:
+            # An MCP call is a span on each side of the wire, one right under the other. A span
+            # that names itself as its parent has none.
+            if parent == own or tool_of.get((trace, parent)) != tool:
                 ran.setdefault(trace, Counter())[tool] += 1
         traces = {**self.asked, **ran}
         none = Counter()
-        return sum((ran.get(t, none) | self.asked.get(t, none) for t in traces), Counter())
+        return _sum(ran.get(t, none) | self.asked.get(t, none) for t in traces)
 
     def walk(self, value: object, trace: object = None) -> None:
         if isinstance(value, list):
@@ -281,16 +420,21 @@ class _File:
         rows = inner.get("results")
         if isinstance(rows, list) and (inner is results or "stats" in value or "table" in value):
             self.formats.add(PROMPTFOO)
-            for row in rows:
-                if isinstance(row, dict):
-                    self.row(row)
+            for row in _dicts(rows):
+                self.row(row)
             self.walk(value.get("traces"))
         elif "testIdx" in value and "promptIdx" in value:
             self.row(value)
         elif isinstance(value.get("run_type"), str):
             self.run(value, trace)
         elif "resourceSpans" in value or "resource_spans" in value:
-            self.otlp(value.get("resourceSpans", value.get("resource_spans")))
+            for span in self.otlp(value, "Spans", "spans", "spans"):
+                self.span(span, None)
+        elif "resourceLogs" in value or "resource_logs" in value:
+            for record in self.otlp(value, "Logs", "logRecords", "log_records"):
+                self.events += _is_event(record)
+        elif _is_event(value):
+            self.events += 1
         elif _attributes(value) is not None:
             self.span(value, trace)
         else:
@@ -304,7 +448,7 @@ class _File:
         response = row.get("response")
         if not isinstance(response, dict):
             return
-        calls = _answer(response.get("output")) | _answer(response.get("raw"))
+        calls = _answer(response.get("output")) | _raw(response.get("raw"))
         metadata = response.get("metadata")
         if isinstance(metadata, dict):
             calls |= _named(metadata.get("toolCalls"))
@@ -323,57 +467,59 @@ class _File:
                 parent = _first(run, "parent_run_id")
                 self.ran.append((trace, own, parent, _name(run["name"])))
             elif kind == "llm":
-                self.ask(trace, _answer(run.get("outputs")))
+                self.ask(trace, _raw(run.get("outputs")))
         self.walk(run.get("child_runs"), trace)
 
-    def otlp(self, resources: object) -> None:
-        for resource in resources if isinstance(resources, list) else []:
-            scopes = []
-            if isinstance(resource, dict):
-                scopes = resource.get("scopeSpans", resource.get("scope_spans"))
-            for scope in scopes if isinstance(scopes, list) else []:
-                spans = scope.get("spans") if isinstance(scope, dict) else None
-                for span in spans if isinstance(spans, list) else []:
-                    if isinstance(span, dict):
-                        self.span(span, None)
+    def otlp(self, file: dict, signal: str, *records: str) -> Iterator[dict]:
+        """The spans or log records of an OTLP file, in either of its two spellings."""
+        snake = "_" + signal.lower()
+        for resource in _dicts(file.get("resource" + signal, file.get("resource" + snake))):
+            for scope in _dicts(resource.get("scope" + signal, resource.get("scope" + snake))):
+                yield from _dicts(scope.get(records[0], scope.get(records[1])))
 
     def span(self, span: dict, trace: object) -> None:
-        said = _attributes(span) or {}
-        kind = said.get("openinference.span.kind") or span.get("span_kind") or span.get("kind")
+        held, said = _attributes(span) or {}, {}
+        _follow(_READ, held, (), said)
+        one = {path: at[()] for path, at in said.items() if () in at}
+        kind = one.get(_KIND) or span.get("span_kind") or span.get("kind")
         kind = kind.upper() if isinstance(kind, str) else None
         kind = kind if kind in _OPENINFERENCE_KINDS else None
-        does = said.get("gen_ai.operation.name")
-        listed = [v for k, v in said.items() if _OPENINFERENCE_ASKED.fullmatch(k)]
-        parts = [v for k, v in said.items() if _OPENINFERENCE_PART.fullmatch(k)]
+        does = one.get(_DOES)
+        listed = [name for path in _OPENINFERENCE_ASKED for name in said.get(path, {}).values()]
+        parts = said.get(_OPENINFERENCE_PART, {}).values()
         if kind or listed or parts:
             self.formats.add(OPENINFERENCE)
-        elif any(k.startswith(("gen_ai.", "ai.toolCall.")) for k in said):
+        elif (
+            isinstance(held.get("gen_ai"), dict)
+            or "ai.toolCall.name" in one
+            or any(key.startswith(("gen_ai.", "ai.toolCall.")) for key in held)
+        ):
             self.formats.add(GENAI)
         own = _first(span, "spanId", "span_id", "context.span_id")
         trace = _first(span, "traceId", "trace_id", "context.trace_id") or trace
         if self.again(trace, own):
             return
+        self.events += sum(_is_event(event) for event in _dicts(span.get("events")))
         title = span.get("name") if isinstance(span.get("name"), str) else ""
         tool = None
         if does == "execute_tool" or kind == "TOOL":
-            tool = said.get("gen_ai.tool.name") or said.get("tool.name")
+            tool = one.get("gen_ai.tool.name") or one.get("tool.name")
             # A tool's span with no name attribute is named by its title, when that is one word.
             bare = title[len("execute_tool ") :] if title.startswith("execute_tool ") else title
             tool = tool or (bare if _WORD.fullmatch(bare) else None)
         elif does is None and kind is None:
-            keys = ("gen_ai.tool.name", "ai.toolCall.name")
             # The looser names promptfoo reads in its own traces mean anything elsewhere.
-            keys += ("tool.name", "function.name") if PROMPTFOO in self.formats else ()
-            tool = next((said[k] for k in keys if said.get(k)), None)
+            keys = _TOOLS if PROMPTFOO in self.formats else _TOOLS[:2]
+            tool = next((one[k] for k in keys if one.get(k)), None)
         if _name(tool):
             parent = _first(span, "parentSpanId", "parent_span_id", "parent_id", "parentId")
             self.ran.append((trace, own, parent, _name(tool)))
-        found = [(_GENAI_PART.fullmatch(k), v) for k, v in said.items()]
-        genai = [said.get(part.group(1) + "name") for part, v in found if part and v in _CALL_TYPES]
+        names = said.get(_GENAI_NAME, {})
+        genai = [names.get(p) for p, v in said.get(_GENAI_TYPE, {}).items() if v in _CALL_TYPES]
         # One span may give the same calls in all three places.
         calls = Counter()
-        for names in (listed, parts, genai):
-            calls |= sum((_one(name) for name in names), Counter())
+        for given in (listed, parts, genai):
+            calls |= _sum(_one(name) for name in given)
         self.ask(trace, calls)
 
 
@@ -393,9 +539,10 @@ def _values(text: str, shown: str) -> list:
 
 
 def read(path: str) -> dict:
-    """The file's `format`, its tool `calls`, a count for each name, and how many answers were
-    `stripped` from it, whose calls nobody can count. Raises Unread, one line, for a file that
-    cannot be read or holds none of the formats."""
+    """The file's `format`, its tool `calls`, a count for each name, how many answers were
+    `stripped` from it, whose calls nobody can count, and how many `events` it holds that may
+    hold calls and are not read. Raises Unread, one line, for a file that cannot be read or holds
+    none of the formats."""
     shown = clean(path)
     try:
         with open(path, "rb") as f:
@@ -418,6 +565,8 @@ def read(path: str) -> dict:
         raise Unread(f"{shown} cannot be read: it is nested too deep.") from e
     if not any(values):
         raise Unread(f"{shown} is empty: it holds no run, span or result to count.")
+    if not found.formats and found.events:
+        raise Unread(f"{shown} holds no tool call --results can read: {EVENT} events are not read.")
     if not found.formats:
         raise Unread(
             f"{shown} is in no format --results reads: promptfoo's output JSON, LangSmith runs, "
@@ -427,4 +576,5 @@ def read(path: str) -> dict:
         "format": next(f for f in FORMATS if f in found.formats),
         "calls": dict(sorted(calls.items())),
         "stripped": len(found.stripped - {trace for trace, *_ in found.ran}),
+        "events": found.events,
     }

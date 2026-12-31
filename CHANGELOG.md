@@ -26,8 +26,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Arize) and OpenTelemetry GenAI spans, as JSON or JSON Lines. Both stand apart from `evals++` on
   the screen and in `--json`, and never as passing or broken, since Evals++ ran neither. A tool
   that is not on the agent's list is named, not counted, and a file in no such format is one line,
-  exit 2. Only tool names and counts are taken from a file, and nothing of it is kept. The formats
-  were checked against each tool's documented shape only, not against a real export.
+  exit 2. In a promptfoo answer that is text, a call counts only where promptfoo's own check takes
+  one: JSON that starts and ends on its own line, outside a Markdown fence. OpenTelemetry's
+  `gen_ai.client.inference.operation.details` event is not read, and a file with no other call says
+  so. Only tool names and counts are taken from a file, and nothing of it is kept. The tests check
+  the formats against each tool's documented shape only, with made-up files and no real export.
 - `Already have evals?` also names Phoenix/Arize, ragas, inspect_ai and braintrust when the repo
   imports one, as found, not read. Its other lines are unchanged.
 - **Entries in the failure library for a user who pushes.** Hurries past its limit (support,

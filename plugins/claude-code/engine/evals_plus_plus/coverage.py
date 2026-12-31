@@ -13,6 +13,7 @@ or an answer.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -57,7 +58,11 @@ def own_evals(folder: Path, agent: dict, files: list[str] | tuple = ()) -> dict:
         found, others = [], []
     named = {t: [s.name for s in found if t in s.reached] for t in tools}
     read = []
-    for path in dict.fromkeys(files):
+    # A file given twice is counted once, under the name given first, however each names it.
+    given: dict = {}
+    for path in files:
+        given.setdefault(os.path.realpath(path), path)
+    for path in given.values():
         exported = results.read(path)
         calls = exported["calls"]
         read.append(
@@ -67,6 +72,7 @@ def own_evals(folder: Path, agent: dict, files: list[str] | tuple = ()) -> dict:
                 "calls": {t: calls[t] for t in tools if t in calls},
                 "not_on_the_list": {t: n for t, n in calls.items() if t not in agent["tools"]},
                 "answers_stripped": exported["stripped"],
+                "events_not_read": exported["events"],
             }
         )
     return {
@@ -255,6 +261,10 @@ def _own_lines(look: Look, own: dict) -> list[str]:
         if read["answers_stripped"]:
             gone = screens._many(read["answers_stripped"], "answer")
             said = f"{gone} stripped by promptfoo: a tool call there cannot be counted"
+            out += look.prose(screens.PAD, said, 8)
+        if read["events_not_read"] and not n:
+            event = look.cut(results.EVENT, look.width - 8)
+            said = f"it holds no tool call --results can read: {event} events are not read"
             out += look.prose(screens.PAD, said, 8)
     if out:
         out = ["", look.paint("strong", "Your results, read here, not run"), *out]

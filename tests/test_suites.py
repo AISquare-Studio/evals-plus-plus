@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import socket
 import sys
+import time
 
 import pytest
 
@@ -556,6 +557,17 @@ def test_a_deepeval_script_that_only_calls_evaluate_is_found(tmp_path):
 def test_four_more_tools_are_found_by_their_imports(tmp_path, name, text, found):
     (tmp_path / name).write_text(text)
     assert suites.look(tmp_path) == ([], [found] if found else [])
+
+
+def test_blank_lines_do_not_slow_the_finder(tmp_path):
+    names = "# deepeval langsmith ragas inspect_ai braintrust arize phoenix openai\n"
+    (tmp_path / "test_a.py").write_text(names + "\n" * 60000 + "x = 1\n")
+    (tmp_path / "pyproject.toml").write_text("\n" * 120000 + "x = 1\n")
+    began = time.process_time()
+    assert suites.look(tmp_path) == ([], [])
+    # Where a pattern finds nothing, each blank line once read all the ones after it: seconds for
+    # each of the seven patterns, and now a few ms.
+    assert time.process_time() - began < 2
 
 
 def test_the_first_screen_says_they_are_found_not_read(tmp_path):
