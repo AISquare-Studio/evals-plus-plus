@@ -247,7 +247,7 @@ WANT = {
         [("bank", "pydantic-ai", ["coin", "coin_2", "web_search", "roll", "balance", "rate"])],
     ),
     "crewai": (
-        {"crew.py": CREWAI},
+        {"crew.py": CREWAI, "config/agents.yaml": "researcher:\n  role: Researcher\n"},
         [
             ("researcher", "CrewAI", ["SerperDevTool", "weather_now", "Order finder"]),
             ("Senior Writer", "CrewAI", []),
@@ -654,7 +654,7 @@ JS_LATER = {
         TWO
         + "let tools: any = { a };\nif (x) tools = { a, b };\ngenerateText({ model, tools });\n",
         ["a", "b"],
-        "",
+        "a tool is added here only when a condition holds",
     ),
     "merged in": (
         TWO
@@ -1002,7 +1002,7 @@ def test_a_pipe_and_a_file_that_cannot_be_opened_are_said_and_never_waited_on(tm
     (tmp_path / "shut.py").chmod(0)
     found = steps.find(tmp_path)
     assert len(found.agents) in (3, 6)  # root can open any file
-    said = {u.file for u in found.unread if u.why == "the file could not be opened"}
+    said = {u.file for u in found.repo.failed if u.why == "the file could not be opened"}
     assert "pipe.py" in said and (len(found.agents) == 6 or "shut.py" in said)
 
 
@@ -1033,7 +1033,8 @@ def test_a_folder_that_cannot_be_opened_is_said(tmp_path):
     finally:
         (tmp_path / "shut").chmod(0o755)
     assert len(found.agents) == 3
-    assert [(u.file, u.why) for u in found.unread] == [("shut/", "the folder could not be opened")]
+    said = [(u.file, u.why) for u in found.repo.failed]
+    assert said == [("shut/", "the folder could not be opened")]
 
 
 def test_a_working_folder_that_is_gone_is_one_line_and_exit_2(tmp_path, monkeypatch, capsys):

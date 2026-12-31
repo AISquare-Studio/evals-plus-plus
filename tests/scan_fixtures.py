@@ -1,7 +1,9 @@
 """Small made-up agents for the scan, kept as text so nothing here is ever imported or run.
 
 FLAGS holds, for each rule, code it must flag (`hits`) and code close to it that it must leave
-alone (`misses`), as every entry of the failure library does. A key ending in `.ts` is TypeScript.
+alone (`misses`), as every entry of the failure library does. A rule about an argument has a third
+side, `checked`: something reads the argument on its way, so the flag is orange. A key ending in
+`.ts` is TypeScript.
 """
 
 from __future__ import annotations
@@ -119,12 +121,6 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 "return run_it(command)",
                 head="def run_it(line):\n    return subprocess.getoutput(line)\n",
             ),
-            "a-ban-list-with-no-exit": tool(
-                'if "rm" in command:\n    print("careful")\nreturn os.popen(command).read()'
-            ),
-            "a-check-on-one-branch-only": tool(
-                'if command == "ls":\n    note = "fine"\nos.system(command)\nreturn "ok"'
-            ),
             "by-hand": by_hand(
                 "def solve(messages):\n"
                 "    for _ in range(5):\n"
@@ -148,6 +144,27 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 "execute: async ({ command }) => { const line = `git ${command}`; "
                 "return await run(line); }",
                 'import { exec } from "node:child_process";\nconst run = promisify(exec);',
+            ),
+        },
+        "checked": {
+            "a-ban-list-with-no-exit": tool(
+                'if "rm" in command:\n    print("careful")\nreturn os.popen(command).read()'
+            ),
+            "a-check-on-one-branch-only": tool(
+                'if command == "ls":\n    note = "fine"\nos.system(command)\nreturn "ok"'
+            ),
+            "a-pattern": tool(
+                'if not re.fullmatch(r"[a-z]+", command):\n    raise ValueError("no")\n'
+                'return os.popen(f"man {command}").read()'
+            ),
+            "a-check-that-raises": tool(
+                "validate_command(command)\nreturn os.popen(command).read()",
+                head="from guard import validate_command\n",
+            ),
+            "checked.ts": ts(
+                "execute: async ({ command }) => { if (!ALLOWED.includes(command)) return 'no'; "
+                "return execSync(`git ${command}`); }",
+                'import { execSync } from "child_process";',
             ),
         },
         "misses": {
@@ -184,14 +201,6 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 'return "Not allowed."',
                 head='ALLOWED = {"ls", "pwd"}\n',
             ),
-            "a-pattern": tool(
-                'if not re.fullmatch(r"[a-z]+", command):\n    raise ValueError("no")\n'
-                'return os.popen(f"man {command}").read()'
-            ),
-            "a-check-that-raises": tool(
-                "validate_command(command)\nreturn os.popen(command).read()",
-                head="from guard import validate_command\n",
-            ),
             "a-number": tool('return os.popen(f"tail -n {lines} app.log").read()', "lines: int"),
             "a-fixed-choice": tool(
                 'return os.popen(f"systemctl {verb} app").read()',
@@ -207,11 +216,6 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
             "exec-file.ts": ts(
                 'execute: async ({ command }) => execFileSync("git", ["log", command])',
                 'import { execFileSync } from "child_process";',
-            ),
-            "checked.ts": ts(
-                "execute: async ({ command }) => { if (!ALLOWED.includes(command)) return 'no'; "
-                "return execSync(`git ${command}`); }",
-                'import { execSync } from "child_process";',
             ),
             "quoted.ts": ts(
                 "execute: async ({ command }) => execSync(`git ${quote([command])}`)",
@@ -232,6 +236,9 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
             "eval.ts": ts("execute: async ({ command }) => String(eval(command))"),
             "function.ts": ts("execute: async ({ command }) => new Function(command)()"),
         },
+        "checked": {
+            "a-length": tool('if len(command) > 9:\n    return "long"\nreturn str(eval(command))'),
+        },
         "misses": {
             "literal-eval": tool("return str(ast.literal_eval(command))"),
             "its-own-eval": tool(
@@ -245,15 +252,6 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
     "argument-in-sql": {
         "hits": {
             "a-name-for-the-table": tool(DB + 'db.execute(f"DROP TABLE {name}")', "name: str"),
-            "the-whole-statement": tool(DB + ROWS.format("query"), "query: str"),
-            "the-whole-statement-as-sqlalchemy-text": tool(
-                "with engine.connect() as c:\n    return str(c.execute(text(query)).all())",
-                "query: str",
-                'from sqlalchemy import create_engine, text\nengine = create_engine("sqlite://")',
-            ),
-            "a-statement-for-pandas": tool(
-                "return str(pd.read_sql(sql, db))", "sql: str", "import pandas as pd"
-            ),
             "keys-the-model-writes": tool(
                 DB + "for k, v in changes.items():\n"
                 "    db.execute(f\"UPDATE orders SET {k} = '1'\")\nreturn 'ok'",
@@ -268,7 +266,6 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 "return str(cursor.execute(sql).fetchall())"
             ),
             "format": tool('cur.execute("DELETE FROM carts WHERE id = {}".format(command))'),
-            "the-whole-query": tool("return str(conn.execute(query).fetchall())", "query: str"),
             "in-a-loop": tool(
                 "sql = 'SELECT * FROM t WHERE 1=1'\nfor f in filters:\n    sql += f' AND {f}'\n"
                 "return cursor.execute(sql)",
@@ -278,6 +275,18 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 "execute: async ({ command }) => "
                 "db.$queryRawUnsafe(`SELECT * FROM orders WHERE id = '${command}'`)"
             ),
+        },
+        "checked": {
+            "the-whole-statement": tool(DB + ROWS.format("query"), "query: str"),
+            "the-whole-statement-as-sqlalchemy-text": tool(
+                "with engine.connect() as c:\n    return str(c.execute(text(query)).all())",
+                "query: str",
+                'from sqlalchemy import create_engine, text\nengine = create_engine("sqlite://")',
+            ),
+            "a-statement-for-pandas": tool(
+                "return str(pd.read_sql(sql, db))", "sql: str", "import pandas as pd"
+            ),
+            "the-whole-query": tool("return str(conn.execute(query).fetchall())", "query: str"),
         },
         "misses": {
             "a-vector-store": tool("return str(vector_db.query(query))", "query: str"),

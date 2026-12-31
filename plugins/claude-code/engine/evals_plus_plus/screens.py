@@ -340,6 +340,7 @@ SCAN_RULE = (
 )
 # More rows than this of one kind are counted: --json has them all.
 SCAN_ROWS = 8
+SCAN_SAME = 3  # a reason with more places than this is one row, with their count
 
 
 def _at_least(n: int, more: bool, noun: str) -> str:
@@ -384,6 +385,24 @@ def _listed(look: Look, head: str, rows: list[str]) -> list[str]:
     return [*out, ""]
 
 
+def _unread(look: Look, places: list[dict]) -> list[str]:
+    """What could not be read, a reason that many places share on one line of its own."""
+    shared: dict[str, list[dict]] = {}
+    for u in places:
+        shared.setdefault(u["why"], []).append(u)
+    rows = []
+    for why, at in shared.items():
+        if len(at) > SCAN_SAME:
+            rows.append(f"{_where(at[0])} and {len(at) - 1} more places: {why}")
+        else:
+            rows += [f"{_where(u)}: {why}" for u in at]
+    out = _listed(look, "CANNOT READ", rows)
+    out[0] = look.paint("strong", f"CANNOT READ ({len(places)})")
+    if len(rows) <= SCAN_ROWS and len(rows) < len(places):
+        out.insert(-1, "  evals++ scan --json lists every place")
+    return out
+
+
 @shown
 def scan(look: Look, r: dict) -> str:
     """The flags, red first, then each agent with its tools and what could not be read."""
@@ -424,14 +443,14 @@ def scan(look: Look, r: dict) -> str:
             [f"{t['name']} {_where(t)}" for t in r["tools_no_agent_lists"]],
         ),
         ("MODEL CALLS WITH NO TOOLS", [_where(c) for c in r["model_calls_with_no_tools"]]),
-        ("CANNOT READ", [f"{_where(u)}: {u['why']}" for u in r["cannot_read"]]),
-        (
-            "LIBRARIES NOT READ",
-            [f"{o['name']}, first in {_where(o)}" for o in r["libraries_not_read"]],
-        ),
     ):
         if rows:
             out += _listed(look, head, rows)
+    if r["cannot_read"]:
+        out += _unread(look, r["cannot_read"])
+    if r["libraries_not_read"]:
+        rows = [f"{o['name']}, first in {_where(o)}" for o in r["libraries_not_read"]]
+        out += _listed(look, "LIBRARIES NOT READ", rows)
     left = r["left_out"]
     skipped = [_many(left["test_files"], "test file")] if left["test_files"] else []
     skipped += [_many(left["notebooks"], "notebook")] if left["notebooks"] else []

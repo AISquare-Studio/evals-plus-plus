@@ -64,7 +64,8 @@ no model.
   [Use it as a gate](https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate).
 - `evals++ scan` lists the agents in the folder's Python, TypeScript and JavaScript code with their
   tools, and flags common mistakes, such as a tool argument that reaches a shell. It imports and
-  runs nothing, and says what it cannot read. It exits 0; `--strict` exits 1 on a red flag, and
+  runs nothing, and says what it cannot read. Each file gets 3 seconds of processor time and the
+  whole scan 60. It exits 0; `--strict` exits 1 on a red flag, and
   `--json` prints one JSON object.
 - `evals++ catalogue` lists the 37 failure modes of the failure library; `--json` prints them whole.
 - It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode

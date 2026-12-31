@@ -2,7 +2,8 @@
 
 Python is parsed with `ast` and never imported. A name is followed through assignments, imports
 and classes of this repo until it is something the code spells out, or until only a run could
-say: then the answer is that, and never a guess.
+say: then the answer is that, and never a guess. What is done for one file is done inside
+`Repo.reading`, which holds it to a time and turns whatever goes wrong into one line about it.
 """
 
 from __future__ import annotations
@@ -11,12 +12,15 @@ import ast
 import builtins
 import re
 import sys
+import time
 import warnings
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from evals_plus_plus import suites
-from evals_plus_plus.jstext import Script
+from evals_plus_plus import keys, suites
+from evals_plus_plus.jstext import NO_LIMIT, Script
 from evals_plus_plus.suites import _dotted, _rel
 
 JS = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
@@ -42,10 +46,128 @@ _STARRED = {
     "crewai": {"Agent", "Task", "Crew", "LLM", "Process"},
     "pydantic_ai": {"Agent", "RunContext", "Tool", "FunctionToolset"},
 }
-_TAKES = {"remove", "pop", "clear"}
 TOO_DEEP = "it is nested too deep to read here"
+TOO_MUCH = "too much to read in one file"
+# Processor time, in seconds, so a busy computer reads as much as a quiet one. A file that needs
+# more is said to be too much to read, and so is what is left of a repo when the scan's own is up.
+FILE_SECONDS, SCAN_SECONDS = 3, 60
+_JS_FROM = re.compile(r"""(?:\bfrom|\bimport|\brequire\()\s{0,9}["']([.@~][^"'\n]{1,300})["']""")
+_PY_FROM = re.compile(
+    r"^[ \t]*from[ \t]+(\.{0,20})([\w.]*)[ \t]+import[ \t]+(\([^()]{0,9000}|[^\n(]+)", re.MULTILINE
+)
+_PY_IMPORT = re.compile(r"^[ \t]*import[ \t]+([\w., \t]+)", re.MULTILINE)
+_WORDS = re.compile(r"[A-Za-z_]\w*")
+TEST_FOLDERS = {"tests", "test", "__tests__", "__mocks__"}
+_TEST_FILE = re.compile(r"^(test_.*|.*_test|conftest)\.py$|\.(test|spec)(-d)?\.[cm]?[jt]sx?$")
 # A file may use syntax newer than the Python that reads it, so the line names the version.
 PYTHON = f"{sys.version_info[0]}.{sys.version_info[1]}"
+
+
+class TooMuch(Exception):
+    """A file, or the whole scan, has had the time it is given."""
+
+
+def file_name(rel: str) -> str:
+    """What a file is called when nothing in it names the agent: its folder for `route.ts`."""
+    parts = rel.split("/")
+    stem = parts[-1].split(".")[0]
+    if stem.lower() in GENERIC and stem != "agent" and len(parts) > 1:
+        return parts[-2].strip("[]().") or stem
+    return stem
+
+
+@dataclass
+class Tool:
+    """One tool an agent can call. `described` is None when the code cannot tell. `code` is the
+    function that runs, for the rules in flags.py: a (scope, node) in Python, a span in a
+    Script. `schema` is what names its arguments apart from it: a (scope, node, strict), or a
+    span. `guarded` is a tool whose decorator names a check or an approval."""
+
+    name: str
+    file: str
+    line: int
+    described: bool | None = None
+    code: tuple | None = None
+    library: str = ""
+    schema: tuple | None = None
+    guarded: bool = False
+
+
+@dataclass
+class Agent:
+    """One agent: where it is made, its tools, and what of its list could not be read."""
+
+    name: str
+    library: str
+    file: str
+    line: int
+    tools: list = field(default_factory=list)
+    unread: list = field(default_factory=list)
+    handoffs: list = field(default_factory=list)
+    node: object = None
+
+    def add(self, tools: list, unread: list) -> None:
+        """A tool or an unread part listed twice counts once."""
+        seen = {(t.name, t.file, t.line) for t in self.tools}
+        for t in tools:
+            if (t.name, t.file, t.line) not in seen:
+                seen.add((t.name, t.file, t.line))
+                self.tools.append(t)
+        said = set(self.unread)
+        self.unread += [u for u in dict.fromkeys(unread) if u not in said]
+
+
+@dataclass
+class Found:
+    """All a scan read: the agents, the tools none of them lists, and what was left out."""
+
+    agents: list = field(default_factory=list)
+    unlisted: list = field(default_factory=list)
+    plain_calls: list = field(default_factory=list)
+    unread: list = field(default_factory=list)
+    silent: list = field(default_factory=list)  # files that use a framework and hold no agent
+    others: list = field(default_factory=list)
+    counts: dict = field(default_factory=dict)
+    secrets: set = field(default_factory=set)  # so that none is ever printed
+    repo: object = None
+
+
+class Clock:
+    """The time a file and a scan may take. Every reader here asks it as it goes, so no code can
+    make a scan run on. A file read for another one has a time of its own."""
+
+    def __init__(self) -> None:
+        self.end = time.process_time() + SCAN_SECONDS
+        self.spent: dict[str, float] = {}
+        self.open: list[str] = []
+        self.since = time.process_time()
+        self.over, self.count = False, 0
+
+    def _turn(self) -> None:
+        now = time.process_time()
+        if self.open:
+            self.spent[self.open[-1]] = self.spent.get(self.open[-1], 0) + now - self.since
+        self.since = now
+
+    def enter(self, rel: str) -> None:
+        self._turn()
+        self.open.append(rel)
+        self.count = 100  # the first check in a file looks at the time, whatever came before
+
+    def leave(self) -> None:
+        self._turn()
+        self.open.pop()
+
+    def check(self, work: int = 1) -> None:
+        """Asked with how much was just read: about one for each name, call or few characters."""
+        self.count += work
+        if self.count < 100 and not self.over:
+            return
+        self.count = 0
+        self._turn()
+        self.over = self.over or self.since > self.end
+        if self.over or (self.open and self.spent[self.open[-1]] > FILE_SECONDS):
+            raise TooMuch
 
 
 @dataclass(frozen=True)
@@ -73,14 +195,17 @@ class Scope:
     def __init__(self, node: ast.AST, parent: Scope | None, module: Module):
         self.node, self.parent, self.module = node, parent, module
         self.names: dict[str, list[Bind]] = {}
-        self.added: dict[str, list[tuple]] = {}
+        self.outer: dict[str, Scope] = {}  # each `global` and `nonlocal` name, and its home
 
     def bind(self, name: str, kind: str, value: object, scope: Scope | None = None) -> None:
-        self.names.setdefault(name, []).append(Bind(kind, value, scope or self))
+        at = self.outer.get(name, self)
+        at.names.setdefault(name, []).append(Bind(kind, value, scope or self))
 
     def owner(self, name: str) -> Scope | None:
         """The scope a name is read from: this one, then each function around it, then the
         module. A class body is seen only from itself, as in Python."""
+        if name in self.outer:
+            return self.outer[name] if name in self.outer[name].names else None
         scope: Scope | None = self
         while scope is not None:
             if name in scope.names and (scope is self or not isinstance(scope.node, ast.ClassDef)):
@@ -120,16 +245,19 @@ def parse(text: str, mode: str = "exec") -> ast.AST:
 class Module:
     """One Python file, parsed: its scopes, its calls and its functions, each with its scope."""
 
-    def __init__(self, path: Path, rel: str, text: str):
-        self.path, self.rel, self.text = path, rel, text
+    def __init__(self, rel: str, text: str, clock: object = NO_LIMIT):
+        self.rel, self.text, self.clock = rel, text, clock
         self.tree = parse(text)
         self.calls: list[tuple[ast.Call, Scope, str]] = []
         self.functions: list[tuple[ast.AST, Scope]] = []
         self.named: dict[str, tuple] | None = None  # the first function of each name
         self.scopes: dict[ast.AST, Scope] = {}
         self.stars: list[tuple[str, int]] = []
+        self.imports: list[tuple[str, Scope, tuple]] = []  # each name an import sets
+        self.sources: list[tuple] = []  # and each line it came from
         # Each dict entry that holds a function, by its key: how many loops look a tool up.
         self.handlers: dict[str, list[tuple[ast.AST, Scope]]] = {}
+        self._index: Index | None = None
         self.top = Scope(self.tree, None, self)
         for stmt in self.tree.body:
             self._visit(stmt, self.top)
@@ -146,8 +274,8 @@ class Module:
         elif isinstance(target, ast.Subscript):
             # kwargs["tools"] = tools
             key = target.slice
-            if isinstance(target.value, ast.Name) and isinstance(key, ast.Constant):
-                scope.bind(f"{target.value.id}[{key.value}]", kind, value)
+            if isinstance(target.value, ast.Name) and said(key):
+                scope.bind(f"{target.value.id}[{said(key)}]", kind, value)
         elif isinstance(target, (ast.Tuple, ast.List)):
             same = isinstance(value, (ast.Tuple, ast.List)) and len(value.elts) == len(target.elts)
             for i, part in enumerate(target.elts):
@@ -158,15 +286,8 @@ class Module:
         elif isinstance(target, ast.Starred):
             self._target(target.value, "other", None, scope)
 
-    def _add(self, target: ast.AST, expr: ast.AST, one: bool | None, scope: Scope) -> None:
-        """`x.append(y)`, `x.extend(ys)` and `x += ys`, on the scope that owns x. With `one` set
-        to None, something is taken out or replaced: `x.remove(y)`, `del x[0]`, `x[0] = y`."""
-        name = _dotted(target)
-        owner = scope.holder() if name.startswith("self.") else scope.owner(name) or scope
-        if name and owner is not None:
-            owner.added.setdefault(name, []).append((expr, one, scope))
-
     def _visit(self, node: ast.AST, scope: Scope, name: str = "") -> None:
+        self.clock.check()
         if isinstance(node, (*FUNCTIONS, ast.Lambda)):
             args = node.args
             for part in [*args.defaults, *[d for d in args.kw_defaults if d is not None]]:
@@ -194,7 +315,7 @@ class Module:
             for stmt in node.body:
                 self._visit(stmt, inner)
         elif isinstance(node, COMPS):
-            inner = Scope(node, scope, self)
+            inner = self.scopes[node] = Scope(node, scope, self)
             for gen in node.generators:
                 self._target(gen.target, "other", None, inner)
             for child in ast.iter_child_nodes(node):
@@ -205,13 +326,16 @@ class Module:
                 for target in targets:
                     self._target(target, "value", node.value, scope)
                 self._visit(node.value, scope, _dotted(targets[0]))
-        elif isinstance(node, ast.Delete):
-            for target in node.targets:
-                if isinstance(target, ast.Subscript):
-                    self._add(target.value, target, None, scope)
-        elif isinstance(node, ast.AugAssign):
-            self._add(node.target, node.value, False, scope)
-            self._visit(node.value, scope)
+        elif type(node).__name__ == "TypeAlias":  # type Unit = Literal[...], from Python 3.12
+            self._target(node.name, "value", node.value, scope)
+        elif isinstance(node, ast.Global):
+            scope.outer.update(dict.fromkeys(node.names, scope.module.top))
+        elif isinstance(node, ast.Nonlocal):
+            for name in node.names:
+                at = scope.parent
+                while at.parent is not None and name not in at.names:
+                    at = at.parent
+                scope.outer[name] = at
         elif isinstance(node, (ast.For, ast.AsyncFor)):
             self._target(node.target, "other", None, scope)
             for child in [node.iter, *node.body, *node.orelse]:
@@ -247,32 +371,76 @@ class Module:
                         self.handlers.setdefault(key, []).append((value, scope))
             if isinstance(node, ast.Call):
                 self.calls.append((node, scope, name))
-                if isinstance(node.func, ast.Attribute) and node.func.attr in _TAKES:
-                    self._add(node.func.value, node, None, scope)
-                elif isinstance(node.func, ast.Attribute) and node.args:
-                    if node.func.attr in ("append", "extend"):
-                        one = node.func.attr == "append"
-                        self._add(node.func.value, node.args[0], one, scope)
-                    elif node.func.attr == "insert" and len(node.args) == 2:
-                        self._add(node.func.value, node.args[1], True, scope)
+            elif isinstance(getattr(node, "name", None), str):  # except E as x, case str() as x
+                scope.bind(node.name, "other", None)
             # A call wrapped in another keeps the name it is set to: x = await f(...).
             keep = isinstance(node, (ast.Await, ast.Return, ast.Expr, ast.Call, ast.Attribute))
             for child in ast.iter_child_nodes(node):
                 self._visit(child, scope, name if keep else "")
 
     def _import(self, node: ast.Import | ast.ImportFrom, scope: Scope) -> None:
+        rows = []
         if isinstance(node, ast.Import):
+            self.sources += [(a.name, None, 0, node.lineno) for a in node.names]
             for a in node.names:
-                if a.asname:
-                    scope.bind(a.asname, "import", (a.name, None, 0))
+                name = a.name if a.asname else a.name.split(".")[0]
+                rows.append((a.asname or name, (name, None, 0)))
+        else:
+            self.sources.append((node.module or "", "", node.level, node.lineno))
+            for a in node.names:
+                if a.name == "*":
+                    self.stars.append((node.module or "", node.level))
                 else:
-                    scope.bind(a.name.split(".")[0], "import", (a.name.split(".")[0], None, 0))
-            return
-        for a in node.names:
-            if a.name == "*":
-                self.stars.append((node.module or "", node.level))
-            else:
-                scope.bind(a.asname or a.name, "import", (node.module or "", a.name, node.level))
+                    rows.append((a.asname or a.name, (node.module or "", a.name, node.level)))
+        for name, what in rows:
+            scope.bind(name, "import", what)
+            self.imports.append((name, scope, what))
+
+    def index(self) -> Index:
+        """Where each name and attribute is used, made when first asked for."""
+        if self._index is None:
+            self._index = Index(self)
+        return self._index
+
+
+class Index:
+    """Every use of a name or an attribute in one file, by its word and with its scope, and what
+    each node is a part of."""
+
+    def __init__(self, module: Module):
+        self.names: dict[str, list[tuple[ast.Name, Scope]]] = {}
+        self.attributes: dict[str, list[tuple[ast.Attribute, Scope]]] = {}
+        self.parent: dict[ast.AST, ast.AST] = {}
+        todo: list[tuple[ast.AST, Scope]] = [(module.tree, module.top)]
+        while todo:
+            node, scope = todo.pop()
+            module.clock.check()
+            if isinstance(node, ast.Name):
+                self.names.setdefault(node.id, []).append((node, scope))
+            elif isinstance(node, ast.Attribute):
+                self.attributes.setdefault(node.attr, []).append((node, scope))
+            inner = module.scopes.get(node, scope)
+            # A decorator, a default and a base class are read where the def or the class stands.
+            outside = {id(n) for n in getattr(node, "decorator_list", [])}
+            outside |= {id(n) for n in getattr(node, "bases", [])}
+            for child in ast.iter_child_nodes(node):
+                self.parent[child] = node
+                todo.append((child, scope if id(child) in outside else inner))
+
+
+def said(node: ast.AST | None) -> str:
+    """The text of a string constant, or ""."""
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else ""
+
+
+def quoted(node: ast.AST | None) -> ast.AST | None:
+    """The type inside a quoted annotation."""
+    if not said(node):
+        return None
+    try:
+        return parse(node.value, "eval").body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
 
 
 def operands(node: ast.AST) -> list[ast.AST]:
@@ -284,7 +452,7 @@ def operands(node: ast.AST) -> list[ast.AST]:
     return [node, *reversed(out)]
 
 
-@dataclass
+@dataclass(frozen=True)
 class Settled:
     """What an expression comes to once its names are followed: `kind` is `value`, `def`,
     `class`, `module`, `outside` (a dotted name from a library), or, when no one thing is
@@ -333,8 +501,13 @@ def pairs(node: ast.Dict) -> dict:
 
 def code(node: ast.AST) -> str:
     """A callee as the code writes it, cut, for a sentence about it."""
-    name = _dotted(node)
+    name = keys.shown(_dotted(node))
     return (name if len(name) <= 40 else "…" + name[-39:]) or "a call"
+
+
+def is_test(rel: str) -> bool:
+    parts = rel.split("/")
+    return bool(_TEST_FILE.search(parts[-1])) or any(p in TEST_FOLDERS for p in parts[:-1])
 
 
 class Repo:
@@ -350,12 +523,48 @@ class Repo:
         self.scripts: dict[str, Script | None] = {}
         self.big: list[str] = []
         self.missed: set[str] = set()
-        # Each pydantic-ai agent or toolset, by its call's id: what is added to it later.
-        self.decorated: dict[int, list[tuple]] = {}
+        self.clock = Clock()
+        self.partial: dict[str, None] = {}  # the files not read to their end, in order
+        self.unfinished: dict[str, None] = {}  # of those, the ones the scan had no time left for
+        self._importers: dict[str, list[str]] | None = None
+        self.claimed: set[int] = set()  # the calls that bring tools to an agent already found
+        self.kinds: dict[int, tuple] = {}  # each call seen, with the library whose agent it makes
         self._known: dict[tuple[str, str], Settled] = {}
         self._trail: dict[tuple[str, str], Settled] | None = None
         self._reached: dict[str, tuple[list[Module], list[str]]] = {}
         self._holders: dict[tuple[str, str], list[Module]] = {}
+        self._lines: dict[int, list[Scope]] = {}
+
+    @contextmanager
+    def reading(self, rel: str, line: int = 1) -> Iterator[None]:
+        """Whatever is read for one file is read in here: its time is counted, and anything that
+        goes wrong is one line about that file, and never the end of the scan."""
+        self.clock.enter(rel)
+        why = ""
+        try:
+            yield
+        except TooMuch:
+            why, line = TOO_MUCH, 1
+        except (RecursionError, MemoryError):
+            why = TOO_DEEP
+        except Exception as e:  # whatever it is, the other files are still read
+            why = f"the scan could not read it: {type(e).__name__}"
+        finally:
+            self.clock.leave()
+        if self.clock.over and why == TOO_MUCH:
+            self.unfinished[rel] = None
+        elif why:
+            self.fail(rel, line, why)
+
+    def spent(self, rel: str) -> bool:
+        """Whether the time for a file, or for the scan, is over."""
+        return self.clock.over or self.clock.spent.get(rel, 0) > FILE_SECONDS
+
+    def fail(self, rel: str, line: int, why: str) -> None:
+        """Say once that a file was not read to its end."""
+        if rel not in self.partial:
+            self.partial[rel] = None
+            self.failed.append(Unread(rel, line, why))
 
     def _unopened(self, error: OSError) -> None:
         folder = _rel(Path(error.filename), self.root)
@@ -384,30 +593,62 @@ class Repo:
     def module(self, rel: str) -> Module | None:
         if rel not in self.modules:
             self.modules[rel] = None
-            text = self.text(rel)
-            if text is not None:
+            with self.reading(rel):
+                self.clock.check()
+                text = self.text(rel)
                 try:
-                    self.modules[rel] = Module(self.paths[rel], rel, text)
+                    if text is not None:
+                        self.modules[rel] = Module(rel, text, self.clock)
                 except SyntaxError as e:
-                    why = f"Python {PYTHON} cannot parse it: {e.msg}"
-                    self.failed.append(Unread(rel, e.lineno or 1, why))
+                    self.fail(rel, e.lineno or 1, f"Python {PYTHON} cannot parse it: {e.msg}")
                 except ValueError:
-                    self.failed.append(Unread(rel, 1, f"Python {PYTHON} cannot parse it"))
-                except (RecursionError, MemoryError):
-                    self.failed.append(Unread(rel, 1, TOO_DEEP))
+                    self.fail(rel, 1, f"Python {PYTHON} cannot parse it")
         return self.modules[rel]
 
     def script(self, rel: str) -> Script | None:
         if rel not in self.scripts:
             self.scripts[rel] = None
-            text = self.text(rel)
-            if text is not None:
-                script = Script(rel, text)
-                if script.broken:
-                    why = "its brackets do not pair up as read here"
-                    self.failed.append(Unread(rel, script.line(script.broken - 1), why))
+            with self.reading(rel):
+                text = self.text(rel)
+                script = Script(rel, text, self.clock) if text is not None else None
+                if script is not None and script.broken:
+                    line = script.line(script.broken - 1)
+                    self.fail(rel, line, "its brackets do not pair up as read here")
                 self.scripts[rel] = script
         return self.scripts[rel]
+
+    def importers(self, rel: str) -> list[str]:
+        """The files of this repo, tests apart, with an import that may lead to this one."""
+        if self._importers is None:
+            self._importers = {}
+            for here in self.paths:
+                if here.endswith((".py", *JS)) and not is_test(here):
+                    with self.reading(here):
+                        for there in dict.fromkeys(self._imported(here, self.text(here) or "")):
+                            self.clock.check()
+                            self._importers.setdefault(there, []).append(here)
+        return self._importers.get(rel, [])
+
+    def _imported(self, here: str, text: str) -> Iterator[str]:
+        """Each file of this repo that an import line in a text names."""
+        if not here.endswith(".py"):
+            for m in _JS_FROM.finditer(text):
+                there = self.js_local(m.group(1), here)
+                if there:
+                    yield there
+            return
+        for m in _PY_FROM.finditer(text):
+            level = len(m.group(1))
+            base = m.group(2)
+            for name in ("", *_WORDS.findall(m.group(3))):
+                there = self.local(f"{base}.{name}".strip("."), level, here)
+                if there:
+                    yield there
+        for m in _PY_IMPORT.finditer(text):
+            for name in m.group(1).split(","):
+                there = self.local(name.split()[0], 0, here) if name.strip() else None
+                if there:
+                    yield there
 
     def js_local(self, module: str, here: str) -> str | None:
         """The file of this repo a JavaScript import names: a relative path, or `@/x` and `~/x`
@@ -525,7 +766,7 @@ class Repo:
         if key not in self._holders:
             self._holders[key] = [m for m in files if name in m.top.names]
         for held in self._holders[key]:
-            found = self._bound(held.top.names[name], hops + 1)
+            found = self.member(held.rel, name, hops + 1)
             if found.kind != "unknown":
                 return found
         if not outside or self._holders[key] or hasattr(builtins, name):
@@ -563,7 +804,10 @@ class Repo:
 
     def lineage(self, holder: Scope) -> list[Scope]:
         """A class and the classes of this repo it is built on, each once."""
+        if id(holder) in self._lines:
+            return self._lines[id(holder)]
         out, todo, seen = [], [holder], set()
+        self._lines[id(holder)] = out
         while todo:
             at = todo.pop()
             if id(at) in seen:
@@ -590,6 +834,7 @@ class Repo:
 
     def settle(self, expr: ast.AST, scope: Scope, hops: int = 0) -> Settled:
         """Follow names, imports and attributes until something that is not a name."""
+        self.clock.check()
         if hops > MAX_HOPS:
             return Settled("unknown")
         if isinstance(expr, ast.Name):
@@ -629,6 +874,45 @@ class Repo:
         found = self.settle(func, scope)
         return found.value if found.kind == "outside" else ""
 
+    def library(self, e: ast.AST, scope: Scope) -> str:
+        """The library path a value comes from, through its calls, its methods, a `with` and the
+        type an argument names, or "": `sqlite3.connect(...).cursor()` is from sqlite3."""
+        for _ in range(MAX_HOPS):
+            found = self.settle(e, scope)
+            if found.kind == "outside":
+                return found.value
+            e, scope = found.value, found.scope
+            if found.kind == "param" and getattr(e, "annotation", None) is not None:
+                e, scope = quoted(e.annotation) or e.annotation, scope.parent or scope
+            elif found.kind not in ("value", "with"):
+                return ""
+            elif isinstance(e, ast.Call):
+                e = e.func
+            elif isinstance(e, (ast.Attribute, ast.Await, ast.Subscript)):
+                e = e.value
+            else:
+                return ""
+        return ""
+
+    def made(self, expr: ast.AST | None, scope: Scope) -> tuple[ast.Call, Scope] | None:
+        """The call that makes what an expression stands for, through any function here that does
+        nothing but give it back."""
+        for _ in range(MAX_HOPS):
+            found = self.settle(expr, scope) if expr is not None else Settled("unknown")
+            expr, scope = found.value, found.scope
+            if found.kind == "value" and isinstance(expr, ast.Await):
+                expr = expr.value
+            if found.kind != "value" or not isinstance(expr, ast.Call):
+                return None
+            maker = self.settle(expr.func, scope)
+            if maker.kind != "def":
+                return expr, scope
+            back = [n.value for n in ast.walk(maker.value) if isinstance(n, ast.Return) and n.value]
+            if len(back) != 1:
+                return None
+            expr, scope = back[0], maker.scope.module.scopes[maker.value]
+        return None
+
     def string(self, expr: ast.AST | None, scope: Scope) -> str | None:
         """The text an expression comes to, when the code spells it out."""
         if expr is None:
@@ -657,26 +941,8 @@ class Repo:
                     return (found.scope.module.scopes[found.value], found.value)
         return None
 
-    def owner_of(self, func: ast.AST, scope: Scope, *names: str) -> ast.Call | None:
-        """The pydantic-ai Agent or FunctionToolset whose method, one of `names`, this is."""
-        if not isinstance(func, ast.Attribute) or func.attr not in names:
-            return None
-        found = self.settle(func.value, scope)
-        if found.kind == "value" and isinstance(found.value, ast.Call):
-            origin = self.origin(found.value.func, found.scope)
-            if re.search(r"^pydantic_ai\..*\b(Agent|FunctionToolset)$", origin):
-                return found.value
-        return None
-
-    def tool_of(self, dec: ast.AST, scope: Scope) -> ast.Call | None:
-        """The pydantic-ai Agent or FunctionToolset an `@agent.tool` decorator belongs to."""
-        func = dec.func if isinstance(dec, ast.Call) else dec
-        return self.owner_of(func, scope, "tool", "tool_plain")
-
     def makes_tool(self, dec: ast.AST, scope: Scope) -> str:
         """The library whose decorator makes a function a tool here, or ""."""
         func = dec.func if isinstance(dec, ast.Call) else dec
         origin = self.origin(func, scope)
-        if TOOL_MAKERS.search(origin):
-            return origin.split(".")[0]
-        return "pydantic_ai" if self.tool_of(dec, scope) else ""
+        return origin.split(".")[0] if TOOL_MAKERS.search(origin) else ""

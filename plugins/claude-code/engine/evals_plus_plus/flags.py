@@ -1,8 +1,10 @@
 """Common mistakes in how an agent is built, each found by reading one place in its code.
 
 Every rule is cautious: it speaks when the code spells the mistake out and stays quiet when only a
-run could tell. So no flag is not a pass, and nothing here says an agent is safe or ready. Nothing
-is imported, run or sent, no model is called, and a secret's value is never kept or printed.
+run could tell. So no flag is not a pass, and nothing here says an agent is safe or ready. An
+argument that reaches a shell, eval or SQL is red when nothing reads it on the way, and orange when
+something does. Nothing is imported, run or sent, no model is called, and a secret's value is never
+kept or printed.
 """
 
 from __future__ import annotations
@@ -11,12 +13,13 @@ import ast
 import json
 import re
 import sys
-from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import screens, steps
+from evals_plus_plus import keys, screens, steps
+from evals_plus_plus.flow import CHECKED, WHOLE_WHY, Flow
+from evals_plus_plus.jsflow import JsFlow
 from evals_plus_plus.look import Look
 from evals_plus_plus.source import (
     Module,
@@ -28,7 +31,6 @@ from evals_plus_plus.source import (
     kw,
     operands,
     pairs,
-    parse,
     splat,
 )
 from evals_plus_plus.suites import MAX_FILES, _dotted
@@ -77,721 +79,22 @@ RULES = {
 
 @dataclass(frozen=True)
 class Flag:
-    """One mistake at one line: the rule, and one plain sentence."""
+    """One mistake at one line: the rule, and one plain sentence. `checked` is an argument that
+    something read on its way, so whether that is enough is for a person to say."""
 
     rule: str
     file: str
     line: int
     says: str
+    checked: bool = False
 
     @property
     def severity(self) -> str:
-        return RULES[self.rule][0]
+        return ORANGE if self.checked else RULES[self.rule][0]
 
     @property
     def fix(self) -> str:
         return RULES[self.rule][1]
-
-
-# A tool argument that reaches a shell, eval or SQL text.
-
-SHELL_WHY = "puts an argument the model writes into a shell command"
-EVAL_WHY = "runs an argument the model writes as Python code"
-SQL_WHY = "puts an argument the model writes into SQL text"
-_SHELL = re.compile(
-    r"^(os\.(system|popen)|subprocess\.(getoutput|getstatusoutput)"
-    r"|asyncio(\.subprocess)?\.create_subprocess_shell)$"
-)
-_PROCESS = re.compile(r"^subprocess\.(run|call|check_call|check_output|Popen)$")
-_SHELLS = {"sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "pwsh"}
-_SHELL_FLAGS = {"-c", "-lc", "-ic", "/c", "/C", "-Command", "-command"}
-# Methods that take SQL and little else, and ones a search or a table library has too.
-_SQL_ONLY = {
-    *("execute", "executemany", "executescript", "execute_sql", "read_sql", "read_sql_query"),
-    *("fetchrow", "fetchval", "fetch_all", "fetch_one"),
-}
-_SQL_METHODS = {*_SQL_ONLY, "fetch", "query", "raw", "sql"}
-_COLUMN = r"[\w.\"`*]+(?:\([^()]{0,80}\))?(?:\s+as\s+\w+)?"
-_TABLE = r"[\w.\"`\[\]]*"
-# Text that can only be SQL, for a call that may take plain words as well.
-_SURE_SQL = re.compile(
-    # The names may be a part the code fills in: a gap in an f-string, ${...} in a template.
-    rf"(?i:\bselect\s+(?:distinct\s+)?(?:{_COLUMN}(?:\s*,\s*{_COLUMN}){{0,40}}\s+"
-    r"|\$\{[^{}]{0,200}\}\s+|\s)from\b"
-    rf"|\binsert\s+into\s+{_TABLE}\s*(?:\(|values\b|select\b)"
-    rf"|\bupdate\s+{_TABLE}\s+set\s+{_TABLE}\s*="
-    rf"|\bdelete\s+from\s+{_TABLE}\s*where\b"
-    rf"|\bwhere\s+{_TABLE}\s*(?:[=<>]|!=|like\s|in\s*\(|is\s+(?:not\s+)?null\b|between\s)"
-    r"|\bpragma\s+\w+)"
-    r"|\b(?:DELETE\s+FROM|INSERT\s+INTO|ORDER\s+BY|GROUP\s+BY"
-    r"|(?:DROP|CREATE|ALTER|TRUNCATE)\s+(?:TABLE|VIEW|INDEX|DATABASE|SCHEMA))\b"
-)
-# Text that is SQL when it goes to a database's `execute`.
-_LIKELY_SQL = re.compile(
-    r"\binsert\s+into\b|\bdelete\s+from\b|\bwhere\b|\border\s+by\b|\bpragma\b"
-    r"|\b(?:drop|create|alter|truncate)\s+(?:table|view|index|database|schema)\b",
-    re.IGNORECASE,
-)
-_PAIRS = (("SELECT", "FROM"), ("UPDATE", "SET"))
-_DATABASE = re.compile(
-    r"cur(sor)?$|conn(ection)?$|(?<!vector)(?<!vector_)(?<!graph)(?<!graph_)db$|database$|session$"
-    r"|(?<!query)(?<!query_)(?<!search)(?<!search_)(?<!chat)(?<!chat_)engine$|pool$"
-)
-_DB_LIBRARY = re.compile(
-    r"^(sqlite3|aiosqlite|psycopg2?|asyncpg|duckdb|pymysql|aiomysql|mysql|MySQLdb|pyodbc|sqlalchemy"
-    r"|snowflake|clickhouse_\w+|databricks|oracledb|cx_Oracle|google\.cloud\.bigquery)\b"
-)
-
-
-def _follows(text: str, first: str, then: str, flags: int = 0) -> bool:
-    """Whether one word comes before another, wherever they are."""
-    m = re.search(rf"\b{first}\b", text, flags)
-    return bool(m and re.compile(rf"\b{then}\b", flags).search(text, m.end()))
-
-
-def _sure_sql(text: str) -> bool:
-    return any(_follows(text, *p) for p in _PAIRS) or bool(_SURE_SQL.search(text))
-
-
-def _likely_sql(text: str) -> bool:
-    return any(_follows(text, *p, re.IGNORECASE) for p in _PAIRS) or bool(_LIKELY_SQL.search(text))
-
-
-# Methods that give back the text, or a part of it, they are called on.
-_TEXT_METHODS = {
-    *("strip", "lstrip", "rstrip", "lower", "upper", "title", "capitalize", "casefold", "split"),
-    *("splitlines", "removeprefix", "removesuffix", "encode", "decode", "expandtabs", "copy"),
-    *("replace", "get", "pop", "items", "values", "model_dump", "dict"),
-}
-_TEXT_CALLS = {
-    *("str", "repr", "list", "tuple", "dict", "text", "Path", "dumps", "loads", "join"),
-    *("parse_raw", "model_validate_json", "model_validate"),
-}
-_CHECK = re.compile(
-    r"valid|check|allow|safe|guard|sanit|ensure|verif|assert|confirm|approv|permit", re.IGNORECASE
-)
-_BAN = re.compile(r"danger|unsafe|block|forbid|deny|denied|malicious|banned|disallow", re.I)
-_CHARSET = {"isidentifier", "isalnum", "isdigit", "isalpha", "isnumeric", "isdecimal"}
-# Types whose value cannot be free text, and the ones that hold others.
-_PLAIN_TYPES = {
-    *("int", "float", "bool", "complex", "None", "date", "datetime", "time", "timedelta", "UUID"),
-    *("UUID1", "UUID3", "UUID4", "UUID5", "Decimal", "Fraction", "PositiveInt", "NegativeInt"),
-    *("NonNegativeInt", "PositiveFloat", "NonNegativeFloat", "StrictInt", "StrictFloat"),
-    *("StrictBool", "conint", "confloat", "condecimal", "IPv4Address", "IPv6Address"),
-}
-_HOLDERS = {
-    *("Optional", "Union", "list", "List", "tuple", "Tuple", "Sequence", "Iterable", "set", "Set"),
-    *("frozenset", "FrozenSet", "dict", "Dict", "Mapping", "Final", "Required", "NotRequired"),
-}
-# A call that raises on any text but a number, a date, an address or an id.
-_PARSES = {
-    *("int", "float", "complex", "UUID", "Decimal", "Fraction", "fromisoformat", "strptime"),
-    *("ip_address", "ip_network", "IPv4Address", "IPv6Address"),
-}
-# What a library hands a tool itself: the model never writes it.
-_GIVEN_TYPES = re.compile(
-    r"RunContext|ToolContext|ToolRuntime|Injected|RunnableConfig|CallbackManager|InMemoryStore"
-)
-_GIVEN_NAMES = {"self", "cls", "ctx", "context", "config", "run_manager", "callbacks", "runtime"}
-
-
-class _Env:
-    """What is known at one point of a function: the names that hold text the model wrote, the
-    ones that hold SQL, for sure or likely, the dicts whose keys the code wrote itself, and the
-    names whose class is known."""
-
-    _SETS = ("hot", "sql", "likely", "keyed")
-
-    def __init__(self, hot: set | None = None, types: dict | None = None):
-        self.hot, self.types = set(hot or ()), dict(types or {})
-        self.sql: set = set()
-        self.likely: set = set()
-        self.keyed: set = set()
-
-    def copy(self) -> _Env:
-        new = _Env(self.hot, self.types)
-        new.sql, new.likely, new.keyed = set(self.sql), set(self.likely), set(self.keyed)
-        return new
-
-    def clear(self) -> None:
-        for name in self._SETS:
-            setattr(self, name, set())
-
-    def join(self, *others: _Env) -> None:
-        for o in others:
-            for name in self._SETS:
-                getattr(self, name).update(getattr(o, name))
-
-
-def _leaves(body: list) -> bool:
-    """Whether a block never falls through to what follows it."""
-    if not body:
-        return False
-    last = body[-1]
-    if isinstance(last, (ast.Return, ast.Raise, ast.Continue, ast.Break)):
-        return True
-    return (
-        isinstance(last, ast.Expr)
-        and isinstance(last.value, ast.Call)
-        and _dotted(last.value) in ("sys.exit", "exit", "quit")
-    )
-
-
-def _quoted(node: ast.AST | None) -> ast.AST | None:
-    """The type inside a quoted annotation."""
-    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-        return None
-    try:
-        return parse(node.value, "eval").body
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return None
-
-
-def _annotated(node: ast.AST | None) -> ast.AST | None:
-    """A parameter's own type: the first part of Annotated, or the code in a quoted one."""
-    node = _quoted(node) or node
-    if isinstance(node, ast.Subscript) and _dotted(node.value).split(".")[-1] == "Annotated":
-        inner = node.slice
-        return inner.elts[0] if isinstance(inner, ast.Tuple) and inner.elts else inner
-    return node
-
-
-def _fields(line: list[Scope]) -> dict[str, tuple]:
-    """The typed fields of a class and the classes it is built on, each with its scope."""
-    out: dict[str, tuple] = {}
-    for holder in line:
-        for s in holder.node.body:
-            if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name):
-                out.setdefault(s.target.id, (_field_type(s), holder.parent))
-    return out
-
-
-def _field_type(s: ast.AnnAssign) -> ast.AST:
-    """A field's type; `Field(pattern=...)` beside it holds its text to a shape."""
-    if isinstance(s.value, ast.Call) and kw(s.value, "pattern", "regex") is not None:
-        return ast.Constant(value=None)
-    return s.annotation
-
-
-class _Flow:
-    """Follows a tool's arguments through its function, and through the functions of this repo it
-    hands them to, to a shell, eval or SQL text. A check on the value ends the trail."""
-
-    def __init__(self, repo: Repo, add):
-        self.repo, self.add = repo, add
-        self.seen: set = set()
-        self.who, self.loop, self.nested = "", False, 0
-
-    def tool(self, name: str, scope: Scope, fn: ast.AST) -> None:
-        self.who, self.loop = name, False
-        self.function(scope, fn, self.arguments(scope, fn), 0)
-
-    def by_hand(self, name: str, scope: Scope, body: list) -> None:
-        """A hand-made loop: what the model wrote comes from the tool call it reads."""
-        self.who, self.loop = name, True
-        self.block(body, _Env(), scope, 0)
-
-    def arguments(self, scope: Scope, fn: ast.AST) -> set[str]:
-        """The arguments that hold text the model wrote: not a number, a choice from a fixed
-        list, or what the library passes in."""
-        a = fn.args
-        hot = set()
-        for p in [*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg]:
-            if p is None or p.arg in _GIVEN_NAMES:
-                continue
-            if p.annotation is not None and _GIVEN_TYPES.search(ast.dump(p.annotation)):
-                continue
-            if not self._plain(p.annotation, scope):
-                hot.add(p.arg)
-        return hot
-
-    def _plain(self, kind: ast.AST | None, scope: Scope, hops: int = 0) -> bool:
-        """Whether a type leaves no room for free text: a number, a date, an id, a choice from a
-        fixed list, or a list or a class of only those."""
-        if kind is None or hops > 8:
-            return False
-        if isinstance(kind, ast.Constant):
-            if kind.value is None:
-                return True
-            quoted = _quoted(kind)
-            return quoted is not None and self._plain(quoted, scope, hops + 1)
-        if isinstance(kind, ast.BinOp):
-            return all(self._plain(k, scope, hops + 1) for k in operands(kind))
-        if isinstance(kind, ast.Call):
-            # conint(ge=1), constr(pattern=...), NewType("OrderId", int)
-            name = _dotted(kind).split(".")[-1]
-            if name == "NewType" and len(kind.args) == 2:
-                return self._plain(kind.args[1], scope, hops + 1)
-            return name in _PLAIN_TYPES or kw(kind, "pattern", "regex") is not None
-        if isinstance(kind, ast.Subscript):
-            name = _dotted(kind.value).split(".")[-1]
-            parts = kind.slice.elts if isinstance(kind.slice, ast.Tuple) else [kind.slice]
-            if name == "Literal":
-                return True
-            if name == "Annotated":
-                shaped = [p for p in parts[1:] if isinstance(p, ast.Call)]
-                if any(kw(p, "pattern", "regex") is not None for p in shaped):
-                    return True
-                return self._plain(parts[0], scope, hops + 1)
-            parts = [p for p in parts if not (isinstance(p, ast.Constant) and p.value is ...)]
-            return name in _HOLDERS and all(self._plain(p, scope, hops + 1) for p in parts)
-        if not isinstance(kind, (ast.Name, ast.Attribute)):
-            return False
-        found = self.repo.settle(kind, scope)
-        if found.whole is not None:
-            return self._plain(*found.whole, hops + 1)
-        if found.kind == "class":
-            return self._plain_class(found, hops)
-        if found.kind == "value" and not isinstance(found.value, (ast.Name, ast.Attribute)):
-            return self._plain(found.value, found.scope, hops + 1)
-        name = found.value if found.kind == "outside" else _dotted(kind)
-        return found.kind in ("outside", "unknown") and name.split(".")[-1] in _PLAIN_TYPES
-
-    def _plain_class(self, found: Settled, hops: int) -> bool:
-        """An Enum of this repo, or a class whose every field is plain."""
-        holder = found.scope.module.scopes[found.value]
-        line = self.repo.lineage(holder)
-        if any(_dotted(b).split(".")[-1].endswith("Enum") for c in line for b in c.node.bases):
-            return True
-        fields = _fields(line)
-        return bool(fields) and all(self._plain(k, at, hops + 1) for k, at in fields.values())
-
-    def _class_of(self, e: ast.AST, env: _Env) -> Settled | None:
-        """The class of this repo a value is of, from the types its function and fields name."""
-        if isinstance(e, ast.Name):
-            return env.types.get(e.id)
-        if isinstance(e, ast.Attribute):
-            field = self._field(e.value, e.attr, env)
-            found = self.repo.settle(*field) if field else None
-            return found if found is not None and found.kind == "class" else None
-        return None
-
-    def _field(self, on: ast.AST, name: str, env: _Env) -> tuple | None:
-        """The type a class of this repo names for one of its fields, with its scope."""
-        kind = self._class_of(on, env)
-        if kind is None:
-            return None
-        return _fields(self.repo.lineage(kind.scope.module.scopes[kind.value])).get(name)
-
-    def _types(self, scope: Scope, fn: ast.AST) -> dict:
-        """The arguments whose type is a class of this repo."""
-        out, a = {}, fn.args
-        for p in [*a.posonlyargs, *a.args, *a.kwonlyargs]:
-            kind = _annotated(p.annotation)
-            if isinstance(kind, (ast.Name, ast.Attribute)):
-                found = self.repo.settle(kind, scope)
-                if found.kind == "class":
-                    out[p.arg] = found
-        return out
-
-    def function(self, scope: Scope, fn: ast.AST, hot: set[str], depth: int) -> None:
-        key = (id(fn), frozenset(hot))
-        if hot and depth <= 3 and key not in self.seen:
-            self.seen.add(key)
-            env = _Env(hot, self._types(scope, fn))
-            if isinstance(fn, ast.Lambda):
-                self._look(fn.body, env, scope, depth)
-            else:
-                self.block(fn.body, env, scope, depth)
-
-    # Statements.
-
-    def block(self, body: list, env: _Env, scope: Scope, depth: int) -> None:
-        for stmt in body:
-            self._stmt(stmt, env, scope, depth)
-
-    def _stmt(self, s: ast.stmt, env: _Env, scope: Scope, depth: int) -> None:
-        if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if env.hot:
-                inner = env.copy()
-                names = {a.arg for a in [*s.args.args, *s.args.kwonlyargs, *s.args.posonlyargs]}
-                inner.hot -= names
-                self.block(s.body, inner, scope.module.scopes[s], depth)
-        elif isinstance(s, ast.ClassDef):
-            return
-        elif isinstance(s, ast.If):
-            after, no = [], env.copy()
-            while True:  # each `elif` in a row, however many there are
-                self._look(s.test, no, scope, depth)
-                when, unless = self._checked(s.test, no, scope)
-                yes = no.copy()
-                yes.hot -= when
-                no.hot -= unless
-                self.block(s.body, yes, scope, depth)
-                if not _leaves(s.body):
-                    after.append(yes)
-                if len(s.orelse) != 1 or not isinstance(s.orelse[0], ast.If):
-                    break
-                s = s.orelse[0]
-            self.block(s.orelse, no, scope, depth)
-            if not _leaves(s.orelse):
-                after.append(no)
-            env.clear()
-            env.join(*after)
-        elif isinstance(s, (ast.For, ast.AsyncFor, ast.While)):
-            if isinstance(s, ast.While):
-                self._look(s.test, env, scope, depth)
-            else:
-                self._look(s.iter, env, scope, depth)
-                self._each(s.target, s.iter, env, scope, True)
-            # A name set late in a loop is read early the next time round. Loops deep inside
-            # others are read once, so the work stays in step with the code.
-            self.nested += 1
-            for _ in range(2 if self.nested <= 3 else 1):
-                inner = env.copy()
-                self.block(s.body, inner, scope, depth)
-                env.join(inner)
-            self.nested -= 1
-            self.block(s.orelse, env, scope, depth)
-        elif isinstance(s, (ast.With, ast.AsyncWith)):
-            for item in s.items:
-                self._look(item.context_expr, env, scope, depth)
-                if item.optional_vars is not None:
-                    self._set(item.optional_vars, False, env, True)
-            self.block(s.body, env, scope, depth)
-        elif isinstance(s, ast.Try) or type(s).__name__ == "TryStar":
-            self.block(s.body, env, scope, depth)
-            sides = []
-            for h in s.handlers:
-                side = env.copy()
-                self.block(h.body, side, scope, depth)
-                if not _leaves(h.body):
-                    sides.append(side)
-            env.join(*sides)
-            self.block(s.orelse, env, scope, depth)
-            self.block(s.finalbody, env, scope, depth)
-        elif type(s).__name__ == "Match":
-            self._look(s.subject, env, scope, depth)
-            sides = []
-            for case in s.cases:
-                side = env.copy()
-                self.block(case.body, side, scope, depth)
-                sides.append(side)
-            env.join(*sides)
-        elif isinstance(s, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            if s.value is None:
-                return
-            self._look(s.value, env, scope, depth)
-            hot, texts = self.carries(s.value, env, scope), self._texts(s.value, env)
-            keyed = isinstance(s.value, ast.Dict) and not any(
-                k is None or self.carries(k, env, scope) for k in s.value.keys
-            )
-            for target in s.targets if isinstance(s, ast.Assign) else [s.target]:
-                more = isinstance(s, ast.AugAssign)
-                self._set(target, hot, env, more, texts, keyed)
-                if isinstance(target, ast.Subscript) and self.carries(target.slice, env, scope):
-                    env.keyed -= {_dotted(target.value)}
-            env.hot -= self._parsed(s.value, scope)
-        else:
-            for child in ast.iter_child_nodes(s):
-                if isinstance(child, ast.expr):
-                    self._look(child, env, scope, depth)
-            if isinstance(s, ast.Expr) and isinstance(s.value, (ast.Call, ast.Await)):
-                call = s.value.value if isinstance(s.value, ast.Await) else s.value
-                # validate(command) on its own line raises when the value is wrong.
-                if isinstance(call, ast.Call) and _CHECK.search(_dotted(call).split(".")[-1]):
-                    env.hot -= {a.id for a in call.args if isinstance(a, ast.Name)}
-                env.hot -= self._parsed(call, scope)
-            elif isinstance(s, ast.Assert):
-                env.hot -= self._checked(s.test, env, scope)[0]
-
-    def _parsed(self, call: ast.AST, scope: Scope) -> set:
-        """The names a call reads as a number, a date, an id or an Enum: it raises on any other."""
-        if (
-            not isinstance(call, ast.Call)
-            or not call.args
-            or not isinstance(call.args[0], ast.Name)
-        ):
-            return set()
-        known = _dotted(call).split(".")[-1] in _PARSES
-        if not known:
-            found = self.repo.settle(call.func, scope)
-            known = found.kind == "class" and any(
-                _dotted(b).split(".")[-1].endswith("Enum") for b in found.value.bases
-            )
-        return {call.args[0].id} if known else set()
-
-    def _each(self, target: ast.AST, over: ast.AST, env: _Env, scope: Scope, more: bool) -> None:
-        """The names a loop sets. A dict the code wrote gives its own keys, and only its values
-        may hold what the model wrote."""
-        hot = self.carries(over, env, scope)
-        on, part = over, ""
-        if isinstance(over, ast.Call) and isinstance(over.func, ast.Attribute):
-            on, part = over.func.value, over.func.attr
-        written = (isinstance(on, ast.Name) and on.id in env.keyed) or (
-            isinstance(on, ast.Dict) and not any(self.carries(k, env, scope) for k in on.keys)
-        )
-        if hot and written and part in ("", "keys"):
-            hot = False
-        elif hot and written and part == "items" and len(getattr(target, "elts", [])) == 2:
-            self._set(target.elts[0], False, env, more)
-            target = target.elts[1]
-        self._set(target, hot, env, more)
-
-    def _set(
-        self,
-        target: ast.AST,
-        hot: bool,
-        env: _Env,
-        more: bool,
-        texts: tuple = (False, False),
-        keyed: bool = False,
-    ) -> None:
-        """A name set to a value; with `more`, one that keeps what it held too."""
-        if isinstance(target, (ast.Tuple, ast.List)):
-            for t in target.elts:
-                self._set(t, hot, env, more, texts)
-        elif isinstance(target, ast.Starred):
-            self._set(target.value, hot, env, more, texts)
-        elif isinstance(target, ast.Subscript):
-            on = isinstance(target.value, ast.Name) and target.value.id in env.keyed
-            self._set(target.value, hot, env, True, texts, on)
-        elif isinstance(target, ast.Name):
-            rows = ((hot, env.hot), (texts[0], env.sql), (texts[1], env.likely), (keyed, env.keyed))
-            for on, names in rows:
-                if on:
-                    names.add(target.id)
-                elif not more:
-                    names.discard(target.id)
-            if not more:
-                env.types.pop(target.id, None)
-
-    def _checked(self, test: ast.AST, env: _Env, scope: Scope) -> tuple[set, set]:
-        """The names a test clears: when it holds, and when it does not."""
-        none: set = set()
-        if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
-            yes, no = self._checked(test.operand, env, scope)
-            return no, yes
-        if isinstance(test, ast.BoolOp):
-            sides = [self._checked(v, env, scope) for v in test.values]
-            if isinstance(test.op, ast.And):
-                return set().union(*[yes for yes, _ in sides]), none
-            return none, set().union(*[no for _, no in sides])
-        if isinstance(test, ast.Compare) and len(test.ops) == 1:
-            left, op, right = test.left, test.ops[0], test.comparators[0]
-            if isinstance(left, ast.Name) and not self.carries(right, env, scope):
-                if isinstance(op, (ast.In, ast.Eq)):
-                    return {left.id}, none
-                if isinstance(op, (ast.NotIn, ast.NotEq)):
-                    return none, {left.id}
-            if isinstance(op, (ast.Is, ast.IsNot)) and isinstance(left, ast.Call):
-                yes, no = self._checked(left, env, scope)  # re.match(...) is None
-                return (no, yes) if isinstance(op, ast.Is) else (yes, no)
-            return none, none
-        if isinstance(test, ast.NamedExpr):
-            return self._checked(test.value, env, scope)
-        if isinstance(test, ast.Await):
-            return self._checked(test.value, env, scope)
-        if isinstance(test, ast.Call):
-            tail = _dotted(test).split(".")[-1]
-            names = {a.id for a in test.args if isinstance(a, ast.Name)}
-            if tail in _CHARSET and isinstance(test.func, ast.Attribute):
-                on = test.func.value
-                return ({on.id} if isinstance(on, ast.Name) else none), none
-            if _BAN.search(tail):
-                return none, names
-            if tail in ("match", "fullmatch") or _CHECK.search(tail):
-                return names, none
-        return none, none
-
-    # Expressions.
-
-    def carries(self, e: ast.AST | None, env: _Env, scope: Scope) -> bool:
-        """Whether an expression holds text the model wrote. What an unknown function gives back
-        does not: it may have cleaned it."""
-        if e is None or isinstance(e, ast.Constant):
-            return False
-        if isinstance(e, ast.Name):
-            return e.id in env.hot
-        if isinstance(e, ast.Attribute):
-            field = self._field(e.value, e.attr, env)
-            if field is not None and self._plain(*field):
-                return False
-            if self.loop and e.attr == "input" and "tool_use" in scope.module.text:
-                return isinstance(e.value, ast.Name)
-            if self.loop and e.attr == "arguments":
-                return True  # call.function.arguments, the JSON the model wrote
-            return self.carries(e.value, env, scope)
-        if isinstance(e, ast.Subscript):
-            key = e.slice.value if isinstance(e.slice, ast.Constant) else ""
-            if self.loop and key == "args" and "call" in _dotted(e.value).lower():
-                return True  # tool_call["args"], as LangChain hands it over
-            field = self._field(e.value, key, env) if isinstance(key, str) and key else None
-            if field is not None and self._plain(*field):
-                return False
-            return self.carries(e.value, env, scope)
-        if isinstance(e, ast.JoinedStr):
-            return any(self.carries(v, env, scope) for v in e.values)
-        if isinstance(e, (ast.FormattedValue, ast.Await, ast.Starred, ast.NamedExpr)):
-            return self.carries(e.value, env, scope)
-        if isinstance(e, ast.BinOp):
-            return any(self.carries(v, env, scope) for v in operands(e))
-        if isinstance(e, ast.BoolOp):
-            return any(self.carries(v, env, scope) for v in e.values)
-        if isinstance(e, ast.IfExp):
-            when, unless = self._checked(e.test, env, scope)
-            yes, no = env.copy(), env.copy()
-            yes.hot -= when
-            no.hot -= unless
-            return self.carries(e.body, yes, scope) or self.carries(e.orelse, no, scope)
-        if isinstance(e, (ast.List, ast.Tuple, ast.Set)):
-            return any(self.carries(v, env, scope) for v in e.elts)
-        if isinstance(e, ast.Dict):
-            return any(self.carries(v, env, scope) for v in e.values)
-        if isinstance(e, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
-            return self.carries(e.elt, self._inside(e, env, scope), scope)
-        if isinstance(e, ast.Call):
-            return self._call_carries(e, env, scope)
-        return False
-
-    def _inside(self, comp: ast.AST, env: _Env, scope: Scope) -> _Env:
-        inner = env.copy()
-        for gen in comp.generators:
-            self._each(gen.target, gen.iter, inner, scope, False)
-            for test in gen.ifs:
-                inner.hot -= self._checked(test, inner, scope)[0]
-        return inner
-
-    def _call_carries(self, e: ast.Call, env: _Env, scope: Scope) -> bool:
-        tail = _dotted(e).split(".")[-1] if _dotted(e) else getattr(e.func, "attr", "")
-        given = [*e.args, *[k.value for k in e.keywords]]
-        if isinstance(e.func, ast.Attribute):
-            if tail in _TEXT_METHODS and self.carries(e.func.value, env, scope):
-                return True
-            if tail in ("format", "format_map", "join", "replace"):
-                return any(self.carries(a, env, scope) for a in given)
-        if tail in _TEXT_CALLS:
-            return any(self.carries(a, env, scope) for a in given)
-        return False
-
-    def _texts(self, e: ast.AST, env: _Env) -> tuple[bool, bool]:
-        """Whether an expression's own text is SQL for sure, and whether it likely is."""
-        words, names = [], set()
-        for n in ast.walk(e):
-            if isinstance(n, ast.Constant) and isinstance(n.value, str):
-                words.append(n.value)
-            elif isinstance(n, ast.Name):
-                names.add(n.id)
-        text = " ".join(words)
-        sure = bool(names & env.sql) or _sure_sql(text)
-        return sure, sure or bool(names & env.likely) or _likely_sql(text)
-
-    def _to_sql(self, call: ast.Call, tail: str, first: ast.AST, env: _Env, scope: Scope) -> bool:
-        """Whether a call sends its first argument to a database as SQL. A search engine and a
-        vector store have a `query` too, so the text, the name or the library must say SQL."""
-        on = call.func.value if isinstance(call.func, ast.Attribute) else None
-        sure, likely = self._texts(first, env)
-        if sure:
-            return True
-        database = on is not None and bool(_DATABASE.search(_dotted(on).lower()))
-        library = on is not None and not database and self._of_database(on, scope)
-        if likely and tail in _SQL_ONLY and (database or library):
-            return True
-        if isinstance(first, ast.Call) and _dotted(first).split(".")[-1] == "text" and first.args:
-            first = first.args[0]  # SQLAlchemy's text(query)
-        if isinstance(first, ast.Name) and "sql" in tail:
-            return True  # pd.read_sql(query, connection)
-        if not isinstance(first, ast.Name) or not (database or library):
-            return False
-        # The whole statement is the model's: cursor.execute(query)
-        named = first.id.lower()
-        vague = named in ("query", "statement", "stmt")
-        sent = library or self._of_database(on, scope) or tail in _SQL_ONLY
-        return "sql" in named or (vague and sent)
-
-    def _of_database(self, on: ast.AST, scope: Scope) -> bool:
-        """Whether a value comes from a database library: `sqlite3.connect(...).cursor()`."""
-        for _ in range(6):
-            found = self.repo.settle(on, scope)
-            if found.kind == "outside":
-                return bool(_DB_LIBRARY.search(found.value))
-            on, scope = found.value, found.scope
-            if found.kind not in ("value", "with") or not isinstance(on, (ast.Call, ast.Attribute)):
-                return False
-            on = on.func if isinstance(on, ast.Call) else on.value
-        return False
-
-    def _look(self, e: ast.AST, env: _Env, scope: Scope, depth: int) -> None:
-        """Every call in an expression: a place the text must not reach, or a function of this
-        repo it is handed to."""
-        if isinstance(e, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
-            env = self._inside(e, env, scope)
-        if isinstance(e, ast.Call):
-            self._call(e, env, scope, depth)
-        for child in ast.iter_child_nodes(e):
-            if isinstance(child, (ast.expr, ast.keyword, ast.comprehension)):
-                self._look(child, env, scope, depth)
-
-    def _call(self, call: ast.Call, env: _Env, scope: Scope, depth: int) -> None:
-        origin = self.repo.origin(call.func, scope)
-        tail = origin.split(".")[-1] or _dotted(call).split(".")[-1]
-        first = arg(call, 0, "args", "cmd", "command", "sql", "query", "statement")
-        rel, line = scope.module.rel, call.lineno
-        if self._to_shell(call, origin, tail, first, env, scope):
-            self.add("argument-in-shell", rel, line, f"{self.who} {SHELL_WHY}.")
-        elif isinstance(call.func, ast.Name) and tail in ("eval", "exec"):
-            if scope.owner(tail) is None and self.carries(first, env, scope):
-                self.add("argument-in-eval", rel, line, f"{self.who} {EVAL_WHY}.")
-        elif tail in _SQL_METHODS and self.carries(first, env, scope):
-            if self._to_sql(call, tail, first, env, scope):
-                self.add("argument-in-sql", rel, line, f"{self.who} {SQL_WHY}.")
-        else:
-            self._hand_on(call, env, scope, depth)
-
-    def _to_shell(
-        self,
-        call: ast.Call,
-        origin: str,
-        tail: str,
-        first: ast.AST | None,
-        env: _Env,
-        scope: Scope,
-    ) -> bool:
-        if _SHELL.search(origin) or (tail == "exec_command" and not origin):
-            return self.carries(first, env, scope)
-        if _PROCESS.search(origin):
-            on = kw(call, "shell")
-            if on is not None and not (isinstance(on, ast.Constant) and not on.value):
-                return self.carries(first, env, scope)
-            found = self.repo.settle(first, scope) if first is not None else None
-            words = getattr(found.value, "elts", []) if found else []
-        elif origin.endswith("create_subprocess_exec"):
-            words = call.args
-        else:
-            return False
-        said = [w.value if isinstance(w, ast.Constant) else None for w in words]
-        shell = bool(said) and str(said[0]).split("/")[-1] in _SHELLS
-        at = next((i for i, w in enumerate(said) if w in _SHELL_FLAGS), None) if shell else None
-        if at is None:
-            return False
-        # sh runs the one word after -c, and the rest are its $0, $1 and so on. cmd and
-        # PowerShell join all that follows into the command.
-        last = None if said[at].lower() in ("/c", "-command") else at + 2
-        return any(self.carries(w, env, scope) for w in words[at + 1 : last])
-
-    def _hand_on(self, call: ast.Call, env: _Env, scope: Scope, depth: int) -> None:
-        given = [*call.args, *[k.value for k in call.keywords]]
-        if not any(self.carries(a, env, scope) for a in given):
-            return
-        found = self.repo.settle(call.func, scope)
-        if found.kind != "def":
-            return
-        fn = found.value
-        names = [a.arg for a in [*fn.args.posonlyargs, *fn.args.args]]
-        if names[:1] in (["self"], ["cls"]) and isinstance(call.func, ast.Attribute):
-            names = names[1:]
-        hot = {
-            names[i]
-            for i, a in enumerate(call.args)
-            if i < len(names) and self.carries(a, env, scope)
-        }
-        hot |= {k.arg for k in call.keywords if k.arg and self.carries(k.value, env, scope)}
-        # A number or a fixed choice in the helper's own signature is still what it says.
-        hot &= self.arguments(found.scope, fn) | (hot & _GIVEN_NAMES)
-        who = self.who
-        self.who = fn.name if self.loop else who  # the helper is the tool in a hand-made loop
-        self.function(found.scope.module.scopes[fn], fn, hot, depth + 1)
-        self.who = who
 
 
 # A tool that hides every error.
@@ -1163,89 +466,21 @@ def _nodes(module: Module):
         todo += [(c, inner) for c in ast.iter_child_nodes(node)]
 
 
-# A secret in agent code or a prompt.
-
-_SECRETS = (
-    ("a private key", re.compile(r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:\\n|\s)*[\w+/=]{40}")),
-    ("an sk- API key", re.compile(r"\bsk-[\w-]{20,}")),
-    ("a Stripe live key", re.compile(r"\b[sr]k_live_\w{20,}")),
-    ("a GitHub token", re.compile(r"\b(?:gh[oprsu]_\w{30,}|github_pat_\w{30,})")),
-    ("a GitLab token", re.compile(r"\bglpat-[\w-]{20,}")),
-    ("a Slack token", re.compile(r"\b(?:xox[abeprs]|xapp)-[\w-]{12,}")),
-    ("an AWS key", re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")),
-    ("a Google API key", re.compile(r"\bAIza[\w-]{35}")),
-    ("a Hugging Face token", re.compile(r"\bhf_[A-Za-z0-9]{30,}")),
-    ("a Groq key", re.compile(r"\bgsk_[A-Za-z0-9]{40,}")),
-    ("a SendGrid key", re.compile(r"\bSG\.[\w-]{20,}\.[\w-]{20,}")),
-)
-# A key with no prefix of its own is known by what it is set to: api_key="...", "api_key": "...",
-# OPENAI_API_KEY = "...", getenv("API_KEY", "...") and "Bearer ...".
-_KEY_ARG = re.compile(
-    r"(?:api[_-]?key|auth[_-]?token|access[_-]?token|secret[_-]?key|client[_-]?secret)\w{0,20}"
-    r"[\"']?\]?\s{0,20}(?::\s{0,20}\w{1,20}\s{0,20}=|[:=,])\s{0,20}"
-    r"[\"']([\w\-./+=]{20,500})[\"']"
-    r"|[\"'`]Bearer ([\w\-./+=~]{20,2000})[\"'`]",
-    re.IGNORECASE,
-)
-_MADE_UP = re.compile(
-    r"your|example|placeholder|x{4}|\*{3}|\.{3}|dummy|fake|sample|redacted|change.?me|not-a-"
-    r"|1234567|abcdef|test-?key|insert|replace|todo",
-    re.IGNORECASE,
-)
 _PROMPT_FILE = (".md", ".txt", ".prompt", ".j2", ".jinja", ".jinja2", ".yaml", ".yml", ".json")
 
 
-HIDDEN = "[secret not shown]"
-
-
-def _real(value: str, prefixed: bool = True) -> bool:
-    """Whether a match looks like a key and not a stand-in for one: letters and digits mixed, few
-    repeats, and none of the words a stand-in uses. With no prefix that only one vendor uses, it
-    must hold long runs of both, which a path, a class name or a variable's name does not."""
-    body = value.split("-", 1)[-1] if value.startswith("sk-") else value
-    varied = len(set(body)) >= 10 and sum(ch.isdigit() for ch in body) >= 2
-    if not varied or not any(ch.isalpha() for ch in body) or _MADE_UP.search(value):
-        return False
-    parts = re.split(r"[^A-Za-z0-9]+", body)
-    mixed = [p for p in parts if re.search(r"[A-Za-z]", p) and re.search(r"\d", p)]
-    return prefixed or sum(map(len, mixed)) >= 16
-
-
-def _secrets(text: str) -> list[tuple[int, str, str]]:
-    """Each secret in a text: its line, its kind, and its value, which is only ever used to keep
-    it off the screen."""
-    starts = [0, *(m.end() for m in re.finditer("\n", text))]
-    out = []
-    for kind, pattern in _SECRETS:
-        for m in pattern.finditer(text):
-            if kind == "a private key" or _real(m.group(), kind != "an sk- API key"):
-                out.append((bisect_right(starts, m.start()), kind, m.group()))
-    for m in _KEY_ARG.finditer(text):
-        line, value = bisect_right(starts, m.start()), m.group(1) or m.group(2)
-        if _real(value, False):
-            out.append((line, "an API key", value))
-    return out
-
-
 class _Mask:
-    """Keeps every secret off the screen and out of `--json`: a key may be written as an agent's
-    name, a tool's name or a part of an import's address."""
+    """Keeps every secret off the screen and out of `--json`. A text with a key of this repo in it,
+    or anything like a key, is not shown at all: a part of a key is still a part of one."""
 
     def __init__(self, values: set[str]):
         known = sorted(values, key=len, reverse=True)
         self.known = re.compile("|".join(map(re.escape, known))) if known else None
 
-    def text(self, text: str) -> str:
-        if self.known is not None:
-            text = self.known.sub(HIDDEN, text)
-        if len(text) >= 16:
-            for _, pattern in _SECRETS:
-                text = pattern.sub(HIDDEN, text)
-        return text
-
     def data(self, value: object) -> object:
         if isinstance(value, str):
-            return self.text(value)
+            hides = self.known is not None and self.known.search(value)
+            return keys.HIDDEN if hides else keys.shown(value)
         if isinstance(value, dict):
             return {k: self.data(v) for k, v in value.items()}
         return [self.data(v) for v in value] if isinstance(value, list) else value
@@ -1259,134 +494,6 @@ _JS_USER = re.compile(
 )
 _JS_CATCH = re.compile(r"\bcatch\s*(?=[({])")
 _JS_NOTHING = re.compile(r"(return\s?(null|undefined|false|''|\"\"|``|\[\s?\]|\{\s?\})?\s?;?)?")
-_JS_SQL_CALL = re.compile(
-    r"\.\s*(query|execute|exec|raw|unsafe|prepare|all|run|\$queryRawUnsafe|\$executeRawUnsafe)"
-    r"\s*(?:<[^()]{0,200}>\s*)?\("
-)
-_JS_CHECK = re.compile(
-    r"\b(?:includes|has|test|match|indexOf|isValid\w*|validate\w*|assert\w*|check\w*)"
-    r"\(\s*([A-Za-z_$][\w$]*)"
-)
-# zod's types that leave no room for free text, the ones that hold others, and what holds a
-# string to a shape.
-_ZOD = re.compile(r"\bz\s*\.\s*(?:coerce\s*\.\s*)?(\w+)")
-_ZOD_PLAIN = re.compile(
-    r"(u?int|float)(32|64)?|number|bigint|boolean|stringbool|enum|nativeEnum|literal|date|iso|guid"
-    r"|uuid(v\d)?|nanoid|cuid2?|ulid|ksuid|xid|ipv[46]|hex|null|undefined"
-)
-_ZOD_HOLDS = {"array", "optional", "nullable", "nullish", "union", "tuple", "set", "readonly"}
-_ZOD_SHAPED = re.compile(
-    r"\.\s*(uuid|guid|nanoid|cuid2?|ulid|regex|datetime|date|time|ip|hex)\s*\("
-)
-_JS_NAME = re.compile(r"(?<![\w$.])[A-Za-z_$][\w$]*|[(\[{]")
-
-
-class _JsTool:
-    """One tool's `execute`: its argument names, and where they go."""
-
-    def __init__(self, repo: Repo, script, span: tuple[int, int], schema: tuple | None):
-        self.script = script
-        self.reader = steps._JsList(repo, "", script, span[0])
-        a, b = script.trim(*span)
-        self.a, self.b = a, b
-        self.names = self._arguments(a, b, schema)
-
-    def _arguments(self, a: int, b: int, schema: tuple | None) -> set[str]:
-        """The names the model fills in, less a number, a choice from a fixed list, or one the
-        tool checks."""
-        s = self.script
-        m = re.compile(r"(?:async\s*)?(?:function\b)?\s*[\w$]*\s*\(").match(s.mask, a, b)
-        if m is None:
-            return set()
-        paren = m.end() - 1
-        parts = s.args(paren)
-        self.a = s.pairs.get(paren, paren)
-        if not parts:
-            return set()
-        x, y = s.trim(*parts[0])
-        if s.mask[x] != "{":
-            names = {re.compile(r"[\w$]*").match(s.mask, x, y).group(): ""}
-        else:
-            keys, _ = s.props(x)
-            # {city}, {city: place} and {city = "Oslo"}, each by the name the code uses.
-            names = {
-                s.name(*v) or re.split(r"[=:\s]", s.mask[slice(*v)].strip())[0] or k: k
-                for k, v in keys.items()
-            }
-        fields = self._fields(schema)
-        checked = set(_JS_CHECK.findall(s.mask, self.a, b))
-        return {
-            n
-            for n, key in names.items()
-            if n and n not in checked and not (key in fields and self._plain(*fields[key]))
-        }
-
-    def _fields(self, schema: tuple | None) -> dict[str, tuple]:
-        """The arguments a schema names, each with its type: z.object({...}), a JSON schema, or a
-        name set to one."""
-        found = self.reader.follow(self.script, *schema) if schema else None
-        for _ in range(3):
-            if found is None:
-                return {}
-            s, a, b = found
-            if s.mask[a : a + 1] == "{":
-                keys = s.props(a)[0]
-                found = self.reader.follow(s, *keys["properties"]) if "properties" in keys else None
-                if found is None or found[0].mask[found[1] : found[1] + 1] != "{":
-                    return {}
-                return {k: (found[0], *v) for k, v in found[0].props(found[1])[0].items()}
-            m = re.compile(r"[\w$.\s]{1,100}\(").match(s.mask, a, b)
-            args = s.args(m.end() - 1) if m else []
-            if not args:
-                return {}
-            called = m.group()[:-1].split(".")[-1].strip()
-            found = self.reader.follow(s, *args[0])
-            if called in ("object", "strictObject", "looseObject") and found is not None:
-                s, a, b = found
-                keys = s.props(a)[0] if s.mask[a : a + 1] == "{" else {}
-                return {k: (s, *v) for k, v in keys.items()}
-        return {}
-
-    def _plain(self, script, a: int, b: int) -> bool:
-        """Whether an argument's type leaves no room for free text."""
-        found = self.reader.follow(script, a, b)
-        if found is None:
-            return False
-        s, a, b = found
-        if s.mask[a : a + 1] == "{":  # a JSON schema's
-            keys = s.props(a)[0]
-            kind = s.string(s.trim(*keys["type"])[0]) if "type" in keys else ""
-            shaped = {"enum", "const", "pattern"} & set(keys)
-            return bool(shaped) or kind in ("number", "integer", "boolean")
-        kinds = [k for k in _ZOD.findall(s.mask, a, b) if k not in _ZOD_HOLDS]
-        if "string" in kinds and not _ZOD_SHAPED.search(s.mask, a, b):
-            return False
-        return bool(kinds) and all(k == "string" or _ZOD_PLAIN.fullmatch(k) for k in kinds)
-
-    def holds(self, a: int, b: int, hops: int = 0) -> bool:
-        """Whether a span holds an argument as it was given: in a template, joined with `+`, or
-        alone. Inside another call it may have been cleaned, so that does not count."""
-        s = self.script
-        a, b = s.trim(a, b)
-        at = a
-        while at < b:
-            m = _JS_NAME.search(s.mask, at, b)
-            if m is None:
-                return False
-            at, found = m.end(), m.group()
-            if found in ("(", "[", "{"):
-                if s.mask[m.start() - 1 : m.end()] != "${":
-                    at = s.pairs.get(m.start(), b) + 1
-            elif found in self.names:
-                return True
-            elif hops < 2 and (m.start(), at) == (a, b):
-                spans = [d for d in s.declared(found, a) or [] if self.a < d[0] < self.b]
-                return any(self.holds(*d, hops + 1) for d in spans)
-        return False
-
-
-_JS_CALL = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$.]*)\s*\(")
-_JS_SHELL = re.compile(r"\bshell\s*:\s*true\b")
 
 
 def _js_hides(script):
@@ -1406,47 +513,16 @@ def _js_hides(script):
     return at
 
 
-def _js_flags(repo: Repo, script, tools: list, add) -> None:
+def _js_flags(repo: Repo, script, tools: list, add, reached) -> None:
     mask, rel = script.mask, script.rel
-    commands = {
-        n: real
-        for n, (module, real) in script.imports.items()
-        if module.replace("node:", "") == "child_process"
-    }
-    for m in re.finditer(r"\bconst\s+([\w$]+)\s*=\s*(?:util\.)?promisify\(\s*(\w+)\s*\)", mask):
-        if m.group(2) in commands:
-            commands[m.group(1)] = commands[m.group(2)]
     for tool in tools:
         where, span = tool.code
         if span is None or where is not script:
             continue
-        t = _JsTool(repo, script, span, tool.schema)
-        for m in _JS_CALL.finditer(mask, t.a, t.b):
-            at, paren = m.start(), m.end() - 1
-            callee = m.group(1)
-            real = commands.get(callee) or commands.get(callee.split(".")[0], "")
-            real = callee.split(".")[-1] if real == "*" else real
-            runs = callee in ("eval", "Function")
-            if not runs and real not in ("exec", "execSync", "spawn", "spawnSync"):
-                continue
-            args = script.args(paren)
-            if not args or not t.holds(*args[0]):
-                continue
-            line = script.line(at)
-            if runs:
-                said = EVAL_WHY.replace("Python", "JavaScript")
-                add("argument-in-eval", rel, line, f"{tool.name} {said}.")
-            elif real in ("exec", "execSync") or _JS_SHELL.search(mask, paren, script.pairs[paren]):
-                add("argument-in-shell", rel, line, f"{tool.name} {SHELL_WHY}.")
-        for m in _JS_SQL_CALL.finditer(mask, t.a, t.b):
-            args = script.args(m.end() - 1)
-            a, b = script.trim(*args[0]) if args else (0, 0)
-            if mask[a : a + 1] == "`" and _sure_sql(script.text[a:b]) and t.holds(a, b):
-                add("argument-in-sql", rel, script.line(m.start()), f"{tool.name} {SQL_WHY}.")
-        at = next(
-            (at for at in map(_js_hides(script), _JS_CATCH.finditer(mask, t.a, t.b)) if at), 0
-        )
-        if at and len([1 for a, b in script.around(at) if a >= t.a]) <= 1:
+        JsFlow(repo, tool.name, reached).tool(script, span, tool.schema)
+        a, b = script.trim(*span)
+        at = next((at for at in map(_js_hides(script), _JS_CATCH.finditer(mask, a, b)) if at), 0)
+        if at and len([1 for x, _ in script.around(at) if x >= a]) <= 1:
             said = f"{tool.name} catches every error and gives back nothing that says so."
             add("hides-errors", rel, script.line(at), said)
     for m in re.finditer(r"\b(system|instructions)\s*:\s*`", mask):
@@ -1482,12 +558,12 @@ def _forever(what: str) -> str:
 
 def _near(found: steps.Found) -> tuple[list[str], list[str]]:
     """The files that are agent code: those that hold an agent, a tool or a model call; and,
-    with them, the files of this repo they import."""
+    with them, the files of this repo they import and each one that imports an agent library."""
     repo = found.repo
     own = {a.file for a in found.agents} | {c.file for c in found.plain_calls}
     own |= {t.file for a in found.agents for t in a.tools} | {t.file for t in found.unlisted}
-    own |= {u.file for u in found.unread if u not in repo.failed}
-    near = set(own)
+    own |= {u.file for u in found.unread}
+    near = own | {u.file for u in found.silent}
     for rel in own:
         if rel.endswith(".py"):
             module = repo.module(rel)
@@ -1580,47 +656,60 @@ def find(found: steps.Found) -> list[Flag]:
     def add(rule: str, file: str, line: int, says: str) -> None:
         flags.setdefault((rule, file, line), Flag(rule, file, line, says))
 
+    def reached(rule: str, file: str, line: int, who: str, why: str, checked: bool) -> None:
+        if why == WHOLE_WHY and not checked:
+            says, checked = f"{who} {why}.", True
+        else:
+            says = f"{who} {why}; {CHECKED}." if checked else f"{who} {why}."
+        old = flags.get((rule, file, line))
+        if old is None or (old.checked and not checked):
+            flags[rule, file, line] = Flag(rule, file, line, says, checked)
+
     tools: dict = {}
     for tool in [*[t for a in found.agents for t in a.tools], *found.unlisted]:
         tools.setdefault((tool.file, tool.line, tool.name), tool)
-    flow = _Flow(repo, add)
+    flow = Flow(repo, reached)
     scripts: dict[str, list] = {}
+    schemas: dict[str, list] = {}
     for tool in tools.values():
         if tool.described is False:
             add("no-description", tool.file, tool.line, _undescribed(tool))
+        if tool.schema is not None and isinstance(tool.schema[0], Scope):
+            schemas.setdefault(tool.file, []).append(tool.schema)
         if tool.code is None:
             continue
         scope, node = tool.code
         if not isinstance(scope, Scope):
             scripts.setdefault(scope.rel, []).append(tool)
             continue
-        with steps._shallow(found, scope.module.rel, tool.line):
-            flow.tool(tool.name, scope, node)
-        handler = _hidden(node)
-        if handler is not None:
-            said = f"{tool.name} catches every error and gives back nothing that says so."
-            add("hides-errors", scope.module.rel, handler.lineno, said)
+        with repo.reading(scope.module.rel, tool.line):
+            flow.tool(tool, scope, node)
+            handler = _hidden(node)
+            if handler is not None:
+                said = f"{tool.name} catches every error and gives back nothing that says so."
+                add("hides-errors", scope.module.rel, handler.lineno, said)
     own, near = _near(found)
-    by_hand = {a.file for a in found.agents if a.library in (steps.OPENAI, steps.ANTHROPIC)}
-    by_hand |= {a.file for a in found.agents if a.library == steps.LANGCHAIN}
+    by_hand = {steps.OPENAI, steps.ANTHROPIC, steps.LANGCHAIN}
+    loops = {a.file for a in found.agents if a.library in by_hand}
     for rel in own:
         if rel.endswith(".py"):
             module = repo.module(rel)
             if module is None:
                 continue
-            with steps._shallow(found, rel):
+            with repo.reading(rel):
                 _python_flags(repo, module, add)
-            if rel in by_hand:
+            if rel in loops:
+                held = schemas.get(rel, [])
                 for fn, outer in module.functions:
-                    with steps._shallow(found, rel, fn.lineno):
-                        flow.by_hand(fn.name, outer.module.scopes[fn], fn.body)
-                with steps._shallow(found, rel):
-                    flow.by_hand(steps.file_name(rel), module.top, module.tree.body)
+                    with repo.reading(rel, fn.lineno):
+                        flow.by_hand(fn.name, outer.module.scopes[fn], fn, held)
+                with repo.reading(rel):
+                    flow.by_hand(steps.file_name(rel), module.top, module.tree, held)
         else:
             script = repo.script(rel)
             if script is not None and not script.broken:
-                with steps._shallow(found, rel):
-                    _js_flags(repo, script, scripts.get(rel, []), add)
+                with repo.reading(rel):
+                    _js_flags(repo, script, scripts.get(rel, []), add, reached)
     prompts = [
         rel
         for rel in repo.paths
@@ -1630,14 +719,15 @@ def find(found: steps.Found) -> list[Flag]:
         and not steps.is_test(rel)
     ]
     for rel in dict.fromkeys([*near, *prompts]):
-        for line, kind, value in _secrets(repo.text(rel) or ""):
-            found.secrets.add(value)
-            place = "a prompt file" if rel in prompts else "agent code"
-            said = (
-                f"{kind[0].upper()}{kind[1:]} is written in {place}. Its value is not shown here."
-            )
-            add("secret-in-code", rel, line, said)
-    found.unread = list(dict.fromkeys(found.unread))
+        with repo.reading(rel):
+            repo.clock.check()
+            for line, kind, value in keys.found(repo.text(rel) or ""):
+                found.secrets.add(value)
+                place = "a prompt file" if rel in prompts else "agent code"
+                what = f"{kind[0].upper()}{kind[1:]}"
+                said = f"{what} is written in {place}. Its value is not shown here."
+                add("secret-in-code", rel, line, said)
+    steps.touched(found)
     order = {RED: 0, ORANGE: 1}
     return sorted(flags.values(), key=lambda f: (order[f.severity], f.file, f.line, f.rule))
 
@@ -1687,7 +777,7 @@ def report(found: steps.Found, flags: list[Flag]) -> dict:
         ],
         "tools_no_agent_lists": [tool(t) for t in found.unlisted],
         "model_calls_with_no_tools": [{"file": c.file, "line": c.line} for c in found.plain_calls],
-        "cannot_read": [_place(u) for u in found.unread],
+        "cannot_read": [_place(u) for u in [*found.unread, *found.repo.failed, *found.silent]],
         "libraries_not_read": [
             {"name": o.why, "file": o.file, "line": o.line} for o in found.others
         ],

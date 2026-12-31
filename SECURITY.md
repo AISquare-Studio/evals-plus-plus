@@ -116,9 +116,11 @@ yours that agent's file imports, and `.md`, `.txt`, `.yaml`, `.json` and templat
 `prompt` in their path, to look for secrets. It follows no link, enters no folder such as `.git`,
 `node_modules` or `.venv`, opens no `.env` or key file, and leaves out a file over 1 MB. It imports
 and runs none of what it reads, starts no program, writes nothing and calls no model. A secret it
-finds is printed as its kind, file and line, never its value; `--json` is the same. When a key was
-used as a name, an agent's or a tool's, the output has `[secret not shown]` in its place. It knows a
-key by its vendor's prefix or by what it is set to, so an unusual one used as a name can still show.
+finds is printed as its kind, file and line, never its value; `--json` is the same. A name, a file's
+or a tool's say, with anything like a key in it is not printed at all, not even in part: the output
+has `[secret not shown]` in its place. It knows a key by its vendor's prefix, by what it is set to,
+or as a run of 20 or more letters and digits mixed as a made key is, so a short or unusual one used
+as a name can still show.
 A flag shows a tool's name, a file and a line, so a CI log that keeps its output shows where a red
 flag is. The scan is a set of cautious rules, not a security review: no flag does not mean an agent
 has no hole.

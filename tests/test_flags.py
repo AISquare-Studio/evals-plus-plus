@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from evals_plus_plus import flags, steps
+from evals_plus_plus import flags, keys, steps
 from scan_fixtures import AWS, CLIENT_KEY, FLAGS, KEY, TRIPWIRE, tool
 from suite_fixtures import build
 from test_engine import run_cli
@@ -21,7 +21,7 @@ def cases(side: str) -> list:
     return [
         pytest.param(rule, name, text, id=f"{rule}: {name}")
         for rule, sides in FLAGS.items()
-        for name, text in sides[side].items()
+        for name, text in sides.get(side, {}).items()
     ]
 
 
@@ -41,6 +41,18 @@ def test_a_true_hit_is_flagged_once_at_its_line(tmp_path, rule, name, text):
     assert len(found) == 1, found
     assert found[0].file == file_of(name)
     assert 1 <= found[0].line <= len(text.splitlines())
+    assert found[0].severity == flags.RULES[rule][0]
+
+
+@pytest.mark.parametrize(("rule", "name", "text"), cases("checked"))
+def test_an_argument_that_something_reads_on_the_way_is_orange_and_not_red(
+    tmp_path, rule, name, text
+):
+    (found,) = [f for f in flagged(tmp_path, {file_of(name): text}) if f.rule == rule]
+    assert found.severity == "orange" and len(found.says) <= 140
+    assert ("a check is there, look whether it is enough." in found.says) == (
+        "a whole SQL statement" not in found.says
+    )
 
 
 @pytest.mark.parametrize(("rule", "name", "text"), cases("misses"))
@@ -116,7 +128,7 @@ def test_a_secret_used_as_a_name_is_not_printed_either(tmp_path, monkeypatch, ca
         assert run_cli(monkeypatch, *args) == 0
         said = "".join(capsys.readouterr())
         assert name in said  # the place is still given
-        assert flags.HIDDEN in said or name == "url.ts"
+        assert keys.HIDDEN in said or name == "url.ts"
         for value in (KEY, AWS, CLIENT_KEY):
             assert value[4:16] not in said
 

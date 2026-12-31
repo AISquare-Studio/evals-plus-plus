@@ -658,17 +658,24 @@ Evals++ sent nothing.
 
 It reads tools from LangChain and LangGraph, OpenAI Agents, pydantic-ai, CrewAI, and the lists passed to the OpenAI and Anthropic SDKs, in Python; and from the Vercel AI SDK and OpenAI Agents, in TypeScript and JavaScript, where it reads the text with care and no parser. Another agent library it sees is named under `LIBRARIES NOT READ`.
 
-**What it cannot read, it says.** A list built at run time, an MCP server's tools and a list that comes from a call are each printed as `cannot read`, with the file, the line and why, and that agent's count becomes `at least N`. It never guesses a tool. It also follows a tool added after the agent is made, such as `tools.append(x)`, `agent.tools = [...]` or a CrewAI task's own `tools`. But code can hand an agent a tool in more ways than a scan can know, so a tool or a whole agent can still be missing with no line about it. Read the list as what the scan found, not as all there is.
+**What it cannot read, it says.** A count such as `3 tools` is exact only when the scan understands every use it finds of the agent and of its list of tools. Any other use makes it `at least 3 tools`, with the file, the line and what was done there: a list built at run time or that comes from a call, an MCP server's tools, a list or an agent handed to code it cannot follow, a tool added under an `if`, a tool list changed by `setattr`. It follows a tool added after the agent is made, such as `tools.append(x)`, `agent.tools = [...]` or a CrewAI task's own `tools`, and it never guesses one. `MODEL CALLS WITH NO TOOLS` follows the same rule.
+
+A file that imports one of these libraries and shows no agent the scan knows is named once: `imports CrewAI, and no agent was found in a shape this reads`. A file where it found one agent and not another has no such line, so read the list as what the scan found, not as all there is.
+
+**It has a time limit.** Each file gets 3 seconds of processor time, and the whole scan 60. A file that needs more is listed as `too much to read in one file`, and every agent it may touch says `at least`. When the scan's own time is up it stops, says how many files were left, and every agent says `at least`. A file it cannot read for another reason, such as a syntax error, is one line too, and the rest of the repo is still scanned.
 
 | Flag | Severity | Read in |
 |---|---|---|
-| A tool argument reaches a shell, `eval` or SQL text. An argument that leaves no room for free text, such as a number, a fixed choice or an id, does not count | red | Python, and a tool's `execute` in TypeScript |
-| A secret is written in agent code or a prompt file. Its value is not printed: a key used as a name shows as `[secret not shown]` | red | both |
+| A tool argument reaches a shell, `eval` or SQL text, and nothing on the way reads it | red | Python, and a tool's `execute` in TypeScript |
+| The same, and something does read it on the way: a condition, a `match`, a lookup, a validator, a stricter type or a function the scan cannot see into. A check is there; look whether it is enough. A tool that runs a whole SQL statement the model writes is orange too | orange | the same |
+| A secret is written in agent code or a prompt file. Its value is not printed, and a name with anything like a key in it shows as `[secret not shown]`, whole | red | both |
 | The user's own words are put into the system prompt | orange | both |
 | A loop that calls the model until it stops asking for tools has no limit, or a library's own limit is turned off | orange | Python |
 | A tool has no description | orange | both |
 | A tool catches every error and gives back nothing that says so | orange | both |
 | A model or HTTP call has no timeout, only where the library sets none itself: `requests`, `urlopen`, `axios`, LangChain's OpenAI and Anthropic models, Google GenAI and Ollama | orange | both |
+
+An argument that leaves no room for free text, such as a number or a fixed choice, is no flag; nor is a value passed as a query parameter, or a question to a search index. A value set to a name that ends in `_id`, `_ref`, `_hash`, `_sha256`, `_name`, `_path` or `_url`, or a UUID, is no secret.
 
 Each flag has its file and line, one sentence and one fix line. A flag is a place to look at, and it can be wrong: a tool may be meant to run any command, in a sandbox the code does not show. No flag is not a pass. The rules stay quiet when only a run could tell, and they say nothing about what your agent answers: a round does that.
 
@@ -712,7 +719,7 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 
 - On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at `b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. CI ran it again at `4c8a2c1`, started by hand: 1,842 passed on each Linux test job, and 1,841 passed and 1 skipped on each macOS test job, with Python 3.10 to 3.13.
-- `evals++ scan`, in a terminal on macOS: on made-up agents of each library it reads, and on 11 public repos of agents and agent libraries, where a sample of its flags was checked by hand against the code. The largest, with 1,659 Python files, took about 9 seconds of processor time and 870 MB of memory.
+- `evals++ scan`, in a terminal on macOS: on made-up agents of each library it reads, on files just under 1 MB written to be slow to read, and on six public repos of agents and agent libraries, where its red flags and a sample of the orange ones were checked by hand against the code. The largest, with 1,659 Python files, took close to 1 GB of memory.
 - On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome; `evals++ coverage` on a copy of the sample, at 40 and 80 columns and piped, and not in Claude Code yet.
 - On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
 - On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal; the report question after a run; once, at `ff01e73`, the analysis's scorecard in Claude's reply, with the report question after it.
