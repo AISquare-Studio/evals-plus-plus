@@ -10,6 +10,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ report --write      save it in evals/: page, badge, data, entry file
   evals++ report --commit     save it, then put evals/ on its own branch
   evals++ report --json       the report's data as JSON, for machines
+  evals++ coverage            the agent's steps your saved cases reach
+  evals++ coverage --json     the same as JSON, for machines
   evals++ --version           print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
@@ -25,6 +27,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ report --write      save it in evals/: page, badge, data, entry file
   evals++ report --commit     save it, then put evals/ on its own branch
   evals++ report --json       the report's data as JSON, for machines
+  evals++ coverage            the agent's steps your saved cases reach
+  evals++ coverage --json     the same as JSON, for machines
   evals++ --version           print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus
@@ -41,6 +45,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   [bold]evals++ report --write      [/][dim]save it in evals/: page, badge, data, entry file[/]
   [bold]evals++ report --commit     [/][dim]save it, then put evals/ on its own branch[/]
   [bold]evals++ report --json       [/][dim]the report's data as JSON, for machines[/]
+  [bold]evals++ coverage            [/][dim]the agent's steps your saved cases reach[/]
+  [bold]evals++ coverage --json     [/][dim]the same as JSON, for machines[/]
   [bold]evals++ --version           [/][dim]print the version[/]
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
