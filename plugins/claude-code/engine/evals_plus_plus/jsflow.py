@@ -1,661 +1,367 @@
-"""Where a TypeScript tool's arguments go, and whether anything reads them on the way.
+"""Where a TypeScript tool's own argument stands in a call that runs a shell, code or SQL.
 
-The same rule as flow.py, for text that is not parsed: the tool's `execute` is read once from top
-to bottom, each name it sets, each test and each call in order, and so is any function of the repo
-it hands an argument to. What this cannot tell apart, such as the two sides of an `if`, counts as
-read, so it is orange and not red.
+The same narrow rule as flow.py, for text that is not parsed: the tool's own `execute` is read,
+the calls looked for are the tables below, and a flag is red only when all of it can be seen.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterator
 
 from evals_plus_plus.flow import (
-    EVAL_WHY,
-    FREE,
+    EVAL,
     GAP,
-    LIMITED,
-    NOTHING,
-    PLAIN,
-    SHELL_WHY,
-    TIGHT,
-    Val,
-    checked,
-    mix,
-    sql_why,
+    LINE_FLAG,
+    MAYBE,
+    SHELL,
+    SHELLS,
+    SQL,
+    STATEMENT,
+    UNSEEN_WHY,
+    WHOLE_WHY,
+    WHY,
+    listed,
 )
 from evals_plus_plus.jsagents import JsList
 from evals_plus_plus.jstext import Script
 from evals_plus_plus.source import Repo
 
+# The tables, as in flow.py.
+LINE = {"child_process": ("exec", "execSync"), "shelljs": ("exec",)}
+STARTS = {  # a shell with `shell: true`, or when it is given as ("sh", ["-c", line])
+    "child_process": ("spawn", "spawnSync", "execFile", "execFileSync"),
+    "execa": ("execa", "execaSync"),
+}
+CODE = {
+    "": ("eval", "globalThis.eval", "Function"),
+    "vm": ("runInNewContext", "runInThisContext", "runInContext"),
+}
+DATABASE = {
+    "pg": ("query",),
+    "mysql": ("query",),
+    "mysql2": ("query", "execute"),
+    "better-sqlite3": ("prepare", "exec"),
+    "sqlite3": ("all", "each", "exec", "get", "run"),
+    "postgres": ("unsafe",),
+    "knex": ("raw",),
+    "drizzle-orm": ("raw",),
+    "@prisma/client": ("$queryRawUnsafe", "$executeRawUnsafe"),
+    "@neondatabase/serverless": ("query",),
+    "sequelize": ("query",),
+}
+ANYWHERE = {"$queryRawUnsafe", "$executeRawUnsafe", "execute"}
+
 _NAME = r"[A-Za-z_$][\w$]*"
-# What happens in a body, in order: a name is set, a loop takes one, a test, a callback, a call.
-_EVENT = re.compile(
-    rf"\b(?P<declares>const|let|var)\s+(?P<to>{_NAME}|\{{[^{{}}]{{0,900}}\}}|\[[^\[\]]{{0,900}}\])"
-    r"(?P<how>\s+of\b|\s*(?::[^=;{}()]{1,200})?=(?![=>]))"
-    rf"|(?<![\w$.])(?P<name>{_NAME}(?:\.{_NAME}){{0,4}})\s*(?P<sets>(?:\+|\?\?|\|\||&&)?=(?![=>]))"
-    r"|\b(?P<test>if|while|switch)\s*(?=\()"
-    r"|(?P<guard>&&|(?<!\?)\?(?![.?:]))"
-    rf"|(?<![\w$.])(?P<call>(?:new\s+)?{_NAME}(?:\s{{0,40}}\??\.\s{{0,40}}{_NAME}){{0,6}})\s*"
-    r"(?:<[^()]{0,200}>\s*)?(?=\()"
-    rf"|\)\s{{0,40}}\??\.\s{{0,40}}(?P<then>{_NAME})\s*(?=\()"
+_CALL = re.compile(
+    rf"(?:(?<![\w$.])(?P<name>{_NAME}(?:\s*\??\.\s*{_NAME})*)|\)\s*\.\s*(?P<then>{_NAME}))"
+    r"\s*(?:<[^()]{0,200}>\s*)?(?=\()"
 )
 _FUNCTION = re.compile(rf"(?:async\s*)?(?:function\b\s*\*?)?\s*(?:{_NAME})?\s*(?=\()")
 _ARROW = re.compile(rf"(?:async\s+)?({_NAME})\s*=>")
 _INTO = re.compile(r"\s*(?::[^={}]{0,300})?=>")
-_PART = re.compile(rf"\s*(?:\?\.|\.)\s*({_NAME})|\s*(?:\?\.)?\s*(?=[(\[])|\s*!(?!=)")
-_BASE = re.compile(rf"(?:await\s+|new\s+|void\s+)*({_NAME})")
-_MODULES = {
-    "child_process": {"exec", "execSync", "spawn", "spawnSync", "execFile", "execFileSync"},
-    "vm": {"runInNewContext", "runInThisContext", "runInContext", "Script", "compileFunction"},
-    "shelljs": {"exec"},
-    "execa": {"execa", "execaSync", "execaCommand", "execaCommandSync"},
-}
-_LINES = {"exec", "execSync"}  # each takes a line for a shell
+_SET = re.compile(rf"\b(?:const|let|var)\s+({_NAME})\s*(?::[^=;{{}}()]{{1,200}})?=(?![=>])")
+_APART = re.compile(rf"\b(?:const|let|var)\s+(?=\{{([^{{}}]{{0,900}})\}}\s*=\s*({_NAME})\s*[;\n])")
+_AGAIN = re.compile(rf"(?<![\w$.])({_NAME})\s*(\+?=)(?![=>])")
+_RETURN = re.compile(r"\breturn\b")
 _PROMISED = re.compile(rf"\b(?:const|let|var)\s+({_NAME})\s*=\s*(?:\w+\.)?promisify\(\s*([\w$.]+)")
-_SHELL_ON = re.compile(r"\bshell\s*:\s*(?!false\b)")
-_SHELLS = re.compile(r"(?:.*/)?(?:sh|bash|zsh|dash|cmd(?:\.exe)?|powershell|pwsh)")
-_FLAGS = {"-c", "-lc", "-ic", "/c", "/C", "-Command", "-command"}
-_SQL_CALLS = {
-    *("query", "execute", "exec", "raw", "unsafe", "prepare", "all", "run", "get", "sql"),
-    *("$queryRawUnsafe", "$executeRawUnsafe", "queryRaw", "executeSql", "runSql", "each", "none"),
-    *("one", "many", "any", "oneOrNone", "manyOrNone", "executeQuery", "runQuery"),
-}
-_SQL_SURE = {"$queryRawUnsafe": "execute", "$executeRawUnsafe": "execute", "execute": "execute"}
-# Methods that give back the text, or a part of it, they are called on.
-_TEXT = {
-    *("trim", "trimStart", "trimEnd", "toLowerCase", "toUpperCase", "slice", "substring", "substr"),
-    *("split", "join", "toString", "concat", "padStart", "padEnd", "normalize", "at", "charAt"),
-    *("valueOf", "repeat", "reverse", "flat", "values", "entries", "pop", "shift", "get", "sort"),
-}
-_EACH = {"map", "forEach", "flatMap", "filter", "some", "every", "find"}
-_CLEANS = {"replace", "replaceAll", "match", "matchAll", "filter", "find"}
-_ANSWERS = {
-    *("includes", "indexOf", "startsWith", "endsWith", "length", "test", "has", "some", "every"),
-    *("search", "charCodeAt", "codePointAt", "localeCompare", "findIndex", "size", "lastIndexOf"),
-}
-_NO_TEXT = re.compile(
-    r"(?:Number|parseInt|parseFloat|BigInt|Boolean|Date|URL|isNaN|fetch|console)(?:\.\w+)?"
-    r"|(?:\w+\.)*(?:quote|escape\w*|shellescape|shellEscape|param|identifier|encodeURIComponent)"
-)
-_CARRIES = re.compile(
-    r"(?:String|Array\.from|Object\.(?:values|entries|fromEntries|assign)|JSON\.(?:stringify|parse)"
-    r"|Buffer\.from|structuredClone|(?:path\.)?(?:join|resolve|normalize)|(?:\w+\.)*raw|text"
-    r"|\w+\.unsafe|Promise\.(?:all|resolve))"
-)
-_CHECK = re.compile(
-    r"valid|check|allow|safe|guard|sanit|ensure|verif|assert|confirm|approv|permit|deny|forbid"
-    r"|block|enforce|reject|invariant|clean|parse",
-    re.IGNORECASE,
-)
-_TELLS = re.compile(r"console|log|print|push|send|emit|write|save|track|fetch|set|add|append|res\.")
-
-# zod's types that leave no room for free text, the ones that hold others, and what holds a
-# string to a shape.
-_ZOD = re.compile(r"\bz\s*\.\s*(?:coerce\s*\.\s*)?(\w+)")
-_ZOD_PLAIN = re.compile(
-    r"(u?int|float)(32|64)?|number|bigint|boolean|stringbool|enum|nativeEnum|literal|date|iso|guid"
-    r"|uuid(v\d)?|nanoid|cuid2?|ulid|ksuid|xid|ipv[46]|hex|null|undefined"
-)
-_ZOD_HOLDS = {"array", "optional", "nullable", "nullish", "union", "tuple", "set", "readonly"}
-_ZOD_SHAPED = re.compile(
-    r"\.\s*(uuid|guid|nanoid|cuid2?|ulid|datetime|date|time|ip|hex)\s*\(\s*(?:\{[^{}]*\}\s*)?\)"
-)
-_ZOD_PATTERN = re.compile(r"\.\s*regex\s*\(")
-_ZOD_LIMITED = re.compile(
-    r"\.\s*(regex|refine|superRefine|transform|check|pipe|max|length|startsWith|endsWith|email"
-    r"|url|includes|overwrite)\s*\("
-)
-MAX_DEPTH = 6
+_MADE = re.compile(rf"(?:await\s+|new\s+)*({_NAME}(?:\.{_NAME})*)")
+# What may stand in a text that is only put together: strings, `${name}`, `+`, lists and names.
+_TOKEN = re.compile(rf"\s+|['\"`,\[\](){{}}]|\+(?!\+)|\d+|{_NAME}(?:\.{_NAME})*")
+_NUMBER = re.compile(r"(?:^|[(\[{,+])\s*\+")  # +x makes a number of it
+_TEST = re.compile(r"\b(?:if|while|switch|throw)\b|&&|\|\||\?(?![.:])")
+# A call of these before the one that is flagged stops nothing. Any other may be the check.
+_KNOWN = {*LINE, *STARTS, *DATABASE, "vm"}
+_QUIET = {"console", "JSON", "String", "promisify", "util", "require", "import"}
+_QUIET |= {"return", "await", "async", "function", "catch", "for", "typeof", "void"}
+_Z_TEXT = re.compile(r"(\w+)\s*\.\s*string\(\s*\)")
+_Z_SAYS = re.compile(r"\s*\.\s*(?:describe|optional|nullable|nullish|default|meta)\s*(?=\()")
 
 
-class JsFlow:
-    """Follows a tool's arguments through a Script. `add(rule, file, line, who, why, checked)`
-    gets what it finds."""
+class _Read:
+    def __init__(self, repo: Repo, tool, add: Callable):
+        self.repo, self.tool, self.add = repo, tool, add
+        self.held: dict[str, frozenset] = {}  # each name, with the arguments it may hold
+        self.whole = ""  # the name that holds all the arguments, as in `args.command`
 
-    def __init__(self, repo: Repo, who: str, add):
-        self.repo, self.who, self.add = repo, who, add
-        self.names: dict[str, Val] = {}
-        self.read: set[str] = set()
-        self.kinds: dict[str, int] = {}
-        self.depth = 0
-        self.seen: set[tuple] = set()
-
-    def tool(self, script: Script, span: tuple[int, int], schema: tuple | None) -> None:
-        reader = JsList(self.repo, "", script, span[0])
+    def read(self) -> None:
+        script, span = self.tool.code
         found = self._function(script, *span)
         if found is None:
             return
-        where, params, body = found
-        self.kinds = _schema_kinds(reader, script, schema)
-        if params:
-            whole = Val(frozenset(["args"]), exact=True)
-            self._bind(where, *params[0], whole)
-        if self.names:
-            self._body(where, *body)
+        self.s, first, (self.a, self.b) = found
+        self.text = self._text_fields(script)
+        a, b = self.s.trim(*first)
+        if self.s.mask[a : a + 1] == "{":
+            for key, name in self._apart(a + 1, self.s.pairs.get(a, a + 1)):
+                self.held[name] = frozenset([key])
+        else:
+            name = re.match(_NAME, self.s.mask[a:b])
+            self.whole = name.group() if name else ""
+        self._body()
 
-    # The function that runs.
-
-    def _function(self, script: Script, a: int, b: int, hops: int = 0) -> tuple | None:
-        """A function's file, the spans of its parameters, and the span of its body."""
-        reader = JsList(self.repo, "", script, a)
-        found = reader.follow(script, a, b)
+    def _function(self, script: Script, a: int, b: int) -> tuple | None:
+        """A function's file, the span of its first parameter, and the span of its body."""
+        found = JsList(self.repo, "", script, a).follow(script, a, b)
         if found is None:
-            name = script.name(a, b)
-            return self._named(script, name) if name and hops < 3 else None
+            named = re.compile(rf"\bfunction\s+{re.escape(script.name(a, b))}\s*(?=\()")
+            m = named.search(script.mask) if script.name(a, b) else None
+            found = (script, m.start(), len(script.mask)) if m else None
+        if found is None:
+            return None
         s, a, b = found
         m = _ARROW.match(s.mask, a, b)
         if m is not None:
-            return s, [m.span(1)], (m.end(), b)
+            return s, m.span(1), (m.end(), b)
         m = _FUNCTION.match(s.mask, a, b)
-        if m is None or s.pairs.get(m.end()) is None:
+        if m is None or not s.args(m.end()):
             return None
         end = s.pairs[m.end()] + 1
         arrow = _INTO.match(s.mask, end, b)
-        body = arrow.end() if arrow else end
-        return (s, s.args(m.end()), (body, b)) if body < b else None
+        body = arrow.end() if arrow else s.mask.find("{", end)
+        return s, s.args(m.end())[0], (body, b if arrow else s.pairs.get(body, b))
 
-    def _named(self, script: Script, name: str) -> tuple | None:
-        """`function name(...) { ... }`, here or in the file it is imported from."""
-        module, real = script.imports.get(name, ("", ""))
-        if module:
-            rel = self.repo.js_local(module, script.rel)
-            script, name = (self.repo.script(rel) if rel else None), real
-        if script is None or script.broken:
-            return None
-        paren = script.once(_functions).get(name)
-        if paren is not None:
-            close = script.pairs.get(paren, -1)
-            brace = script.mask.find("{", close) if close > 0 else -1
-            stop = script.pairs.get(brace)
-            return (script, script.args(paren), (brace, stop + 1)) if stop else None
-        spans = script.declared(name, len(script.mask)) or []
-        if len(spans) == 1 and spans[0][0] < spans[0][1]:
-            return self._function(script, *spans[0], hops=3)
-        return None
+    def _apart(self, a: int, b: int) -> Iterator[tuple[str, str]]:
+        """Each key and name of `{ city, state: where = "x" }`."""
+        for x, y in self.s.split(a, b):
+            words = re.findall(r"[\w$]+", self.s.mask[x:y].split("=")[0])
+            if words:
+                yield words[0], words[-1]
 
-    def _bind(self, s: Script, a: int, b: int, v: Val) -> None:
-        """Set a name, or each name of `{ city, state: where }` and `[first]`, to a value."""
-        a, b = s.trim(a, b)
-        if s.mask[a : a + 1] not in ("{", "["):
-            m = re.compile(_NAME).match(s.mask, a, b)
-            if m is not None:
-                self.names[m.group()] = v
-            return
-        if s.mask[a] == "[":
-            for x, y in s.args(a):
-                self._bind(s, x, y, v._replace(exact=False))
-            return
-        for key, (x, y) in s.props(a)[0].items():
-            inner = s.mask[slice(*s.trim(x, y))]
-            part = self._field(v, key)
-            if inner[:1] in ("{", "["):
-                self._bind(s, x, y, part)
-            else:
-                self.names[re.split(r"[=:\s]", inner)[0] or key] = part
-        for x, y in s.props(a)[1]:
-            self._bind(s, x, y, v._replace(exact=False))
+    def _text_fields(self, script: Script) -> set[str]:
+        """The arguments a zod schema makes plain text: `z.string()`, with words about it."""
+        span = self.tool.schema
+        found = JsList(self.repo, "", script, 0).follow(script, *span) if span else None
+        called = JsList(self.repo, "", script, 0).called(*found) if found else None
+        if called is None or not called[0].endswith(".object"):
+            return set()
+        s, z = found[0], called[0][: -len(".object")]
+        if not s.imports.get(z, ("", ""))[0].startswith("zod") or not s.args(called[1]):
+            return set()
+        out = set()
+        for key, (a, b) in s.props(s.trim(*s.args(called[1])[0])[0])[0].items():
+            a, b = s.trim(a, b)
+            m = _Z_TEXT.match(s.mask, a, b)
+            at = m.end() if m and m.group(1) == z else -1
+            while 0 <= at < b:
+                says = _Z_SAYS.match(s.mask, at, b)
+                at = s.pairs.get(says.end(), -2) + 1 if says else -1
+            if at == b:
+                out.add(key)
+        return out
 
-    def _field(self, v: Val, key: str) -> Val:
-        """One field of a value, with the type its schema gives it."""
-        roots = frozenset(r for r in v.roots if r[0] != "?")
-        if not roots:
-            return Val(about=v.of())
-        if not v.exact:
-            return Val(roots, v.about)
-        kind = self.kinds.get(key, FREE) if roots == {"args"} else FREE
-        roots = frozenset(f"{r}.{key}" for r in roots)
-        if kind == PLAIN:
-            return Val(about=roots)
-        if kind == LIMITED:
-            self.read |= roots
-        return Val(roots, v.about, exact=roots == {f"args.{key}"} and key not in self.kinds)
+    def uses(self, a: int, b: int) -> Iterator[tuple[int, frozenset, bool]]:
+        """Each place in a span that reads an argument: where, the arguments it may hold, and
+        whether it is read just as it is."""
+        for m in re.finditer(rf"(?<![\w$.]){_NAME}", self.s.mask[a:b]):
+            name, at, end = m.group(), a + m.start(), a + m.end()
+            after = self.s.mask[end : end + 200]
+            if after.lstrip()[:1] == ":" and self.s.mask[a:at].rstrip()[-1:] in ("{", ",", ""):
+                continue  # a key
+            if name == self.whole and name not in self.held:
+                part = re.match(rf"\s*\.\s*({_NAME})(?!\s*(?:[(\[.]|\?\.))", after)
+                deep = re.match(rf"\s*\??\.\s*({_NAME})", after)
+                key = part or deep
+                args = frozenset([key.group(1)]) if key else self.text | {"*"}
+                yield at, args, part is not None
+            elif name in self.held:
+                yield at, self.held[name], not re.match(r"\s*(?:[(\[.!]|\?\.)", after)
 
-    # A body, in order.
+    def carry(self, a: int, b: int) -> frozenset:
+        """The arguments whose text an expression may hold: not those a call in it is given."""
+        out = frozenset()
+        for at, args, _ in self.uses(a, b):
+            given = [i for i in self.s.inside(at) if i >= a and self.s.mask[i] == "("]
+            if not any(re.search(r"[\w$>]\s*$", self.s.mask[max(a, i - 80) : i]) for i in given):
+                out |= args
+        return out
 
-    def _body(self, s: Script, a: int, b: int) -> None:
-        commands = s.once(_commands)
-        kept = set(self.read)
-        for _ in range(2):  # a name set late in a loop is read early the next time round
-            self.read = set(kept)
-            for m in _EVENT.finditer(s.mask, a, b):
-                self.repo.clock.check()
-                self._event(s, m, commands, b)
-
-    def _event(self, s: Script, m: re.Match, commands: dict, end: int) -> None:
-        if m.group("declares") or m.group("sets"):
-            stop = s._stop(m.end())
-            if (m.group("how") or "").strip() == "of":
-                stop = s.pairs.get(next(s.inside(m.start()), -1), m.end())
-            v = self.value(s, m.end(), min(stop, end))
-            if m.group("declares"):
-                if (m.group("how") or "").strip() == "of":
-                    v = v._replace(exact=False)
-                self._bind(s, *m.span("to"), v)
-            else:
-                name = m.group("name")
-                old = self.names.get(name, NOTHING)
-                text = old.text + v.text if m.group("sets") == "+=" else None
-                self.names[name] = mix([old, v], text)._replace(exact=False)
-        elif m.group("test"):
-            self._reads(s, m.end(), s.pairs.get(m.end(), m.end()))
-        elif m.group("guard"):  # ok(line) && run(line)
-            self._reads(s, _start(s, m.start(), " \t\n=!<>+-*/'\"&|"), m.start())
-        elif m.group("call"):
-            called = re.sub(r"\s|\?", "", re.sub(r"^new\s+", "", m.group("call")))
-            self._call(s, called, m.start(), m.end(), commands)
-        else:
-            self._on(s, m.group("then"), m.start() + 1, m.end())
-            self._database(s, m.group("then"), "", m.end())
-
-    def _reads(self, s: Script, a: int, b: int) -> None:
-        for m in re.compile(rf"(?<![\w$.]){_NAME}").finditer(s.mask, a, b):
-            if m.group() in self.names:
-                self.read |= self.names[m.group()].of()
-
-    def _call(self, s: Script, called: str, at: int, paren: int, commands: dict) -> None:
-        args, tail = s.args(paren), called.split(".")[-1]
-        base = called.split(".")[0]
-        if not args or called in ("if", "for", "while", "switch", "catch", "function", "return"):
-            return
-        if tail != called:
-            self._on(s, tail, at + len(s.mask[at:paren].rstrip()) - len(tail), paren)
-        module, real = commands.get(called) or commands.get(base) or ("", "")
-        real = tail if real == "*" else real
-        spans = s.pairs.get(paren, paren)
-        if called in ("eval", "Function") or (module == "vm" and real in _MODULES["vm"]):
-            v = mix([self.value(s, *x) for x in args])
-            self._hit("argument-in-eval", EVAL_WHY.replace("Python", "JavaScript"), v, s, at)
-        elif module and real in _MODULES[module]:
-            on = _SHELL_ON.search(s.mask, paren, spans) is not None
-            if module != "execa" and real in _LINES:
-                self._hit("argument-in-shell", SHELL_WHY, self.value(s, *args[0]), s, at)
-            elif on:
-                v = mix([self.value(s, *x) for x in args[:2]])
-                self._hit("argument-in-shell", SHELL_WHY, v, s, at)
-            else:
-                self._words(s, args, at)
-        elif self._words(s, args, at) or self._database(s, tail, called.rpartition(".")[0], paren):
-            return
-        elif called == base and called not in self.names:
-            self._hand_on(s, called, args)
-        given = [self.value(s, *x) for x in args]
-        alone = s.mask[max(0, at - 80) : at].rstrip()[-1:] in (";", "{", "}", "")
-        if _CHECK.search(tail) or (alone and not module and not _TELLS.search(called)):
-            self.read |= frozenset().union(*[v.of() for v in given])
-
-    def _on(self, s: Script, word: str, at: int, paren: int) -> None:
-        """A method that hands each item on, `files.map((f) => ...)`, or that keeps what it is
-        given, `parts.push(line)`."""
-        args = s.args(paren)
-        if word in _EACH and args:
-            found = self._function(s, *args[0])
-            if found is not None and found[0] is s and found[1]:
-                v = self.value(s, _start(s, at), s.mask.rfind(".", 0, at + 1))
-                self._bind(s, *found[1][0], v._replace(exact=False))
-        elif word in ("push", "unshift", "add", "append"):
-            m = re.compile(rf"({_NAME})\s*\??\.\s*$").search(s.mask, max(0, at - 200), at)
-            v = mix([NOTHING, *[self.value(s, *x) for x in args]], sep=" ")
-            if m is not None and v.roots:
-                old = self.names.get(m.group(1), NOTHING)
-                self.names[m.group(1)] = mix([old, v])._replace(exact=False)
-
-    def _hand_on(self, s: Script, called: str, args: list) -> Val | None:
-        """A function of this repo that is given an argument: what it gives back."""
-        given = [self.value(s, *x) for x in args]
-        if not any(v.roots for v in given) or self.depth >= MAX_DEPTH:
-            return None
-        found = self._named(s, called)
-        if found is None:
-            return None
-        where, params, body = found
-        key = (where.rel, body, tuple(given), frozenset(self.read))
-        names, kinds = self.names, self.kinds
-        self.names, self.depth = {}, self.depth + 1
-        try:
-            for i, (x, y) in enumerate(params[: len(given)]):
-                self._bind(where, x, y, given[i])
-            if key not in self.seen:
-                self.seen.add(key)
-                self._body(where, *body)
-            backs = []
-            if where.mask[body[0] : body[1]].lstrip()[:1] != "{":
-                backs.append(self.value(where, *body))
-            for m in re.compile(r"\breturn\b(?=\s*\S)").finditer(where.mask, *body):
-                backs.append(self.value(where, m.end(), min(body[1], where._stop(m.end()))))
-            return mix(backs)._replace(exact=False) if backs else NOTHING
-        finally:
-            self.names, self.kinds, self.depth = names, kinds, self.depth - 1
-
-    # The places the text must not reach.
-
-    def _words(self, s: Script, args: list, at: int) -> bool:
-        """`spawn("sh", ["-c", line])`: a shell among the words runs the one after `-c`."""
-        words: list[tuple[int, int]] = []
-        for x, y in args[:2]:
-            x, y = s.trim(x, y)
-            inner = s.args(x) if s.mask[x : x + 1] == "[" else [(x, y)]
-            words += [s.trim(*w) for w in inner]
-        texts = [s.string(x) or "" for x, _ in words]
-        for i, word in enumerate(texts[:-1]):
-            if word in _FLAGS and any(_SHELLS.fullmatch(t) for t in texts[:i]):
-                self._hit("argument-in-shell", SHELL_WHY, self.value(s, *words[i + 1]), s, at)
-                return True
-        return False
-
-    def _database(self, s: Script, tail: str, on: str, paren: int) -> bool:
-        args = s.args(paren) if tail in _SQL_CALLS else []
-        if not args:
-            return False
-        a, b = s.trim(*args[0])
-        if s.mask[a : a + 1] == "{":  # client.query({ text: `SELECT ...`, values })
-            keys = s.props(a)[0]
-            a, b = next((s.trim(*keys[k]) for k in ("text", "sql") if k in keys), (b, b))
-        v = self.value(s, a, b)
-        if not v.roots:
-            return False
-        name = on.split(".")[-1] or ("db" if tail in _SQL_SURE or tail == "unsafe" else "")
-        why = sql_why(v.text, name, _SQL_SURE.get(tail, tail), tail.startswith("$"))
-        if why:
-            self._hit("argument-in-sql", why, v, s, a)
-        return bool(why)
-
-    def _hit(self, rule: str, why: str, v: Val, s: Script, at: int) -> None:
-        if v.roots:
-            self.add(rule, s.rel, s.line(at), self.who, why, checked(v, self.read))
-
-    # What a span holds.
-
-    def value(self, s: Script, a: int, b: int, hops: int = 0) -> Val:
-        """The arguments whose text is in an expression, and its own words."""
-        self.repo.clock.check()
-        a, b = s.trim(a, b)
-        if a >= b or hops > 40:
-            return NOTHING
-        first = s.mask[a]
-        if first in "'\"":
-            words = s.string(a)
-            if words is not None and a + len(words) + 2 >= b:
-                return Val(text=words[:4000])
-        cuts = _cuts(s, a, b, self.repo.clock)
-        if "=>" in cuts:
-            return NOTHING
-        if "?" in cuts:
-            q, colon = cuts["?"][0], cuts.get(":", [b])[-1]
-            self._reads(s, a, q)
-            return mix(
-                [self.value(s, q + 1, colon, hops + 1), self.value(s, colon + 1, b, hops + 1)]
-            )
-        for op in ("||", "??", "&&"):
-            if op in cuts:
-                spans = _between(a, b, cuts[op], 2)
-                if op == "&&":
-                    self._reads(s, a, spans[-1][0])
-                    spans = spans[-1:]
-                return mix([self.value(s, *x, hops + 1) for x in spans])._replace(exact=False)
-        if "=" in cuts:
-            self._reads(s, a, b)
-            return NOTHING  # a comparison
-        if "+" in cuts:
-            vals = [self.value(s, *x, hops + 1) for x in _between(a, b, cuts["+"], 1)]
-            return mix(vals, sep="")._replace(exact=False)
-        if first == "`":
-            return self._template(s, a, hops)
-        if first in "[{":
-            inner = s.args(a) if first == "[" else [*s.props(a)[0].values(), *s.props(a)[1]]
-            vals = [
-                self.value(s, x + 3 * s.mask.startswith("...", x), y, hops + 1) for x, y in inner
-            ]
-            out = mix([NOTHING, *vals], " ".join(v.text for v in vals) or GAP)._replace(exact=False)
-            return self._chain(s, s.pairs.get(a, b) + 1, b, out, hops)
-        return self._primary(s, a, b, hops)
-
-    def _template(self, s: Script, a: int, hops: int) -> Val:
-        """A template's words, with a gap for each part, and what the parts hold."""
-        vals, words, i = [NOTHING], [], a + 1
-        start = i
-        while i < len(s.mask) and s.mask[i] != "`":
-            self.repo.clock.check()
-            if s.mask.startswith("${", i) and i + 1 in s.pairs:
-                words.append(s.text[start:i])
-                vals.append(self.value(s, i + 2, s.pairs[i + 1], hops + 1))
-                words.append(vals[-1].text)
-                i = start = s.pairs[i + 1] + 1
-            else:
-                i += 1
-        words.append(s.text[start:i])
-        return mix(vals, "".join(words))._replace(exact=False)
-
-    def _primary(self, s: Script, a: int, b: int, hops: int) -> Val:
-        m = _BASE.match(s.mask, a, b)
-        if m is None:
-            return NOTHING
-        name, at = m.group(1), m.end()
-        dotted = re.compile(rf"(?:\??\.{_NAME})*").match(s.mask, at, b).group().replace("?", "")
-        whole = name + dotted
-        if name in self.names or whole in self.names:
-            known = whole if whole in self.names else name
-            return self._chain(
-                s, a + len(m.group()) + len(known) - len(name), b, self.names[known], hops
-            )
-        end = at + len(re.compile(rf"(?:\??\.{_NAME})*").match(s.mask, at, b).group())
-        paren = s.opening(end)
-        if s.mask[end : end + 1] == "`":  # sql`...` binds each part; String.raw does not
-            return self._template(s, end, hops) if whole.endswith(".raw") else NOTHING
-        if paren < 0 or paren >= b:
-            if not dotted:
-                spans = s.declared(name, a) or []
-                texts = [t for t in (self._fixed(s, *x, hops) for x in spans) if t != GAP]
-                return Val(text=texts[0]) if len(texts) == 1 else NOTHING
-            return NOTHING
-        args = s.args(paren)
-        vals = [self.value(s, *x, hops + 1) for x in args]
-        close = s.pairs.get(paren, b) + 1
-        about = frozenset().union(*[v.of() for v in vals])
-        if _CARRIES.fullmatch(whole):
-            out = mix([NOTHING, *vals], vals[0].text if vals else GAP)
-            keep = vals[0].exact if len(vals) == 1 else False
-            return self._chain(s, close, b, out._replace(exact=keep), hops)
-        if not any(v.roots for v in vals) or _NO_TEXT.fullmatch(whole):
-            return Val(about=about)
-        out = self._hand_on(s, name, args) if whole == name else None
-        if out is None:
-            roots = frozenset("?" + r.lstrip("?") for v in vals for r in v.roots)
-            out = Val(roots, about)
-        return self._chain(s, close, b, out, hops)
-
-    def _fixed(self, s: Script, a: int, b: int, hops: int) -> str:
-        return self.value(s, a, b, hops + 1).text if a < b else GAP
-
-    def _chain(self, s: Script, at: int, b: int, v: Val, hops: int) -> Val:
-        """What `.trim()`, `.note` and `[0]` after a value leave of it."""
-        while at < b and v.roots:
-            m = _PART.match(s.mask, at, b)
+    def _composed(self, a: int, b: int) -> bool:
+        """Whether an expression does nothing but put texts and names together."""
+        at = a
+        while at < b:
+            m = _TOKEN.match(self.s.mask, at, b)
             if m is None:
-                break
-            at, word = m.end(), m.group(1)
-            if word is None:
-                if s.mask[at : at + 1] == "[":
-                    key = s.string(s.trim(at + 1, s.pairs.get(at, at))[0])
-                    v = self._field(v, key) if key else v._replace(exact=False)
-                if s.mask[at : at + 1] in ("(", "["):
-                    at = s.pairs.get(at, b) + 1
-                continue
-            paren = s.opening(at)
-            if paren < 0 or paren >= b:
-                v = Val(about=v.of()) if word in _ANSWERS else self._field(v, word)
-                continue
-            args = s.args(paren)
-            at = s.pairs.get(paren, b) + 1
-            if word in _ANSWERS:
-                return Val(about=v.of())
-            if word in ("map", "flatMap") and args:
-                v = self._mapped(s, *args[0], v, hops)
-            elif word in _TEXT or word == "concat":
-                more = [self.value(s, *x, hops + 1) for x in args]
-                v = mix([v, *more], v.text)._replace(exact=False)
-            else:
-                if word in _CLEANS:
-                    self.read |= v.of()
-                    v = v._replace(exact=False)
-                else:
-                    v = Val(frozenset("?" + r.lstrip("?") for r in v.roots), v.of())
-        return v
+                return False
+            called = self.s.mask[m.end() : b].lstrip()[:1] in ("(", "[")
+            if called and re.match(_NAME, m.group()):
+                return False
+            at = m.end()
+        return not _NUMBER.search(self.s.mask, a, b)
 
-    def _mapped(self, s: Script, a: int, b: int, v: Val, hops: int) -> Val:
-        """`ids.map(() => "?")` keeps nothing of the ids; `ids.map((id) => `'${id}'`)` does."""
-        found = self._function(s, a, b)
-        if found is None:
-            word = s.mask[slice(*s.trim(a, b))]
-            return Val(about=v.of()) if _NO_TEXT.fullmatch(word) else v._replace(exact=False)
-        where, params, body = found
-        kept = dict(self.names)
-        if params:
-            self._bind(where, *params[0], v._replace(exact=False))
-        for x, y in params[1:]:
-            self._bind(where, x, y, NOTHING)
-        start = where.trim(*body)[0]
-        if where.mask[start : start + 1] == "{":
-            backs = re.compile(r"\breturn\b(?=\s*\S)").finditer(where.mask, *body)
-            spans = [(m.end(), min(body[1], where._stop(m.end()))) for m in backs]
+    def _body(self) -> None:
+        s, a, b = self.s, self.a, self.b
+        plain: list[tuple[int, int]] = []
+        setting: set[int] = set()  # where a name is set, and not read
+        for m in _APART.finditer(s.mask, a, b):
+            if m.group(2) == self.whole:  # const { command } = args;
+                self.held.update((name, frozenset([key])) for key, name in self._apart(*m.span(1)))
+                setting.add(m.start(2))
+        params, sets = set(self.held), []
+        for pattern in (_SET, _AGAIN):
+            for m in pattern.finditer(s.mask, a, b):
+                if m.start(1) not in setting:
+                    setting.add(m.start(1))
+                    adds = pattern is _AGAIN and m.group(2) == "+="
+                    sets.append((m.group(1), m.end(), s._stop(m.end()), adds))
+        grown = True
+        while grown:
+            grown = False
+            for name, x, y, _ in sets:
+                now = self.held.get(name, frozenset()) | self.carry(x, y)
+                if now and now != self.held.get(name):
+                    self.held[name], grown = now, True
+        found = [(m, *sink) for m in _CALL.finditer(s.mask, a, b) for sink in self.sinks(m)]
+        found = [row for row in found if self.carry(*row[2])]
+        if not found:
+            return
+        plain += [(x, y) for _, x, y, _ in sets if self._composed(x, y)]
+        given = [(m.end(), s._stop(m.end())) for m in _RETURN.finditer(s.mask, a, b)]
+        given += [(a, b)] if s.mask[a:b].lstrip()[:1] != "{" else []
+        for x, _ in [s.trim(*span) for span in given]:  # return { command, output }
+            given += s.props(x)[0].values() if s.mask[x : x + 1] == "{" else []
+        plain += [span for span in (*given, *(row[2] for row in found)) if self._composed(*span)]
+        names = [name for name, _, _, adds in sets if not adds]
+        loose = {
+            arg
+            for name in names
+            if names.count(name) > 1 or name in params
+            for arg in self.held.get(name, ())
+        }
+        for at, args, exact in self.uses(a, b):
+            if at not in setting and not (exact and any(x <= at < y for x, y in plain)):
+                loose |= args
+        for m, rule, span, why, sure in found:
+            red = sure and self.tool.sure and not self.stopped(m.start())
+            red = red and bool((self.carry(*span) & self.text) - loose)
+            says = why if red or why in (WHOLE_WHY, UNSEEN_WHY) else why + MAYBE
+            self.add(rule, s.rel, s.line(m.start()), f"{self.tool.name} {says}.", red)
+
+    def stopped(self, at: int) -> bool:
+        """Whether anything before a call may stop it: a test, or a call that is not one of a few
+        libraries', which may refuse."""
+        for m in _CALL.finditer(self.s.mask, self.a, at):
+            name = re.split(r"\W", m.group("name") or "return")[0]
+            if name not in _QUIET and not any(
+                listed({k: ("",)}, self._where(m.group("name"), m.start())[0], "") for k in _KNOWN
+            ):
+                return True
+        return bool(_TEST.search(self.s.mask, self.a, at))
+
+    def _where(self, name: str, at: int, hops: int = 0) -> tuple[str, str]:
+        """The package a function or a method is from, and its name there."""
+        s = self.s
+        name = s.once(_promised).get(name, name)
+        first, _, tail = re.sub(r"[\s?]", "", name).rpartition(".")
+        base = first.split(".")[0] or tail
+        if base in s.imports:
+            module, real = s.imports[base]
+            if not module.startswith((".", "@/", "~/")):
+                return module, tail if first or real in ("*", "default") else real
+        if not first or first == "globalThis":
+            return "", re.sub(r"\s", "", name)
+        if hops > 3:
+            return "?", tail
+        # const pool = new Pool(); await pool.query(...)
+        a = at
+        found = JsList(self.repo, "", s, at).follow(s, a, a + len(base))
+        m = _MADE.match(found[0].mask, found[1], found[2]) if found else None
+        if m is None:
+            return "?", tail  # an object that is not known: math.eval(x) is no eval
+        if found[0] is s:
+            return self._where(m.group(1), m.start(1), hops + 1)[0], tail
+        module = found[0].imports.get(m.group(1).split(".")[0], ("?", ""))[0]
+        return module, tail
+
+    def _words(self, a: int, b: int) -> str:
+        """The text an expression comes to, with a GAP for each part that is not known."""
+        a, b = self.s.trim(a, b)
+        name = self.s.name(a, b)
+        if name:
+            found = JsList(self.repo, "", self.s, a).follow(self.s, a, b)
+            if found is None or found[0].name(*found[1:]):
+                return GAP
+            s, a, b = found
         else:
-            spans = [body]
-        out = mix([NOTHING, *[self.value(where, *x, hops + 1) for x in spans]], GAP)
-        self.names = kept
-        return out._replace(exact=False)
+            s = self.s
+        out, at = [], a
+        while at < b:
+            quote = s.mask[at]
+            if quote in "'\"`":
+                at += 1
+                while at < b and s.mask[at] != quote:
+                    hole = s.mask.startswith("${", at)
+                    out.append(GAP if hole else s.text[at])
+                    at = s.pairs.get(at + 1, at) + 1 if hole else at + 1
+            elif re.match(_NAME, s.mask[at:b]):
+                out.append(GAP)
+                at += len(re.match(_NAME, s.mask[at:b]).group()) - 1
+            at += 1
+        return "".join(out)
 
-
-def _start(s: Script, at: int, more: str = "") -> int:
-    """Where the value whose method is called at `at` starts: `rows.slice(1)` before `.map(`. With
-    `more`, where the expression made with those signs too does."""
-    i = at
-    while i > 0:
-        ch = s.mask[i - 1]
-        if ch in ")]" and i - 1 in s.closes:
-            i = s.closes[i - 1]
-        elif ch.isalnum() or ch in "_$.?" or ch in more:
-            i -= 1
-        else:
-            break
-    return i
-
-
-def _cuts(s: Script, a: int, b: int, clock) -> dict[str, list[int]]:
-    """Where an expression is cut by an operator of its own, outside every bracket."""
-    out: dict[str, list[int]] = {}
-    i, deep = a, 0
-    while i < b:
-        clock.check()
-        ch, two = s.mask[i], s.mask[i : i + 2]
-        if ch in "([{" and i in s.pairs:
-            i = s.pairs[i]
-        elif ch == "`":
-            i += 1
-            while i < b and s.mask[i] != "`":
-                i = s.pairs[i] if s.mask[i] == "{" and i in s.pairs else i
-                i += 1
-        elif two == "=>":
-            out.setdefault("=>", []).append(i)
-            i += 1
-        elif two in ("||", "&&", "??"):
-            out.setdefault(two, []).append(i)
-            i += 1
-        elif two == "?.":
-            i += 1
-        elif ch == "?":
-            deep += 1
-            out.setdefault("?", []).append(i)
-        elif ch == ":" and deep:
-            deep -= 1
-            if not deep:
-                out.setdefault(":", []).append(i)
-        elif ch in "=<>" or two == "!=":
-            out.setdefault("=", []).append(i)
-        elif ch == "+" and two != "++":
-            out.setdefault("+", []).append(i)
-        elif ch == "i" and re.compile(r"(?<=\s)(in|instanceof)\s").match(s.mask, i):
-            out.setdefault("=", []).append(i)
-        i += 1
-    return out
-
-
-def _between(a: int, b: int, cuts: list[int], width: int) -> list[tuple[int, int]]:
-    ends = [*cuts, b]
-    starts = [a, *[c + width for c in cuts]]
-    return [(x, ends[i]) for i, x in enumerate(starts) if x < ends[i]]
-
-
-def _functions(s: Script) -> dict[str, int]:
-    """Each `function name(` of a file, the first of a name, with where its bracket is."""
-    found = re.finditer(r"\bfunction\s+([\w$]+)\s*(?:<[^()]{0,200}>\s*)?\(", s.mask)
-    return {m.group(1): m.end() - 1 for m in reversed(list(found))}
-
-
-def _commands(s: Script) -> dict[str, tuple[str, str]]:
-    """What a file calls the functions that start a process or run code, each with its module."""
-    out = {}
-    for name, (module, real) in s.imports.items():
-        module = module.replace("node:", "")
-        if module in _MODULES:
-            out[name] = (module, "*" if real == "default" and module != "execa" else real)
-    for m in _PROMISED.finditer(s.mask):
-        base, _, tail = m.group(2).partition(".")
-        if base in out:
-            module, real = out[base]
-            out[m.group(1)] = (module, tail or real)
-    return out
-
-
-# What a schema lets through.
-
-
-def _schema_kinds(reader: JsList, script: Script, schema: tuple | None) -> dict[str, int]:
-    """Each argument a schema names, PLAIN, LIMITED or FREE: z.object({...}), a JSON schema, or a
-    name set to one."""
-    found = reader.follow(script, *schema) if schema else None
-    for _ in range(3):
-        if found is None:
-            return {}
-        s, a, b = found
-        if s.mask[a : a + 1] == "{":
-            keys = s.props(a)[0]
-            found = reader.follow(s, *keys["properties"]) if "properties" in keys else None
-            if found is None or found[0].mask[found[1] : found[1] + 1] != "{":
-                return {}
-            return {k: _kind(reader, found[0], *v) for k, v in found[0].props(found[1])[0].items()}
-        m = re.compile(r"[\w$.\s]{1,100}\(").match(s.mask, a, b)
-        args = s.args(m.end() - 1) if m else []
+    def sinks(self, m: re.Match) -> Iterator[tuple]:
+        """Each argument of a call that a shell, eval or a database would read."""
+        s, args = self.s, self.s.args(m.end())
         if not args:
-            return {}
-        called = m.group()[:-1].split(".")[-1].strip()
-        found = reader.follow(s, *args[0])
-        if called in ("object", "strictObject", "looseObject") and found is not None:
-            s, a, _ = found
-            keys = s.props(a)[0] if s.mask[a : a + 1] == "{" else {}
-            return {k: _kind(reader, s, *v) for k, v in keys.items()}
-    return {}
+            return
+        if m.group("name"):
+            module, name = self._where(m.group("name"), m.start())
+        else:  # require("child_process").execSync(...)
+            opens = s.closes.get(m.start(), 0)
+            called = s.mask[max(0, opens - 40) : opens].rstrip()
+            held = s.string(opens + 1) if called.endswith("require") else None
+            module, name = (held or "?").replace("node:", ""), m.group("then")
+        shell = {"shell": "", **self._options(args[1:])}["shell"] if len(args) > 1 else ""
+        if listed(LINE, module, name):
+            yield SHELL, args[0], WHY[SHELL], True
+        elif listed(CODE, module, name):
+            yield EVAL, args[-1] if name == "Function" else args[0], WHY[EVAL], True
+        elif listed(STARTS, module, name):
+            program = (s.string(s.trim(*args[0])[0]) or "").rsplit("/", 1)[-1]
+            a, b = s.trim(*args[1]) if len(args) > 1 else (0, 0)
+            items = s.split(a + 1, b - 1) if s.mask[a : a + 1] == "[" else []
+            flags = [s.string(s.trim(*i)[0]) or "" for i in items]
+            at = next((i for i, f in enumerate(flags) if LINE_FLAG.fullmatch(f)), -1)
+            if program.removesuffix(".exe") in SHELLS and 0 <= at < len(items) - 1:
+                yield SHELL, items[at + 1], WHY[SHELL], True
+            elif shell == "yes":
+                yield (
+                    SHELL,
+                    (args[0][0], args[min(1, len(args) - 1)][1]),
+                    WHY[SHELL],
+                    len(args) == 2,
+                )
+            elif shell == "unseen":
+                yield SHELL, args[0], UNSEEN_WHY, False
+        known = listed(DATABASE, module, name)
+        if known or name in ANYWHERE:
+            words = self._words(*args[0])
+            whole = not words.replace(GAP, "").strip()
+            seen = bool(STATEMENT.match(words)) and not whole
+            if known or seen:
+                yield SQL, args[0], WHOLE_WHY if whole else WHY[SQL], known and seen
+
+    def _options(self, args: list) -> dict[str, str]:
+        """Whether a call's options ask for a shell: "yes", or "unseen" when they are elsewhere."""
+        s = self.s
+        for a, b in (s.trim(*x) for x in args):
+            if s.mask[a : a + 1] == "{":
+                keys, spreads = s.props(a)
+                value = s.mask[slice(*keys["shell"])].strip() if "shell" in keys else "false"
+                known = {"false": "", "true": "yes"}.get(
+                    value, "yes" if value[:1] in "'\"" else "unseen"
+                )
+                return {"shell": "unseen" if spreads and "shell" not in keys else known}
+            if s.name(a, b):
+                return {"shell": "unseen"}
+        return {}
 
 
-def _kind(reader: JsList, script: Script, a: int, b: int) -> int:
-    found = reader.follow(script, a, b)
-    if found is None:
-        return FREE
-    s, a, b = found
-    if s.mask[a : a + 1] == "{":  # a JSON schema's
-        keys = s.props(a)[0]
-        kind = s.string(s.trim(*keys["type"])[0]) if "type" in keys else ""
-        if {"enum", "const"} & set(keys) or kind in ("number", "integer", "boolean"):
-            return PLAIN
-        return LIMITED if {"pattern", "maxLength", "format"} & set(keys) else FREE
-    kinds = [k for k in _ZOD.findall(s.mask, a, b) if k not in _ZOD_HOLDS]
-    if kinds and all(_ZOD_PLAIN.fullmatch(k) for k in kinds):
-        return PLAIN
-    texts = all(k == "string" or _ZOD_PLAIN.fullmatch(k) for k in kinds)
-    if kinds and texts and _ZOD_SHAPED.search(s.mask, a, b):
-        return PLAIN
-    m = _ZOD_PATTERN.search(s.mask, a, b)
-    if m is not None and texts:
-        literal = s.text[m.end() : m.end() + 200].strip()
-        if literal[:1] == "/" and TIGHT.fullmatch(literal[1 : literal.find("/", 1)]):
-            return PLAIN
-    return LIMITED if _ZOD_LIMITED.search(s.mask, a, b) else FREE
+def _promised(script: Script) -> dict[str, str]:
+    """`const run = promisify(exec)`: another name for exec."""
+    return {m.group(1): m.group(2) for m in _PROMISED.finditer(script.mask)}
+
+
+def read(repo: Repo, tool, add: Callable) -> None:
+    """Each flag in the function that runs a tool, as `add(rule, file, line, says, red)`."""
+    _Read(repo, tool, add).read()

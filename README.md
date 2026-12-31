@@ -712,10 +712,10 @@ The sample agent has two flaky habits on purpose, so your counts may differ. In 
 
 ### Scan the code for agents and common mistakes
 
-`evals++ scan` reads the code in the folder you run it in and calls nothing: no agent, no model. It lists each agent it finds with the tools it can call, and flags common mistakes in how an agent is built, before a round spends a call on them. On a small made-up shop agent it prints:
+`evals++ scan` reads the code in the folder you run it in and calls nothing: no agent, no model. It lists the agents it finds with the tools it finds for each, and flags common mistakes in how an agent is built, before a round spends a call on them. On a small made-up shop agent it prints:
 
 ```text
-Evals++ 0.3.0 · scan · 2 agents · at least 4 tools · 1 Python file read, none run
+Evals++ 0.3.0 · scan · 2 agents found · 4 tools found · 1 Python file read, none run
 ✗ 1 red  ! 1 orange
 
 RED (1)
@@ -729,12 +729,13 @@ ORANGE (1)
         fix → Set a timeout in seconds that a user would still wait for.
 
 AGENTS (2)
-  Billing · OpenAI Agents · 1 tool · app/desk.py:23
-        find_order
-  Desk · OpenAI Agents · at least 3 tools · app/desk.py:28
-        find_order, track, web_search
-        cannot read app/desk.py:31: an MCP server's tools, known only when it answers
+  Billing · OpenAI Agents · app/desk.py:23
+        1 tool found: find_order (app/desk.py:11)
+  Desk · OpenAI Agents · app/desk.py:28
+        3 tools found: find_order (app/desk.py:11), track (app/desk.py:18), web_search (app/desk.py:30)
+        could not follow app/desk.py:31: an MCP server's tools, known only when it answers
         hands off to Billing
+  Tools added while the program runs, or in a way this scan does not read, are not shown. A round shows what the agent really calls.
 
 A flag is a place to look at. No flag is not a pass: the scan reads code for a few common mistakes, and only a round shows what an agent answers.
 Evals++ sent nothing.
@@ -742,28 +743,84 @@ Evals++ sent nothing.
 
 It reads tools from LangChain and LangGraph, OpenAI Agents, pydantic-ai, CrewAI, and the lists passed to the OpenAI and Anthropic SDKs, in Python; and from the Vercel AI SDK and OpenAI Agents, in TypeScript and JavaScript, where it reads the text with care and no parser. Another agent library it sees is named under `LIBRARIES NOT READ`.
 
-**What it cannot read, it says.** A count such as `3 tools` is exact only when the scan understands every use it finds of the agent and of its list of tools. Any other use makes it `at least 3 tools`, with the file, the line and what was done there: a list built at run time or that comes from a call, an MCP server's tools, a list or an agent handed to code it cannot follow, a tool added under an `if`, a tool list changed by `setattr`. It follows a tool added after the agent is made, such as `tools.append(x)`, `agent.tools = [...]` or a CrewAI task's own `tools`, and it never guesses one. `MODEL CALLS WITH NO TOOLS` follows the same rule.
+**It says what it found, not what there is.** Under each agent stand the tools it found, each with its place, and the lines it could not follow, where it knows of one: a list that comes from a call, an MCP server's tools, a name from outside the repo. A tool added while the program runs, or in a way the scan does not read, is not shown, and nothing says so but the line under the list. A round shows what the agent really calls. A file that imports one of these libraries and shows no agent is named, `imports CrewAI, and no agent was found`; that is a help and not a promise.
 
-A file that imports one of these libraries and shows no agent the scan knows is named once: `imports CrewAI, and no agent was found in a shape this reads`. A file where it found one agent and not another has no such line, so read the list as what the scan found, not as all there is.
-
-**It has a time limit.** Each file gets 3 seconds of processor time, and the whole scan 60. A file that needs more is listed as `too much to read in one file`, and every agent it may touch says `at least`. When the scan's own time is up it stops, says how many files were left, and every agent says `at least`. A file it cannot read for another reason, such as a syntax error or, on Python 3.9, a `match` statement, is one line too, and the rest of the repo is still scanned.
+**It has a time limit.** Each file gets 3 seconds of processor time, and the whole scan 60. A file that needs more is listed as `too much to read in one file`. When the scan's own time is up it stops, and one line says how many files were not read to their end. The limit is firm on macOS and Linux only, where the system's timer interrupts the reader; Python's own parser cannot be interrupted, so a file close to 1 MB can end a little later, and Python 3.9 ends a long text search late. On Windows the scan looks at the clock each time it calls a function, so one long text search can run past the limit. A file it cannot read for another reason, such as a syntax error or, on Python 3.9, a `match` statement, is one line too, and the rest of the repo is still scanned.
 
 | Flag | Severity | Read in |
 |---|---|---|
-| A tool argument reaches a shell, `eval` or SQL text, and nothing on the way reads it | red | Python, and a tool's `execute` in TypeScript |
-| The same, and something does read it on the way: a condition, a `match`, a lookup, a validator, a stricter type or a function the scan cannot see into. A check is there; look whether it is enough. A tool that runs a whole SQL statement the model writes is orange too | orange | the same |
-| A secret is written in agent code or a prompt file. Its value is not printed, and a name with anything like a key in it shows as `[secret not shown]`, whole | red | both |
+| A tool's own argument stands in one of the calls in the tables below: a shell, `eval` or a database | red or orange, as below | Python, and a tool's `execute` in TypeScript |
+| A secret is written in agent code or a prompt file. Its value is not printed | red | both |
 | The user's own words are put into the system prompt | orange | both |
 | A loop that calls the model until it stops asking for tools has no limit, or a library's own limit is turned off | orange | Python |
 | A tool has no description | orange | both |
 | A tool catches every error and gives back nothing that says so | orange | both |
 | A model or HTTP call has no timeout, only where the library sets none itself: `requests`, `urlopen`, `axios`, LangChain's OpenAI and Anthropic models, Google GenAI and Ollama | orange | both |
 
-An argument that leaves no room for free text, such as a number or a fixed choice, is no flag; nor is a value passed as a query parameter, or a question to a search index. A value set to a name that ends in `_id`, `_ref`, `_hash`, `_sha256`, `_name`, `_path` or `_url`, or a UUID, is no secret.
+**An argument is red when all of this can be seen in the tool's own function:** it is plain text; it stands in a call from the tables, as the whole command or put into a text (an f-string or template, `+`, `%`, `.format`); the function does nothing else with it but give it back; nothing before the call may stop it: no test, and no call but to the language's own functions, logging and the libraries in the tables; and nothing around the function may check it first, such as a decorator or an input schema the scan does not know. For SQL, the object must come from a library in the table, and the text must be a statement with the argument in it. Whatever else it finds in these calls is orange, never red: `look whether something checks it first`. So is a whole SQL statement the model writes, and a program started with options the scan cannot see, where it says that it cannot tell whether this runs in a shell. Orange can stand on code that does check its argument.
 
-Each flag has its file and line, one sentence and one fix line. A flag is a place to look at, and it can be wrong: a tool may be meant to run any command, in a sandbox the code does not show. No flag is not a pass. The rules stay quiet when only a run could tell, and they say nothing about what your agent answers: a round does that.
+These calls are looked for, and no others. In Python:
 
-It exits 0, with flags or without. `--strict` exits 1 when a flag is red, for CI. `--json` prints one JSON object, with every agent, tool, unread part and flag. Test files are left out and counted, and it reads at most 20,000 files, at most 2,000 of them that use an agent library, and says when it stops there. `/evals-plus-plus scan`, inside Claude Code, is a different command: Claude's own analysis of which agents have evals.
+| The argument stands in | Library | Calls |
+|---|---|---|
+| a shell command | `os` | `system`, `popen` |
+| a shell command | `subprocess` | `getoutput`, `getstatusoutput` |
+| a shell command | `asyncio` | `create_subprocess_shell` |
+| a shell command | `fabric` | `run`, `sudo`, `local` |
+| a shell command | `invoke` | `run`, `sudo` |
+| a shell command, with `shell=True` | `subprocess` | `run`, `call`, `check_call`, `check_output`, `Popen` |
+| the line a started shell is given | `subprocess` | `run`, `call`, `check_call`, `check_output`, `Popen` |
+| the line a started shell is given | `asyncio` | `create_subprocess_exec` |
+| the line a started shell is given | `docker` | `exec_run` |
+| the line a started shell is given | `os` | `execl`, `execlp`, `execv`, `execvp`, `spawnl`, `spawnlp`, `spawnv`, `spawnvp` |
+| the line a started shell is given | `pty` | `spawn` |
+| code | built in | `eval`, `exec` |
+| a call from the rows `a shell command` or `code`, run later | `threading` | `Thread` |
+| a call from the rows `a shell command` or `code`, run later | `multiprocessing` | `Process` |
+| a call from the rows `a shell command` or `code`, run later | `asyncio` | `to_thread` |
+| SQL text | `sqlite3`, `aiosqlite`, `psycopg`, `psycopg2`, `pymysql`, `MySQLdb`, `mysql`, `pyodbc`, `oracledb`, `pymssql`, `trino`, `django.db` | `execute`, `executemany`, `executescript` |
+| SQL text | `asyncpg` | `execute`, `fetch`, `fetchrow`, `fetchval`, `prepare` |
+| SQL text | `databases` | `execute`, `fetch_all`, `fetch_one`, `fetch_val` |
+| SQL text | `duckdb` | `execute`, `query`, `sql` |
+| SQL text | `sqlalchemy` | `text`, `execute`, `exec_driver_sql` |
+| SQL text | `sqlmodel` | `text`, `execute`, `exec` |
+| SQL text | `pandas` | `read_sql`, `read_sql_query` |
+| SQL text | `polars` | `read_database`, `read_database_uri` |
+| SQL text | `google.cloud.bigquery` | `query`, `query_and_wait` |
+| SQL text | `snowflake` | `execute`, `execute_async`, `execute_string` |
+| SQL text | `clickhouse_connect` | `query`, `command` |
+| SQL text | `databricks` | `execute` |
+| SQL text | `pyspark` | `sql` |
+| SQL text | `boto3` | `start_query_execution` |
+| SQL text | `langchain_community.utilities` | `run` |
+
+In TypeScript and JavaScript:
+
+| The argument stands in | Library | Calls |
+|---|---|---|
+| a shell command | `child_process` | `exec`, `execSync` |
+| a shell command | `shelljs` | `exec` |
+| a shell command, with `shell: true`, or the line a started shell is given | `child_process` | `spawn`, `spawnSync`, `execFile`, `execFileSync` |
+| a shell command, with `shell: true`, or the line a started shell is given | `execa` | `execa`, `execaSync` |
+| code | built in | `eval`, `globalThis.eval`, `Function` |
+| code | `vm` | `runInNewContext`, `runInThisContext`, `runInContext` |
+| SQL text | `pg`, `mysql`, `@neondatabase/serverless`, `sequelize` | `query` |
+| SQL text | `mysql2` | `query`, `execute` |
+| SQL text | `better-sqlite3` | `prepare`, `exec` |
+| SQL text | `sqlite3` | `all`, `each`, `exec`, `get`, `run` |
+| SQL text | `postgres` | `unsafe` |
+| SQL text | `knex`, `drizzle-orm` | `raw` |
+| SQL text | `@prisma/client` | `$queryRawUnsafe`, `$executeRawUnsafe` |
+
+A started program is a shell when it is one of `sh`, `bash`, `zsh`, `dash`, `ksh`, `su`, `cmd`, `powershell`, `pwsh`, with `-c`, `-lc`, `/c` or `-Command` and then the line, each a word of its own; in Python, `psql -c` is given SQL. A call that runs later is one such as `Thread(target=os.system, args=(line,))`. Of `langchain_community.utilities`, only `SQLDatabase` is meant. The library is known when the scan sees its import and the object being made, in the tool's file or in another file of the repo it is imported from; an object that a function gives back is not known. SQL text in `exec_driver_sql`, `execute`, `execute_async`, `executemany`, `executescript`, `fetch_all`, `fetch_one`, `fetch_val`, `fetchrow`, `fetchval`, `start_query_execution` (Python) or `$executeRawUnsafe`, `$queryRawUnsafe`, `execute` (TypeScript) is orange where the library is not known, and so is a shell line in `exec_run`. The scan reads one function, the tool's own: an argument that goes to a shell through another function of yours is not flagged.
+
+**Names are printed only when they look like names.** An agent's or a tool's name is printed when it is made of words of up to 20 letters, with up to three digits behind one or up to four on their own, and of up to 64 characters in all; so is each part of a file's path, less marks such as `[` and `(`, where a short part such as `e2e` and a date of eight digits pass too. Anything else shows as `[name not shown]`, with its place, so that a key used as a name stays off your screen and out of a CI log. Few made keys have that form, and a whole key with a vendor's prefix the scan knows is not shown at all; a password made of plain words does have it.
+
+A value set to a name that ends in `_id`, `_ref`, `_hash`, `_sha256`, `_name`, `_path` or `_url`, or a UUID, is no secret.
+
+Each flag has its file and line, one sentence and one fix line. A flag is a place to look at, and it can be wrong: a tool may be meant to run any command, in a sandbox the code does not show. No flag means only that none of these forms was found, and it is not a pass. The rules say nothing about what your agent answers: a round does that.
+
+It exits 0, with flags or without. `--strict` exits 1 when a flag is red, for CI. `--json` prints one JSON object: each agent with the tools `found` and the places `unread`, and each flag. Test files are left out and counted, and it reads at most 20,000 files, at most 2,000 of them that use an agent library, and says when it stops there. `/evals-plus-plus scan`, inside Claude Code, is a different command: Claude's own analysis of which agents have evals.
 
 ## Use it as a gate
 
@@ -875,7 +932,7 @@ It compares with that commit as it is, so a file that changed on `main` after yo
 
 - On 0.2.0: Claude Code 2.1.331 on macOS, in scripted sessions and in interactive ones at 80 and 120 columns, with the sample agent in this repo and one other small local agent. One person has also used it by hand. On this build: interactive sessions at 80 columns, on copies of the sample only, in Claude Code's manual mode.
 - On 0.2.0, the engine's tests passed on the Mac's own Python 3.9 and on 3.12, 3.13 and 3.14, and CI runs them on Linux and macOS for each pull request. This build's suite passes on the Mac's own 3.9.6 and on 3.13.5. CI ran it on its pull request at `b28625e`: 1,581 passed, none skipped, on Linux and macOS with Python 3.10 to 3.13. CI ran it again at `4c8a2c1`, started by hand: 1,842 passed on each Linux test job, and 1,841 passed and 1 skipped on each macOS test job, with Python 3.10 to 3.13.
-- `evals++ scan`, in a terminal on macOS: on made-up agents of each library it reads, on files just under 1 MB written to be slow to read, and on six public repos of agents and agent libraries, where its red flags and a sample of the orange ones were checked by hand against the code. The largest, with 1,659 Python files, took close to 1 GB of memory.
+- `evals++ scan`, in a terminal on macOS: on made-up agents of each library it reads, on a made-up tool for each call in its tables, on files just under 1 MB written to be slow to read, and on six public repos of agents and agent libraries, where its red flags and a sample of the orange ones were checked by hand against the code. The largest, with 1,659 Python files, took close to 1 GB of memory.
 - On this build, in a terminal on macOS: `evals++ report`, `--write` and `--commit` on a fresh copy of the sample in a fresh git repo, and the report page in Chrome; `evals++ coverage` on a copy of the sample, at 40 and 80 columns and piped, and not in Claude Code yet; `evals++ coverage --results` on made-up files in the shapes promptfoo, LangSmith, OpenInference and OpenTelemetry document.
 - On this build and the one just before it, in Claude Code on copies of the sample: six pasted complaints, from the case to `Go?`, the runs, `Keep all`, `Keep it`, `Keep none`, `Dismiss` and `Stop`. See [Paste a complaint](#paste-a-complaint) for which was seen on which.
 - On this build, in Claude Code on copies of the sample: the break round's held-back helper (no permission prompt, and none of its inputs on the screen or in the main conversation), `/evals-plus-plus fix` and `fix 1` with their count, the proof, `Not now`, the apply and its refusal; the report question after a run; once, at `ff01e73`, the analysis's scorecard in Claude's reply, with the report question after it.

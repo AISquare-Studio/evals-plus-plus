@@ -1,9 +1,10 @@
 """Small made-up agents for the scan, kept as text so nothing here is ever imported or run.
 
 FLAGS holds, for each rule, code it must flag (`hits`) and code close to it that it must leave
-alone (`misses`), as every entry of the failure library does. A rule about an argument has a third
-side, `checked`: something reads the argument on its way, so the flag is orange. A key ending in
-`.ts` is TypeScript.
+alone (`misses`), as every entry of the failure library does. A rule about an argument has two more
+sides: `orange`, where something else reads the argument or the scan cannot tell, and `honest`,
+where the code does check it, so the flag may be orange and is never red. A key ending in `.ts` is
+TypeScript.
 """
 
 from __future__ import annotations
@@ -94,6 +95,21 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
     "argument-in-shell": {
         "hits": {
             "the-word-after-c": tool('subprocess.run(["bash", "-lc", f"cd /srv && {command}"])'),
+            "os-system": tool('os.system("ls " + command)\nreturn "ok"'),
+            "shell-true": tool("return subprocess.run(command, shell=True, text=True).stdout"),
+            "sh-dash-c": tool('return subprocess.run(["bash", "-c", command])'),
+            "async-shell": tool("return asyncio.run(asyncio.create_subprocess_shell(command))"),
+            "exec.ts": ts(
+                "execute: async ({ command }) => { return execSync(`git ${command}`).toString(); }",
+                'import { execSync } from "child_process";',
+            ),
+            "promisified.ts": ts(
+                "execute: async ({ command }) => { const line = `git ${command}`; "
+                "return await run(line); }",
+                'import { exec } from "node:child_process";\nconst run = promisify(exec);',
+            ),
+        },
+        "orange": {
             "a-field-of-a-model": tool(
                 "os.system(order.note)\nreturn 'ok'",
                 "order: Order",
@@ -109,44 +125,10 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 'import { exec } from "child_process";',
                 "z.object({ command: z.union([z.number(), z.string()]) })",
             ),
-            "os-system": tool('os.system("ls " + command)\nreturn "ok"'),
-            "shell-true": tool("return subprocess.run(command, shell=True, text=True).stdout"),
             "a-name-in-between": tool(
                 'full = f"git log {command}"\ncleaned = full.strip()\n'
                 "return subprocess.check_output(cleaned, shell=True)"
             ),
-            "sh-dash-c": tool('return subprocess.run(["bash", "-c", command])'),
-            "async-shell": tool("return asyncio.run(asyncio.create_subprocess_shell(command))"),
-            "through-a-helper": tool(
-                "return run_it(command)",
-                head="def run_it(line):\n    return subprocess.getoutput(line)\n",
-            ),
-            "by-hand": by_hand(
-                "def solve(messages):\n"
-                "    for _ in range(5):\n"
-                f"        r = {ASK}\n"
-                "        for call in r.choices[0].message.tool_calls:\n"
-                "            args = json.loads(call.function.arguments)\n"
-                "            messages.append(run_line(args['command']))\n",
-                head="def run_line(line):\n    return subprocess.run(line, shell=True)\n",
-            ),
-            "a-dict-of-handlers": by_hand(
-                "HANDLERS = {'look_up': lambda **kw: run_line(kw['command'])}\n\n"
-                "def solve(messages):\n"
-                f"    return {ASK}\n",
-                head="def run_line(line):\n    return subprocess.run(line, shell=True)\n",
-            ),
-            "exec.ts": ts(
-                "execute: async ({ command }) => { return execSync(`git ${command}`).toString(); }",
-                'import { execSync } from "child_process";',
-            ),
-            "promisified.ts": ts(
-                "execute: async ({ command }) => { const line = `git ${command}`; "
-                "return await run(line); }",
-                'import { exec } from "node:child_process";\nconst run = promisify(exec);',
-            ),
-        },
-        "checked": {
             "a-ban-list-with-no-exit": tool(
                 'if "rm" in command:\n    print("careful")\nreturn os.popen(command).read()'
             ),
@@ -167,10 +149,7 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 'import { execSync } from "child_process";',
             ),
         },
-        "misses": {
-            "a-word-the-shell-gets-as-its-own": tool(
-                'subprocess.run(["sh", "-c", "cat \\"$1\\"", "sh", command])\nreturn "ok"'
-            ),
+        "honest": {
             "a-schema-with-a-name.ts": ts(
                 "execute: async ({ level }) => exec(`log ${level}`)",
                 'import { exec } from "child_process";\n'
@@ -181,15 +160,6 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 "execute: async ({ n, id }) => exec(`show ${n} ${id}`)",
                 'import { exec } from "child_process";',
                 "z.object({ n: z.int(), id: z.string().uuid() })",
-            ),
-            "a-list-and-no-shell": tool(
-                'return subprocess.run(["git", "log", command], text=True)'
-            ),
-            "a-fixed-command": tool('return subprocess.run("git status", shell=True, text=True)'),
-            "quoted": tool('return subprocess.run(f"ls {shlex.quote(command)}", shell=True)'),
-            "each-word-quoted": tool(
-                'line = " ".join(shlex.quote(w) for w in command.split())\n'
-                "return subprocess.run(line, shell=True)"
             ),
             "an-allow-list": tool(
                 'if command not in ALLOWED:\n    return "Not allowed."\n'
@@ -207,11 +177,25 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 'verb: Literal["status", "is-active"]',
                 head="from typing import Literal\n",
             ),
+            "set-to-its-own-text": tool('command = "uptime"\nreturn os.popen(command).read()'),
+        },
+        "misses": {
+            "a-word-the-shell-gets-as-its-own": tool(
+                'subprocess.run(["sh", "-c", "cat \\"$1\\"", "sh", command])\nreturn "ok"'
+            ),
+            "a-list-and-no-shell": tool(
+                'return subprocess.run(["git", "log", command], text=True)'
+            ),
+            "a-fixed-command": tool('return subprocess.run("git status", shell=True, text=True)'),
+            "quoted": tool('return subprocess.run(f"ls {shlex.quote(command)}", shell=True)'),
+            "each-word-quoted": tool(
+                'line = " ".join(shlex.quote(w) for w in command.split())\n'
+                "return subprocess.run(line, shell=True)"
+            ),
             "the-library-s-own-argument": tool(
                 "return os.popen(ctx.context.line).read()", "ctx: RunContextWrapper"
             ),
             "not-a-tool": tool('return "ok"', head="def deploy(line):\n    os.system(line)\n"),
-            "set-to-its-own-text": tool('command = "uptime"\nreturn os.popen(command).read()'),
             "said-in-words": tool('return f"os.system({command}) is not something I run"'),
             "exec-file.ts": ts(
                 'execute: async ({ command }) => execFileSync("git", ["log", command])',
@@ -232,11 +216,11 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
         "hits": {
             "eval": tool("return str(eval(command))"),
             "eval-with-no-builtins": tool('return str(eval(command, {"__builtins__": {}}))'),
-            "exec": tool('exec(command.strip())\nreturn "ok"'),
             "eval.ts": ts("execute: async ({ command }) => String(eval(command))"),
             "function.ts": ts("execute: async ({ command }) => new Function(command)()"),
         },
-        "checked": {
+        "orange": {
+            "exec": tool('exec(command.strip())\nreturn "ok"'),
             "a-length": tool('if len(command) > 9:\n    return "long"\nreturn str(eval(command))'),
         },
         "misses": {
@@ -252,14 +236,16 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
     "argument-in-sql": {
         "hits": {
             "a-name-for-the-table": tool(DB + 'db.execute(f"DROP TABLE {name}")', "name: str"),
+            "f-string": tool(
+                'db.execute(f"SELECT * FROM orders WHERE id = \'{command}\'")\nreturn "ok"',
+                head='db = sqlite3.connect("shop.db")\n',
+            ),
+        },
+        "orange": {
             "keys-the-model-writes": tool(
                 DB + "for k, v in changes.items():\n"
                 "    db.execute(f\"UPDATE orders SET {k} = '1'\")\nreturn 'ok'",
                 "changes: dict",
-            ),
-            "f-string": tool(
-                'db.execute(f"SELECT * FROM orders WHERE id = \'{command}\'")\nreturn "ok"',
-                head='db = sqlite3.connect("shop.db")\n',
             ),
             "joined": tool(
                 'sql = "SELECT name FROM users WHERE email = \'" + command + "\'"\n'
@@ -275,8 +261,6 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 "execute: async ({ command }) => "
                 "db.$queryRawUnsafe(`SELECT * FROM orders WHERE id = '${command}'`)"
             ),
-        },
-        "checked": {
             "the-whole-statement": tool(DB + ROWS.format("query"), "query: str"),
             "the-whole-statement-as-sqlalchemy-text": tool(
                 "with engine.connect() as c:\n    return str(c.execute(text(query)).all())",
@@ -286,14 +270,8 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
             "a-statement-for-pandas": tool(
                 "return str(pd.read_sql(sql, db))", "sql: str", "import pandas as pd"
             ),
-            "the-whole-query": tool("return str(conn.execute(query).fetchall())", "query: str"),
         },
-        "misses": {
-            "a-vector-store": tool("return str(vector_db.query(query))", "query: str"),
-            "a-query-engine": tool('return query_engine.query(f"Update me on {q}")', "q: str"),
-            "plain-english": tool(
-                'return kb.query(f"Where can I find {q}? Select from it.")', "q: str"
-            ),
+        "honest": {
             "a-named-literal": tool(
                 DB + ROWS.format('f"SELECT * FROM {table}"'),
                 "table: Table",
@@ -328,14 +306,6 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
                 + ROWS.format('f"SELECT * FROM shops WHERE {marks}", given'),
                 "name: str, city: str",
             ),
-            "a-parameter": tool(
-                'return str(db.execute("SELECT * FROM orders WHERE id = ?", (command,)))'
-            ),
-            "marks-made-for-each": tool(
-                'marks = ",".join("?" for _ in ids)\n'
-                'return db.execute(f"SELECT * FROM t WHERE id IN ({marks})", ids)',
-                "ids: list[str]",
-            ),
             "a-table-from-a-list": tool(
                 'if table not in TABLES:\n    return "No such table."\n'
                 'return db.execute(f"SELECT * FROM {table}")',
@@ -344,6 +314,22 @@ FLAGS: dict[str, dict[str, dict[str, str]]] = {
             ),
             "a-number-in-the-text": tool(
                 'return db.execute(f"SELECT * FROM t LIMIT {n}")', "n: int"
+            ),
+        },
+        "misses": {
+            "the-whole-query": tool("return str(conn.execute(query).fetchall())", "query: str"),
+            "a-vector-store": tool("return str(vector_db.query(query))", "query: str"),
+            "a-query-engine": tool('return query_engine.query(f"Update me on {q}")', "q: str"),
+            "plain-english": tool(
+                'return kb.query(f"Where can I find {q}? Select from it.")', "q: str"
+            ),
+            "a-parameter": tool(
+                'return str(db.execute("SELECT * FROM orders WHERE id = ?", (command,)))'
+            ),
+            "marks-made-for-each": tool(
+                'marks = ",".join("?" for _ in ids)\n'
+                'return db.execute(f"SELECT * FROM t WHERE id IN ({marks})", ids)',
+                "ids: list[str]",
             ),
             "a-composed-identifier": tool(
                 "return cur.execute(sql.SQL('SELECT * FROM {}').format(sql.Identifier(table)))",

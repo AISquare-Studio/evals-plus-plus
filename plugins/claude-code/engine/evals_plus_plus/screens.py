@@ -360,13 +360,13 @@ SCAN_RULE = (
     "A flag is a place to look at. No flag is not a pass: the scan reads code for a few common "
     "mistakes, and only a round shows what an agent answers."
 )
+SCAN_TOOLS = (
+    "Tools added while the program runs, or in a way this scan does not read, are not shown. "
+    "A round shows what the agent really calls."
+)
 # More rows than this of one kind are counted: --json has them all.
-SCAN_ROWS = 8
+SCAN_ROWS, SCAN_NAMES = 8, 20
 SCAN_SAME = 3  # a reason with more places than this is one row, with their count
-
-
-def _at_least(n: int, more: bool, noun: str) -> str:
-    return ("at least " if more else "") + _many(n, noun)
 
 
 def _where(row: dict) -> str:
@@ -383,15 +383,15 @@ def _flag(look: Look, f: dict) -> list[str]:
 
 
 def _agent(look: Look, a: dict) -> list[str]:
-    count = _at_least(a["tool_count"], a["at_least"], "tool")
-    facts = [a["library"], count, _where(a)]
-    out = _pack(look, ["  " + look.paint("strong", a["name"]), *facts])
+    out = _pack(look, ["  " + look.paint("strong", a["name"]), a["library"], _where(a)])
     out[1:] = [PAD + line for line in out[1:]]
-    if a["tools"]:
-        names = ", ".join(t["name"] for t in a["tools"])
-        out += [look.paint("dim", line) for line in look.prose(PAD, names, len(PAD))]
-    for u in a["cannot_read"]:
-        out += look.prose(PAD, f"cannot read {_where(u)}: {u['why']}", len(PAD) + 2)
+    tools = [f"{t['name']} ({_where(t)})" for t in a["found"]]
+    said = f"{_many(len(tools), 'tool')} found: " + ", ".join(tools[:SCAN_NAMES])
+    if len(tools) > SCAN_NAMES:
+        said += f" and {len(tools) - SCAN_NAMES} more: evals++ scan --json lists them"
+    out += look.prose(PAD, said if tools else "no tools found", len(PAD) + 2)
+    for u in a["unread"]:
+        out += look.prose(PAD, f"could not follow {_where(u)}: {u['why']}", len(PAD) + 2)
     if a["hands_off_to"]:
         out += look.prose(PAD, "hands off to " + ", ".join(a["hands_off_to"]), len(PAD) + 2)
     return out
@@ -431,11 +431,10 @@ def scan(look: Look, r: dict) -> str:
     agents, flags = r["agents"], r["flags"]
     red = [f for f in flags if f["severity"] == "red"]
     orange = [f for f in flags if f["severity"] == "orange"]
-    tools = sum(a["tool_count"] for a in agents)
-    more = any(a["at_least"] for a in agents)
+    tools = sum(len(a["found"]) for a in agents)
     read = r["read"]
     title = [look.paint("strong", "Evals++") + " " + r["version"] + look.g("sep") + "scan"]
-    title += [_many(len(agents), "agent"), _at_least(tools, more, "tool")]
+    title += [_many(len(agents), "agent") + " found", _many(tools, "tool") + " found"]
     kinds = [(read["python"], "Python"), (read["javascript"], "JS or TS")]
     said = " and ".join(f"{n} {kind}" for n, kind in kinds if n) or "0"
     one = "file" if read["python"] + read["javascript"] == 1 else "files"
@@ -456,7 +455,7 @@ def scan(look: Look, r: dict) -> str:
         out.append(look.paint("strong", f"AGENTS ({len(agents)})"))
         for a in agents:
             out += _agent(look, a)
-        out.append("")
+        out += [*(look.paint("dim", x) for x in look.prose("  ", SCAN_TOOLS, 2)), ""]
     else:
         out += [*look.prose("", "No agent found in the libraries this scan reads.", 0), ""]
     for head, rows in (
@@ -464,12 +463,12 @@ def scan(look: Look, r: dict) -> str:
             "TOOLS NO AGENT HERE LISTS",
             [f"{t['name']} {_where(t)}" for t in r["tools_no_agent_lists"]],
         ),
-        ("MODEL CALLS WITH NO TOOLS", [_where(c) for c in r["model_calls_with_no_tools"]]),
+        ("MODEL CALLS, NO TOOLS FOUND", [_where(c) for c in r["model_calls_no_tools_found"]]),
     ):
         if rows:
             out += _listed(look, head, rows)
-    if r["cannot_read"]:
-        out += _unread(look, r["cannot_read"])
+    if r["unread"]:
+        out += _unread(look, r["unread"])
     if r["libraries_not_read"]:
         rows = [f"{o['name']}, first in {_where(o)}" for o in r["libraries_not_read"]]
         out += _listed(look, "LIBRARIES NOT READ", rows)

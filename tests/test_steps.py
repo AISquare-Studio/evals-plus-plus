@@ -318,35 +318,29 @@ def test_a_model_call_with_no_tools_is_named_apart_and_not_an_agent(tmp_path):
 
 HEAD = "from agents import Agent, function_tool\n\n@function_tool\ndef act():\n    'Acts.'\n\n"
 CANNOT = {
-    "a list from a call": ("Agent(name='A', tools=load_tools())", 0, "a call to load_tools()"),
-    "one tool from a call": ("Agent(name='A', tools=[act, make('x')])", 1, "a call to make()"),
+    "a list from a call": ("Agent(name='A', tools=load_tools())", 0, "tools that come from a call"),
+    "one tool from a call": (
+        "Agent(name='A', tools=[act, make('x')])",
+        1,
+        "tools that come from a call",
+    ),
     "built in a comprehension": (
         "Agent(name='A', tools=[act, *[wrap(f) for f in fns]])",
         1,
-        "the list is built at run time",
+        "made at run time",
     ),
     "an argument": ("def f(more):\n    Agent(name='A', tools=[act, *more])", 1, "handed in"),
     "a loop's": ("for t in some:\n    Agent(name='A', tools=[act, t])", 1, "set at run time"),
     "set twice": (
         "ts = [act]\nif x:\n    ts = other(1)\nAgent(name='A', tools=ts)",
-        0,
-        "ts is set in 2 places",
-    ),
-    "not found": ("Agent(name='A', tools=[act] + missing)", 1, "where missing is set"),
-    "one taken out": (
-        "ts = [act]\nts.remove(act)\nAgent(name='A', tools=ts)",
         1,
-        "the list has a tool taken out or replaced at run time",
+        "come from a call",
     ),
-    "one deleted": (
-        "ts = [act]\ndel ts[0]\nAgent(name='A', tools=ts)",
-        1,
-        "the list has a tool taken out or replaced at run time",
-    ),
+    "not found": ("Agent(name='A', tools=[act] + missing)", 1, "not found"),
     "from another library": (
         "from kit import ready\nAgent(name='A', tools=ready)",
         0,
-        "ready comes from kit, outside this repo",
+        "from outside this repo",
     ),
     "a name made at run time": (
         "Agent(name='A', tools=[function_tool(act, name_override=f'a_{n}')])",
@@ -356,9 +350,9 @@ CANNOT = {
     "a registry": (
         "REG = [act]\ndef register(fn):\n    REG.append(fn)\nAgent(name='A', tools=REG)",
         1,
-        "fn is handed in as an argument",
+        "handed in as an argument",
     ),
-    "spread arguments": ("Agent(name='A', **options)", 0, "its arguments come from **options"),
+    "spread arguments": ("Agent(name='A', **options)", 0, "from a dict set elsewhere"),
     "an mcp server": (
         "async def f():\n    async with MCPServerStdio(params={}) as s:\n"
         "        Agent(name='A', tools=[act], mcp_servers=[s])",
@@ -374,7 +368,7 @@ CANNOT = {
 
 
 @pytest.mark.parametrize("name", list(CANNOT))
-def test_what_cannot_be_read_is_said_with_its_line_and_makes_the_count_a_floor(
+def test_what_cannot_be_followed_is_said_with_its_line_beside_the_tools_found(
     tmp_path, monkeypatch, capsys, name
 ):
     made, tools, why = CANNOT[name]
@@ -386,14 +380,12 @@ def test_what_cannot_be_read_is_said_with_its_line_and_makes_the_count_a_floor(
     assert HEAD.count("\n") < unread.line <= (HEAD + made).count("\n") + 1
     assert run_cli(monkeypatch, "scan") == 0
     out = capsys.readouterr().out
-    assert f"at least {tools} tool" in out
-    assert f"cannot read desk.py:{unread.line}: {unread.why}" in out
+    assert ("1 tool found: act (desk.py:4)" if tools else "no tools found") in out
+    assert f"could not follow desk.py:{unread.line}: {unread.why}" in out
     assert run_cli(monkeypatch, "scan", "--json") == 0
     data = json.loads(capsys.readouterr().out)["agents"][0]
-    assert (data["tool_count"], data["at_least"]) == (tools, True)
-    assert data["cannot_read"] == [
-        {"file": "desk.py", "line": unread.line, "why": unread.why},
-    ]
+    assert len(data["found"]) == tools
+    assert data["unread"] == [{"file": "desk.py", "line": unread.line, "why": unread.why}]
 
 
 OTHER_CANNOT = {
@@ -416,18 +408,18 @@ OTHER_CANNOT = {
     ),
     "crewai-delegation": (
         "from crewai import Agent\nAgent(role='Lead', goal='g', allow_delegation=True)\n",
-        "allow_delegation adds tools",
+        "it gets tools that hand work to other agents",
     ),
     "middleware": (
         "from langchain.agents import create_agent\n"
         "from langchain.agents.middleware import PIIMiddleware, TodoListMiddleware\n"
         "create_agent('m', [], middleware=[PIIMiddleware('x'), TodoListMiddleware()])\n",
-        "the middleware TodoListMiddleware may add tools of its own",
+        "its middleware may add tools",
     ),
     "capability": (
         "from pydantic_ai import Agent\nfrom pydantic_ai.capabilities import MCP, Thinking\n"
         "desk = Agent('m', capabilities=[Thinking(), MCP('x')])\n",
-        "the capability MCP may add tools of its own",
+        "its capabilities may add tools",
     ),
 }
 
@@ -446,12 +438,12 @@ JS_CANNOT = {
         "...found",
         "an MCP server's tools",
     ),
-    "a call": ("", "...makeTools(session)", "the list comes from a call to makeTools()"),
+    "a call": ("", "...makeTools(session)", "come from a call"),
     "a computed key": ("", "[name]: tool({ description: 'x' })", "a tool's name is made at run"),
     "a name from a package": (
         'import { kit } from "@acme/kit";',
         "...kit",
-        "kit comes from @acme/kit",
+        "from another file or package",
     ),
 }
 
@@ -476,27 +468,13 @@ MODEL = "from openai import OpenAI\nimport functools\nclient = OpenAI()\n"
 # Tools given to an agent in another place than the call that makes it, or by another way in.
 LATER = {
     "pydantic-ai add_function": (
-        PYDANTIC_AI + "ts = FunctionToolset()\nts.add_function(look, name='now')\n"
-        "Agent('m', toolsets=[ts])\n",
-        ["now"],
+        PYDANTIC_AI + "ts = FunctionToolset()\nts.add_function(look)\nAgent('m', toolsets=[ts])\n",
+        ["look"],
     ),
     "pydantic-ai add_tool": (
         PYDANTIC_AI
         + "ts = FunctionToolset()\nts.add_tool(Tool(look))\nAgent('m', toolsets=[ts])\n",
         ["look"],
-    ),
-    "pydantic-ai tool called with a function": (
-        PYDANTIC_AI + "a = Agent('m')\na.tool_plain(retries=2)(look)\n",
-        ["look"],
-    ),
-    "pydantic-ai toolsets of one run": (
-        PYDANTIC_AI + "a = Agent('m')\na.run_sync('q', toolsets=[FunctionToolset(tools=[look])])\n",
-        ["look"],
-    ),
-    "crewai task": (
-        CREWAI
-        + "a = Agent(role='R', goal='g')\nTask(description='d', agent=a, tools=[RagTool()])\n",
-        ["RagTool"],
     ),
     "crewai attribute": (
         CREWAI + "a = Agent(role='R', goal='g')\na.tools = [RagTool()]\n",
@@ -544,11 +522,6 @@ LATER = {
         HEAD + "class Desk(Agent):\n    pass\nDesk(name='A', tools=[act])\n",
         ["act"],
     ),
-    "a class that sets its tools": (
-        HEAD + "class Desk(Agent):\n    def __init__(self):\n"
-        "        super().__init__(name='A', tools=[act])\nDesk()\n",
-        ["act"],
-    ),
 }
 
 
@@ -562,50 +535,35 @@ def test_a_tool_given_in_another_way_is_listed_with_its_agent(tmp_path, name):
 
 # Tools the scan sees being given and cannot list: each is said, never passed over.
 SAID = {
-    "pydantic-ai toolset function": (
-        PYDANTIC_AI
-        + "a = Agent('m')\n"  # apart, or scripts/scan.py takes the two lines for an address
-        + "@a.toolset\ndef pick(ctx: RunContext):\n    return kit\n",
-        "the toolset that pick() makes is known only at run time",
-    ),
     "pydantic-ai loop": (
         PYDANTIC_AI + "a = Agent('m')\nfor fn in some:\n    a.tool_plain(fn)\n",
-        "a.tool_plain() adds what is known only at run time",
-    ),
-    "pydantic-ai run of an unknown agent": (
-        PYDANTIC_AI
-        + "def go(agent):\n    agent.run_sync('q', toolsets=[FunctionToolset(tools=[look])])\n",
-        "agent.run_sync() brings tools for an agent this scan could not tell",
+        "tools set at run time",
     ),
     "crewai images": (
         CREWAI + "Agent(role='R', goal='g', multimodal=True)\n",
-        "multimodal adds a tool",
+        "it gets a tool that looks at images",
     ),
     "crewai manager": (
         CREWAI + "Crew(agents=[], tasks=[], manager_llm='m')\n",
-        "the crew's manager gets tools",
+        "imports CrewAI, and no agent was found",
     ),
     "langchain sql agent": (
         "from langchain_community.agent_toolkits import create_sql_agent\n"
         "create_sql_agent(llm, db=db)\n",
-        "create_sql_agent makes tools of its own at run time",
+        "this call makes tools of its own",
     ),
     "langgraph supervisor": (
         "from langgraph_supervisor import create_supervisor\ncreate_supervisor([a], model=llm)\n",
-        "create_supervisor adds a tool that hands work to each agent",
-    ),
-    "a sandbox agent's own": (
-        "from agents.sandbox import SandboxAgent\nSandboxAgent(name='S')\n",
-        "a sandbox agent gets tools for files and a shell",
+        "this call makes tools of its own",
     ),
     "a sandbox agent's capabilities": (
         "from agents.sandbox import SandboxAgent\nfrom agents.sandbox.capabilities import *\n"
         "SandboxAgent(name='S', capabilities=[Shell(), Compaction()])\n",
-        "the capability Shell may add tools of its own",
+        "its capabilities may add tools",
     ),
     "a call of the library it does not know": (
         HEAD + "from agents import build_team\nbuild_team(tools=[act])\n",
-        "build_team() is given tools, and this scan does not read it",
+        "this call is given tools, and the scan does not read it",
     ),
 }
 
@@ -614,7 +572,7 @@ SAID = {
 def test_tools_given_in_a_way_that_cannot_be_listed_are_said(tmp_path, name):
     text, why = SAID[name]
     found = steps.find(build(tmp_path, {"desk.py": text}))
-    unread = [*found.unread, *(u for a in found.agents for u in a.unread)]
+    unread = [*found.unread, *found.silent, *(u for a in found.agents for u in a.unread)]
     assert [why in u.why for u in unread] == [True], unread
     assert 1 <= unread[0].line <= text.count("\n")
 
@@ -643,18 +601,18 @@ JS_LATER = {
     "a key made at run time": (
         TWO + "const tools: any = { a };\ntools[name] = b;\ngenerateText({ model, tools });\n",
         ["a"],
-        "tools is changed at run time",
+        "changed at run time",
     ),
     "a key deleted": (
         TWO + "const tools: any = { a, b };\ndelete tools.b;\ngenerateText({ model, tools });\n",
         ["a", "b"],
-        "tools is changed at run time",
+        "",
     ),
     "set again": (
         TWO
         + "let tools: any = { a };\nif (x) tools = { a, b };\ngenerateText({ model, tools });\n",
         ["a", "b"],
-        "a tool is added here only when a condition holds",
+        "",
     ),
     "merged in": (
         TWO
@@ -703,7 +661,7 @@ JS_LATER = {
     "a call of the library it does not know": (
         TWO + 'import { newCall } from "ai";\nnewCall({ model, tools: { a } });\n',
         [],
-        "newCall() is given tools, and this scan does not read it",
+        "no agent was found",
     ),
     "pushed onto a list": (
         OPENAI_JS + "const tools = [];\ntools.push(a);\nnew Agent({ name: 'A', tools });\n",
@@ -727,7 +685,7 @@ JS_LATER = {
         OPENAI_JS + 'import { SandboxAgent } from "@openai/agents/sandbox";\n'
         "new SandboxAgent({ name: 'S', tools: [a] });\n",
         ["a"],
-        "a sandbox agent gets tools for files and a shell",
+        "",
     ),
 }
 
@@ -737,7 +695,7 @@ def test_what_typescript_gives_an_agent_later_or_another_way_is_listed_or_said(t
     text, tools, why = JS_LATER[name]
     found = steps.find(build(tmp_path, {"a.ts": text}))
     assert [t.name for a in found.agents for t in a.tools] == tools
-    unread = [*found.unread, *(u for a in found.agents for u in a.unread)]
+    unread = [*found.unread, *found.silent, *(u for a in found.agents for u in a.unread)]
     assert [why in u.why for u in unread] == ([True] if why else []), unread
 
 
@@ -755,7 +713,7 @@ def test_a_typescript_argument_is_not_taken_for_a_name_set_outside(tmp_path, mad
     text = TWO + "const tools = { a, b };\n" + made + "\n"
     (agent,) = steps.find(build(tmp_path, {"a.ts": text})).agents
     assert agent.tools == []
-    assert [u.why for u in agent.unread] == ["tools is handed in as an argument"]
+    assert ["handed in as an argument" in u.why for u in agent.unread] == [True]
 
 
 def test_a_wrapper_around_the_api_is_said_and_is_no_agent(tmp_path):
@@ -763,7 +721,10 @@ def test_a_wrapper_around_the_api_is_said_and_is_no_agent(tmp_path):
     found = steps.find(build(tmp_path, {"llm.py": text}))
     assert found.agents == []
     (unread,) = found.unread
-    assert (unread.line, unread.why) == (3, "a model call takes its arguments from **kw")
+    assert (unread.line, unread.why) == (
+        3,
+        "a model call takes its arguments from a dict set elsewhere",
+    )
 
 
 def test_another_api_s_messages_create_is_not_a_model_call(tmp_path):
@@ -797,14 +758,14 @@ def test_a_file_that_cannot_be_parsed_is_one_line_and_the_rest_is_read(
     captured = capsys.readouterr()
     data = json.loads(captured.out)
     assert captured.err == ""
-    assert sorted(u["file"] for u in data["cannot_read"]) == [
+    assert sorted(u["file"] for u in data["unread"]) == [
         "bad.py",
         "deep.py",
         "null.py",
         "odd.ts",
     ]
-    bad = next(u for u in data["cannot_read"] if u["file"] == "bad.py")
-    assert bad["line"] == 2 and bad["why"].startswith(f"Python {source.PYTHON} cannot parse it: ")
+    bad = next(u for u in data["unread"] if u["file"] == "bad.py")
+    assert bad["line"] == 2 and bad["why"] == f"Python {source.PYTHON} cannot parse it"
     assert len(data["agents"]) == 3
     assert run_cli(monkeypatch, "scan") == 0
     out = capsys.readouterr().out
@@ -976,8 +937,9 @@ def test_code_nested_deep_is_read_or_said_and_never_a_crash(tmp_path, monkeypatc
     data = json.loads(capsys.readouterr().out)
     assert "Fine" in [a["name"] for a in data["agents"]]
     here = [a for a in data["agents"] if a["file"] == name]
-    said = [u for u in data["cannot_read"] if u["file"] == name]
-    assert here or [u["why"] for u in said] == [source.TOO_DEEP]
+    here += [c for c in data["model_calls_no_tools_found"] if c["file"] == name]
+    said = [u["why"] for u in data["unread"] if u["file"] == name]
+    assert here or said == [source.TOO_DEEP]
 
 
 def test_a_name_set_with_no_semicolon_does_not_hide_the_next_one():
@@ -1002,7 +964,7 @@ def test_a_pipe_and_a_file_that_cannot_be_opened_are_said_and_never_waited_on(tm
     (tmp_path / "shut.py").chmod(0)
     found = steps.find(tmp_path)
     assert len(found.agents) in (3, 6)  # root can open any file
-    said = {u.file for u in found.repo.failed if u.why == "the file could not be opened"}
+    said = {u.file for u in found.repo.unfinished() if u.why == "the file could not be opened"}
     assert "pipe.py" in said and (len(found.agents) == 6 or "shut.py" in said)
 
 
@@ -1018,9 +980,7 @@ def test_odd_encodings_are_read_or_said_and_python_s_own_warnings_are_not_printe
     captured = capsys.readouterr()
     data = json.loads(captured.out)
     assert [a["file"] for a in data["agents"]] == ["bom.py", "latin.py"]
-    assert [(u["file"], u["why"]) for u in data["cannot_read"]] == [
-        ("wide.py", "it is not UTF-8 text")
-    ]
+    assert [(u["file"], u["why"]) for u in data["unread"]] == [("wide.py", "it is not UTF-8 text")]
     assert captured.err == "" and not [w for w in recwarn if w.category is SyntaxWarning]
 
 
@@ -1033,7 +993,7 @@ def test_a_folder_that_cannot_be_opened_is_said(tmp_path):
     finally:
         (tmp_path / "shut").chmod(0o755)
     assert len(found.agents) == 3
-    said = [(u.file, u.why) for u in found.repo.failed]
+    said = [(u.file, u.why) for u in found.repo.unfinished()]
     assert said == [("shut/", "the folder could not be opened")]
 
 

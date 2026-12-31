@@ -11,19 +11,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`evals++ scan`: the agents in your code, their tools, and common mistakes, with no call to
   anything.** It reads Python with `ast` and TypeScript and JavaScript as text, and never imports
   or runs a file. It finds agents built with LangChain and LangGraph, OpenAI Agents, pydantic-ai,
-  CrewAI, the Vercel AI SDK, and the tool lists passed to the OpenAI and Anthropic SDKs. A count of
-  tools is exact only when the scan understands every use it finds of the agent and of its list;
-  any other use (a list built at run time, an MCP server's tools, an agent handed to code it cannot
-  follow) is printed as `cannot read`, with its file, line and reason, and makes it `at least N`. A
-  file that imports one of these libraries and shows no agent it knows is named. Each file gets 3
-  seconds of processor time and the whole scan 60, and what they leave out is said. Red flags: a
-  tool argument that reaches a shell, `eval` or SQL text with nothing on the way that reads it; a
-  secret in agent code or a prompt file, its value not printed, and a name with a key in it shown as
-  `[secret not shown]`. Orange flags: such an argument when something does read it, user text in the
-  system prompt, an agent loop with no step limit, a tool with no description, a tool that hides
-  every error, and a call with no timeout where the library sets none. Each has one fix line. It
-  exits 0; `--strict` exits 1 on a red flag, and `--json` prints one JSON object. No flag is not a
-  pass.
+  CrewAI, the Vercel AI SDK, and the tool lists passed to the OpenAI and Anthropic SDKs. It says
+  which tools it found, each with its place, and the lines it could not follow; it does not claim to
+  have found them all. Each file gets 3 seconds of processor time and the whole scan 60, and what
+  they leave out is said; the limit is firm on macOS and Linux. Red flags: a tool's own argument in
+  a shell, `eval` or SQL call from the README's tables, when nothing in sight may check it; a secret
+  in agent code or a prompt file, its value not printed. Orange flags: such a call where something
+  may check the argument or the scan cannot tell, user text in the system prompt, an agent loop with
+  no step limit, a tool with no description, a tool that hides every error, and a call with no
+  timeout where the library sets none. Each has one fix line. A name that does not have the form of
+  a name shows as `[name not shown]`. It exits 0; `--strict` exits 1 on a red flag, and `--json`
+  prints one JSON object. No flag means only that none of these forms was found.
 - **`evals++ run --changed` runs only what can matter.** When git shows that no agent file changed
   since the cases last ran, only the cases that are new, edited, have no result or broke in their
   last run run again; it says how many it left out and why. When an agent file changed, or it

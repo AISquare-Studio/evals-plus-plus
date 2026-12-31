@@ -1,9 +1,8 @@
 """TypeScript and JavaScript read as text, for the scan: no parser, so a cautious read.
 
 Comments and string contents are blanked first, so a bracket or a word inside one never counts.
-What is left is read by its brackets: an object's keys, a call's arguments, where a name is set,
-where it is changed later and where else it is used. No pattern here can take longer than its text
-is long, and every loop asks the scan's clock, so a file is read to its end or said to be too much.
+What is left is read by its brackets: an object's keys, a call's arguments, where a name is set and
+where it is changed later. A file that takes too long is ended by the scan's timer.
 """
 
 from __future__ import annotations
@@ -44,7 +43,6 @@ _TAKEN = re.compile(r"\b([\w$]+)\b(?!\s*:)")
 _USED = re.compile(
     r"(?<![\w$.])([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*(\[|\(|(?:\?\?|\|\||&&)?=(?![=>]))"
 )
-_DELETES = re.compile(r"\bdelete\s+([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*(\[)?")
 _SETS = re.compile(r"\s*(?:\?\?|\|\||&&)?=(?![=>])\s*")
 _DECLARES = re.compile(r"\b(?:const|let|var)\s+$")
 _FUNCTION = re.compile(
@@ -55,17 +53,19 @@ _FUNCTION = re.compile(
 _NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "with", "function"}
 _BODY = re.compile(r"\)\s*(?::[^(){}=;]*)?$")
 _LAST_WORD = re.compile(r"([A-Za-z_$][\w$]*)\s*$")
-_IF = re.compile(r"[ \t}]*(?:else\s+)?if\s*\(")
 _GOES_ON = (".", "?", ":", "&", "|", "+", "as ", "satisfies ")
 _PAIR = {")": "(", "]": "[", "}": "{"}
 
 
-class _NoLimit:
-    def check(self, work: int = 1) -> None:
-        """A file read on its own, outside a scan, may take what it takes."""
+# "npm:ai@5" and an address at esm.sh that ends in "ai@5?target=deno" are the package "ai".
+_FETCHED = re.compile(r"^(?:npm:/?|node:|https:/{2}esm\.sh/(?:v\d+/)?)")
+_VERSION = re.compile(r"(?<=[^/])@[^/]*|\?.*")
 
 
-NO_LIMIT = _NoLimit()
+def package(module: str) -> str:
+    """The package an import names, without how it is fetched or its version."""
+    name = _FETCHED.sub("", module)
+    return _VERSION.sub("", name) if name != module else module
 
 
 class Script:
@@ -73,8 +73,8 @@ class Script:
     `pairs`, each opening bracket's closing one. `broken` is 1 + the first bracket that does not
     pair up, or 0."""
 
-    def __init__(self, rel: str, text: str, clock: object = NO_LIMIT):
-        self.rel, self.text, self.clock = rel, text, clock
+    def __init__(self, rel: str, text: str):
+        self.rel, self.text = rel, text
         self.pairs: dict[int, int] = {}
         self.broken = 0
         # Up to here, no string of each quote, and no regular expression's `[`, is ever closed.
@@ -86,7 +86,6 @@ class Script:
         self.parent: dict[int, int] = {}  # each opening bracket's nearest one around it, or -1
         stack: list[int] = []
         for at in self.opens:
-            clock.check()
             while stack and self.pairs[stack[-1]] < at:
                 stack.pop()
             self.parent[at] = stack[-1] if stack else -1
@@ -95,10 +94,7 @@ class Script:
         self._names: dict[tuple[str, int], list[tuple[int, bool]]] | None = None
         self._changes: dict[str, list[tuple]] | None = None
         self._stops: dict[int, int] = {}
-        self._places: dict[str, list[int]] = {}
         self._once: dict = {}
-        self.uses: dict[tuple, str | None] = {}  # what each use of a name does to it
-        self._under: dict[int, list[tuple[int, int]]] = {}
 
     def line(self, at: int) -> int:
         return bisect_right(self.starts, max(at, 0))
@@ -109,7 +105,6 @@ class Script:
         if text[at : at + 1] in ("/", "*", ""):
             return 0
         while True:
-            self.clock.check()
             at = _IN_REGEX.match(text, at).end()
             if text[at : at + 1] == "/":
                 return _WORD.match(text, at + 1).end()
@@ -133,7 +128,6 @@ class Script:
             """From inside a template literal to its end, or to the code of a `${`."""
             start = i
             while True:
-                self.clock.check()
                 m = _TEMPLATE.search(text, i)
                 if m is None:
                     blank(start, end)
@@ -150,7 +144,6 @@ class Script:
                 i = m.end()
 
         while at < end:
-            self.clock.check()
             m = _STOP.search(text, at)
             if m is None:
                 out.append(text[at:])
@@ -218,10 +211,10 @@ class Script:
         rows += [(" ".join(m.group(1).split()), m.end() - 1, "*") for m in _REQUIRE.finditer(mask)]
         found: dict[str, tuple[str, str]] = {}
         for names, quote, whole in rows:
-            self.clock.check()
             module = self.string(quote) if mask[quote : quote + 1] in ("'", '"') else None
             if module is None:
                 continue
+            module = package(module)
             inner = re.search(r"\{([^{}]*)\}", names)
             for part in (inner.group(1) if inner else "").split(","):
                 words = re.split(r" as |:", part.strip())
@@ -254,7 +247,6 @@ class Script:
     def trim(self, a: int, b: int) -> tuple[int, int]:
         """A span without the space, brackets-for-grouping or type cast around it."""
         while True:
-            self.clock.check()
             while a < b and self.mask[a].isspace():
                 a += 1
             while a < b and self.mask[b - 1].isspace():
@@ -272,7 +264,6 @@ class Script:
         """The parts of a span between its own commas."""
         parts, start = [], a
         while a < b:
-            self.clock.check()
             ch = self.mask[a]
             if ch in "([{" and a in self.pairs:
                 a = self.pairs[a]
@@ -329,7 +320,6 @@ class Script:
         i = bisect_left(self.opens, at) - 1
         a = self.opens[i] if i >= 0 else -1
         while a >= 0:
-            self.clock.check()
             if self.pairs[a] > at:
                 yield a
             a = self.parent[a]
@@ -345,7 +335,6 @@ class Script:
         each arrow function `at` is in the body of, with where they are."""
         i, end = at - 1, max(floor, at - 2000)
         while i > end:
-            self.clock.check()
             ch = self.mask[i]
             if ch in ")]}" and i in self.closes:
                 i = self.closes[i]
@@ -422,11 +411,7 @@ class Script:
         if self._changes is None:
             self._changes = {}
             for m in _USED.finditer(self.mask):
-                self.clock.check()
                 self._change(m)
-            for m in _DELETES.finditer(self.mask):
-                on = m.group(1) if m.group(2) else m.group(1).rpartition(".")[0]
-                self._changes.setdefault(on, []).append(("unknown", "", m.start(), m.start()))
         rows = self._changes.get(path)
         if not rows:
             return []
@@ -437,48 +422,6 @@ class Script:
             if self._home(first, a if how != "unknown" else b)[0] == home:
                 out.append((how, key, a, self._stop(a) if b < 0 else b))
         return out
-
-    def home(self, name: str, at: int) -> int | None:
-        return self._home(name, at)[0]
-
-    def conditional(self, at: int, first: int) -> bool:
-        """Whether a place is under an `if` or an `else` that `first` is not under."""
-        if at not in self._under:
-            self._under[at] = list(self._conditions(at))
-        return any(not a < first < b for a, b in self._under[at])
-
-    def _conditions(self, at: int) -> Iterator[tuple[int, int]]:
-        """The span of each `if` and `else` around a place."""
-        for a in [at, *(b for b in self.inside(at) if self.mask[b] == "{")]:
-            before = self.mask[max(0, a - 2000) : a].rstrip()
-            word = _LAST_WORD.search(before[-20:])
-            start = self.mask.rfind("\n", 0, a) + 1
-            if a == at:  # if (x) tools.search = search
-                line = _IF.match(self.mask, start)
-                close = self.pairs.get(line.end() - 1) if line else None
-                if close is not None and close < at and "{" not in self.mask[close:at]:
-                    yield close, self._stop(at)
-            elif word and word.group(1) == "else":
-                yield a, self.pairs[a]
-            elif before.endswith(")"):
-                paren = self.closes.get(max(0, a - 2000) + len(before) - 1, 0)
-                if re.search(r"\b(?:if|switch)\s*$", self.mask[max(0, paren - 20) : paren]):
-                    yield a, self.pairs[a]
-
-    def places(self, name: str, at: int) -> list[int]:
-        """Every place that reads or sets the name seen from `at`: not another block's name, a
-        key of an object or a word after a dot."""
-        if name not in self._places:
-            word = re.compile(rf"(?<![\w$.]){re.escape(name)}(?![\w$])")
-            found = [m.span() for m in word.finditer(self.mask)]
-            self._places[name] = [a for a, b in found if not self._is_key(a, b)]
-        home = self._home(name, at)[0]
-        return [i for i in self._places[name] if self._home(name, i)[0] == home]
-
-    def _is_key(self, a: int, b: int) -> bool:
-        """Whether a word is an object's key, `tools: x`, and not a side of `x ? tools : y`."""
-        after = self.mask[b : b + 40].lstrip().lstrip("?")
-        return after[:1] == ":" and self.mask[max(0, a - 40) : a].rstrip()[-1:] != "?"
 
     def _change(self, m: re.Match) -> None:
         path, how = m.group(1), m.group(2)
@@ -521,7 +464,6 @@ class Script:
     def _end(self, a: int) -> int:
         i, end, begun = a, len(self.mask), False
         while i < end:
-            self.clock.check()
             ch = self.mask[i]
             begun = begun or not ch.isspace()
             if ch in "([{" and i in self.pairs:

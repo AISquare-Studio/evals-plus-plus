@@ -44,13 +44,11 @@ def test_a_true_hit_is_flagged_once_at_its_line(tmp_path, rule, name, text):
     assert found[0].severity == flags.RULES[rule][0]
 
 
-@pytest.mark.parametrize(("rule", "name", "text"), cases("checked"))
-def test_an_argument_that_something_reads_on_the_way_is_orange_and_not_red(
-    tmp_path, rule, name, text
-):
+@pytest.mark.parametrize(("rule", "name", "text"), cases("orange"))
+def test_an_argument_the_scan_cannot_be_sure_of_is_orange_and_says_so(tmp_path, rule, name, text):
     (found,) = [f for f in flagged(tmp_path, {file_of(name): text}) if f.rule == rule]
     assert found.severity == "orange" and len(found.says) <= 140
-    assert ("a check is there, look whether it is enough." in found.says) == (
+    assert ("; look whether something checks it first." in found.says) == (
         "a whole SQL statement" not in found.says
     )
 
@@ -63,8 +61,8 @@ def test_a_true_miss_is_left_alone(tmp_path, rule, name, text):
     assert steps.find(tmp_path).agents or steps.find(tmp_path).plain_calls
 
 
-@pytest.mark.parametrize(("rule", "name", "text"), cases("misses"))
-def test_a_true_miss_raises_no_red_flag_of_another_rule(tmp_path, rule, name, text):
+@pytest.mark.parametrize(("rule", "name", "text"), cases("misses") + cases("honest"))
+def test_honest_code_raises_no_red_flag_of_any_rule(tmp_path, rule, name, text):
     assert [f for f in flagged(tmp_path, {file_of(name): text}) if f.severity == "red"] == []
 
 

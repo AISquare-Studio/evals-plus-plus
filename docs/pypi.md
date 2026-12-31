@@ -62,11 +62,11 @@ no model.
   is exit 2, before any call. `--max-calls N` refuses a run that needs more than N calls: exit 2,
   before any call, with the number it needs. Not run as a CI gate yet: see
   [Use it as a gate](https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate).
-- `evals++ scan` lists the agents in the folder's Python, TypeScript and JavaScript code with their
-  tools, and flags common mistakes, such as a tool argument that reaches a shell. It imports and
-  runs nothing, and says what it cannot read. Each file gets 3 seconds of processor time and the
-  whole scan 60. It exits 0; `--strict` exits 1 on a red flag, and
-  `--json` prints one JSON object.
+- `evals++ scan` lists the agents it finds in the folder's Python, TypeScript and JavaScript code,
+  the tools it finds for each and the lines it could not follow, and flags common mistakes, such as
+  a tool argument in a shell command. It imports and runs nothing. Each file gets 3 seconds of
+  processor time and the whole scan 60. It exits 0; `--strict` exits 1 on a red flag, and `--json`
+  prints one JSON object. No flag means only that none of the forms it looks for was found.
 - `evals++ run --changed` leaves out the cases that did not break in their last run when git shows no
   agent file changed since then. New, edited and broken cases run, and every case does when an agent
   file changed or it cannot tell: "unchanged" is said only when git shows it, and a command it does

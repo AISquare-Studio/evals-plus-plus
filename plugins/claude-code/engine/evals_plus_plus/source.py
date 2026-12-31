@@ -3,7 +3,7 @@
 Python is parsed with `ast` and never imported. A name is followed through assignments, imports
 and classes of this repo until it is something the code spells out, or until only a run could
 say: then the answer is that, and never a guess. What is done for one file is done inside
-`Repo.reading`, which holds it to a time and turns whatever goes wrong into one line about it.
+`Repo.guard`: a timer ends it when the file has had its time, and whatever goes wrong is one line.
 """
 
 from __future__ import annotations
@@ -11,16 +11,17 @@ from __future__ import annotations
 import ast
 import builtins
 import re
+import signal
 import sys
+import threading
 import time
 import warnings
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from evals_plus_plus import keys, suites
-from evals_plus_plus.jstext import NO_LIMIT, Script
+from evals_plus_plus import suites
+from evals_plus_plus.jstext import Script
 from evals_plus_plus.suites import _dotted, _rel
 
 JS = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
@@ -51,20 +52,106 @@ TOO_MUCH = "too much to read in one file"
 # Processor time, in seconds, so a busy computer reads as much as a quiet one. A file that needs
 # more is said to be too much to read, and so is what is left of a repo when the scan's own is up.
 FILE_SECONDS, SCAN_SECONDS = 3, 60
-_JS_FROM = re.compile(r"""(?:\bfrom|\bimport|\brequire\()\s{0,9}["']([.@~][^"'\n]{1,300})["']""")
-_PY_FROM = re.compile(
-    r"^[ \t]*from[ \t]+(\.{0,20})([\w.]*)[ \t]+import[ \t]+(\([^()]{0,9000}|[^\n(]+)", re.MULTILINE
-)
-_PY_IMPORT = re.compile(r"^[ \t]*import[ \t]+([\w., \t]+)", re.MULTILINE)
-_WORDS = re.compile(r"[A-Za-z_]\w*")
+MCP = re.compile(r"mcp", re.IGNORECASE)
+MCP_WHY = "an MCP server's tools, known only when it answers"
 TEST_FOLDERS = {"tests", "test", "__tests__", "__mocks__"}
 _TEST_FILE = re.compile(r"^(test_.*|.*_test|conftest)\.py$|\.(test|spec)(-d)?\.[cm]?[jt]sx?$")
 # A file may use syntax newer than the Python that reads it, so the line names the version.
 PYTHON = f"{sys.version_info[0]}.{sys.version_info[1]}"
 
 
-class TooMuch(Exception):
-    """A file, or the whole scan, has had the time it is given."""
+class Over(BaseException):
+    """A file, or the whole scan, has had its time. No `except Exception` takes it for a mistake."""
+
+
+class Timer:
+    """Ends what reads a file when the file, or the scan, has had its time.
+
+    The system's own timer does it, so no loop has to ask and a long regular expression is ended
+    too. Windows has none, and neither has a thread that is not the main one: there, each function
+    called looks at the clock."""
+
+    def __init__(self):
+        self.left: dict[str, float] = {}  # what each file has left
+        self.rest = float(SCAN_SECONDS)  # and the scan
+        self.last = time.process_time()
+        self.until = 0.0
+        self.open: list[str] = []  # the files being read: one may lead to another
+        self.on = self.system = False
+
+    def over(self) -> bool:
+        self._count()
+        return self.rest <= 0
+
+    def _count(self) -> None:
+        """Take the time since the last count from the file being read, and from the scan."""
+        now = time.process_time()
+        used, self.last = now - self.last, now
+        self.rest -= used
+        if self.open:
+            self.left[self.open[-1]] -= used
+
+    def _ring(self, *_: object) -> None:
+        if self.on:
+            raise Over
+
+    def _look(self, *_: object) -> None:
+        if self.on and time.process_time() >= self.until:
+            raise Over
+
+    def _start(self) -> None:
+        wait = max(min(self.left[self.open[-1]], self.rest), 0.001)
+        self.until = self.last + wait
+        self.on = True
+        if self.system:
+            signal.setitimer(signal.ITIMER_PROF, wait, 1)
+        else:
+            sys.setprofile(self._look)
+
+    def _take(self) -> Callable[[], None]:
+        """Take the system's timer, or this thread's profiler. Gives what puts the old one back."""
+        profiler, handler = sys.getprofile(), None
+        if hasattr(signal, "setitimer") and signal.getsignal(signal.SIGPROF) is not None:
+            try:
+                handler = signal.signal(signal.SIGPROF, self._ring)
+            except ValueError:
+                handler = None  # not the main thread
+        self.system = handler is not None
+        if not self.system:
+            return lambda: sys.setprofile(profiler)
+        began, (wait, every) = time.process_time(), signal.setitimer(signal.ITIMER_PROF, 0)
+
+        def back() -> None:
+            signal.setitimer(signal.ITIMER_PROF, 0)
+            signal.signal(signal.SIGPROF, handler)
+            if wait:
+                rest = max(wait - (time.process_time() - began), 0.001)
+                signal.setitimer(signal.ITIMER_PROF, rest, every)
+
+        return back
+
+    def run(self, rel: str, do: Callable, *given: object) -> object:
+        """`do(*given)` in the time the file has left, or Over."""
+        self.on = False
+        self._count()
+        self.left.setdefault(rel, SCAN_SECONDS if rel.endswith("/") else FILE_SECONDS)
+        back = None if self.open else self._take()
+        self.open.append(rel)
+        try:
+            try:
+                self._start()
+                return do(*given)
+            finally:
+                self.on = False
+        finally:
+            # The timer may ring once more between `do` and the line above. From here it cannot.
+            self.on = False
+            self._count()
+            self.open.pop()
+            if back is not None:
+                back()
+            else:
+                self._start()
 
 
 def file_name(rel: str) -> str:
@@ -79,9 +166,9 @@ def file_name(rel: str) -> str:
 @dataclass
 class Tool:
     """One tool an agent can call. `described` is None when the code cannot tell. `code` is the
-    function that runs, for the rules in flags.py: a (scope, node) in Python, a span in a
-    Script. `schema` is what names its arguments apart from it: a (scope, node, strict), or a
-    span. `guarded` is a tool whose decorator names a check or an approval."""
+    function that runs, for the rules in flags.py: a (scope, node) in Python, a (Script, span) in
+    TypeScript. `schema` is the span that names a TypeScript tool's arguments. `sure` is a tool
+    with nothing around its function that may check an argument first."""
 
     name: str
     file: str
@@ -90,7 +177,7 @@ class Tool:
     code: tuple | None = None
     library: str = ""
     schema: tuple | None = None
-    guarded: bool = False
+    sure: bool = True
 
 
 @dataclass
@@ -128,46 +215,7 @@ class Found:
     silent: list = field(default_factory=list)  # files that use a framework and hold no agent
     others: list = field(default_factory=list)
     counts: dict = field(default_factory=dict)
-    secrets: set = field(default_factory=set)  # so that none is ever printed
     repo: object = None
-
-
-class Clock:
-    """The time a file and a scan may take. Every reader here asks it as it goes, so no code can
-    make a scan run on. A file read for another one has a time of its own."""
-
-    def __init__(self) -> None:
-        self.end = time.process_time() + SCAN_SECONDS
-        self.spent: dict[str, float] = {}
-        self.open: list[str] = []
-        self.since = time.process_time()
-        self.over, self.count = False, 0
-
-    def _turn(self) -> None:
-        now = time.process_time()
-        if self.open:
-            self.spent[self.open[-1]] = self.spent.get(self.open[-1], 0) + now - self.since
-        self.since = now
-
-    def enter(self, rel: str) -> None:
-        self._turn()
-        self.open.append(rel)
-        self.count = 100  # the first check in a file looks at the time, whatever came before
-
-    def leave(self) -> None:
-        self._turn()
-        self.open.pop()
-
-    def check(self, work: int = 1) -> None:
-        """Asked with how much was just read: about one for each name, call or few characters."""
-        self.count += work
-        if self.count < 100 and not self.over:
-            return
-        self.count = 0
-        self._turn()
-        self.over = self.over or self.since > self.end
-        if self.over or (self.open and self.spent[self.open[-1]] > FILE_SECONDS):
-            raise TooMuch
 
 
 @dataclass(frozen=True)
@@ -195,7 +243,7 @@ class Scope:
     def __init__(self, node: ast.AST, parent: Scope | None, module: Module):
         self.node, self.parent, self.module = node, parent, module
         self.names: dict[str, list[Bind]] = {}
-        self.outer: dict[str, Scope] = {}  # each `global` and `nonlocal` name, and its home
+        self.outer: dict[str, Scope] = {}  # each `global` name, and its home
 
     def bind(self, name: str, kind: str, value: object, scope: Scope | None = None) -> None:
         at = self.outer.get(name, self)
@@ -236,28 +284,50 @@ COMPS = (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
 
 
 def parse(text: str, mode: str = "exec") -> ast.AST:
-    """`ast.parse`, less the warnings Python prints about the code it reads."""
+    """`ast.parse`, less the warnings Python prints about the code it reads. Before Python 3.11 a
+    very long expression overruns the stack and ends the program, so a long text gets a big one."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return ast.parse(text, mode=mode)
+        if sys.version_info >= (3, 11) or len(text) < 2000:
+            return ast.parse(text, mode=mode)
+        done: list = []
+
+        def work() -> None:
+            try:
+                done.append(ast.parse(text, mode=mode))
+            except BaseException as e:  # raised again below, where the file is read
+                done.append(e)
+
+        size = threading.stack_size(256 << 20)
+        try:
+            thread = threading.Thread(target=work, daemon=True)
+            thread.start()
+        finally:
+            threading.stack_size(size)
+        thread.join()
+    if isinstance(done[0], BaseException):
+        raise done[0]
+    return done[0]
+
+
+# What adds to a list by a method of it, or of a toolset: the place of what is added.
+_ADDS = {"append": 0, "add": 0, "insert": 1, "add_tool": 0, "add_function": 0}
 
 
 class Module:
     """One Python file, parsed: its scopes, its calls and its functions, each with its scope."""
 
-    def __init__(self, rel: str, text: str, clock: object = NO_LIMIT):
-        self.rel, self.text, self.clock = rel, text, clock
+    def __init__(self, rel: str, text: str):
+        self.rel, self.text = rel, text
         self.tree = parse(text)
         self.calls: list[tuple[ast.Call, Scope, str]] = []
         self.functions: list[tuple[ast.AST, Scope]] = []
-        self.named: dict[str, tuple] | None = None  # the first function of each name
         self.scopes: dict[ast.AST, Scope] = {}
         self.stars: list[tuple[str, int]] = []
-        self.imports: list[tuple[str, Scope, tuple]] = []  # each name an import sets
-        self.sources: list[tuple] = []  # and each line it came from
-        # Each dict entry that holds a function, by its key: how many loops look a tool up.
-        self.handlers: dict[str, list[tuple[ast.AST, Scope]]] = {}
-        self._index: Index | None = None
+        self.sources: list[tuple] = []  # each import line: what it names, its dots, its line
+        # What is added to a name after it is set: the dotted name, how, what, and its scope.
+        self.adds: list[tuple[str, str, object, Scope]] = []
+        self.handed: dict[str, list[tuple]] = {}  # each name given to a call: what is called
         self.top = Scope(self.tree, None, self)
         for stmt in self.tree.body:
             self._visit(stmt, self.top)
@@ -266,11 +336,12 @@ class Module:
         if isinstance(target, ast.Name):
             scope.bind(target.id, kind, value)
         elif isinstance(target, ast.Attribute):
-            # self.tools = [...] is the class's; agent.tools = [...] is read beside its agent.
-            name = _dotted(target)
-            owner = scope.holder() if name.startswith("self.") else scope
-            if owner is not None:
-                owner.bind(name, kind, value, scope)
+            # self.tools = [...] is the class's; agent.tools = [...] is added to its agent.
+            name, holder = _dotted(target), scope.holder()
+            if name.startswith("self.") and holder is not None:
+                holder.bind(name, kind, value, scope)
+            if kind == "value":
+                self.adds.append((name, "all", value, scope))
         elif isinstance(target, ast.Subscript):
             # kwargs["tools"] = tools
             key = target.slice
@@ -287,7 +358,6 @@ class Module:
             self._target(target.value, "other", None, scope)
 
     def _visit(self, node: ast.AST, scope: Scope, name: str = "") -> None:
-        self.clock.check()
         if isinstance(node, (*FUNCTIONS, ast.Lambda)):
             args = node.args
             for part in [*args.defaults, *[d for d in args.kw_defaults if d is not None]]:
@@ -303,6 +373,9 @@ class Module:
             scope.bind(node.name, "def", node)
             self.functions.append((node, scope))
             for dec in node.decorator_list:
+                func = dec.func if isinstance(dec, ast.Call) else dec
+                if isinstance(func, ast.Attribute) and func.attr in ("tool", "tool_plain"):
+                    self.adds.append((_dotted(func.value), "def", node, scope))
                 self._visit(dec, scope)
             for stmt in node.body:
                 self._visit(stmt, inner)
@@ -330,12 +403,6 @@ class Module:
             self._target(node.name, "value", node.value, scope)
         elif isinstance(node, ast.Global):
             scope.outer.update(dict.fromkeys(node.names, scope.module.top))
-        elif isinstance(node, ast.Nonlocal):
-            for name in node.names:
-                at = scope.parent
-                while at.parent is not None and name not in at.names:
-                    at = at.parent
-                scope.outer[name] = at
         elif isinstance(node, (ast.For, ast.AsyncFor)):
             self._target(node.target, "other", None, scope)
             for child in [node.iter, *node.body, *node.orelse]:
@@ -365,12 +432,14 @@ class Module:
             for child in operands(node):
                 self._visit(child, scope)
         else:
-            if isinstance(node, ast.Dict):
-                for key, value in pairs(node).items():
-                    if isinstance(key, str) and isinstance(value, (ast.Lambda, ast.Name)):
-                        self.handlers.setdefault(key, []).append((value, scope))
             if isinstance(node, ast.Call):
                 self.calls.append((node, scope, name))
+                for e in (*node.args, *(k.value for k in node.keywords)):
+                    if isinstance(e, ast.Name):
+                        self.handed.setdefault(e.id, []).append((node.func, scope))
+                self._added(node, scope)
+            elif isinstance(node, ast.AugAssign):
+                self.adds.append((_dotted(node.target), "all", node.value, scope))
             elif isinstance(getattr(node, "name", None), str):  # except E as x, case str() as x
                 scope.bind(node.name, "other", None)
             # A call wrapped in another keeps the name it is set to: x = await f(...).
@@ -378,15 +447,27 @@ class Module:
             for child in ast.iter_child_nodes(node):
                 self._visit(child, scope, name if keep else "")
 
+    def _added(self, call: ast.Call, scope: Scope) -> None:
+        """`tools.append(x)`, `tools.extend(more)` and `agent.tool(fn)`."""
+        if not (isinstance(call.func, ast.Attribute) and call.args):
+            return
+        name, how = _dotted(call.func.value), call.func.attr
+        if how == "extend":
+            self.adds.append((name, "all", call.args[0], scope))
+        elif how in ("tool", "tool_plain"):
+            self.adds.append((name, "item", call.args[0], scope))
+        elif how in _ADDS and len(call.args) > _ADDS[how]:
+            self.adds.append((name, "item", call.args[_ADDS[how]], scope))
+
     def _import(self, node: ast.Import | ast.ImportFrom, scope: Scope) -> None:
         rows = []
         if isinstance(node, ast.Import):
-            self.sources += [(a.name, None, 0, node.lineno) for a in node.names]
+            self.sources += [(a.name, 0, node.lineno) for a in node.names]
             for a in node.names:
                 name = a.name if a.asname else a.name.split(".")[0]
                 rows.append((a.asname or name, (name, None, 0)))
         else:
-            self.sources.append((node.module or "", "", node.level, node.lineno))
+            self.sources.append((node.module or "", node.level, node.lineno))
             for a in node.names:
                 if a.name == "*":
                     self.stars.append((node.module or "", node.level))
@@ -394,38 +475,6 @@ class Module:
                     rows.append((a.asname or a.name, (node.module or "", a.name, node.level)))
         for name, what in rows:
             scope.bind(name, "import", what)
-            self.imports.append((name, scope, what))
-
-    def index(self) -> Index:
-        """Where each name and attribute is used, made when first asked for."""
-        if self._index is None:
-            self._index = Index(self)
-        return self._index
-
-
-class Index:
-    """Every use of a name or an attribute in one file, by its word and with its scope, and what
-    each node is a part of."""
-
-    def __init__(self, module: Module):
-        self.names: dict[str, list[tuple[ast.Name, Scope]]] = {}
-        self.attributes: dict[str, list[tuple[ast.Attribute, Scope]]] = {}
-        self.parent: dict[ast.AST, ast.AST] = {}
-        todo: list[tuple[ast.AST, Scope]] = [(module.tree, module.top)]
-        while todo:
-            node, scope = todo.pop()
-            module.clock.check()
-            if isinstance(node, ast.Name):
-                self.names.setdefault(node.id, []).append((node, scope))
-            elif isinstance(node, ast.Attribute):
-                self.attributes.setdefault(node.attr, []).append((node, scope))
-            inner = module.scopes.get(node, scope)
-            # A decorator, a default and a base class are read where the def or the class stands.
-            outside = {id(n) for n in getattr(node, "decorator_list", [])}
-            outside |= {id(n) for n in getattr(node, "bases", [])}
-            for child in ast.iter_child_nodes(node):
-                self.parent[child] = node
-                todo.append((child, scope if id(child) in outside else inner))
 
 
 def said(node: ast.AST | None) -> str:
@@ -456,13 +505,11 @@ def operands(node: ast.AST) -> list[ast.AST]:
 class Settled:
     """What an expression comes to once its names are followed: `kind` is `value`, `def`,
     `class`, `module`, `outside` (a dotted name from a library), or, when no one thing is
-    known, `param`, `with`, `other`, `many` or `unknown`. `whole` is the `Literal["a"]` that a
-    name for `typing.Literal` was reached through, with its scope."""
+    known, `param`, `with`, `other`, `many` (its value: each thing it is set to) or `unknown`."""
 
     kind: str
     value: object = None
     scope: Scope | None = None
-    whole: tuple | None = None
 
 
 def empty(node: object) -> bool:
@@ -499,12 +546,6 @@ def pairs(node: ast.Dict) -> dict:
     return {k.value: node.values[i] for i, k in enumerate(node.keys) if isinstance(k, ast.Constant)}
 
 
-def code(node: ast.AST) -> str:
-    """A callee as the code writes it, cut, for a sentence about it."""
-    name = keys.shown(_dotted(node))
-    return (name if len(name) <= 40 else "…" + name[-39:]) or "a call"
-
-
 def is_test(rel: str) -> bool:
     parts = rel.split("/")
     return bool(_TEST_FILE.search(parts[-1])) or any(p in TEST_FOLDERS for p in parts[:-1])
@@ -514,61 +555,62 @@ class Repo:
     """Every file a scan may read, and the names in them, parsed when first asked for."""
 
     def __init__(self, root: Path):
-        self.root = root
-        self.failed: list[Unread] = []
-        files = suites._walk(root, self._unopened)
-        self.capped = len(files) >= suites.MAX_FILES
-        self.paths = {_rel(p, root): p for p in files}
+        self.root, self.timer = root, Timer()
+        self.failed: dict[str, Unread] = {}  # one line for each file not read to its end
+        self.late: dict[str, None] = {}  # the files the scan had no time left for
+        self.paths: dict[str, Path] = {}
         self.modules: dict[str, Module | None] = {}
         self.scripts: dict[str, Script | None] = {}
         self.big: list[str] = []
-        self.missed: set[str] = set()
-        self.clock = Clock()
-        self.partial: dict[str, None] = {}  # the files not read to their end, in order
-        self.unfinished: dict[str, None] = {}  # of those, the ones the scan had no time left for
-        self._importers: dict[str, list[str]] | None = None
-        self.claimed: set[int] = set()  # the calls that bring tools to an agent already found
         self.kinds: dict[int, tuple] = {}  # each call seen, with the library whose agent it makes
+        self._added: dict[tuple, list[tuple]] = {}
         self._known: dict[tuple[str, str], Settled] = {}
         self._trail: dict[tuple[str, str], Settled] | None = None
-        self._reached: dict[str, tuple[list[Module], list[str]]] = {}
-        self._holders: dict[tuple[str, str], list[Module]] = {}
         self._lines: dict[int, list[Scope]] = {}
+        self.guard("./", self._walk)
+        self.capped = len(self.paths) >= suites.MAX_FILES
 
-    @contextmanager
-    def reading(self, rel: str, line: int = 1) -> Iterator[None]:
-        """Whatever is read for one file is read in here: its time is counted, and anything that
+    def _walk(self) -> None:
+        self.paths = {_rel(p, self.root): p for p in suites._walk(self.root, self._unopened)}
+
+    def guard(self, rel: str, do: Callable, *given: object) -> object:
+        """`do(*given)`, which reads a part of one file: in the time the file has, and whatever
         goes wrong is one line about that file, and never the end of the scan."""
-        self.clock.enter(rel)
         why = ""
-        try:
-            yield
-        except TooMuch:
-            why, line = TOO_MUCH, 1
-        except (RecursionError, MemoryError):
-            why = TOO_DEEP
-        except Exception as e:  # whatever it is, the other files are still read
-            why = f"the scan could not read it: {type(e).__name__}"
-        finally:
-            self.clock.leave()
-        if self.clock.over and why == TOO_MUCH:
-            self.unfinished[rel] = None
+        if self.timer.over():
+            self.late[rel] = None
+        elif self.timer.left.get(rel, 1) > 0:
+            try:
+                return self.timer.run(rel, do, *given)
+            except Over:
+                why = TOO_MUCH
+            except (RecursionError, MemoryError):
+                why = TOO_DEEP
+            except Exception as e:  # whatever it is, the other files are still read
+                why = f"the scan could not read it: {type(e).__name__}"
+        if why == TOO_MUCH and self.timer.rest <= 0:
+            self.late[rel] = None
         elif why:
-            self.fail(rel, line, why)
-
-    def spent(self, rel: str) -> bool:
-        """Whether the time for a file, or for the scan, is over."""
-        return self.clock.over or self.clock.spent.get(rel, 0) > FILE_SECONDS
+            self.fail(rel, 1, why)
+        return None
 
     def fail(self, rel: str, line: int, why: str) -> None:
         """Say once that a file was not read to its end."""
-        if rel not in self.partial:
-            self.partial[rel] = None
-            self.failed.append(Unread(rel, line, why))
+        self.failed.setdefault(rel, Unread(rel, line, why))
+
+    def unfinished(self) -> list[Unread]:
+        """Each file not read to its end, and one line for all that the scan had no time for."""
+        late = [rel for rel in self.late if rel not in self.failed]
+        out = list(self.failed.values())
+        if late:
+            also = f", and so were {len(late) - 1} more" if len(late) > 1 else ""
+            why = f"the scan was out of time before this was read to its end{also}"
+            out.append(Unread(late[0], 1, why))
+        return out
 
     def _unopened(self, error: OSError) -> None:
-        folder = _rel(Path(error.filename), self.root)
-        self.failed.append(Unread(f"{folder}/", 1, "the folder could not be opened"))
+        rel = _rel(Path(error.filename), self.root)
+        self.fail("./" if rel == "." else f"{rel}/", 1, "the folder could not be opened")
 
     def text(self, rel: str) -> str | None:
         """A file's text; None when it is no plain file, is not UTF-8 text, cannot be opened, or
@@ -577,78 +619,48 @@ class Repo:
         text = suites._read(path) if path.is_file() else None
         if text is not None and "\0" not in text:
             return text[1:] if text.startswith("\ufeff") else text
-        if rel not in self.missed:
-            self.missed.add(rel)
-            try:
-                big = path.stat().st_size > suites.MAX_BYTES
-            except OSError:
-                big = False
-            if big:
-                self.big.append(rel)
-            else:
-                why = "the file could not be opened" if text is None else "it is not UTF-8 text"
-                self.failed.append(Unread(rel, 1, why))
+        try:
+            big = path.stat().st_size > suites.MAX_BYTES
+        except OSError:
+            big = False
+        if big and rel not in self.big:
+            self.big.append(rel)
+        elif not big:
+            why = "the file could not be opened" if text is None else "it is not UTF-8 text"
+            self.fail(rel, 1, why)
         return None
 
     def module(self, rel: str) -> Module | None:
         if rel not in self.modules:
             self.modules[rel] = None
-            with self.reading(rel):
-                self.clock.check()
-                text = self.text(rel)
-                try:
-                    if text is not None:
-                        self.modules[rel] = Module(rel, text, self.clock)
-                except SyntaxError as e:
-                    self.fail(rel, e.lineno or 1, f"Python {PYTHON} cannot parse it: {e.msg}")
-                except ValueError:
-                    self.fail(rel, 1, f"Python {PYTHON} cannot parse it")
+            self.guard(rel, self._parse, rel)
         return self.modules[rel]
 
+    def _parse(self, rel: str) -> None:
+        text = self.text(rel)
+        if text is None:
+            return
+        try:
+            self.modules[rel] = Module(rel, text)
+        except (SyntaxError, ValueError) as e:
+            line = getattr(e, "lineno", 0) or 1
+            self.fail(rel, line, f"Python {PYTHON} cannot parse it")
+
     def script(self, rel: str) -> Script | None:
+        """A TypeScript or JavaScript file, or None when it cannot be read."""
         if rel not in self.scripts:
             self.scripts[rel] = None
-            with self.reading(rel):
-                text = self.text(rel)
-                script = Script(rel, text, self.clock) if text is not None else None
-                if script is not None and script.broken:
-                    line = script.line(script.broken - 1)
-                    self.fail(rel, line, "its brackets do not pair up as read here")
-                self.scripts[rel] = script
+            self.guard(rel, self._mask, rel)
         return self.scripts[rel]
 
-    def importers(self, rel: str) -> list[str]:
-        """The files of this repo, tests apart, with an import that may lead to this one."""
-        if self._importers is None:
-            self._importers = {}
-            for here in self.paths:
-                if here.endswith((".py", *JS)) and not is_test(here):
-                    with self.reading(here):
-                        for there in dict.fromkeys(self._imported(here, self.text(here) or "")):
-                            self.clock.check()
-                            self._importers.setdefault(there, []).append(here)
-        return self._importers.get(rel, [])
-
-    def _imported(self, here: str, text: str) -> Iterator[str]:
-        """Each file of this repo that an import line in a text names."""
-        if not here.endswith(".py"):
-            for m in _JS_FROM.finditer(text):
-                there = self.js_local(m.group(1), here)
-                if there:
-                    yield there
-            return
-        for m in _PY_FROM.finditer(text):
-            level = len(m.group(1))
-            base = m.group(2)
-            for name in ("", *_WORDS.findall(m.group(3))):
-                there = self.local(f"{base}.{name}".strip("."), level, here)
-                if there:
-                    yield there
-        for m in _PY_IMPORT.finditer(text):
-            for name in m.group(1).split(","):
-                there = self.local(name.split()[0], 0, here) if name.strip() else None
-                if there:
-                    yield there
+    def _mask(self, rel: str) -> None:
+        text = self.text(rel)
+        script = Script(rel, text) if text is not None else None
+        if script is not None and script.broken:
+            line = script.line(script.broken - 1)
+            self.fail(rel, line, "its brackets do not pair up as read here")
+        else:
+            self.scripts[rel] = script
 
     def js_local(self, module: str, here: str) -> str | None:
         """The file of this repo a JavaScript import names: a relative path, or `@/x` and `~/x`
@@ -736,47 +748,19 @@ class Repo:
             self._known[key] = found
         return found
 
-    def reach(self, module: Module) -> tuple[list[Module], list[str]]:
-        """The files of this repo a file's `from x import *` lines lead to, each once and in
-        order, and the libraries they star-import."""
-        if module.rel not in self._reached:
-            files, outside, seen = [], [], {module.rel}
-            todo = [(module, s) for s in reversed(module.stars)]
-            while todo:
-                at, (name, level) = todo.pop()
-                rel = self.local(name, level, at.rel)
-                if rel is None:
-                    if not level and name not in outside:
-                        outside.append(name)
-                    continue
-                found = self.module(rel) if rel not in seen else None
-                seen.add(rel)
-                if found is not None:
-                    files.append(found)
-                    todo += [(found, s) for s in reversed(found.stars)]
-            self._reached[module.rel] = (files, outside)
-        return self._reached[module.rel]
-
     def _starred(self, name: str, module: Module, hops: int) -> Settled:
         """A name this file does not set, looked for in what it star-imports."""
-        if not module.stars:
-            return Settled("unknown")
-        files, outside = self.reach(module)
-        key = (module.rel, name)
-        if key not in self._holders:
-            self._holders[key] = [m for m in files if name in m.top.names]
-        for held in self._holders[key]:
-            found = self.member(held.rel, name, hops + 1)
-            if found.kind != "unknown":
-                return found
-        if not outside or self._holders[key] or hasattr(builtins, name):
-            return Settled("unknown")
-        for library in outside:
-            if name in _STARRED.get(library.split(".")[0], ()):
-                return Settled("outside", f"{library}.{name}")
-        chain = [m for m in outside if m.startswith(("langchain", "langgraph"))]
-        if len(outside) == 1 or len(chain) == len(outside):
-            return Settled("outside", f"{outside[0]}.{name}")
+        for base, level in module.stars if not hasattr(builtins, name) else []:
+            rel = self.local(base, level, module.rel)
+            if rel:
+                found = self.member(rel, name, hops + 1)
+                if found.kind != "unknown":
+                    return found
+            elif name in _STARRED.get(base.split(".")[0], ()) or (
+                base.startswith(("langchain", "langgraph"))
+                and re.match(r"[A-Z]|create_|tool$|initialize_", name)
+            ):
+                return Settled("outside", f"{base}.{name}")
         return Settled("unknown")
 
     def _bound(self, binds: list[Bind], hops: int) -> Settled:
@@ -786,13 +770,46 @@ class Repo:
         if len(binds) > 1 and all(b.kind == "import" for b in binds):
             binds = binds[:1]  # try: import a, except ImportError: import b
         if len(binds) > 1:
-            return Settled("many", len(binds))
+            return Settled("many", binds)
         bind = binds[0]
         if bind.kind == "import":
             return self._import(bind, hops)
         if bind.kind == "value":
             return self.settle(bind.value, bind.scope, hops + 1)
         return Settled(bind.kind, bind.value, bind.scope)
+
+    def _home(self, name: str, scope: Scope) -> tuple[int, str] | None:
+        """Where a dotted name is first set: one key for each file that uses it."""
+        first, dot, rest = name.partition(".")
+        if first in ("self", "cls"):
+            holder = scope.holder()
+            return (id(holder), rest) if holder is not None else None
+        for _ in range(MAX_HOPS):
+            owner = scope.owner(first)
+            if owner is None:
+                return None
+            bind = owner.names[first][0]
+            if bind.kind != "import":
+                return id(owner), first + dot + rest
+            module, real, level = bind.value
+            rel = self.local(module, level, owner.module.rel) if real else None
+            other = self.module(rel) if rel else None
+            if other is None:
+                return None
+            scope, first = other.top, real
+        return None
+
+    def gather(self, module: Module) -> None:
+        """Note each thing this file adds to a name, here or in the file it imports it from."""
+        for name, how, what, scope in module.adds:
+            home = self._home(name, scope) if name else None
+            if home is not None:
+                self._added.setdefault(home, []).append((how, what, scope))
+
+    def added(self, name: str, scope: Scope) -> list[tuple]:
+        """What the files read add to a name after it is set, as (how, what, scope): `item` is
+        one tool, `all` a list of them, `def` a function with its decorator."""
+        return self._added.get(self._home(name, scope), []) if name else []
 
     def name(self, name: str, scope: Scope, hops: int = 0) -> Settled:
         if hops > MAX_HOPS:
@@ -834,7 +851,6 @@ class Repo:
 
     def settle(self, expr: ast.AST, scope: Scope, hops: int = 0) -> Settled:
         """Follow names, imports and attributes until something that is not a name."""
-        self.clock.check()
         if hops > MAX_HOPS:
             return Settled("unknown")
         if isinstance(expr, ast.Name):
@@ -843,7 +859,7 @@ class Repo:
             # Agent[Deps](...) is Agent(...); a list's item is not known.
             base = self.settle(expr.value, scope, hops + 1)
             if base.kind in ("class", "outside"):
-                return Settled(base.kind, base.value, base.scope, (expr, scope))
+                return base
             return Settled("value", expr, scope)
         if isinstance(expr, ast.Attribute):
             if isinstance(expr.value, ast.Name) and expr.value.id in ("self", "cls"):
@@ -920,25 +936,6 @@ class Repo:
         found = self.settle(expr, scope)
         if found.kind == "value" and isinstance(found.value, ast.Constant):
             return found.value.value if isinstance(found.value.value, str) else None
-        return None
-
-    def named_function(self, name: str, *modules: Module) -> tuple | None:
-        """The function that runs a schema's tool, in the files that hold the schema and the
-        call: the one that shares its name, or the one a dict of handlers keeps under it."""
-        for module in modules:
-            if module.named is None:
-                module.named = {}
-                for fn, scope in module.functions:
-                    module.named.setdefault(fn.name, (scope.module.scopes[fn], fn))
-            if name in module.named:
-                return module.named[name]
-        for module in modules:
-            for value, scope in module.handlers.get(name, []):
-                if isinstance(value, ast.Lambda):
-                    return (module.scopes[value], value)
-                found = self.settle(value, scope)
-                if found.kind == "def":
-                    return (found.scope.module.scopes[found.value], found.value)
         return None
 
     def makes_tool(self, dec: ast.AST, scope: Scope) -> str:

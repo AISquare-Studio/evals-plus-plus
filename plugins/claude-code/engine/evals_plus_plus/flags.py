@@ -1,15 +1,14 @@
 """Common mistakes in how an agent is built, each found by reading one place in its code.
 
 Every rule is cautious: it speaks when the code spells the mistake out and stays quiet when only a
-run could tell. So no flag is not a pass, and nothing here says an agent is safe or ready. An
-argument that reaches a shell, eval or SQL is red when nothing reads it on the way, and orange when
-something does. Nothing is imported, run or sent, no model is called, and a secret's value is never
-kept or printed.
+run could tell. So no flag is not a pass, and nothing here says an agent is safe or ready. Nothing
+is imported, run or sent, no model is called, and a secret's value is never kept or printed.
 """
 
 from __future__ import annotations
 
 import ast
+import gc
 import json
 import re
 import sys
@@ -17,9 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import keys, screens, steps
-from evals_plus_plus.flow import CHECKED, WHOLE_WHY, Flow
-from evals_plus_plus.jsflow import JsFlow
+from evals_plus_plus import flow, jsflow, keys, screens, steps
+from evals_plus_plus.jstext import Script
 from evals_plus_plus.look import Look
 from evals_plus_plus.source import (
     FUNCTIONS,
@@ -27,7 +25,6 @@ from evals_plus_plus.source import (
     Repo,
     Scope,
     Settled,
-    Unread,
     arg,
     kw,
     operands,
@@ -80,18 +77,13 @@ RULES = {
 
 @dataclass(frozen=True)
 class Flag:
-    """One mistake at one line: the rule, and one plain sentence. `checked` is an argument that
-    something read on its way, so whether that is enough is for a person to say."""
+    """One mistake at one line: the rule, one plain sentence, and how sure the scan is of it."""
 
     rule: str
     file: str
     line: int
     says: str
-    checked: bool = False
-
-    @property
-    def severity(self) -> str:
-        return ORANGE if self.checked else RULES[self.rule][0]
+    severity: str
 
     @property
     def fix(self) -> str:
@@ -422,35 +414,33 @@ def _user_text(
     return name if _USER.search(name) else ""
 
 
-def _system_texts(module: Module, repo: Repo):
-    """Each expression this file gives a model as a system prompt, with its scope, and whether
-    it is a template whose {slots} are filled later."""
-    for node, scope in _nodes(module):
-        if isinstance(node, ast.Dict):
-            keys = pairs(node)
-            role = keys.get("role")
-            if isinstance(role, ast.Constant) and role.value in ("system", "developer"):
-                yield keys.get("content"), scope, False
-        elif isinstance(node, ast.Call):
-            tail = _dotted(node).split(".")[-1] or getattr(node.func, "attr", "")
-            dotted = _dotted(node)
-            if tail == "SystemMessage":
-                yield arg(node, 0, "content"), scope, False
-            elif tail == "from_messages" or tail == "ChatPromptTemplate":
-                rows = node.args[0] if node.args else kw(node, "messages")
-                for row in getattr(rows, "elts", []):
-                    parts = getattr(row, "elts", [])
-                    if len(parts) == 2 and _said(parts[0]) == "system":
-                        yield parts[1], scope, True
-                    elif isinstance(row, ast.Call) and "SystemMessagePrompt" in _dotted(row):
-                        yield arg(row, 0, "template"), scope, True
-            elif steps._ANTHROPIC_CALL.search(dotted):
-                yield kw(node, "system"), scope, False
-            elif steps._OPENAI_CALL.search(dotted):
-                yield kw(node, "instructions"), scope, False
-            elif tail in ("Agent", "RealtimeAgent", "create_agent", "create_react_agent"):
-                for key in ("system_prompt", "instructions", "prompt"):
-                    yield kw(node, key), scope, False
+def _system_texts(node: ast.AST):
+    """Each expression a node gives a model as a system prompt, and whether it is a template
+    whose {slots} are filled later."""
+    if isinstance(node, ast.Dict):
+        held = pairs(node)
+        if _said(held.get("role")) in ("system", "developer"):
+            yield held.get("content"), False
+    elif isinstance(node, ast.Call):
+        dotted = _dotted(node)
+        tail = dotted.split(".")[-1] or getattr(node.func, "attr", "")
+        if tail == "SystemMessage":
+            yield arg(node, 0, "content"), False
+        elif tail in ("from_messages", "ChatPromptTemplate"):
+            rows = node.args[0] if node.args else kw(node, "messages")
+            for row in getattr(rows, "elts", []):
+                parts = getattr(row, "elts", [])
+                if len(parts) == 2 and _said(parts[0]) == "system":
+                    yield parts[1], True
+                elif isinstance(row, ast.Call) and "SystemMessagePrompt" in _dotted(row):
+                    yield arg(row, 0, "template"), True
+        elif steps._ANTHROPIC_CALL.search(dotted):
+            yield kw(node, "system"), False
+        elif steps._OPENAI_CALL.search(dotted):
+            yield kw(node, "instructions"), False
+        elif tail in ("Agent", "RealtimeAgent", "create_agent", "create_react_agent"):
+            for key in ("system_prompt", "instructions", "prompt"):
+                yield kw(node, key), False
 
 
 def _said(node: ast.AST) -> str:
@@ -458,34 +448,25 @@ def _said(node: ast.AST) -> str:
 
 
 def _nodes(module: Module):
-    """Every node of a file with the scope it is in."""
-    todo = [(s, module.top) for s in reversed(module.tree.body)]
+    """Every node of a file with the scope it is in, and whether something around it already sets
+    a time limit: `asyncio.wait_for(...)`, a `with timeout(...)`, or a decorator that names one."""
+    todo = [(s, module.top, False) for s in reversed(module.tree.body)]
     while todo:
-        node, scope = todo.pop()
-        module.clock.check()
-        yield node, scope
+        node, scope, timed = todo.pop()
+        yield node, scope, timed
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            limits = [_dotted(i.context_expr) for i in node.items]
+        elif isinstance(node, FUNCTIONS):
+            limits = [ast.dump(d) for d in node.decorator_list]
+        else:
+            limits = ["timeout"] if _dotted(node).split(".")[-1] == "wait_for" else []
+        timed = timed or any(map(_LIMITS_TIME.search, limits))
         inner = module.scopes.get(node, scope)
-        todo += [(c, inner) for c in ast.iter_child_nodes(node)]
+        todo += [(c, inner, timed) for c in ast.iter_child_nodes(node)]
 
 
+_LIMITS_TIME = re.compile(r"timeout|fail_after|move_on_after", re.IGNORECASE)
 _PROMPT_FILE = (".md", ".txt", ".prompt", ".j2", ".jinja", ".jinja2", ".yaml", ".yml", ".json")
-
-
-class _Mask:
-    """Keeps every secret off the screen and out of `--json`. A text with a key of this repo in it,
-    or anything like a key, is not shown at all: a part of a key is still a part of one."""
-
-    def __init__(self, values: set[str]):
-        known = sorted(values, key=len, reverse=True)
-        self.known = re.compile("|".join(map(re.escape, known))) if known else None
-
-    def data(self, value: object) -> object:
-        if isinstance(value, str):
-            hides = self.known is not None and self.known.search(value)
-            return keys.HIDDEN if hides else keys.shown(value)
-        if isinstance(value, dict):
-            return {k: self.data(v) for k, v in value.items()}
-        return [self.data(v) for v in value] if isinstance(value, list) else value
 
 
 # TypeScript and JavaScript, where the text is plain enough to read.
@@ -515,13 +496,10 @@ def _js_hides(script):
     return at
 
 
-def _js_flags(repo: Repo, script, tools: list, add, reached) -> None:
+def _js_flags(script: Script, tools: list, add) -> None:
     mask, rel = script.mask, script.rel
     for tool in tools:
-        where, span = tool.code
-        if span is None or where is not script:
-            continue
-        JsFlow(repo, tool.name, reached).tool(script, span, tool.schema)
+        _, span = tool.code
         a, b = script.trim(*span)
         at = next((at for at in map(_js_hides(script), _JS_CATCH.finditer(mask, a, b)) if at), 0)
         if at and len([1 for x, _ in script.around(at) if x >= a]) <= 1:
@@ -558,71 +536,31 @@ def _forever(what: str) -> str:
     return f"{what} has no timeout, so it waits for ever on a server that never answers."
 
 
-def _near(found: steps.Found) -> tuple[list[str], list[str]]:
-    """The files that are agent code: those that hold an agent, a tool or a model call; and,
-    with them, the files of this repo they import and each one that imports an agent library."""
-    repo = found.repo
-    own = {a.file for a in found.agents} | {c.file for c in found.plain_calls}
-    own |= {t.file for a in found.agents for t in a.tools} | {t.file for t in found.unlisted}
-    own |= {u.file for u in found.unread}
-    near = own | {u.file for u in found.silent}
-    for rel in own:
-        if rel.endswith(".py"):
-            module = repo.module(rel)
-            for scope in [module.top, *module.scopes.values()] if module else []:
-                for bind in [b for binds in scope.names.values() for b in binds]:
-                    if bind.kind == "import":
-                        name, _, level = bind.value
-                        near.add(repo.local(name, level, rel) or rel)
-        else:
-            script = repo.script(rel)
-            for name, _ in script.imports.values() if script else []:
-                near.add(repo.js_local(name, rel) or rel)
-    return sorted(own), sorted(near)
-
-
-def _timed(module: Module, node: ast.AST) -> bool:
-    """Whether a call or a loop is inside something that already sets a time limit:
-    `asyncio.wait_for(...)`, a `with timeout(...)`, or a function whose decorator names one."""
-    parent = module.index().parent
-    while node is not None:
-        module.clock.check()
-        if isinstance(node, ast.Call) and _dotted(node).split(".")[-1] == "wait_for":
-            return True
-        up, limits = parent.get(node), []
-        if isinstance(up, (ast.With, ast.AsyncWith)) and not isinstance(node, ast.withitem):
-            limits = [_dotted(i.context_expr) for i in up.items]
-        elif isinstance(up, FUNCTIONS) and node not in up.decorator_list:
-            limits = [ast.dump(d) for d in up.decorator_list if "timeout" in ast.dump(d).lower()]
-        if any(map(_LIMITS_TIME.search, limits)):
-            return True
-        node = up
-    return False
-
-
-_LIMITS_TIME = re.compile(r"timeout|fail_after|move_on_after", re.IGNORECASE)
+def _near(repo: Repo, rel: str, near: set[str]) -> None:
+    """The files of this repo that a file of agent code imports: a key may be in one."""
+    module = repo.module(rel) if rel.endswith(".py") else None
+    script = repo.script(rel) if module is None and not rel.endswith(".py") else None
+    for name, level, _ in module.sources if module else []:
+        near.add(repo.local(name, level, rel) or rel)
+    for name, _ in script.imports.values() if script else []:
+        near.add(repo.js_local(name, rel) or rel)
 
 
 def _python_flags(repo: Repo, module: Module, add) -> None:
     rel = module.rel
-    for call, scope, _ in module.calls:
-        what = _untimed(repo, call, scope)
-        if what and not _timed(module, call):
-            add("no-timeout", rel, call.lineno, _forever(what))
-        said = _limit_off(repo, call, scope)
-        if said:
-            add("no-step-limit", rel, call.lineno, said)
-    for e, scope, template in _system_texts(module, repo):
-        if e is None:
-            continue
-        text = repo.string(e, scope)
-        slots = _SLOT.findall(text) if template and text else []
-        name = next((n for n in slots if _USER.search(n) or n == "input"), "")
-        name = name or _user_text(repo, e, scope)
-        if name:
-            add("user-text-in-system-prompt", rel, e.lineno, _user(name))
-    for node, scope in _nodes(module):
-        if isinstance(node, ast.While) and not _timed(module, node):
+    for node, scope, timed in _nodes(module):
+        if isinstance(node, ast.Call):
+            what = _untimed(repo, node, scope) if not timed else ""
+            if what:
+                add("no-timeout", rel, node.lineno, _forever(what))
+            said = _limit_off(repo, node, scope)
+            if said:
+                add("no-step-limit", rel, node.lineno, said)
+        for e, template in _system_texts(node):
+            name = _user_slot(repo, e, scope, template)
+            if name:
+                add("user-text-in-system-prompt", rel, e.lineno, _user(name))
+        if isinstance(node, ast.While) and not timed:
             body = _within(node.body, (*_DEFS, *_LOOPS))
             sent = {n: _history(repo, n, scope) for n in body if isinstance(n, ast.Call)}
             asked = [call for call, names in sent.items() if names]
@@ -631,6 +569,14 @@ def _python_flags(repo: Repo, module: Module, add) -> None:
             if any(_grows(n, whole) for n in names) and not _limited(node, body, asked):
                 said = "This loop calls the model until it stops asking for tools, with no limit."
                 add("no-step-limit", rel, node.lineno, said)
+
+
+def _user_slot(repo: Repo, e: ast.AST | None, scope: Scope, template: bool) -> str:
+    """The name of the user's words in a system prompt, or in a {slot} of its template."""
+    text = repo.string(e, scope) if template else None
+    slots = _SLOT.findall(text) if text else []
+    name = next((n for n in slots if _USER.search(n) or n == "input"), "")
+    return name or _user_text(repo, e, scope)
 
 
 def _limit_off(repo: Repo, call: ast.Call, scope: Scope) -> str:
@@ -654,83 +600,67 @@ def find(found: steps.Found) -> list[Flag]:
     """Every flag in the code of the agents `steps.find` found, red first."""
     repo, flags = found.repo, {}
 
-    def add(rule: str, file: str, line: int, says: str) -> None:
-        flags.setdefault((rule, file, line), Flag(rule, file, line, says))
-
-    def reached(rule: str, file: str, line: int, who: str, why: str, checked: bool) -> None:
-        if why == WHOLE_WHY and not checked:
-            says, checked = f"{who} {why}.", True
-        else:
-            says = f"{who} {why}; {CHECKED}." if checked else f"{who} {why}."
+    def add(rule: str, file: str, line: int, says: str, red: bool | None = None) -> None:
+        severity = RULES[rule][0] if red is None else RED if red else ORANGE
         old = flags.get((rule, file, line))
-        if old is None or (old.checked and not checked):
-            flags[rule, file, line] = Flag(rule, file, line, says, checked)
+        if old is None or (severity == RED and old.severity == ORANGE):
+            flags[rule, file, line] = Flag(rule, file, line, says, severity)
 
-    tools: dict = {}
-    for tool in [*[t for a in found.agents for t in a.tools], *found.unlisted]:
-        tools.setdefault((tool.file, tool.line, tool.name), tool)
-    flow = Flow(repo, reached)
-    scripts: dict[str, list] = {}
-    schemas: dict[str, list] = {}
-    for tool in tools.values():
+    def tool_flags(tool: steps.Tool) -> None:
         if tool.described is False:
             add("no-description", tool.file, tool.line, _undescribed(tool))
-        if tool.schema is not None and isinstance(tool.schema[0], Scope):
-            schemas.setdefault(tool.file, []).append(tool.schema)
         if tool.code is None:
-            continue
-        scope, node = tool.code
-        if not isinstance(scope, Scope):
-            scripts.setdefault(scope.rel, []).append(tool)
-            continue
-        with repo.reading(scope.module.rel, tool.line):
-            flow.tool(tool, scope, node)
-            handler = _hidden(node)
-            if handler is not None:
-                said = f"{tool.name} catches every error and gives back nothing that says so."
-                add("hides-errors", scope.module.rel, handler.lineno, said)
-    own, near = _near(found)
-    by_hand = {steps.OPENAI, steps.ANTHROPIC, steps.LANGCHAIN}
-    loops = {a.file for a in found.agents if a.library in by_hand}
-    for rel in own:
-        if rel.endswith(".py"):
-            module = repo.module(rel)
-            if module is None:
-                continue
-            with repo.reading(rel):
-                _python_flags(repo, module, add)
-            if rel in loops:
-                held = schemas.get(rel, [])
-                for fn, outer in module.functions:
-                    with repo.reading(rel, fn.lineno):
-                        flow.by_hand(fn.name, outer.module.scopes[fn], fn, held)
-                with repo.reading(rel):
-                    flow.by_hand(steps.file_name(rel), module.top, module.tree, held)
-        else:
-            script = repo.script(rel)
-            if script is not None and not script.broken:
-                with repo.reading(rel):
-                    _js_flags(repo, script, scripts.get(rel, []), add, reached)
-    prompts = [
+            return
+        where, node = tool.code
+        if not isinstance(where, Scope):
+            scripts.setdefault(where.rel, []).append(tool)
+            jsflow.read(repo, tool, add)
+            return
+        flow.read(repo, tool, add)
+        handler = _hidden(node)
+        if handler is not None:
+            said = f"{tool.name} catches every error and gives back nothing that says so."
+            add("hides-errors", where.module.rel, handler.lineno, said)
+
+    def secrets(rel: str) -> None:
+        place = "a prompt file" if rel in prompts else "agent code"
+        for line, kind in keys.found(repo.text(rel) or ""):
+            said = (
+                f"{kind[0].upper()}{kind[1:]} is written in {place}. Its value is not shown here."
+            )
+            add("secret-in-code", rel, line, said)
+
+    scripts: dict[str, list] = {}
+    tools = [*(t for a in found.agents for t in a.tools), *found.unlisted]
+    for tool in {(t.file, t.line, t.name): t for t in tools}.values():
+        repo.guard(tool.code[0].module.rel if _python(tool) else tool.file, tool_flags, tool)
+    # The files that hold an agent, a tool or a model call are agent code, and so is each file of
+    # this repo that one of them imports.
+    own = {x.file for x in (*found.agents, *found.plain_calls, *tools, *found.unread)}
+    near = own | {u.file for u in found.silent}
+    for rel in sorted(own):
+        repo.guard(rel, _near, repo, rel, near)
+        module, script = repo.modules.get(rel), repo.scripts.get(rel)
+        if module is not None:
+            repo.guard(rel, _python_flags, repo, module, add)
+        elif script is not None:
+            repo.guard(rel, _js_flags, script, scripts.get(rel, []), add)
+    prompts = {
         rel
         for rel in repo.paths
         if found.agents
         and rel.lower().endswith(_PROMPT_FILE)
         and "prompt" in rel.lower()
         and not steps.is_test(rel)
-    ]
-    for rel in dict.fromkeys([*near, *prompts]):
-        with repo.reading(rel):
-            repo.clock.check()
-            for line, kind, value in keys.found(repo.text(rel) or ""):
-                found.secrets.add(value)
-                place = "a prompt file" if rel in prompts else "agent code"
-                what = f"{kind[0].upper()}{kind[1:]}"
-                said = f"{what} is written in {place}. Its value is not shown here."
-                add("secret-in-code", rel, line, said)
-    steps.touched(found)
+    }
+    for rel in sorted(near | prompts):
+        repo.guard(rel, secrets, rel)
     order = {RED: 0, ORANGE: 1}
     return sorted(flags.values(), key=lambda f: (order[f.severity], f.file, f.line, f.rule))
+
+
+def _python(tool: steps.Tool) -> bool:
+    return tool.code is not None and isinstance(tool.code[0], Scope)
 
 
 def _undescribed(tool: steps.Tool) -> str:
@@ -739,63 +669,44 @@ def _undescribed(tool: steps.Tool) -> str:
     return f"{tool.name} has no description, so the model has only its name and arguments to go on."
 
 
-def _place(u: Unread) -> dict:
-    return {"file": u.file, "line": u.line, "why": u.why}
-
-
 def report(found: steps.Found, flags: list[Flag]) -> dict:
-    """The scan as plain data: what `--json` prints and what the screen draws. Every text in it
-    has any secret taken out."""
+    """The scan as plain data: what `--json` prints and what the screen draws. The names in it
+    went through `keys.shown`, and each path goes through `keys.place` here."""
 
-    def tool(t: steps.Tool) -> dict:
-        return {"name": t.name, "file": t.file, "line": t.line}
+    def at(x: object, **more: object) -> dict:
+        return {**more, "file": keys.place(x.file), "line": x.line}
 
-    counts = found.counts
-    data = {
+    def unread(rows: list) -> list[dict]:
+        return [at(u, why=u.why) for u in rows]
+
+    counts, repo = found.counts, found.repo
+    return {
         "tool": "evals-plus-plus",
         "version": VERSION,
         "read": {k: counts[k] for k in ("python", "javascript")},
         "left_out": {
             "test_files": counts["tests"],
             "notebooks": counts["notebooks"],
-            "over_1_mb": counts["big"],
+            "over_1_mb": [keys.place(rel) for rel in counts["big"]],
             "stopped_at": MAX_FILES if counts["capped"] else None,
             "agent_files_past_the_limit": counts["unparsed"],
         },
         "agents": [
             {
-                "name": a.name,
-                "library": a.library,
-                "file": a.file,
-                "line": a.line,
-                "tool_count": len(a.tools),
-                "at_least": bool(a.unread),
-                "tools": [tool(t) for t in a.tools],
-                "cannot_read": [_place(u) for u in a.unread],
+                **at(a, name=a.name, library=a.library),
+                "found": [at(t, name=t.name) for t in a.tools],
+                "unread": unread(a.unread),
                 "hands_off_to": a.handoffs,
             }
             for a in found.agents
         ],
-        "tools_no_agent_lists": [tool(t) for t in found.unlisted],
-        "model_calls_with_no_tools": [{"file": c.file, "line": c.line} for c in found.plain_calls],
-        "cannot_read": [_place(u) for u in [*found.unread, *found.repo.failed, *found.silent]],
-        "libraries_not_read": [
-            {"name": o.why, "file": o.file, "line": o.line} for o in found.others
-        ],
-        "flags": [
-            {
-                "rule": f.rule,
-                "severity": f.severity,
-                "file": f.file,
-                "line": f.line,
-                "says": f.says,
-                "fix": f.fix,
-            }
-            for f in flags
-        ],
+        "tools_no_agent_lists": [at(t, name=t.name) for t in found.unlisted],
+        "model_calls_no_tools_found": [at(c) for c in found.plain_calls],
+        "unread": unread([*found.unread, *repo.unfinished(), *found.silent]),
+        "libraries_not_read": [at(o, name=o.why) for o in found.others],
+        "flags": [at(f, rule=f.rule, severity=f.severity, says=f.says, fix=f.fix) for f in flags],
         "sent": [],
     }
-    return _Mask(found.secrets).data(data)
 
 
 def scan(as_json: bool = False, no_color: bool = False, strict: bool = False) -> int:
@@ -803,9 +714,16 @@ def scan(as_json: bool = False, no_color: bool = False, strict: bool = False) ->
     when a flag is red."""
     from evals_plus_plus.engine import say
 
-    found = steps.find(Path.cwd())
-    flags = find(found)
-    data = report(found, flags)
+    # Python's garbage collector would walk all that was parsed again and again, and once more at
+    # the end of the program, where no timer runs: on a big repo that is a third of the time.
+    gc.disable()
+    try:
+        found = steps.find(Path.cwd())
+        flags = find(found)
+        data = report(found, flags)
+    finally:
+        gc.freeze()
+        gc.enable()
     if as_json:
         say(json.dumps(data, indent=2))
     else:
