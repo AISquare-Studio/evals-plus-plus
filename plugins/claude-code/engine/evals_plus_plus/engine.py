@@ -6,6 +6,7 @@ Nothing is sent off the machine.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
@@ -1169,15 +1170,18 @@ def keep(
 ) -> None:
     """Write the run's result file; a stopped round keeps what it did up to its stop. `inputs`
     keeps each case's number, input and catalogue entry, so the scorecard can show a round's
-    inputs after its drafts file is gone. `agent_files` says whether the agent it ran is the one
-    its commit holds. `left_out` names the cases `--changed` did not run: a partial run, which no
-    reader may take for a full one."""
+    inputs after its drafts file is gone. `agent_files` is what `changed.state` found before the
+    first call: whether the agent it ran is the one its commit holds. It is settled here, once the
+    results are written, so nothing that fails while it looks can lose them. `left_out` names the
+    cases `--changed` did not run: a partial run, which no reader may take for a full one."""
+    from evals_plus_plus import changed
+
     data = {
         "tool": "evals-plus-plus",
         "version": VERSION,
         "run_id": run_id,
         "build": build,
-        "agent_files": agent_files,
+        "agent_files": agent_files and changed.unsettled(agent_files),
         "partial": bool(left_out),
         "repeats": REPEATS,
         "verdicts": verdicts,
@@ -1193,6 +1197,16 @@ def keep(
     if stopped:
         data["stopped"] = stopped
     path.write_text(json.dumps(data, indent=2))
+    if agent_files is None or (settled := changed.settle(agent_files)) == data["agent_files"]:
+        return
+    whole = path.with_suffix(".tmp")
+    try:
+        whole.write_text(json.dumps(dict(data, agent_files=settled), indent=2))
+        os.replace(whole, path)
+    except OSError:
+        # The results are kept as they were first written, with a state that proves nothing.
+        with contextlib.suppress(OSError):
+            whole.unlink()
 
 
 def _run(
@@ -1356,7 +1370,7 @@ def _run(
                         rows + runs,
                         kept,
                         unsafe.message,
-                        agent_files=changed.settle(agent_files),
+                        agent_files=agent_files,
                         left_out=left_out,
                     )
                     raise
@@ -1444,7 +1458,7 @@ def _run(
         rows,
         kept,
         inputs=inputs,
-        agent_files=changed.settle(agent_files),
+        agent_files=agent_files,
         left_out=left_out,
     )
     broke = bool(n["FAIL"] or broke_in_one_run)

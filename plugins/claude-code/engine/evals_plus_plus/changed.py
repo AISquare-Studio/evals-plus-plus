@@ -30,6 +30,12 @@ from evals_plus_plus.look import Look
 CONFIG = "evals-plus-plus.json"
 HOME = ".evals-plus-plus"
 GIT_SECONDS = 60
+# Git's modes for a submodule, a link and a file that is not there.
+MODULE, LINK, NOT_THERE = "160000", "120000", "000000"
+PLAIN_DIFF = ("--no-ext-diff", "--no-renames", "--ignore-submodules=dirty")
+LIST_THEM = f'list the files the agent is made from in "watch" in {CONFIG}'
+NAMES = "the agent's command names"
+NOT_READ = "uses shell features Evals++ does not read"
 # A run's record names at most this many uncommitted files; it says how many there were.
 NAMES_KEPT = 20
 # Folders that hold no agent file: anywhere in the repo, or only at the top of it or of the
@@ -44,7 +50,27 @@ _NAMED = {
 }
 # What ends a path in a shell line, a flag or a line of code.
 _ENDS = re.compile(r"[\s;|&<>()\"'`=,:{}\[\]]+")
-_HERE = re.compile(r"\$PWD\b|\$\{PWD\}|\$\(pwd\)|`pwd`")
+# Options whose value is code, or the place it is in.
+_LOADS = ("-m", "-r", "--require", "--import", "-f", "--file", "--prefix", "-C")
+_SHELL = re.compile(r"(ba|da|z|k)?sh")
+# A shell line is read only when it is plain words joined by && or ;, with none of these.
+_SHELL_ONLY = re.compile(r"[$`*?\[\](){}<>|~\\#!\r\n]")
+_STEP = re.compile(r"""\s*(&&|;|(?:[^\s;&'"]|'[^'\s;&]*'|"[^"\s;&]*")+)""")
+# Shell words that change where or whether the next one runs, or what it is.
+_SHELL_WORDS = re.compile(
+    r"alias|builtin|case|chdir|command|do|done|elif|else|esac|eval|fi|for|function|if|popd|pushd|select|"
+    r"then|trap|until|while"
+)
+# In a plain word: what a shell would read, then what code or text is made of.
+_GLOB = re.compile(r"[$`*?\[<>|~]")
+_CODE = re.compile(r"[\s(){}\];&'\"\\]")
+_URL = re.compile(r"(?<![a-z0-9+.-])(?!file:)[a-z][a-z0-9+.-]*://[^\s,]*", re.I)
+# The endings a program may leave off, as `node index` does.
+_CODE_END = re.compile(
+    r".*\.(pyc?|so|[mc]?[jt]s|[jt]sx|json|node|wasm|rb|php|pl|lua|sh|jar|class)", re.S
+)
+# What a folder holds that is no part of the agent, though git ignores it.
+_ASIDE = re.compile(r"__pycache__|node_modules|\..*|.*\.(pyc|egg-info)")
 # A program outside the repo that only starts the agent, as its bare name would.
 _RUNNER = re.compile(
     r"(python|pypy|node|deno|bun|ruby|perl|php|java|(ba|da|z|k)?sh|env|(uv|np)x?|npm|pnpm|yarn|"
@@ -52,6 +78,7 @@ _RUNNER = re.compile(
 )
 _SYSTEM = ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/dev")
 MAX_LINKS = 40
+_CASE = re.compile(r"evals/cases/[^/]+\.json")
 _TOP_FILE = re.compile(r"(readme|changelog|license)(\.(md|markdown|rst|txt|adoc))?", re.I)
 _SHA = re.compile(r"[0-9a-f]{40,64}")
 
@@ -74,7 +101,7 @@ class Unsure(Exception):
 _THIS_REPO = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR")
 
 
-def _git(args: list[str], cwd: str, module: bool = False) -> bytes:
+def _git(args: list[str], cwd: str, module: bool = False, fine: tuple = (0,)) -> bytes:
     # No lazy fetch, so a partial clone asks no server; no optional lock, so nothing is written.
     env = dict(os.environ, LC_ALL="C", GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1")
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
@@ -95,13 +122,13 @@ def _git(args: list[str], cwd: str, module: bool = False) -> bytes:
         raise Unsure(f"git could not start: {e.strerror or e}") from None
     except subprocess.TimeoutExpired:
         raise Unsure(f"git gave no answer in {GIT_SECONDS} s") from None
-    if done.returncode != 0:
+    if done.returncode not in fine:
         lines = done.stderr.decode("utf-8", "replace").splitlines()
         said = next((ln.partition(": ")[2] for ln in lines if ln.startswith("fatal: ")), "")
         if said.startswith("not a git repository"):
             raise Unsure("this folder is not in a git repo")
         raise Unsure(f"git said: {said}" if said else f"git exited {done.returncode}")
-    return done.stdout
+    return done.stdout if done.returncode == 0 else b""
 
 
 def _line(out: bytes) -> str:
@@ -128,6 +155,12 @@ def _left_out(path: str, named: frozenset[str] = frozenset()) -> bool:
     return any(p in TESTS and p not in named for p in parts[:-1])
 
 
+def _wild(part: str) -> str:
+    """One folder or file name of a pattern as a regex."""
+    wild = {"*": "[^/]*", "?": "[^/]"}
+    return "".join(wild.get(run[:1], re.escape(run)) for run in re.split(r"(\*+|\?)", part))
+
+
 class _Pattern:
     """One line of "watch". `*` and `?` stay inside one folder, `**` crosses folders, a folder
     stands for all it holds, and a pattern with no slash matches in any folder, as in a
@@ -143,13 +176,14 @@ class _Pattern:
         self.names_left_out = _left_out(plain) or _left_out(plain + "/x")
         if len(parts) == 1 and not text.startswith(("./", "/")):
             parts.insert(0, "**")
+        # Each folder of it as a regex, None for `**`.
+        self.parts = [None if p == "**" else re.compile(_wild(p), re.DOTALL) for p in parts]
         said = ""
         for i, part in enumerate(parts):
             if part == "**":
                 said += ".*" if i == len(parts) - 1 else "(?:.*/)?"
                 continue
-            for run in re.split(r"(\*+|\?)", part):
-                said += {"*": "[^/]*", "?": "[^/]"}.get(run[:1], re.escape(run))
+            said += _wild(part)
             said += "" if i == len(parts) - 1 else "/"
         self.regex = re.compile(said + r"(?:/.*)?", re.DOTALL)
 
@@ -159,28 +193,94 @@ class _Pattern:
             return False
         return self.regex.fullmatch(unicodedata.normalize("NFC", rel)) is not None
 
+    def reaches(self, folder: str, out: bool) -> bool:
+        """Whether it could count some file under the folder; `out` when each is left out by
+        default."""
+        if out and not self.names_left_out:
+            return False
+
+        def past(at: set[int]) -> set[int]:
+            # `**` may stand for no folder at all.
+            for i, part in enumerate(self.parts):
+                if i in at and part is None:
+                    at.add(i + 1)
+            return at
+
+        at = past({0})
+        for name in unicodedata.normalize("NFC", folder).split("/"):
+            if len(self.parts) in at:
+                return True
+            step = {i for i in at if self.parts[i] is None}
+            step |= {i + 1 for i in at if self.parts[i] and self.parts[i].fullmatch(name)}
+            at = past(step)
+        return bool(at)
+
 
 def _words(command: list[str]) -> list[str]:
-    """Every path the agent's command may name, in its order. A word that is no path does no harm:
-    only one that is there is looked at."""
+    """Every path the command may name, however it is written there, to tell which of the folders
+    left out by default it names. A word that is no path does no harm here."""
     words = []
     before = ""
     for word in command:
-        # `$PWD` is the agent's folder; another variable is read as it is set now.
-        word = os.path.expandvars(_HERE.sub(".", word))
-        parts = [word, word.partition("=")[2]]
-        with contextlib.suppress(ValueError):
-            parts += shlex.split(word)
-        parts += _ENDS.split(word)
+        parts = [word, *_ENDS.split(word)]
         parts += [p[2:] for p in parts if re.match(r"-[A-Za-z]", p)]
         for part in parts:
-            words.append(os.path.expanduser(part))
+            words.append(part)
             if before == "-m":
                 words += [part.replace(".", "/") + end for end in (".py", "/__main__.py")]
             before = part
         before = word
     paths = [posixpath.normpath(w) for w in words if w and w[0] != "-" and "\0" not in w]
     return [p for p in dict.fromkeys(paths) if p not in (".", "/", "//")]
+
+
+def _values(word: str) -> list[tuple[str, str]]:
+    """What in a plain word may name a place, each with the option it is the value of, or "": the
+    word, the value after `=`, one stuck to a one-letter option, as in `-fMakefile`, and each part
+    of a list, as in `PYTHONPATH=src:lib`."""
+    option, eq, value = word.partition("=")
+    if not word.startswith("-"):
+        found = [("", word)] + ([("", value)] if eq else [])
+    else:
+        found = [(option, value)] if eq else []
+        if re.match(r"-[A-Za-z].", word):
+            found.append((word[:2], word[2:]))
+    out = []
+    for name, said in found:
+        for part in (said, *re.split(r"[,:=]", said)):
+            out.append((name, part[1:] if part.startswith("@") else part))
+    return [(name, said) for name, said in dict.fromkeys(out) if said and said[0] != "-"]
+
+
+def _line_at(words: list[str]) -> int | None:
+    """Where the line is that a shell, the first of these words, is given to run (`sh -c LINE`,
+    `bash -euo pipefail -c LINE`); None when it runs a file."""
+    at, line = 1, False
+    while at < len(words) and words[at][:1] in ("-", "+") and words[at] != "--":
+        line = line or re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", words[at]) is not None
+        takes_one = re.fullmatch(r"[-+][A-Za-z]*[oO]|--(rcfile|init-file)", words[at])
+        at += 2 if takes_one else 1
+    at += words[at : at + 1] == ["--"]
+    return at if line and at < len(words) else None
+
+
+def _steps(line: str) -> list[tuple[str, list[str]]] | None:
+    """A shell line as its commands, each with what stands before it (`&&`, `;` or ""), or None
+    when it is more than plain words joined by those."""
+    if _SHELL_ONLY.search(line):
+        return None
+    steps: list[tuple[str, list[str]]] = [("", [])]
+    at = 0
+    while line[at:].strip():
+        found = _STEP.match(line, at)
+        if found is None:
+            return None
+        at, said = found.end(), found[1]
+        if said in ("&&", ";"):
+            steps.append((said, []))
+        else:
+            steps[-1][1].append("".join(shlex.split(said)))
+    return [step for step in steps if step[1]]
 
 
 def _trail(path: str) -> tuple[list[str], str]:
@@ -209,10 +309,14 @@ def _trail(path: str) -> tuple[list[str], str]:
 
 
 def _only_runs(path: str) -> bool:
-    """A program that is not the agent: one of a virtual environment or of node_modules."""
+    """A program that is not the agent: one of a virtual environment, made here yet or not, or of
+    node_modules."""
     folder = os.path.dirname(path)
-    venv = os.path.join(os.path.dirname(folder), "pyvenv.cfg")
-    in_venv = os.path.basename(folder) in ("bin", "Scripts") and os.path.isfile(venv)
+    home = os.path.dirname(folder)
+    venv = os.path.isfile(os.path.join(home, "pyvenv.cfg")) or (
+        os.path.basename(home) in (".venv", "venv") and not os.path.lexists(home)
+    )
+    in_venv = venv and os.path.basename(folder) in ("bin", "Scripts")
     return in_venv or "node_modules" in path.split("/")
 
 
@@ -224,11 +328,11 @@ class _Repo:
         self.folder = os.path.realpath(folder)
         self.top = os.path.realpath(_line(_git(["rev-parse", "--show-toplevel"], self.folder)))
         self.prefix = _line(_git(["rev-parse", "--show-prefix"], self.folder))
-        self.given = _words(command)
+        self.command = command
         # A path given whole reads as the same path from the agent's folder. One outside the repo
         # names no folder in it, though a folder on its way is called evals or tests.
         said, self.words = "\n".join(command), []
-        for word in sorted(self.given, key=len, reverse=True):
+        for word in sorted(_words(command), key=len, reverse=True):
             if os.path.isabs(word):
                 real = os.path.realpath(word)
                 whole, word = word, os.path.relpath(real, self.folder)
@@ -241,10 +345,10 @@ class _Repo:
         self.named = frozenset(name for name, word in _NAMED.items() if word.search(said))
         # An agent kept in evals/ or tests/ is made from what is there, too.
         self.around = self.named | (set(self.prefix.split("/")) & set(_NAMED))
-        self.own = self._own_files() if "evals" in self.named else set()
         self.watch = [_Pattern(text) for text in watch]
         self.tracked: set[str] = set()
         self.modules: list[str] = []
+        self.gone: set[str] = set()
         self.links: list[str] = []
         self.untold: list[tuple[str, str]] = []
         self._read_index()
@@ -259,14 +363,6 @@ class _Repo:
         self.doubt = ""
         self._check()
 
-    def _own_files(self) -> set[str]:
-        """What Evals++ itself writes in evals/: a saved report is no change in the agent."""
-        from evals_plus_plus import save
-
-        evals = Path(self.folder, save.FOLDER)
-        names = (set(save.OURS) - set(save.theirs(evals))) | {save.OWN_ENTRY}
-        return {f"{save.FOLDER}/{name}" for name in names | {save.entry_name(evals)}}
-
     def _read_index(self, module: str = "") -> None:
         """The files git tracks, in each submodule too, and the ones whose changes it would not
         show: `untold` holds each with the reason."""
@@ -276,14 +372,15 @@ class _Repo:
             path = posixpath.join(module, name)
             tag, mode = facts.split()[:2]
             self.tracked.add(path)
-            if mode == "160000":
+            if mode == MODULE:
                 if os.path.lexists(self._at(posixpath.join(path, ".git"))):
                     self.modules.append(path)
                     self._read_index(path)
                 else:
+                    self.gone.add(path)
                     self.untold.append((path, "is a submodule that is not checked out here"))
                 continue
-            if mode == "120000":
+            if mode == LINK:
                 self.links.append(path)
             # Lower case: assume-unchanged. S: skip-worktree, which a sparse checkout sets.
             if tag.islower() or tag == "S":
@@ -313,7 +410,7 @@ class _Repo:
         rel = self._rel(path)
         if rel.startswith("../"):
             return _left_out(path, self.around)
-        return _left_out(rel, self.named) or _under(rel, "evals/cases") or rel in self.own
+        return _left_out(rel, self.named) or _CASE.fullmatch(rel) is not None
 
     def counts(self, path: str) -> bool:
         """Whether the file at `path`, from the top of the repo, is one of the agent's."""
@@ -326,6 +423,20 @@ class _Repo:
         if self.watch:
             return any(pattern.takes(rel, out) for pattern in self.watch)
         return not out or self._commanded(rel)
+
+    def _whole(self, module: str) -> bool:
+        """Whether a submodule that differs counts: always, wherever it is, unless "watch" is set
+        and no pattern can match under it. Git names the submodule, not what differs in it."""
+        if not self.watch:
+            return True
+        if any(_under(t, module) or _under(module, t) for t in self.linked):
+            return True
+        rel, out = self._rel(module), self._out(posixpath.join(module, "x"))
+        return any(pattern.reaches(rel, out) for pattern in self.watch)
+
+    def _module_of(self, path: str) -> str:
+        """The submodule the path is in, the innermost one, or ""."""
+        return max((m for m in self.modules if _under(path, m)), key=len, default="")
 
     def _commanded(self, rel: str) -> bool:
         """The agent's command names the file, or a folder it is in, as `evals/cases/x.json`. The
@@ -346,59 +457,205 @@ class _Repo:
             waiting = [path for path in waiting if path not in set(due)]
             for path in due:
                 self._follow(path)
-        told = next((t for t in self.untold if self.counts(t[0]) or self._holds_one(t[0])), None)
+        told = next((t for t in self.untold if self._hides(t[0])), None)
         if told:
             self._doubt(f"{self._rel(told[0])} {told[1]}")
 
+    def _hides(self, path: str) -> bool:
+        """Whether git may not show a change that counts: in this file, or in this submodule, which
+        is not checked out."""
+        module = path in self.gone or (self._module_of(path) and not self.watch)
+        return self._whole(path) if module else self.counts(path)
+
     def _check_command(self) -> None:
-        """A path the command names that git does not watch, as a build output or a file outside
-        the repo, can change unseen. A word is looked up from the agent's folder and from each
-        folder named before it, as in `sh -c "cd app && python3 main.py"`."""
-        list_them = f'list the files the agent is made from in "watch" in {CONFIG}'
-        bases = [self.folder]
-        for word in self.given:
-            for base in list(bases):
-                path = os.path.normpath(os.path.join(base, word))
-                real = os.path.realpath(path)
-                if not os.path.exists(real) or _only_runs(path):
-                    continue
-                inside = _under(real, self.top)
-                if inside and os.path.isdir(real) and real not in bases:
-                    bases.append(real)
-                if not inside and (
-                    os.path.dirname(path) in _SYSTEM
-                    or (os.path.isfile(real) and _RUNNER.fullmatch(os.path.basename(path)))
-                ):
-                    continue
-                if inside and _under(self.folder, real) and not os.path.islink(path):
-                    continue
-                lost = self._trace(path)
-                if lost and not _under(lost, self.top):
-                    self._doubt(
-                        f"the agent's command names {word}, which is outside the repo: {list_them}"
-                    )
-                elif lost:
-                    self._doubt(
-                        f"git does not track {word}, which the agent's command names: {list_them}"
-                    )
+        """What the agent's command names must be something git watches: a build output or a file
+        outside the repo can change unseen. A word that is not understood is a doubt, too."""
+        self._read(self.command, [self.folder])
+
+    def _unread(self, what: str) -> None:
+        self._doubt(f"the command {what}: {LIST_THEM}")
+
+    def _read(self, words: list[str], bases: list[str]) -> None:
+        """Look up the words of one command. `bases` are the folders it may name a path from; a
+        folder it names is one more for the words after it, as in `npm --prefix app run x`."""
+        lines, before, bases = set(), "", list(bases)
+        for n, word in enumerate(words):
+            if n in lines:
+                self._read_line(word, bases[0])
+                before = ""
+                continue
+            if _SHELL.fullmatch(posixpath.basename(word)):
+                line = _line_at(words[n:])
+                lines |= set() if line is None else {n + line}
+            self._read_word(word, before if before in _LOADS else "", bases)
+            before = word
+
+    def _read_line(self, line: str, base: str) -> None:
+        """Look up the words of the line `sh -c` runs, each from the folder it is in by then."""
+        steps = _steps(line)
+        if steps is None:
+            return self._unread(NOT_READ)
+        bases, sure = [base], True
+        for joined, words in steps:
+            sure = sure or joined == ";"
+            while words and re.match(r"[A-Za-z_]\w*=", words[0]):
+                self._read_word(words.pop(0), "", bases)
+            if not words or (words[0] == "exit" and re.fullmatch(r"\d*", "".join(words[1:]))):
+                continue
+            if words[0] == "cd":
+                place = os.path.normpath(os.path.join(bases[0], words[-1]))
+                if len(words) != 2 or words[1][:1] in ("", "-"):
+                    return self._unread(NOT_READ)
+                if not os.path.isdir(place):
+                    return self._unread(f"goes to the folder {words[1]}, which is not here")
+                self._hit(place, words[1])
+                # After `x && cd y;` it may still be in the folder before.
+                bases = [place] if sure else [place, *bases]
+            elif _SHELL_WORDS.fullmatch(words[0]):
+                return self._unread(NOT_READ)
+            else:
+                self._read(words, bases)
+                sure = False
+        return None
+
+    def _read_word(self, word: str, option: str, bases: list[str]) -> None:
+        """Look up what one plain word names, the value of `option` when that loads code."""
+        if "\0" in word or any(os.path.lexists(os.path.join(b, word)) for b in bases):
+            values = [(option, word)]
+        else:
+            text = _URL.sub("", word).replace("file://", "")
+            if _GLOB.search(text):
+                return self._unread(NOT_READ)
+            if _CODE.search(text):
+                return self._unread("holds code or text Evals++ does not read")
+            values = [(option or name, said) for name, said in _values(text)]
+        for name, said in values:
+            self._look_up(said, name, bases)
+        return None
+
+    def _look_up(self, said: str, option: str, bases: list[str]) -> None:
+        """What a word names must lead to something git watches. A path by its form, or the value
+        of an option that loads code, may name what is not there yet, or not by its whole name."""
+        path = "/" in said or option in _LOADS
+        forms = [said]
+        if re.fullmatch(r"\w+(\.\w+)+", said):
+            forms.append(said.replace(".", "/"))  # a module, as in `-m app.main`
+        for form in forms:
+            named = [os.path.join(base, form) for base in bases]
+            places = [os.path.normpath(place) for place in named]
+            if list(map(os.path.realpath, named)) != list(map(os.path.realpath, places)):
+                return self._unread(f"goes through a link and back in {said}")
+            whole = form.endswith("/") or not form.strip("./")
+            hits = [hit for place in places for hit in self._there(place, path, whole)]
+            for hit in hits:
+                self._hit(hit, said, runs=True, bases=bases)
+            if option == "-m" and form != forms[-1]:
+                continue
+            if hits:
+                return None
+            for place in places if path or form != said else ():
+                self._gone(place, said, path)
+        return None
+
+    def _there(self, place: str, path: bool, whole: bool) -> list[str]:
+        """What is at the place and, unless the name is whole, what a program that adds an ending
+        would find there."""
+        found = [place] if os.path.lexists(place) else []
+        if whole or os.path.isfile(place):
+            return found
+        folder, name = os.path.split(place)
+        with contextlib.suppress(OSError):
+            for near in sorted(os.listdir(folder)):
+                # Some disks take `Index` for index.js.
+                ends = near.casefold().startswith(name.casefold() + ".")
+                ends = ends and (path or _CODE_END.fullmatch(near))
+                if ends and not os.path.isdir(os.path.join(folder, near)):
+                    found.append(os.path.join(folder, near))
+        return found
+
+    def _hit(self, path: str, said: str, runs: bool = False, bases: list | None = None) -> None:
+        """A place the command names, which is there. With `runs`, a folder is what it runs, so
+        what git ignores in it counts."""
+        if _only_runs(path):
+            return
+        real = os.path.realpath(path)
+        inside, folder = _under(real, self.top), os.path.isdir(real)
+        if not inside and self._starts(path):
+            return
+        if inside and _under(self.folder, real) and not os.path.islink(path):
+            return
+        self._lost(self._trace(path), said)
+        if inside and folder and runs:
+            for name in self._ignored_in(os.path.relpath(real, self.top)):
+                self._doubt(f"git ignores {name}, in {said}, which {NAMES}: {LIST_THEM}")
+        if inside and folder and bases is not None and real not in bases:
+            bases.append(real)
+
+    def _gone(self, place: str, said: str, path: bool) -> None:
+        """A place the command names that is not there: the deepest folder of it that is there
+        must be one git watches, and git must not ignore what would be there."""
+        outside = (
+            not _under(place, self.top) or posixpath.basename(posixpath.dirname(place)) == "bin"
+        )
+        if _only_runs(place) or (outside and self._starts(place)):
+            return
+        self._lost(self._trace(place), said)
+        end = _trail(place)[1]
+        if path and _under(end, self.top) and end != self.top and self._ignores(end):
+            self._doubt(f"git ignores {said}, which {NAMES}: {LIST_THEM}")
+
+    def _starts(self, path: str) -> bool:
+        """A program outside the repo that only starts the agent."""
+        runner = _RUNNER.fullmatch(os.path.basename(path)) and not os.path.isdir(path)
+        return os.path.dirname(path) in _SYSTEM or bool(runner)
+
+    def _lost(self, lost: str, said: str) -> None:
+        if lost and not _under(lost, self.top):
+            self._doubt(f"the agent's command names {said}, which is outside the repo: {LIST_THEM}")
+        elif lost:
+            self._doubt(f"git does not track {said}, which {NAMES}: {LIST_THEM}")
+
+    def _ignores(self, end: str) -> bool:
+        rel = os.path.relpath(end, self.top)
+        module = self._module_of(rel)
+        name = posixpath.relpath(rel, module or ".")
+        args = ["check-ignore", "--", "./" + name]
+        return name != "." and bool(_git(args, self._at(module), bool(module), fine=(0, 1)))
+
+    def _ignored_in(self, rel: str) -> list[str]:
+        """What git ignores in the folder, caches, installed packages and hidden files aside."""
+        module = self._module_of(rel)
+        args = ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory"]
+        args += ["--no-empty-directory", "-z", "--"]
+        # A folder called `app/[id]` is that folder, not a pattern.
+        args.append(":(literal)" + posixpath.relpath(rel, module or "."))
+        found = []
+        for name in _paths(_git(args, self._at(module), bool(module))):
+            path = posixpath.join(module, name.rstrip("/"))
+            inner = posixpath.relpath(path, rel).split("/")
+            venv = os.path.isfile(os.path.join(self._at(path), "pyvenv.cfg"))
+            if inner == ["."] or not (venv or any(_ASIDE.fullmatch(part) for part in inner)):
+                found.append(self._rel(path))
+        return found
 
     def _trace(self, path: str) -> str:
         """Go along a path through every link on its way. Git tracks a link, not what it points to,
-        so each place it passes counts. Returns the first one git does not watch, or ""."""
+        so each place it passes counts. Returns the first one git does not watch, or "". Of a path
+        that is not there, the deepest folder that is stands for the rest."""
         passed, end = _trail(path)
         # A link the whole repo sits behind, as /tmp on a Mac, is not the agent's.
         passed = [p for p in passed if not _under(self.top, os.path.realpath(p))]
-        lost = ""
-        for step in [*passed, end]:
-            if step == self.top:
-                continue
-            rel = os.path.relpath(step, self.top)
+        if passed:
+            places = [os.path.relpath(p, self.top) for p in (*passed, end) if _under(p, self.top)]
+            self.linked.update(p for p in places if p != ".")
+        while not os.path.lexists(end):
+            end = os.path.dirname(end)
+        for step in (*passed, end):
             inside = _under(step, self.top)
-            if inside and passed:
-                self.linked.add(rel)
-            if not inside or not self._seen(rel):
-                lost = lost or step
-        return lost
+            around = step == end and _under(self.folder, step)
+            if not inside or not (around or self._seen(os.path.relpath(step, self.top))):
+                return step
+        return ""
 
     def _follow(self, link: str) -> None:
         """What a link points to counts too. One that points nowhere hides nothing now."""
@@ -430,20 +687,54 @@ class _Repo:
             raise Unsure("this repo has no commit yet")
         raise Unsure(f"git knows no commit {ref} here")
 
-    def _holds_one(self, path: str) -> bool:
-        """A submodule that holds an agent file: git names the submodule, not the file in it."""
-        if any(_under(target, path) for target in self.linked):
+    def _own(self, path: str, mode: str, blob: str) -> bool:
+        """What differs is a file Evals++ itself writes in evals/: its own there now, or gone, and
+        its own in the commit, or not in it. One the command or "watch" names always counts."""
+        from evals_plus_plus import save
+
+        rel = self._rel(path)
+        folder, name = posixpath.split(rel)
+        if folder != save.FOLDER or name not in save.WRITES or self._commanded(rel):
+            return False
+        if any(pattern.takes(rel, True) for pattern in self.watch):
+            return False
+        here = Path(self._at(path))
+        if here.is_symlink() or (os.path.lexists(here) and not save.wrote(name, here.read_bytes())):
+            return False
+        if mode == NOT_THERE:
             return True
-        return path in self.modules and any(
-            _under(p, path) and self.counts(p) for p in self.tracked
-        )
+        return mode != LINK and save.wrote(name, _git(["cat-file", "blob", blob], self.top))
+
+    def _dirty(self) -> set[str]:
+        """The submodules that differ from their own commit, or hold a new file, or a submodule
+        that does. Each is asked itself: what git says of one from outside follows its settings."""
+        found = set()
+        for module in self.modules:
+            args = ["diff", *PLAIN_DIFF, "--name-only", "-z", "HEAD", "--"]
+            others = ["ls-files", "--others", "--exclude-standard", "-z"]
+            if _git(args, self._at(module), True) or _git(others, self._at(module), True):
+                found |= {m for m in self.modules if _under(module, m)}
+        return found
 
     def compare(self, sha: str, name: str) -> Diff:
         """The agent files that differ between the commit and now: committed since, staged, not
         staged, or new and not ignored."""
-        args = ["--no-ext-diff", "--no-renames", "--ignore-submodules=none", "--name-only", "-z"]
-        differ = set(_paths(_git(["diff", *args, sha, "--"], self.top))) | self.new
-        files = sorted(self._rel(p) for p in differ if self.counts(p) or self._holds_one(p))
+        args = ["diff", *PLAIN_DIFF, "--raw", "--no-abbrev", "-z", sha, "--"]
+        said = _paths(_git(args, self.top))
+        differ = {path: (NOT_THERE, "") for path in self.new}
+        modules = self._dirty()
+        for n in range(0, len(said), 2):
+            mode, now, blob = said[n].lstrip(":").split()[:3]
+            path = said[n + 1]
+            if MODULE in (mode, now):
+                modules.add(path)
+            else:
+                differ[path] = (mode, blob)
+        found = {p for p, was in differ.items() if self.counts(p) and not self._own(p, *was)}
+        whole = {m for m in modules if self._whole(m)}
+        # A submodule in one that is named already says nothing more.
+        found |= {m for m in whole if not any(m != o and _under(m, o) for o in whole)}
+        files = sorted(self._rel(p) for p in found)
         if files:
             verb = "file differs" if len(files) == 1 else "files differ"
             return Diff(True, files, f"{len(files)} agent {verb} from {name}")
@@ -457,9 +748,19 @@ class _Repo:
         return Diff(False, [], f"no agent file differs from {name}")
 
 
+@contextlib.contextmanager
+def _asking():
+    """A file or folder that cannot be looked at is one that may have changed."""
+    try:
+        yield
+    except OSError as e:
+        raise Unsure(f"{e.filename or 'a file'} cannot be read: {e.strerror or e}") from None
+
+
 def _repo(folder: Path) -> _Repo:
     cfg = load_config(folder / CONFIG, program=False)
-    return _Repo(folder, cfg["agent"]["command"], cfg.get("watch", []))
+    with _asking():
+        return _Repo(folder, cfg["agent"]["command"], cfg.get("watch", []))
 
 
 def since(commit: str, folder: Path = Path(".")) -> Diff:
@@ -476,7 +777,8 @@ def _against(repo: _Repo, commit: str) -> Diff:
     try:
         sha = repo.commit(commit)
         name = sha[:7] if sha.startswith(commit) else f"{commit} ({sha[:7]})"
-        return repo.compare(sha, name)
+        with _asking():
+            return repo.compare(sha, name)
     except Unsure as e:
         return Diff(None, [], str(e))
 
@@ -499,7 +801,8 @@ def state(folder: Path = Path(".")) -> dict:
     try:
         repo = _repo(folder)
         sha = repo.commit("HEAD")
-        diff = repo.compare(sha, "HEAD")
+        with _asking():
+            diff = repo.compare(sha, "HEAD")
     except Unsure as e:
         return _record(None, None, [], str(e))
     if diff.changed is None:
@@ -508,14 +811,25 @@ def state(folder: Path = Path(".")) -> dict:
     return _record(sha, not diff.changed, diff.files, said)
 
 
+def unsettled(before: dict) -> dict:
+    """What a run that ended records until `settle` has looked: no proof of anything."""
+    if before["clean"] is not True:
+        return before
+    return _record(before["commit"], None, [], "it ended before it looked at the agent files again")
+
+
 def settle(before: dict, folder: Path = Path(".")) -> dict:
-    """What the run records once it ends: `before`, unless an agent file changed while it ran."""
+    """What the run records once it ends: `before`, unless an agent file changed while it ran.
+    Whatever goes wrong here, every call is made by now: it cannot tell, and the run goes on."""
     if before["clean"] is not True:
         return before
     try:
         after = since(before["commit"], folder)
     except Stop:
         after = Diff(None, [], f"{CONFIG} could not be read when it ended")
+    except Exception as e:
+        why = f"the agent files could not be looked at when it ended ({type(e).__name__})"
+        after = Diff(None, [], why)
     if after.changed is False:
         return before
     if after.changed is None:

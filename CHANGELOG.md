@@ -10,12 +10,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`evals++ run --changed` runs only what can matter.** When git shows that no agent file changed
   since the cases last ran, only the cases that are new, edited, have no result or broke in their
-  last run run again; it says how many it left out and why. When an agent file changed, or git
+  last run run again; it says how many it left out and why. When an agent file changed, or it
   cannot tell, every case runs. It works with `--max-calls`, and refuses `--base` and a drafts file.
   `evals/`, tests and `.github/` are left out unless the agent's command names them or the agent is
-  kept in one.
+  kept in one; a submodule counts whole.
+- **It says "unchanged" only when git shows it.** A command that names something git ignores or
+  that is outside the repo, that holds code, or that uses shell features Evals++ does not read,
+  reads "cannot tell", and so does an agent file git is told to overlook. `python3 agent.py`,
+  `node src/index.js`, `npm start` and `sh -c "cd app && python3 main.py"` are read. The README
+  lists what it cannot see.
 - **`evals++ changed --base REF`** lists the agent files that differ from a commit and exits 0, with
-  `--json` for a CI step: `changed` is `true`, `false`, or `null` when git cannot tell. Neither
+  `--json` for a CI step: `changed` is `true`, `false`, or `null` when it cannot tell. Neither
   command has run in CI yet.
 - **`"watch"` in `evals-plus-plus.json`**, an optional list of patterns, narrows which files count as
   the agent's. A pattern that matches no file reads as "cannot tell".
@@ -44,7 +49,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A result file says what it ran on.** `agent_files` holds the full commit and whether an agent
   file had uncommitted changes, before the run or during it; such a run never proves its commit
-  unchanged. `partial` is true for a run that left cases out, and the report, the canvas, the
+  unchanged. The results are written before the files are looked at again, so nothing that fails
+  there loses them. `partial` is true for a run that left cases out, and the report, the canvas, the
   eval coverage and `--base` never read one as a full run.
 
 ### Fixed

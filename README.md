@@ -664,7 +664,9 @@ With `--json`, `against_base` holds the same lists (`new_failure`, `still_failin
 A change to a README cannot change what your agent says, and a full run still calls your agent, and so its model, twice for each case. `evals++ run --changed` asks git first:
 
 - **No agent file changed since the cases last ran:** it leaves out every case that did not break then, and runs only the cases that are new, edited or have no result, and the ones that broke. It says how many it left out, and why each of the others runs. With nothing to run it makes no call and exits 0.
-- **An agent file changed, or git cannot tell:** every case runs. It cannot tell when there is no git or no commit it knows, in a shallow clone that lacks the commit, when the agent's command names a file git ignores, such as a build output, or a place outside the repo, when a sparse checkout or a submodule left an agent file off the disk, and when the last run was on uncommitted agent changes or was made by 0.3.0. Evals++ never guesses which case a changed line affects.
+- **An agent file changed, or it cannot tell:** every case runs. Evals++ never guesses which case a changed line affects.
+
+It says "unchanged" only when git shows it. What it does not understand reads "cannot tell", with the reason: that can cost calls you did not need, where a wrong "unchanged" would hide a break.
 
 On a copy of the sample in a fresh git repo, after one run and one new case, it began:
 
@@ -683,7 +685,7 @@ Such a run is marked partial. The report, its badge, the eval coverage and `--ba
 - `evals/`, `test/`, `.github/` and a README, CHANGELOG or LICENSE, at the top of the repo or of the folder that holds `evals-plus-plus.json`;
 - `tests/` and `__tests__/`, anywhere.
 
-One of those folders does count when the agent's command names it, as `python3 evals/target.py` does, or when the agent is kept in it; your cases and the report Evals++ saves in `evals/` still do not. What a link in the repo points to counts too. Evals++ reads the command, not the scripts it starts: if `npm start` or a Makefile runs a file in one of those folders, list it in `watch` with the rest of your agent's files.
+One of those folders does count when the agent's command names it, as `python3 evals/target.py` does, or when the agent is kept in it. Your cases and the report Evals++ saves in `evals/` still do not; a file with the name of one of those, such as `evals/AGENTS.md`, counts when Evals++ did not write it, also once it is gone. What a link in the repo points to counts too. A submodule counts whole, wherever it is: its commit, an edit, a new file, or a submodule of its own.
 
 To narrow the list, name the files your agent is made from in `evals-plus-plus.json`, which always counts itself. An edit to a file you leave out is not seen, so name them all:
 
@@ -693,7 +695,28 @@ To narrow the list, name the files your agent is made from in `evals-plus-plus.j
 
 Paths start at that file's folder. `*` and `?` stay inside one folder, `**` crosses folders, a folder stands for all it holds, and a name with no slash matches in any folder. A pattern that matches no file reads as "cannot tell", so a misspelt one never hides a change.
 
-**What it cannot see.** Only what git sees: not `.env` or another ignored file, an environment variable, an installed package, or a new version of the model behind the same name. After one of those, use `evals++ run`.
+With a `watch` list, a submodule counts when a pattern can match a file under its folder.
+
+**When it cannot tell.** Every case runs, and `evals++ changed` says why, when:
+
+- there is no git or no commit it knows, or a shallow clone lacks the commit;
+- a sparse checkout, `git update-index --assume-unchanged` or a submodule that is not checked out keeps an agent file out of git's sight;
+- the last run was on uncommitted agent changes, was made by 0.3.0, or could not look at the files again when it ended;
+- the agent's command names a path that git ignores, such as a build output, or that is outside the repo. The end of a name may be left off, as in `node dist/index`, and a folder it runs, as in `node dist`, must hold no ignored file but caches, installed packages and hidden files;
+- the agent's command holds code, as `python3 -c "..."` does, or shell features Evals++ does not read. It reads a `sh -c` line when that is plain words joined by `&&` or `;`, with `cd`, `name=value` and `exit`. It does not read one with a `$`, a backquote, `*`, `?`, a bracket, `<`, `>`, `|`, `~` or a quoted word with a space in it.
+
+Commands such as `python3 agent.py`, `python3 -m app.main`, `uv run agent.py`, `node src/index.js`, `npx tsx src/agent.ts`, `npm start` and `sh -c "cd app && python3 main.py"` are read, with options such as `--model gpt-4.1` after them. For any other, name the agent's files in `watch`: with that list, the command is not asked.
+
+**What it cannot see.** "Unchanged" means that git shows no change in the agent's files. It does not see:
+
+- an ignored file the command does not name, such as `.env`, also under a `watch` pattern;
+- an environment variable, an installed package, one linked into `node_modules` included, a container image, or a new version of the model behind the same name;
+- what the command starts beyond its own words. Evals++ reads the command, not the scripts it starts: `npm start`, `node .` or a Makefile may run a build output, or a file in a folder that is left out;
+- what your code opens by itself outside the repo or in a folder that is left out. With `agent.py` a link to `evals/impl.py`, that file counts, and `evals/p.md`, which it reads, does not;
+- an edit git is set up to hide, as a filter or a line-ending setting can;
+- a file you leave out of `watch`.
+
+After one of those, use `evals++ run`. For a file git tracks, name it in `watch` with the rest of your agent's files.
 
 **In CI.** `.evals-plus-plus/runs/` stays out of git, so a fresh checkout has no earlier run to go by. Ask about the base branch instead: `evals++ changed --base REF` lists the agent files that differ from a commit, and exits 0 whatever it finds. `--json` prints `{"changed": true, "files": [...], "why": "..."}`, with `false` when none differs and `null` when git cannot tell. Run unless it is `false`, with the base branch fetched (`fetch-depth: 0` in GitHub's checkout step):
 

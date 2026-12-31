@@ -3,10 +3,13 @@ cases a run leaves out for it. What git cannot show must never read as unchanged
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import os
+import posixpath
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -70,17 +73,36 @@ def config(work: Path, command: list[str] | None = None, **more: object) -> None
     put(work, "evals-plus-plus.json", json.dumps({"agent": agent, **more}))
 
 
+@pytest.fixture(scope="module")
+def copy_of(tmp_path_factory):
+    """`copy_of(make, tmp_path)`: the repo `make` builds in a folder, built once and copied to
+    tmp_path/repo for each test, since most of a test's time went to building the same one."""
+    built: dict = {}
+
+    def copy(make, tmp_path: Path) -> Path:
+        if make not in built:
+            home = tmp_path_factory.mktemp(make.__name__)
+            make(home / "repo")
+            built[make] = home / "repo"
+        shutil.copytree(built[make], tmp_path / "repo", symlinks=True)
+        return tmp_path / "repo"
+
+    return copy
+
+
 @pytest.fixture
-def repo(tmp_path) -> Path:
+def repo(tmp_path, copy_of) -> Path:
     """A committed agent: agent.py and prompts/, with a case, a test and a README beside it."""
-    work = tmp_path / "repo"
+    return copy_of(make_repo, tmp_path)
+
+
+def make_repo(work: Path) -> None:
     work.mkdir()
     git(work, "init", "--quiet")
     config(work)
     for name in ("agent.py", "prompts/refund.md", "evals/cases/a.json", "tests/test_agent.py"):
         put(work, name)
     commit(work, **{"README.md": "x\n"})
-    return work
 
 
 # ----- what differs -------------------------------------------------------------------------
@@ -179,10 +201,6 @@ def test_the_wrapper_the_command_runs_counts_though_it_is_in_evals(repo, command
     ("name", "command"),
     [
         ("evals/target.py", ["sh", "-c", "python3 evals/target.py; exit 0"]),
-        ("evals/target.py", ["sh", "-c", 'python3 "$PWD/evals/target.py"']),
-        ("evals/target.py", ["sh", "-c", "(python3 evals/target.py)"]),
-        ("evals/target.py", ["sh", "-c", "python3 <evals/target.py|cat"]),
-        ("evals/target.py", ["python3", "-c", "exec(open('evals/target.py').read())"]),
         ("evals/target.py", ["uvicorn", "evals.target:app"]),
         ("evals/target.py", ["run", "-fevals/target.py"]),
         ("evals/__main__.py", ["python3", "evals"]),
@@ -205,19 +223,65 @@ def test_a_folder_the_command_names_counts_however_it_is_written(repo, name, com
     assert since("HEAD", repo).files == [name]
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["sh", "-c", 'python3 "$PWD/evals/target.py"'],
+        ["sh", "-c", "(python3 evals/target.py)"],
+        ["sh", "-c", "python3 <evals/target.py|cat"],
+        ["python3", "-c", "exec(open('evals/target.py').read())"],
+    ],
+)
+def test_a_command_that_is_not_read_still_shows_an_edit_in_a_folder_it_names(repo, command):
+    config(repo, command)
+    put(repo, "evals/target.py")
+    commit(repo)
+    assert "Evals++ does not read" in unsure(repo)
+    put(repo, "evals/target.py", "edited\n")
+    assert since("HEAD", repo).files == ["evals/target.py"]
+
+
 def test_what_evals_writes_in_evals_never_counts_though_the_command_names_it(repo):
     config(repo, ["python3", "evals/target.py"])
     put(repo, "evals/target.py")
     commit(repo)
-    for name in ("cases/new.json", "EVALS_PLUS_PLUS.md"):
-        put(repo, f"evals/{name}")
-    put(repo, "evals/AGENTS.md", f"{report.MARKER}\n")
+    put(repo, "evals/cases/new.json")
+    for name in ("AGENTS.md", "EVALS_PLUS_PLUS.md"):
+        put(repo, f"evals/{name}", f"{report.MARKER}\n")
     put(repo, "evals/canvas.json", '{"tool": "evals-plus-plus"}')
     assert since("HEAD", repo).changed is False
     # The same name, written by someone else, may be what the agent reads.
     put(repo, "evals/AGENTS.md", "You are a support agent.\n")
     put(repo, "evals/canvas.json", "{}")
     assert since("HEAD", repo).files == ["evals/AGENTS.md", "evals/canvas.json"]
+
+
+@pytest.mark.parametrize("name", ["AGENTS.md", "canvas.json", "EVALS_PLUS_PLUS.md", "rules.md"])
+def test_a_file_that_is_gone_from_a_folder_the_command_names_counts(repo, name):
+    config(repo, ["python3", "evals/target.py"])
+    put(repo, "evals/target.py")
+    base = commit(repo, **{f"evals__{name}": "You are a support agent.\n"})
+    (repo / "evals" / name).unlink()
+    assert since(base, repo).files == [f"evals/{name}"]
+    commit(repo)
+    assert since(base, repo).files == [f"evals/{name}"]
+    # Evals++'s own file in its place is a change too: theirs is still gone.
+    put(repo, f"evals/{name}", f"{report.MARKER}\n")
+    assert since(base, repo).files == [f"evals/{name}"]
+
+
+def test_evals_own_files_and_the_cases_may_go_or_come_back(repo):
+    config(repo, ["python3", "evals/target.py"])
+    ours = {
+        "evals__AGENTS.md": f"{report.MARKER}\n",
+        "evals__canvas.json": '{"tool": "evals-plus-plus"}',
+    }
+    base = commit(repo, **{"evals__target.py": "x", "evals__cases__notes.md": "x", **ours})
+    for name in ("AGENTS.md", "canvas.json", "cases/a.json"):
+        (repo / "evals" / name).unlink()
+    assert since(base, repo).changed is False
+    (repo / "evals" / "cases" / "notes.md").unlink()
+    assert since(base, repo).files == ["evals/cases/notes.md"]
 
 
 def test_a_folder_outside_the_repo_called_evals_names_no_folder_in_it(repo, tmp_path):
@@ -300,6 +364,8 @@ def test_an_agent_file_gone_unseen_cannot_tell(repo, flag):
 
 
 def test_a_sparse_checkout_that_drops_an_agent_file_cannot_tell(repo):
+    # The repo is a copy, and git drops only files it has looked at since.
+    git(repo, "update-index", "--refresh")
     git(repo, "sparse-checkout", "set", "evals")
     assert not (repo / "prompts").exists()
     assert "prompts/refund.md is not here" in unsure(repo)
@@ -309,15 +375,24 @@ def test_a_sparse_checkout_that_drops_an_agent_file_cannot_tell(repo):
 
 
 @pytest.fixture
-def kit(repo, tmp_path) -> Path:
+def kit(tmp_path, copy_of) -> Path:
     """The agent's repo with a submodule of its own at vendor/kit."""
-    lib = tmp_path / "lib"
+    return copy_of(make_kit, tmp_path)
+
+
+def submodule(work: Path, name: str, **files: str) -> None:
+    lib = work.parent / f"{work.name}-{posixpath.basename(name)}"
     lib.mkdir()
     git(lib, "init", "--quiet")
-    commit(lib, **{"agent.py": "x", "prompts__a.md": "x", ".gitignore": "built.py\n"})
-    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(lib), "vendor/kit")
-    commit(repo)
-    return repo
+    commit(lib, **files)
+    git(work, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(lib), name)
+
+
+def make_kit(work: Path) -> None:
+    make_repo(work)
+    files = {"agent.py": "x", "prompts__a.md": "x", ".gitignore": "built.py\n"}
+    submodule(work, "vendor/kit", **files)
+    commit(work)
 
 
 def test_a_submodule_that_is_gone_cannot_tell(kit):
@@ -345,6 +420,97 @@ def test_a_watch_pattern_inside_a_submodule_sees_an_edit_there(kit):
     assert since("HEAD", kit).files == ["vendor/kit"]
 
 
+@pytest.fixture
+def deep(tmp_path, copy_of) -> Path:
+    """The kit with a submodule of its own, deep, which the kit tells git to say nothing about;
+    and a user whose own git config hides new files and submodules."""
+    return copy_of(make_deep, tmp_path)
+
+
+def make_deep(work: Path) -> None:
+    make_kit(work)
+    kit = work / "vendor" / "kit"
+    submodule(kit, "deep", **{"d.md": "x"})
+    git(kit, "config", "-f", ".gitmodules", "submodule.deep.ignore", "all")
+    commit(kit)
+    commit(work)
+    for where in (work, kit, kit / "deep"):
+        git(where, "config", "status.showUntrackedFiles", "no")
+        git(where, "config", "diff.ignoreSubmodules", "all")
+
+
+def _remove(kit: Path) -> None:
+    git(kit, "rm", "--quiet", "-f", "vendor/kit")
+
+
+def _bump(kit: Path) -> None:
+    commit(kit / "vendor" / "kit", **{"agent.py": "edited\n"})
+
+
+DIFFERS = {
+    "its commit": _bump,
+    "its commit, committed": lambda kit: (_bump(kit), commit(kit)),
+    "a file": lambda kit: put(kit, "vendor/kit/agent.py", "edited\n"),
+    "a staged file": lambda kit: (
+        put(kit, "vendor/kit/agent.py", "edited\n"),
+        git(kit / "vendor" / "kit", "add", "agent.py"),
+    ),
+    "a new file": lambda kit: put(kit, "vendor/kit/new.md"),
+    "a file gone": lambda kit: (kit / "vendor" / "kit" / "prompts" / "a.md").unlink(),
+    "a file in its own submodule": lambda kit: put(kit, "vendor/kit/deep/d.md", "edited\n"),
+    "a new file in its own submodule": lambda kit: put(kit, "vendor/kit/deep/new.md"),
+    "its own submodule's commit": lambda kit: commit(kit / "vendor/kit/deep", **{"d.md": "y"}),
+    "gone": _remove,
+    "gone, committed": lambda kit: (_remove(kit), commit(kit)),
+}
+
+
+@pytest.mark.parametrize("watch", [None, ["agent.py", "**/*.md"], ["vendor/**"], ["vendor/kit"]])
+@pytest.mark.parametrize("how", DIFFERS)
+def test_a_submodule_that_differs_in_any_way_counts(deep, how, watch):
+    config(deep, **({"watch": watch} if watch else {}))
+    base = commit(deep)
+    assert since(base, deep).changed is False
+    DIFFERS[how](deep)
+    assert since(base, deep).files[-1] == "vendor/kit"
+
+
+@pytest.mark.parametrize("how", DIFFERS)
+def test_a_submodule_no_watch_pattern_can_match_under_never_counts(deep, how):
+    config(deep, watch=["./agent.py", "prompts/**", "vendor/*.md", "vendor/kitten/**"])
+    base = commit(deep, **{"vendor__x.md": "x", "vendor__kitten__y.md": "x"})
+    DIFFERS[how](deep)
+    assert since(base, deep).changed is False
+
+
+def test_a_submodule_not_checked_out_that_watch_may_match_cannot_tell(kit):
+    config(kit, watch=["agent.py", "vendor/kit/prompts/**"])
+    commit(kit)
+    git(kit, "submodule", "deinit", "-f", "vendor/kit")
+    assert "vendor/kit is a submodule that is not checked out here" in unsure(kit)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "folder", "reaches"),
+    [
+        ("*.md", "vendor/kit", True),
+        ("./*.md", "vendor/kit", False),
+        ("vendor", "vendor/kit", True),
+        ("vendor/kit/a/b.md", "vendor/kit", True),
+        ("vendor/*/a.md", "vendor/kit", True),
+        ("vendor/*.md", "vendor/kit", False),
+        ("**/kit/*.md", "vendor/kit", True),
+        ("**/a/**", "vendor/kit", True),
+        ("lib/**", "vendor/kit", False),
+        ("*.md", "tests/kit", False),
+        ("tests/**", "tests/kit", True),
+    ],
+)
+def test_which_folders_a_watch_pattern_reaches(pattern, folder, reaches):
+    out = changed._left_out(folder + "/x")
+    assert changed._Pattern(pattern).reaches(folder, out) is reaches
+
+
 def test_a_file_a_submodule_ignores_cannot_tell(kit):
     config(kit, ["python3", "vendor/kit/built.py"])
     put(kit, "vendor/kit/built.py")
@@ -359,20 +525,14 @@ def test_a_file_a_submodule_ignores_cannot_tell(kit):
         ["python3", "{out}/agent.py"],
         ["sh", "-c", "cd ../other && python3 agent.py"],
         ["sh", "-c", "cd ..;python3 other/agent.py"],
-        ["sh", "-c", "(cat ../other/agent.py)|sh"],
         ["env", "PYTHONPATH=../other", "python3", "-m", "agent"],
         ["{out}/agent.py"],
         ["python3", "agent.py", "-p../other/agent.py"],
-        ["python3", "-c", "exec(open('../other/agent.py').read())"],
-        ["python3", "$OTHER/agent.py"],
     ],
 )
-def test_a_command_that_names_a_place_outside_the_repo_cannot_tell(
-    repo, tmp_path, monkeypatch, command
-):
+def test_a_command_that_names_a_place_outside_the_repo_cannot_tell(repo, tmp_path, command):
     other = tmp_path / "other"
     put(other, "agent.py")
-    monkeypatch.setenv("OTHER", str(other))
     config(repo, [word.replace("{out}", str(other)) for word in command])
     commit(repo)
     assert "which is outside the repo: list the files" in unsure(repo)
@@ -382,7 +542,7 @@ def test_a_command_that_names_a_place_outside_the_repo_cannot_tell(
     "command",
     [
         ["/usr/bin/env", "python3", "agent.py"],
-        ["/bin/sh", "-c", "python3 agent.py 2>/dev/null"],
+        ["/bin/sh", "-c", "python3 agent.py"],
         ["{out}/python3.12", "-m", "bot.main"],
         ["node_modules/.bin/tsx", "agent.py"],
         ["python3", "{in}/agent.py"],
@@ -398,6 +558,199 @@ def test_a_program_that_only_starts_the_agent_is_no_doubt(repo, tmp_path, comman
     config(repo, command)
     commit(repo, **{".gitignore": "node_modules/\n"})
     assert since("HEAD", repo).changed is False
+
+
+ORDINARY = [
+    (["python3", "agent.py"], "agent.py"),
+    (["python3", "-m", "app.main"], "app/main.py"),
+    (["uv", "run", "agent.py"], "agent.py"),
+    (["node", "src/index.js"], "src/index.js"),
+    (["node", "src/index"], "src/index.js"),
+    (["npx", "tsx", "src/agent.ts"], "src/agent.ts"),
+    (["npm", "start"], "package.json"),
+    (["sh", "-c", "cd app && python3 main.py"], "app/main.py"),
+]
+AFTER = [(), ("--model", "gpt-4.1"), ("--url", "https://host/x"), ("--model", "openai/gpt-4.1")]
+
+
+@pytest.fixture
+def built(tmp_path, copy_of) -> Path:
+    """The repo as it is after a build and an install: what git ignores lies beside the agent."""
+    return copy_of(make_built, tmp_path)
+
+
+def make_built(work: Path) -> None:
+    make_repo(work)
+    for name in ("app/main.py", "src/index.js", "src/agent.ts", "package.json"):
+        put(work, name)
+    for name in ("app/__pycache__/main.pyc", "node_modules/tsx/cli.js", "app/.cache/x", ".env"):
+        put(work, name)
+    for name in ("dist/index.js", "dist/setup.js", "gen/a.py", "gen/__main__.py", "run.log"):
+        put(work, name)
+    ignored = "dist/*\n!dist/.gitkeep\ngen/\nnode_modules/\n__pycache__/\n.cache/\n.env\n*.log\n"
+    commit(work, **{".gitignore": ignored, "dist__.gitkeep": ""})
+
+
+@pytest.mark.parametrize("after", AFTER)
+@pytest.mark.parametrize(("command", "name"), ORDINARY)
+def test_an_ordinary_command_can_say_unchanged(built, command, name, after):
+    line = [*command[:-1], " ".join((command[-1], *after))] if command[0] == "sh" else None
+    for words in filter(None, ([*command, *after], line)):
+        config(built, words)
+        commit(built)
+        assert since("HEAD", built) == (False, [], since("HEAD", built).why)
+    put(built, name, "edited\n")
+    assert since("HEAD", built).files == [name]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["node", "dist/index"],
+        ["node", "dist"],
+        ["node", "dist/nothing"],
+        ["node", "-r", "./dist/setup", "src/index.js"],
+        ["node", "--require=./dist/setup", "src/index.js"],
+        ["node", "--import", "dist/setup.js", "src/index.js"],
+        ["sh", "-c", "cd dist && node index"],
+        ["sh", "-c", "node dist/index; exit 0"],
+        ["sh", "-c", "test -d src && cd src; node dist/index"],
+        ["bash", "-euo", "pipefail", "-c", "node dist/index"],
+        ["env", "NODE_PATH=src:dist/lib", "node", "src/index.js"],
+        ["python3", "-m", "gen"],
+        ["python3", "-m", "gen.a"],
+        ["python3", "-mgen.a"],
+        ["python3", "-m", "gen.not_there"],
+        ["uvicorn", "gen.a:app"],
+        ["npm", "--prefix", "dist", "start"],
+        ["make", "-C", "gen"],
+        ["agent", "--rules=@gen/a.py"],
+        ["agent", "--rules", "file://gen/a.py"],
+        ["python3", "node_modules/../gen/a.py"],
+    ],
+)
+def test_what_git_ignores_on_the_commands_way_cannot_tell(built, command):
+    config(built, command)
+    commit(built)
+    why = unsure(built)
+    assert why.startswith(("git ignores ", "git does not track ")), why
+    assert why.endswith('list the files the agent is made from in "watch" in evals-plus-plus.json')
+
+
+def test_a_build_output_that_is_not_built_yet_cannot_tell(repo):
+    config(repo, ["node", "dist/index"])
+    commit(repo, **{".gitignore": "dist/\n"})
+    assert "git ignores dist/index, which the agent's command names" in unsure(repo)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["node", "../other/index"],
+        ["node", "../other/not_there"],
+        ["python3", "/nowhere/agent"],
+        ["env", "PYTHONPATH=app:../other", "python3", "agent.py"],
+        ["sh", "-c", "cd app && python3 ../../other/a.py"],
+        ["sh", "-c", 'python3 "../other/index.js";exit 0'],
+    ],
+)
+def test_a_place_outside_named_in_part_or_not_there_cannot_tell(built, tmp_path, command):
+    put(tmp_path, "other/index.js")
+    config(built, command)
+    commit(built)
+    assert "which is outside the repo: list the files" in unsure(built)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["sh", "-c", "python3 agent.py 2>/dev/null"],
+        ["sh", "-c", 'X="$(cat ../rules/*.md)" python3 agent.py'],
+        ["sh", "-c", "${AGENT_DIR:-../other}/a.py"],
+        ["sh", "-c", "python3 dist/*.py"],
+        ["sh", "-c", 'python3 "../other dir/a.py"; exit 0'],
+        ["sh", "-c", "(python3 agent.py)"],
+        ["sh", "-c", "python3 agent.py | cat"],
+        ["sh", "-c", "python3 agent.py || exit 1"],
+        ["sh", "-c", "python3 agent.py & wait"],
+        ["sh", "-c", "python3 ~/agent.py"],
+        ["sh", "-c", "python3 `cat which`"],
+        ["sh", "-c", "python3 agent.py\npython3 gen/a.py"],
+        ["sh", "-c", "python3 agent\\ two.py"],
+        ["sh", "-c", "if true; then python3 agent.py; fi"],
+        ["sh", "-c", "eval cd dist; node index"],
+        ["sh", "-c", "cd - && python3 agent.py"],
+        ["sh", "-c", "cd; python3 agent.py"],
+        ["sh", "-c", "python3 'agent.py"],
+        ["/bin/bash", "-lc", "python3 $AGENT"],
+        ["env", "A=1", "zsh", "-o", "pipefail", "-c", "python3 a?.py"],
+        ["sh", "-c", "bash -c 'python3 agent.py'"],
+        ["python3", "ev*/target.py"],
+        ["python3", "$AGENT"],
+        ["python3", "~/agent.py"],
+    ],
+)
+def test_shell_features_it_does_not_read_cannot_tell(built, command):
+    config(built, command)
+    commit(built)
+    said = "the command uses shell features Evals++ does not read: list the files the agent is"
+    assert unsure(built).startswith(said)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["python3", "-c", "import gen.a"],
+        ["node", "-e", "require('./dist')"],
+        ["env", "-S", "python3 gen/a.py"],
+        ["npx", "-c", "node dist/index"],
+        ["agent", "--config", '{"rules": "gen/a.py"}'],
+    ],
+)
+def test_code_or_text_in_the_command_cannot_tell(built, command):
+    config(built, command)
+    commit(built)
+    assert unsure(built).startswith("the command holds code or text Evals++ does not read: list")
+
+
+def test_a_name_with_a_space_or_a_bracket_that_is_there_is_read_as_a_path(built):
+    commit(built, **{"my agent.py": "x", "app__[id]__page.tsx": "x"})
+    for name in ("my agent.py", "app/[id]/page.tsx"):
+        config(built, ["run", name])
+        commit(built)
+        assert since("HEAD", built).changed is False
+        put(built, name, "edited\n")
+        assert since("HEAD", built).files == [name]
+        commit(built)
+
+
+def test_a_folder_the_line_goes_to_that_is_not_here_cannot_tell(repo):
+    config(repo, ["sh", "-c", "cd build; python3 agent.py"])
+    commit(repo)
+    assert "goes to the folder build, which is not here" in unsure(repo)
+
+
+def test_a_way_through_a_link_and_back_cannot_tell(built, tmp_path):
+    put(tmp_path, "other/v1/x.py")
+    put(tmp_path, "other/agent.py")
+    (built / "cur").symlink_to(tmp_path / "other" / "v1")
+    config(built, ["python3", "cur/../agent.py"])
+    commit(built)
+    assert "goes through a link and back in cur/../agent.py" in unsure(built)
+
+
+def test_a_folder_the_command_runs_with_ignored_code_in_it_cannot_tell(built):
+    config(built, ["python3", "app"])
+    commit(built)
+    assert since("HEAD", built).changed is False
+    put(built, "app/rules.log")
+    assert "git ignores app/rules.log, in app, which" in unsure(built)
+
+
+def test_with_a_watch_list_the_command_is_not_asked(built):
+    config(built, ["sh", "-c", "node dist/index 2>/dev/null"], watch=["src/**"])
+    commit(built)
+    assert since("HEAD", built).changed is False
 
 
 def test_a_build_output_cannot_tell_though_a_later_word_names_a_path(repo):
@@ -734,6 +1087,58 @@ def test_an_agent_file_that_changes_while_it_runs_is_no_proof(agent, monkeypatch
     assert "changed while it ran" in kept["why"]
 
 
+@pytest.mark.parametrize(
+    "fails", [PermissionError(13, "Permission denied"), RuntimeError("x"), RecursionError()]
+)
+def test_a_finished_run_keeps_its_results_whatever_fails_after(agent, monkeypatch, capsys, fails):
+    set_answers(agent, {"a": PASS, "b": FAIL})
+
+    def broken(*_):
+        raise fails
+
+    monkeypatch.setattr(changed, "since", broken)
+    out = go(monkeypatch, capsys, agent)
+    kept = json.loads((agent / out["result_file"]).read_text())
+    assert (out["code"], out["calls"], kept["verdicts"]) == (1, 4, {"a": "PASS", "b": "FAIL"})
+    assert (kept["agent_files"]["clean"], len(kept["results"])) == (None, 4)
+    assert "could not be looked at when it ended" in kept["agent_files"]["why"]
+    monkeypatch.undo()
+    monkeypatch.chdir(agent)
+    assert go(monkeypatch, capsys, agent, "--changed")["agent_changed"]["changed"] is None
+
+
+def test_the_results_are_on_disk_before_the_agent_files_are_looked_at(agent, monkeypatch, capsys):
+    set_answers(agent, {"a": PASS})
+    seen = []
+
+    def look(before, folder=None):
+        seen.extend(json.loads(path.read_text()) for path in runs_of(agent))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(changed, "settle", look)
+    with contextlib.suppress(KeyboardInterrupt, SystemExit):
+        run_cli(monkeypatch, "run", "--json")
+    capsys.readouterr()
+    assert [(s["verdicts"], s["agent_files"]["clean"]) for s in seen] == [({"a": "PASS"}, None)]
+    assert json.loads(runs_of(agent)[0].read_text()) == seen[0]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every folder")
+def test_a_folder_that_cannot_be_read_when_the_run_ends_loses_no_result(agent, monkeypatch, capsys):
+    shut = STAND_IN + "os.chmod('evals', 0) if key == 'b' and i else None\n"
+    commit(agent, **{"evals__target.py": shut, "evals__AGENTS.md": "rules\n"})
+    config(agent, [sys.executable, "evals/target.py"])
+    commit(agent)
+    set_answers(agent, {"a": PASS, "b": PASS})
+    try:
+        out = go(monkeypatch, capsys, agent)
+    finally:
+        (agent / "evals").chmod(0o755)
+    kept = json.loads((agent / out["result_file"]).read_text())
+    assert (out["code"], kept["verdicts"]) == (0, {"a": "PASS", "b": "PASS"})
+    assert kept["agent_files"]["clean"] is not True
+
+
 def test_a_result_that_does_not_say_what_it_ran_on_runs_every_case(agent, monkeypatch, capsys):
     set_answers(agent, {"a": PASS})
     go(monkeypatch, capsys, agent)
@@ -980,6 +1385,38 @@ def test_the_docs_say_what_it_leaves_out_and_what_it_cannot_see(doc):
     assert "`.env`" in text
 
 
+@pytest.mark.parametrize(
+    ("command", "edited"),
+    [
+        (["python3", "agent.py"], ".env"),
+        (["npm", "start"], "dist/index.js"),
+        (["node", "."], "dist/index.js"),
+        (["npx", "tsx", "src/agent.ts"], "node_modules/tsx/cli.js"),
+        (["python3", "linked.py"], "evals/p.md"),
+    ],
+)
+def test_what_the_readme_says_it_cannot_see_is_so(built, command, edited):
+    put(built, "evals/impl.py")
+    put(built, "evals/p.md")
+    (built / "linked.py").symlink_to("evals/impl.py")
+    config(built, command)
+    commit(built)
+    put(built, edited, "edited\n")
+    assert since("HEAD", built).changed is False
+    put(built, "evals/impl.py", "edited\n")
+    assert since("HEAD", built).files == ["evals/impl.py"]
+
+
+def test_the_readme_lists_each_ordinary_command_and_each_shell_sign():
+    text = (ROOT / "README.md").read_text().split("**When it cannot tell.**")[1]
+    signs, commands = text.split("**What it cannot see.**")[0].split("Commands such as")
+    for command, _ in ORDINARY:
+        words = [f'"{w}"' if " " in w else w for w in command]
+        assert command == ["node", "src/index"] or f"`{' '.join(words)}`" in commands
+    for sign in "$*?<>|~":
+        assert f"`{sign}`" in signs, sign
+
+
 def test_the_readme_names_every_folder_left_out():
     text = (ROOT / "README.md").read_text().split("**What counts as an agent file.**")[1][:700]
     for name in (*changed.TOP_FOLDERS, *changed.TESTS):
@@ -996,3 +1433,4 @@ def test_security_names_what_a_run_keeps_and_the_git_commands():
     text = " ".join((ROOT / "SECURITY.md").read_text().split())
     assert "whether an agent file had uncommitted changes" in text
     assert "`git ls-files` (in each submodule too) and `git diff`" in text
+    assert "`git check-ignore`" in text and "`git cat-file`" in text
