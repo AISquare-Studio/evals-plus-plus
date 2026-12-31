@@ -4,6 +4,7 @@ cases a run leaves out for it. What git cannot show must never read as unchanged
 from __future__ import annotations
 
 import contextlib
+import datetime
 import itertools
 import json
 import os
@@ -1437,6 +1438,28 @@ def test_keep_reads_the_later_of_two_rounds_in_one_second(agent, one_second, mon
     (agent / "answers.json").write_text(json.dumps({"d": PASS}))
     later = go(monkeypatch, capsys, agent, "--cases", drafts)["run_id"]
     assert theirs._result_for(Path(drafts), engine.load_cases(Path(drafts)))["run_id"] == later
+
+
+def test_keep_reads_the_later_round_when_an_older_id_is_in_local_time(agent, monkeypatch, capsys):
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        drafts = write_drafts(agent, {"d": {"input": "x", "checks": [GOOD]}})
+        (agent / "answers.json").write_text(json.dumps({"d": FAIL}))
+        later = go(monkeypatch, capsys, agent, "--cases", drafts)["run_id"]
+        (made,) = runs_of(agent)
+        # A round of 0.3.0 an hour before, named in local time, nine hours ahead of UTC.
+        at = datetime.datetime.strptime(later[:15], "%Y%m%dT%H%M%S") + datetime.timedelta(hours=8)
+        old = at.strftime("%Y%m%dT%H%M%S") + "-0a1b2c"
+        made.with_name(old + ".json").write_text(
+            json.dumps({**json.loads(made.read_text()), "run_id": old})
+        )
+        assert old > later
+        cases = engine.load_cases(Path(drafts))
+        assert theirs._result_for(Path(drafts), cases)["run_id"] == later
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 # ----- the docs -----------------------------------------------------------------------------
