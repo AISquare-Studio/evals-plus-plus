@@ -27,7 +27,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the screen and in `--json`, and never as passing or broken, since Evals++ ran neither. A tool
   that is not on the agent's list is named, not counted, and a file in no such format is one line,
   exit 2. In a promptfoo answer that is text, a call counts only where promptfoo's own check takes
-  one: JSON that starts and ends on its own line, outside a Markdown fence. OpenTelemetry's
+  one: JSON that starts and ends on its own line, outside a Markdown fence. An example on a line of
+  its own with no fence counts too, as it does there. OpenTelemetry's
   `gen_ai.client.inference.operation.details` event is not read, and a file with no other call says
   so. Only tool names and counts are taken from a file, and nothing of it is kept. The tests check
   the formats against each tool's documented shape only, with made-up files and no real export.
