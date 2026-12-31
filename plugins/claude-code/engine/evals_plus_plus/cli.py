@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import fix, save, screens
+from evals_plus_plus import coverage, fix, save, screens
 from evals_plus_plus.canvas import report
 from evals_plus_plus.engine import agent_command, catalogue, remove_drafts, run, say
 from evals_plus_plus.look import Look
@@ -19,6 +19,7 @@ FLAGS = {
     "catalogue": {"--json", "--no-color"},
     "report": {"--json", "--no-color", "--write", "--commit", "--run"},
     "scan": {"--json", "--no-color", "--strict"},
+    "coverage": {"--json", "--no-color"},
 }
 
 
@@ -175,6 +176,8 @@ def _main() -> int:
         except OSError:
             return _refuse("The folder evals++ scan would read is gone.", no_color)
         return scan(as_json, no_color, strict)
+    if command == "coverage":
+        return coverage.command(as_json, no_color)
     if command == "report":
         if as_json and (write or commit):
             # One line, as every other refusal of a report that is not written.
