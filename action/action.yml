@@ -1,0 +1,72 @@
+name: Evals++ eval coverage
+description: >-
+  Checks the eval coverage committed in evals/canvas.json: is it out of date, did a step break, is
+  it under your minimum. Reads files only, and calls your agent only when you ask it to.
+
+inputs:
+  folder:
+    description: The folder that holds evals-plus-plus.json.
+    default: "."
+  min:
+    description: Fail when the percentage is under this whole number, from 0 to 100. Empty for none.
+    default: ""
+  base:
+    description: >-
+      The commit to compare the agent files with. Empty for the pull request's base, or the commit
+      before a push.
+    default: ""
+  run:
+    description: >-
+      "true" to also run the saved cases, twice each, unless git shows that no agent file changed
+      since the base. This calls your agent. Needs max-calls.
+    default: "false"
+  max-calls:
+    description: The most calls to your agent a run may make. One that needs more makes none.
+    default: ""
+
+outputs:
+  percent:
+    description: The percentage of steps covered, rounded down. Empty when there is nothing to read.
+    value: ${{ steps.check.outputs.percent }}
+  covered:
+    description: How many steps are covered. Empty when there is nothing to read.
+    value: ${{ steps.check.outputs.covered }}
+  steps:
+    description: How many steps the agent has. Empty when there is nothing to read.
+    value: ${{ steps.check.outputs.steps }}
+  state:
+    description: >-
+      ok, or nothing-to-read, or the first that holds of broken, out-of-date and below-min.
+    value: ${{ steps.check.outputs.state }}
+  changed:
+    description: Whether an agent file changed since the base, as true, false or unknown.
+    value: ${{ steps.check.outputs.changed }}
+
+# An input reaches the shell as an environment variable only, never as text in a command.
+runs:
+  using: composite
+  steps:
+    - name: Read the saved coverage
+      id: check
+      shell: bash
+      env:
+        EVALS_FOLDER: ${{ inputs.folder }}
+        EVALS_MIN: ${{ inputs.min }}
+        EVALS_BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+        EVALS_RUN: ${{ inputs.run }}
+        EVALS_MAX_CALLS: ${{ inputs.max-calls }}
+      run: python3 -I -B "$GITHUB_ACTION_PATH/coverage.py" check
+    - name: Run the saved cases
+      if: inputs.run == 'true' && steps.check.outputs.changed != 'false'
+      shell: bash
+      env:
+        EVALS_FOLDER: ${{ inputs.folder }}
+        EVALS_RUN: ${{ inputs.run }}
+        EVALS_MAX_CALLS: ${{ inputs.max-calls }}
+      run: python3 -I -B "$GITHUB_ACTION_PATH/coverage.py" run
+    - name: Fail when the check failed
+      shell: bash
+      env:
+        EVALS_EXIT: ${{ steps.check.outputs.exit }}
+        EVALS_STATE: ${{ steps.check.outputs.state }}
+      run: python3 -I -B "$GITHUB_ACTION_PATH/coverage.py" verdict

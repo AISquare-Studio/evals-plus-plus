@@ -29,6 +29,7 @@ HELP_ROWS = (
     ("evals++ coverage", "the agent's steps your saved cases reach"),
     ("evals++ coverage --json", "the same as JSON, for machines"),
     ("      --results FILE", "count another tool's exported results as well"),
+    ("evals++ coverage --check", "whether the saved coverage still holds, for CI"),
     ("evals++ --version", "print the version"),
 )
 PAD = " " * 8

@@ -1,0 +1,189 @@
+name: Coverage action
+
+# Runs the action in action/ on copies of the sample, where it must pass and where it must fail.
+# The sample's agent is a small script: no model, no key, no network.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/coverage-action.yml
+      - action/**
+      - examples/sample/**
+      - plugins/claude-code/engine/**
+      - plugins/claude-code/scripts/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sample:
+    name: sample (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      # Makes the sample's answers the same in every run.
+      SAMPLE_AGENT_SEED: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the repos the action reads
+        id: made
+        run: |
+          engine="$GITHUB_WORKSPACE/plugins/claude-code/scripts/evals-plus-plus"
+          git config --global user.name sample
+          git config --global user.email sample@localhost
+          # save <name> [case to leave out]...: a repo with the sample's coverage saved in it.
+          save() {
+            cp -R "$GITHUB_WORKSPACE/examples/sample" "$RUNNER_TEMP/$1"
+            cd "$RUNNER_TEMP/$1"
+            shift
+            for case in "$@"; do rm "evals/cases/$case.json"; done
+            git init -q
+            git add -A
+            git commit -qm agent
+            sh "$engine" run --exit-zero --max-calls 10
+            sh "$engine" report --write
+            git add -A
+            git commit -qm evals
+            rm -rf .evals-plus-plus
+          }
+          save broken
+          # Without the two cases the sample is made to fail.
+          save good card-not-echoed store-hours-no-punt
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # What a squash merge and a checkout's default depth leave of it.
+          git clone -q --depth 1 "file://$RUNNER_TEMP/good" "$RUNNER_TEMP/shallow"
+          cp -R "$RUNNER_TEMP/good" "$RUNNER_TEMP/edited"
+          cd "$RUNNER_TEMP/edited"
+          echo '# another prompt' >> agent.py
+          git commit -qam 'edit the agent'
+          # Names a pull request can choose, written to break out of the log and the summary.
+          cp -R "$RUNNER_TEMP/broken" "$RUNNER_TEMP/hostile"
+          cd "$RUNNER_TEMP/hostile"
+          python3 - <<'PY'
+          import json
+          say = "set-" + "output name=state"
+          bad = f"x\n::{say}::ok\n##[{say};]ok\n`$(touch /tmp/ran)` </code>"
+          with open("evals/canvas.json", encoding="utf-8") as f:
+              canvas = json.load(f)
+          for step in canvas["coverage"]["by_step"]:
+              if step["broken_by"]:
+                  step["broken_by"] = [bad]
+          with open("evals/canvas.json", "w", encoding="utf-8") as f:
+              json.dump(canvas, f)
+          PY
+
+      - name: Holds
+        id: good
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/good
+          base: ${{ steps.made.outputs.base }}
+          min: 60
+          run: true
+          max-calls: 6
+      - name: Holds in a shallow clone
+        id: shallow
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/shallow
+          base: ${{ steps.made.outputs.base }}
+      - name: Below the minimum
+        id: below
+        continue-on-error: true
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/good
+          min: 90
+      - name: A step broke
+        id: broken
+        continue-on-error: true
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/broken
+      - name: Out of date, and the saved cases run
+        id: edited
+        continue-on-error: true
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/edited
+          base: ${{ steps.made.outputs.base }}
+          run: true
+          max-calls: 6
+      - name: Out of date, and the run needs more calls than it may make
+        id: capped
+        continue-on-error: true
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/edited
+          base: ${{ steps.made.outputs.base }}
+          run: true
+          max-calls: 5
+      - name: Nothing to read
+        id: nothing
+        continue-on-error: true
+        uses: ./action
+        with:
+          folder: examples/sample
+      - name: A run with no limit is refused
+        id: unlimited
+        continue-on-error: true
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/good
+          run: true
+      - name: Names written to break out
+        id: hostile
+        continue-on-error: true
+        uses: ./action
+        with:
+          folder: ${{ runner.temp }}/hostile
+
+      - name: Check what each of them said
+        env:
+          GOOD: ${{ steps.good.outcome }} ${{ toJSON(steps.good.outputs) }}
+          SHALLOW: ${{ steps.shallow.outcome }} ${{ toJSON(steps.shallow.outputs) }}
+          BELOW: ${{ steps.below.outcome }} ${{ toJSON(steps.below.outputs) }}
+          BROKEN: ${{ steps.broken.outcome }} ${{ toJSON(steps.broken.outputs) }}
+          EDITED: ${{ steps.edited.outcome }} ${{ toJSON(steps.edited.outputs) }}
+          CAPPED: ${{ steps.capped.outcome }} ${{ toJSON(steps.capped.outputs) }}
+          NOTHING: ${{ steps.nothing.outcome }} ${{ toJSON(steps.nothing.outputs) }}
+          UNLIMITED: ${{ steps.unlimited.outcome }} ${{ toJSON(steps.unlimited.outputs) }}
+          HOSTILE: ${{ steps.hostile.outcome }} ${{ toJSON(steps.hostile.outputs) }}
+        run: |
+          bad=0
+          # said <what the step said> <outcome> <percent> <covered> <steps> <state> <changed>
+          said() {
+            got="${1%% *} $(jq -r '[.percent, .covered, .steps, .state, .changed] | join(" ")' <<< "${1#* }")"
+            shift
+            if [ "$got" = "$*" ]; then echo "ok: $got"; else echo "::error::said '$got', not '$*'"; bad=1; fi
+          }
+          said "$GOOD" success 66 2 3 ok false
+          said "$SHALLOW" success 66 2 3 ok false
+          said "$BELOW" failure 66 2 3 below-min unknown
+          said "$BROKEN" failure 66 2 3 broken unknown
+          said "$EDITED" failure 66 2 3 out-of-date true
+          said "$CAPPED" failure 66 2 3 out-of-date true
+          said "$NOTHING" failure "" "" "" nothing-to-read unknown
+          said "$UNLIMITED" failure "" "" "" "" ""
+          said "$HOSTILE" failure 66 2 3 broken unknown
+          # A run leaves a result file: only the one that may, and has the calls for it, made one.
+          runs() { find "$RUNNER_TEMP/$1/.evals-plus-plus/runs" -name '*.json' 2> /dev/null | wc -l | tr -d ' '; }
+          echo "result files: good $(runs good), edited $(runs edited)"
+          test "$(runs good)" = 0
+          test "$(runs edited)" = 1
+          test ! -e /tmp/ran
+          exit "$bad"

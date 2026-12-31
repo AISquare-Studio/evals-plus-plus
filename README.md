@@ -38,6 +38,7 @@ You do not need to set up evals first. Start from the moment you are in:
 - [In a plain terminal](#in-a-plain-terminal)
 - [Use it as a gate](#use-it-as-a-gate)
 - [Run only when the agent changed](#run-only-when-the-agent-changed)
+- [Check the saved coverage in CI](#check-the-saved-coverage-in-ci)
 - [What works today](#what-works-today)
 - [Remove it](#remove-it)
 - [Report a problem](#report-a-problem)
@@ -290,6 +291,7 @@ In a plain terminal, the report is one command:
 | `evals++ coverage` | Prints which of the agent's steps your saved cases reached, and the next command for the largest gap. Writes nothing. |
 | `evals++ coverage --json` | Prints the same as one JSON object, for machines. |
 | `evals++ coverage --results <file>` | Counts the tool calls in a file another tool exported as well. Repeat it for more files. Keeps nothing of them. |
+| `evals++ coverage --check` | Says whether the coverage saved in `evals/canvas.json` still holds, for CI. Reads committed files only. `--min N` sets the lowest percentage that passes. |
 
 On this build, piped, on a fresh copy of the sample in a fresh git repo, after two runs, the sample seeded 2 and then 3; with no analysis run, the agent takes the script's name:
 
@@ -811,6 +813,17 @@ fi
 ```
 
 It compares with that commit as it is, so a file that changed on `main` after your branch left it counts too.
+
+## Check the saved coverage in CI
+
+`evals++ report --write` saves your eval coverage in `evals/canvas.json`, and the next change to your agent can make it wrong. `evals++ coverage --check` reads the committed file and says whether it still holds:
+
+- **Exit 1**, with one reason a line, when an agent file changed since the runs behind the figure, a saved case broke at a step, or the percentage is under `--min N`.
+- **Exit 2** when there is nothing to read, and **exit 0** otherwise.
+
+It calls no agent and no model, needs no key, and works in a checkout with no history and after a squash merge. It finds a figure that is out of date; it cannot tell that somebody edited the file by hand.
+
+A GitHub Action in [`action/`](action/action.yml) runs it on each pull request. It writes the figure, the steps not covered and what is out of date to the job summary, and sets them as outputs. It needs read access only, and never pushes. It can also run your saved cases when an agent file changed: that is off until you ask for it, and needs the most calls it may make. [Eval coverage in CI](docs/coverage-in-ci.md) has the workflow to copy, every input and output, and how to refresh the saved figure.
 
 ## What works today
 

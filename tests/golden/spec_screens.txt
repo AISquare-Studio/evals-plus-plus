@@ -15,6 +15,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ coverage             the agent's steps your saved cases reach
   evals++ coverage --json      the same as JSON, for machines
         --results FILE         count another tool's exported results as well
+  evals++ coverage --check     whether the saved coverage still holds, for CI
   evals++ --version            print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.
@@ -35,6 +36,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ coverage             the agent's steps your saved cases reach
   evals++ coverage --json      the same as JSON, for machines
         --results FILE         count another tool's exported results as well
+  evals++ coverage --check     whether the saved coverage still holds, for CI
   evals++ --version            print the version
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus
@@ -56,6 +58,7 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   [bold]evals++ coverage             [/][dim]the agent's steps your saved cases reach[/]
   [bold]evals++ coverage --json      [/][dim]the same as JSON, for machines[/]
   [bold]      --results FILE         [/][dim]count another tool's exported results as well[/]
+  [bold]evals++ coverage --check     [/][dim]whether the saved coverage still holds, for CI[/]
   [bold]evals++ --version            [/][dim]print the version[/]
 
   The analysis and break rounds run inside Claude Code: type /evals-plus-plus there.

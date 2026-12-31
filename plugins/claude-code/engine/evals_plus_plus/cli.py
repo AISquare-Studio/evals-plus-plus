@@ -27,7 +27,7 @@ FLAGS = {
     "changed": {"--base", "--json", "--no-color"},
     "catalogue": {"--json", "--no-color"},
     "report": {"--json", "--no-color", "--write", "--commit", "--run"},
-    "coverage": {"--json", "--no-color", "--results"},
+    "coverage": {"--json", "--no-color", "--results", "--check", "--min"},
 }
 
 
@@ -148,10 +148,10 @@ def _main() -> int:
     if command not in FLAGS:
         return _refuse(f"evals++ has no command {command!r}.", no_color)
     case_dir, as_json, exit_zero = Path("evals/cases"), False, False
-    write = commit = only_changed = False
+    write = commit = only_changed = check_saved = False
     run_file = None
     results: list[str] = []
-    base, max_calls = None, None
+    base, max_calls, least = None, None, None
     while rest:
         flag = rest.pop(0)
         if flag not in FLAGS[command]:
@@ -179,6 +179,12 @@ def _main() -> int:
                 said = "--base needs a commit after it: a branch, a tag or a sha."
                 return _refuse(said, no_color)
             base = rest.pop(0)
+        elif flag == "--check":
+            check_saved = True
+        elif flag == "--min":
+            if not rest or not re.fullmatch("[0-9]{1,3}", rest[0]) or int(rest[0]) > 100:
+                return _refuse("--min needs a whole number from 0 to 100 after it.", no_color)
+            least = int(rest.pop(0))
         elif flag == "--results":
             if not rest or not rest[0] or rest[0].startswith("--"):
                 return _refuse("--results needs an exported file after it.", no_color)
@@ -197,6 +203,15 @@ def _main() -> int:
     if command == "catalogue":
         return catalogue(as_json, no_color)
     if command == "coverage":
+        if check_saved and results:
+            said = "--check reads the saved coverage, which counts no --results file."
+            return _refuse(said, no_color)
+        if check_saved:
+            from evals_plus_plus import check
+
+            return check.command(least, as_json, no_color)
+        if least is not None:
+            return _refuse("--min goes with --check.", no_color)
         return coverage.command(as_json, no_color, results)
     if command == "report":
         if as_json and (write or commit):

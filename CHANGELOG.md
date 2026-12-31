@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`evals++ coverage --check` says whether the saved eval coverage still holds, for CI.** It reads
+  committed files only and calls no agent. It exits 1, with one reason a line, when the coverage in
+  `evals/canvas.json` is out of date, a step broke or the percentage is under `--min N`; 2 when
+  there is nothing to read; 0 otherwise. `--json` prints the same as one object.
+- **A GitHub Action, `action/`, that runs that check.** It writes a job summary (the figure, the
+  steps not covered, what is out of date) and sets the outputs `percent`, `covered`, `steps`,
+  `state` and `changed`. It needs `contents: read` only. With `run: true` it also runs the saved
+  cases, unless git shows that no agent file changed, and never makes more calls than `max-calls`,
+  which it then needs. `docs/coverage-in-ci.md` has the workflow to copy.
 - **`evals++ run --changed` runs only what can matter.** When git shows that no agent file changed
   since the cases last ran, only the cases that are new, edited, have no result or broke in their
   last run run again; it says how many it left out and why. When an agent file changed, or it
