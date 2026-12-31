@@ -197,6 +197,14 @@ def test_the_prompt_before_a_command_is_no_part_of_it(prompt):
     assert found("Never do this:\n\n" + block(prompt + RUN)) == [(DOWNLOAD, ORANGE)]
 
 
+@pytest.mark.parametrize("blank", ["", " ", "\t", "\f", "\v", "\x1c", "\x85", "\xa0", "\u2003"])
+def test_a_prompt_with_nothing_but_blanks_after_it_is_read(blank):
+    for prompt in PROMPTS:
+        for language in ("bash", "console", ""):
+            body = block(f"{prompt}{blank}\n{prompt}{blank} {RUN}", language)
+            assert (DOWNLOAD, RED) in found(body), (prompt, language)
+
+
 def test_a_mark_that_is_part_of_a_command_is_no_prompt():
     for command in ("ls > a\nsort a", 'grep "a$ b" x | sh a.sh', "made-up a > bash", "make # sh"):
         assert found(block(command)) == [], command

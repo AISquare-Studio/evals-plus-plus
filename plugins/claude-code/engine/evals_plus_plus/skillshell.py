@@ -790,11 +790,11 @@ def _prompt(line: str, root: bool = False) -> int:
     m = _MARK.search(line, start, start + 100)
     if not m or _NOT_PROMPT.search(line, start, m.start()):
         return 0
-    mark, rest = line[m.start()], line[m.end() : m.end() + 300].lstrip(" \t")
+    mark, rest = line[m.start()], line[m.end() : m.end() + 300].split(None, 1)
     if not rest:
         return 0
     room = _VENV.match(line, start, m.start())
-    said, first = line[room.end() if room else start : m.start()], rest.split(None, 1)[0]
+    said, first = line[room.end() if room else start : m.start()], rest[0]
     word, first = (said.split(None, 1) or [""])[0], _base(first)
     if word and (starts_command(_base(word)) or language(_base(word))):
         return 0
