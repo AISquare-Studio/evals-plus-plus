@@ -24,7 +24,7 @@ import unicodedata
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import engine, screens
+from evals_plus_plus import engine, gitcall, screens
 from evals_plus_plus.engine import REPEATS, Refused, Stop, new_id, say
 from evals_plus_plus.look import Look, cells, shown
 
@@ -97,8 +97,8 @@ def _home_safe() -> bool:
 
 def _git(args: list[str], stdin: bytes | None = None) -> subprocess.CompletedProcess | None:
     try:
-        return subprocess.run(
-            ["git", *args],
+        return gitcall.run(
+            args,
             input=stdin if stdin is not None else b"",
             capture_output=True,
             timeout=60,

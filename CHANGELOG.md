@@ -29,6 +29,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   clone does not make the figure read out of date. `evals++ coverage` and the scorecard say `Out of
   date` and why, too. A pipe in `evals/` under the name of a report file is left alone and never
   waited on.
+- Eval coverage and the step map count a case's results only from runs of its newest form. What an
+  edited case reached before the edit counts until every case has run again; it used to count for
+  as long as that run was kept.
 - `evals++ coverage` says to run every case when only a partial run, made by `run --changed`,
   reached a step that is not covered. It said to draft a new case, which would not have helped.
 - **`evals++ run --changed` runs only what can matter.** When git shows that no agent file changed
@@ -100,6 +103,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Security: git is told which repo a folder is in.** Git left to itself takes a folder for a repo
+  by its form (`HEAD`, `objects/`, `refs/`), and a commit can carry those files, with a `config`
+  whose filters and programs git then runs. Evals++ now finds the repo by the name `.git` alone.
+  0.3.0 did this too, when a command that asks git was run inside such a folder.
 - **Runs are read in the order they were made.** A run id held local time and six random digits, so
   after a change of time zone, in the hour when clocks go back, or for two runs in one second, the
   report and `keep` could take an earlier run for the newest. An id now holds UTC, marked `Z`, as in

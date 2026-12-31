@@ -127,7 +127,7 @@ def test_a_case_that_is_gone_is_out_of_date_and_a_new_or_an_edited_one_is_not(
     cases = shop / "evals" / "cases"
     (cases / "new.json").write_text(json.dumps(case("hi")))
     assert saved_age(shop, block) == (False, "")
-    # Coverage counts a case's results by its name, so the figure itself stands after an edit.
+    # An edited case counts as it did until every case runs again, so the figure still stands.
     (cases / "b.json").write_text(json.dumps(case("another refund please")))
     assert saved_age(shop, block) == (False, "")
     assert run_cli(monkeypatch, "coverage", "--json") == 0

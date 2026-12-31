@@ -159,9 +159,9 @@ def saved_age(folder: Path, block: object) -> tuple[bool, str]:
 
     The block may come from anyone: a wrong type is a reason, not an error, no text in it is
     repeated but the reasons written here, and nothing in it is given to git. A figure stays out
-    of date once it was saved so. A saved case it counts that is gone makes it so too; a new or an
-    edited one does not, as coverage counts a case's results by its name. So does a step only the
-    repo's own tests reach, once none of them names it."""
+    of date once it was saved so. A saved case it counts that is gone makes it so too, and so does
+    a step only the repo's own tests reach, once none of them names it. A new case does not, nor
+    an edited one, which counts as it did until every case runs again."""
     from evals_plus_plus import changed
     from evals_plus_plus.caseline import one_line
     from evals_plus_plus.engine import Stop, load_agent

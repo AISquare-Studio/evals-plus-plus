@@ -131,7 +131,7 @@ With `run: true` the action also runs your saved cases when an agent file change
 
 - **A file edited by hand.** The check works the figure out again from the steps in `evals/canvas.json`, but anyone who can change your repo can write a better result in that file. Review a change to it as you review code.
 - **A change that is not in the agent's files,** such as a new version of the model behind the same name. [Run only when the agent changed](../README.md#run-only-when-the-agent-changed) lists what counts as an agent file and what does not.
-- **An edited case.** A case that was deleted makes the figure out of date. One that was edited, or added, does not until you run it and save the report.
+- **An edited case.** A case that was deleted makes the figure out of date. One that was edited does not: it counts as it was before the edit until you run every case and save the report. A new case does not count until then.
 - **How well a covered step does.** Covered means that a saved case reached it.
 
 ## What ran

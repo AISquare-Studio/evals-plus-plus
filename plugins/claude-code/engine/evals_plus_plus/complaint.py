@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import engine, screens
+from evals_plus_plus import engine, gitcall, screens
 from evals_plus_plus.engine import Stop, say
 from evals_plus_plus.look import Look, cells, clean, shown
 
@@ -54,8 +54,8 @@ def ignore_home() -> bool:
 def _git_sees(path: Path) -> bool:
     """True when this folder is a git repo that does not ignore `path`."""
     try:
-        done = subprocess.run(
-            ["git", "check-ignore", "-q", "--no-index", path.as_posix()],
+        done = gitcall.run(
+            ["check-ignore", "-q", "--no-index", path.as_posix()],
             capture_output=True,
             timeout=10,
         )

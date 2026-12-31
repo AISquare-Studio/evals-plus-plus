@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import screens
+from evals_plus_plus import gitcall, screens
 from evals_plus_plus.engine import Refused, Stop, _halt, id_order, load_config, say
 from evals_plus_plus.look import Look
 
@@ -116,8 +116,8 @@ def _git(
     for name in _THIS_REPO if module else ():
         env.pop(name, None)
     try:
-        done = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", *args],
+        done = gitcall.run(
+            ["-c", "core.fsmonitor=false", *args],
             cwd=cwd,
             env=env,
             input=given,

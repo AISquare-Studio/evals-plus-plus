@@ -148,8 +148,15 @@ the same git commands to list the agent files that differ from a commit. They re
 the text of a file in `evals/` that has the name of one Evals++ writes, on disk and with
 `git cat-file`, to tell whose it is. They never print a file's text, and tell git to fetch nothing
 (`GIT_NO_LAZY_FETCH`; an older git ignores it, and there a partial clone may ask its own server for
-a missing object). Git may run a filter your own git config sets, as Git LFS does. `evals++ changed`
-never runs your agent and writes nothing.
+a missing object). `evals++ coverage` and `evals++ report` run them too once there is a figure, with
+`git diff-files` and `git hash-object`, to make the fingerprint of the agent files. Git may run a
+filter your own git config sets, as Git LFS does. `evals++ changed` never runs your agent and writes
+nothing.
+
+A commit can carry files that look like a git repo without one being named `.git`, and git, left to
+find the repo itself, would obey the config among them and run the filters and programs it names.
+Evals++ never lets it: for every git command it finds the nearest `.git` by name and has git use that
+repo, still under git's own check of who owns it, and also sets `safe.bareRepository=explicit`.
 
 `evals++ coverage --check` reads `evals/canvas.json`, `evals-plus-plus.json`, the saved cases and
 what git says of the agent files. It runs no agent, writes nothing and sends nothing. A pull request

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import screens
+from evals_plus_plus import gitcall, screens
 from evals_plus_plus.caseline import CaseLines, Live, live_on
 from evals_plus_plus.look import Look, cells, clean
 
@@ -491,11 +491,11 @@ def id_order(name: str) -> str:
 def git_build() -> str | None:
     """The user's repo commit, so two result files can be compared build to build."""
     try:
-        sha = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5
+        sha = gitcall.run(
+            ["rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5
         ).stdout.strip()
-        dirty = subprocess.run(
-            ["git", "status", "--porcelain"], capture_output=True, text=True, timeout=5
+        dirty = gitcall.run(
+            ["status", "--porcelain"], capture_output=True, text=True, timeout=5
         ).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return None

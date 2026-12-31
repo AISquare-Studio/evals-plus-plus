@@ -313,6 +313,10 @@ def saved(monkeypatch, capsys, *args: str) -> str:
     return ET.fromstring(svg).find(f"{{{SVG_NS}}}title").text.removeprefix("eval coverage: ")
 
 
+def block_in_file(folder: Path) -> dict:
+    return json.loads((folder / "evals" / "canvas.json").read_text())["coverage"]
+
+
 def test_the_badge_follows_the_agents_files(repo, monkeypatch, capsys):
     assert saved(monkeypatch, capsys) == "not tested yet"
     assert run_cli(monkeypatch, "run") == 0
@@ -414,6 +418,57 @@ def test_a_link_at_the_canvas_is_not_read_for_the_badges_choice(repo):
     place.unlink()
     place.symlink_to("../elsewhere.json")
     assert coverage.badge_choice(repo) == "percent"
+
+
+def test_an_edited_case_counts_for_its_old_steps_until_every_case_runs_again(
+    repo, monkeypatch, capsys
+):
+    cfg = json.loads((repo / "evals-plus-plus.json").read_text())
+    cfg["agent"]["tools"]["look"] = READS
+    (repo / "evals-plus-plus.json").write_text(json.dumps(cfg))
+    calls = '[{"name": t, "args": {}} for t in ("refund", "look") if t in said]'
+    agent = re.sub("calls = .*", lambda _: f"calls = {calls}", AGENT)
+    place = repo / "evals" / "cases" / "b.json"
+    place.write_text(json.dumps(case("look for a refund")))
+    commit(repo, **{"agent.py": agent})
+
+    def figures() -> list:
+        """The figure on each surface, and whether each says that `look` is covered."""
+        words = saved(monkeypatch, capsys)
+        page = (repo / "evals" / "report.html").read_text()
+        entry = (repo / "evals" / "AGENTS.md").read_text()
+        told = [words]
+        for args in ("coverage", "report"):
+            assert run_cli(monkeypatch, *args.split()) == 0
+            out = capsys.readouterr().out
+            told.append(re.search(r"of 3 steps (?:covered )?\((\d+%)\)", out)[1])
+        told.append(re.search(r"Eval coverage: .*\((\d+%)\)", entry)[1])
+        blocks = [block_in_file(repo)]
+        for args in ("coverage --json", "report --json"):
+            assert run_cli(monkeypatch, *args.split()) == 0
+            blocks.append(json.loads(capsys.readouterr().out)["coverage"])
+        told += [f"{b['percent']}%" for b in blocks]
+        for b in blocks:
+            assert next(s for s in b["by_step"] if s["name"] == "look")["case_names"] == (
+                ["b"] if words == "100%" else []
+            )
+        steps = json.loads((repo / "evals" / "canvas.json").read_text())["agents"][0]["steps"]
+        assert [s["cases"] for s in steps if s["name"] == "look"] == [int(words == "100%")]
+        assert ("not covered" in page.split("The step map")[1]) is (words != "100%")
+        assert ("not covered</" in page.split("The step map")[0]) is (words != "100%")
+        return told
+
+    assert run_cli(monkeypatch, "run") == 0
+    assert set(figures()) == {"100%"}
+    place.write_text(json.dumps(case("just a refund")))
+    commit(repo)
+    assert set(figures()) == {"100%"}
+    # A partial run is no picture of the agent, so it does not end what was counted.
+    assert run_cli(monkeypatch, "run", "--changed") == 0
+    assert "1 case" in capsys.readouterr().out
+    assert set(figures()) == {"100%"}
+    assert run_cli(monkeypatch, "run") == 0
+    assert set(figures()) == {"66%"}
 
 
 def test_what_cannot_be_told_is_out_of_date_and_no_path_reaches_the_shared_files(
