@@ -100,7 +100,8 @@ def test_the_question_names_the_agent_its_command_the_wiring_the_tools_and_the_c
     )
 
     assert code == 0
-    assert out[0].startswith(sys.executable[:20]) and out[0].endswith(("agent.py", "…"))
+    # The program's last part, since its folder is not in the repo.
+    assert out[0] == f"{Path(sys.executable).name} agent.py"
     assert out[1] == (
         "Mocked: refund. Real: create_ticket (a test desk), lookup_order (reads only)."
     )

@@ -98,7 +98,8 @@ def header(look: Look, r: dict) -> str:
     noun = ("input" if r["drafts"] else "case") + ("" if r["total"] == 1 else "s")
     calls = f"{r['total']} {noun} {look.g('times')} 2 runs = {2 * r['total']} calls"
     first = [look.paint("strong", "Evals++") + " " + r["version"], "run " + r["run_id"], calls]
-    rest = ["agent: " + r["agent"], "build: " + (r["build"] or "not a git repo")]
+    agent = r["agent"].replace("…", look.g("cut"))
+    rest = ["agent: " + agent, "build: " + (r["build"] or "not a git repo")]
     one = sep.join(first + rest)
     if not look.fit or cells(plain(one)) <= look.width:
         lines = [one]

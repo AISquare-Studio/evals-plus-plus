@@ -24,7 +24,7 @@ import unicodedata
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import engine, gitcall, screens
+from evals_plus_plus import engine, gitcall, hide, screens
 from evals_plus_plus.engine import REPEATS, Refused, Stop, new_id, say
 from evals_plus_plus.look import Look, cells, shown
 
@@ -224,8 +224,10 @@ def _program_venv(command: list[str], seen: set[str]) -> str | None:
         if (Path(*parts[:i]) / "pyvenv.cfg").is_file():
             return Path(*parts[:i]).as_posix()
     rel = Path(word).as_posix()
+    said = hide.name(word, word, command)
+    said = rel if said == word else said
     raise Stop(
-        f"The agent's program {rel}, which {_why(rel)}, is in no Python virtual environment, "
+        f"The agent's program {said}, which {_why(rel)}, is in no Python virtual environment, "
         "so the copy would not hold it and a fix in the copy could not reach it. "
         "Nothing was copied.",
         "Point the command at files git sees, then /evals++ fix again. Exit 2.",
@@ -237,11 +239,13 @@ def _refuse_left_out_paths(command: list[str], seen: set[str]) -> str | None:
     virtual environment's program: a link would let an edit in the copy reach it, and without
     one the agent would run there unfixed or not at all. Return the environment to link."""
     venv = _program_venv(command, seen)
-    for word in (named for w in command[1:] for named in _named(w)):
+    for whole, word in ((w, named) for w in command[1:] for named in _named(w)):
         if _left_out(word, seen):
             rel = Path(word).as_posix()
+            said = hide.name(word, whole, command)
+            said = rel if said == word else said
             raise Stop(
-                f"The agent's command names {rel}, which {_why(rel)}, so the copy would not "
+                f"The agent's command names {said}, which {_why(rel)}, so the copy would not "
                 "hold it and a fix in the copy could not reach it. Nothing was copied.",
                 "Point the command at files git sees, then /evals++ fix again. Exit 2.",
             )

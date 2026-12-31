@@ -11,7 +11,7 @@ from test_terminal import piped, sample
 
 BAD_CONFIGS = [
     ({"agent": {"command": ["no-such-agent-xyz"]}}, "cannot be found: no-such-agent-xyz"),
-    ({"agent": {"command": ["./missing.sh"]}}, "cannot be found: ./missing.sh"),
+    ({"agent": {"command": ["./missing.sh"]}}, "cannot be found: missing.sh"),
     ({"agent": {"command": ["python3", "agent.py"], "timeout_s": "fast"}}, "timeout_s must be"),
     ({"agent": {"command": ["python3", "agent.py"], "timeout_s": 0}}, "timeout_s must be"),
     ({"agent": {"command": ["python3", "agent.py"], "timeout_s": True}}, "timeout_s must be"),

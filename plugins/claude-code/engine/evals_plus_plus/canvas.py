@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import coverage, gitcall, save, screens
+from evals_plus_plus import coverage, gitcall, hide, save, screens
 from evals_plus_plus.engine import (
     REPEATS,
     Refused,
@@ -327,7 +327,8 @@ def _bare_name(path: str) -> str:
 
 def _script(command: list[str]) -> str:
     """The script the command runs: its last word that is no flag, or, for `sh -c '<line>'`, the
-    line's last word with a script's suffix, else its last word that is no flag or operator."""
+    line's last word with a script's suffix, else its last word that is no flag or operator. It
+    finds the saved agent and is never shown: any word can be a secret."""
     words = [w for w in command[1:] if not w.startswith("-")] or command
     flags = [i for i, w in enumerate(command[1:-1], 1) if re.fullmatch(r"-[a-z]*c[a-z]*", w)]
     if Path(command[0]).name not in SHELLS or not flags:
@@ -369,7 +370,7 @@ def _wired(folder: Path, command: list[str], rows: list[dict]) -> tuple[str, int
         return rows[same[0]]["name"], same[0]
     if len(rows) == 1:
         return rows[0]["name"], 0
-    return script, None
+    return _bare_name(hide.agent_name(command, folder)), None
 
 
 def _tally(run: _Run | None, keys: list[str]) -> dict | None:

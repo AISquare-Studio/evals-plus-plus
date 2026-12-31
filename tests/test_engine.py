@@ -104,7 +104,7 @@ def test_seeded_sample_prints_the_known_result(tmp_path, monkeypatch, capsys):
     assert (work / ".evals-plus-plus" / ".gitignore").read_text() == "*\n"
 
 
-ADDED = {"broke_in_one_run"}
+ADDED = {"broke_in_one_run", "agent_sha256"}
 ADDED_PER_CASE = {"one_failure_breaks", "survived"}
 
 
@@ -669,7 +669,7 @@ def test_agent_shows_the_command_on_one_clean_line_cut_to_fit(tmp_path, monkeypa
     from evals_plus_plus.look import cells
 
     work = seeded_sample(tmp_path, monkeypatch)
-    command = ["python3", "\x1b]0;title\x07", "--flag\nrm", "x" * 80]
+    command = ["python3", "\x1b]0;title\x07", "--flag\nrm", "--model", "x" * 80]
     (work / "evals-plus-plus.json").write_text(
         json.dumps({"agent": {"command": command, "tools": {}}})
     )

@@ -81,7 +81,10 @@ def test_a_cases_path_that_is_not_there(tmp_path):
 def test_an_agent_answer_and_the_agent_command(tmp_path):
     body = f"import json, sys\njson.load(sys.stdin)\nprint('nope said ' + {EVIL!r})\n"
     work = sample(tmp_path, body)
-    agent = {"command": ["python3", "agent.py", "--tag=" + EVIL], "timeout_s": 30, "tools": {}}
+    # A file that is there is a value the command is shown with.
+    (work / ("rules-" + EVIL)).write_text("x")
+    command = ["python3", "agent.py", "--rules=rules-" + EVIL]
+    agent = {"command": command, "timeout_s": 30, "tools": {}}
     cfg = {"agent": agent}
     (work / "evals-plus-plus.json").write_text(json.dumps(cfg))
     path = drafts(work, failing("k"))

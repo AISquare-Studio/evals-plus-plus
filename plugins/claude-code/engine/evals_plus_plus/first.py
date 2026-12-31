@@ -13,7 +13,7 @@ import os
 import sys
 from pathlib import Path
 
-from evals_plus_plus import screens
+from evals_plus_plus import hide, screens
 from evals_plus_plus.engine import (
     MAX_DRAFTS,
     Stop,
@@ -102,7 +102,7 @@ def wiring_lines(agent: dict, waiting: list[str]) -> list[str]:
     """What Go writes, in a few lines: the command, the timeout and each tool's mock or reason."""
     out = ['On Go: writes evals-plus-plus.json, then 1 test call ("Hello")']
     lead, tail = " command  ", f" · timeout_s {agent.get('timeout_s', 30)}"
-    command = _line(" ".join(agent["command"]), QWIDTH - cells(lead) - cells(tail))
+    command = _line(" ".join(hide.shown(agent["command"])), QWIDTH - cells(lead) - cells(tail))
     out.append(lead + command + tail)
     rows = []
     for name, entry in agent["tools"].items():
@@ -288,7 +288,7 @@ def first(args: list[str], no_color: bool = False) -> int:
         look = Look.for_stream(sys.stderr, no_color=no_color)
         say(screens.error(look, stop.message, stop.hint), sys.stderr)
         return 2
-    say(_fit(" ".join(agent["command"])))
+    say(_fit(" ".join(hide.shown(agent["command"]))))
     say(tools_line(agent["tools"]))
     say(START)
     for line in lines_for(cut):
@@ -340,7 +340,7 @@ def test_call(args: list[str], no_color: bool = False) -> int:
         return 2
     said = _fit(" ".join(out.split()))
     used = ", ".join(c["name"] + (" (mocked)" if c["mocked"] else "") for c in calls) or "none"
-    say(f"Test call: {_fit(' '.join(cmd))} answered in {ms} ms.")
+    say(f"Test call: {_fit(' '.join(hide.shown(cmd)))} answered in {ms} ms.")
     say(f'said "{said}"')
     say(f"tools {used}")
     return 0
@@ -376,7 +376,7 @@ def wire(args: list[str], no_color: bool = False) -> int:
         return 2
     tools = len(agent["tools"])
     say(
-        f"Wrote evals-plus-plus.json: {_fit(' '.join(agent['command']))} · "
+        f"Wrote evals-plus-plus.json: {_fit(' '.join(hide.shown(agent['command'])))} · "
         f"timeout_s {agent.get('timeout_s', 30)} · {tools} tool{'' if tools == 1 else 's'}."
     )
     return 0

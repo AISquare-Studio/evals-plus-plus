@@ -94,6 +94,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A secret in the agent's command is no longer shown or kept.** Up to 0.3.0, when
+  `evals-plus-plus.json` held one, as in `--api-key <value>`, `evals++ run` and the first round
+  printed it with the command, on the run's first line. An agent with no saved name is named after
+  the last word of its command that is no option, so a command that ends in such a value gave the
+  agent that name: on the scorecard, and in `evals/report.html`, `evals/canvas.json` and
+  `evals/AGENTS.md`, which `evals++ report --write` writes for you to commit. To see whether it
+  happened to you, look at the agent's name in those three files, and at the first line of a run in
+  your CI log. If it did, change the key: the next `evals++ report --write` replaces the name in the
+  files, but git history still holds the old one. Pass keys in the environment, not in the command.
+  Evals++ now shows only what it knows to be harmless: the program, the script, names of options,
+  the values of a few such as `--model`, and paths in the repo. All else reads `…`, and an agent with
+  no saved name is named after its script, else its program. SECURITY.md has the list.
+- **A kept test no longer prints the agent's command.** A pytest, DeepEval or LangSmith file that
+  `keep` wrote printed the whole command, a secret in it too, when the agent failed or gave no answer
+  in time: in the test output, and so in a CI log and a JUnit file. It now says the exit status or
+  the time limit alone. A file 0.3.0 kept still prints it, and `keep` adds to a file without changing
+  what is there. Delete that file, run `evals++ run`, and keep the cases that still fail again:
+  `evals++ keep evals/cases <case> --write`, with `--new <framework>` when it was the only one.
 - **Security: git is told which repo a folder is in.** Git left to itself takes a folder for a repo
   by its form (`HEAD`, `objects/`, `refs/`), and a commit can carry those files, with a `config`
   whose filters and programs git then runs. Evals++ now finds the repo by the name `.git` alone.

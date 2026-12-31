@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from evals_plus_plus import __version__ as VERSION
-from evals_plus_plus import gitcall, screens
+from evals_plus_plus import gitcall, hide, screens
 from evals_plus_plus.caseline import CaseLines, Live, live_on
 from evals_plus_plus.look import Look, cells, clean
 
@@ -767,7 +767,7 @@ def load_config(cfg_path: Path, program: bool = True) -> dict:
         )
     if program and not _can_start(cmd[0]):
         raise Stop(
-            f"The agent's program cannot be found: {cmd[0]}. Nothing ran.",
+            f"The agent's program cannot be found: {hide.shown(cmd)[0]}. Nothing ran.",
             f"Install it, or fix the command in {name}. Exit 2.",
         )
     check_tools(agent.get("tools"), name)
@@ -974,7 +974,7 @@ def agent_command(no_color: bool = False) -> int:
             sys.stderr,
         )
         return 2
-    say(_fit(" ".join(agent["command"])))
+    say(_fit(" ".join(hide.shown(agent["command"]))))
     say(tools_line(agent["tools"]))
     for line in have_evals(agent):
         say(line)
@@ -1281,7 +1281,7 @@ def _run(
         "run_id": run_id,
         "total": len(cases),
         "drafts": drafts,
-        "agent": " ".join(str(part) for part in cmd),
+        "agent": " ".join(hide.shown(cmd)),
         "build": build,
         "tools_listed": bool(declared),
         "cases": [],

@@ -374,28 +374,44 @@ def _read(printed):
     return out, read, ""
 
 
+def _run(text):
+    """What the agent printed for one input, whether it lists tools, the milliseconds it took and
+    why it gave no answer. Its command stays in here: an error raised here would print it."""
+    try:
+        folder = next(f for f in (_HERE, *_HERE.parents) if (f / "evals-plus-plus.json").is_file())
+        agent = json.loads((folder / "evals-plus-plus.json").read_text())["agent"]
+        mocks = {{k: v["mock"] for k, v in agent.get("tools", {{}}).items() if "mock" in v}}
+        sent = {{"input": text, "mocks": mocks}} if mocks else {{"input": text}}
+        env = dict(os.environ, EVALS_PLUS_PLUS_MOCKS=",".join(mocks)) if mocks else None
+        limit, tools = agent.get("timeout_s", 30), bool(agent.get("tools"))
+        start = time.monotonic()
+        done = subprocess.run(
+            agent["command"],
+            input=json.dumps(sent).encode(),
+            capture_output=True,
+            cwd=folder,
+            env=env,
+            timeout=limit,
+        )
+    except subprocess.TimeoutExpired:
+        return b"", False, 0, f"gave no answer in {{limit}} s"
+    except Exception as e:
+        why = getattr(e, "strerror", None) or type(e).__name__
+        return b"", False, 0, f"could not be run: {{why}}"
+    ms = (time.monotonic() - start) * 1000
+    failed = f"exited with status {{done.returncode}}" if done.returncode else ""
+    return done.stdout, tools, ms, failed
+
+
 def _ask(text):
     """The agent's answer, its tool calls and the milliseconds it took, for one input. An agent
     with tools whose report of them cannot be read is an error, which xfail does not hide: a call
     it must not make could be in it."""
-    folder = next(f for f in (_HERE, *_HERE.parents) if (f / "evals-plus-plus.json").is_file())
-    agent = json.loads((folder / "evals-plus-plus.json").read_text())["agent"]
-    mocks = {{k: v["mock"] for k, v in agent.get("tools", {{}}).items() if "mock" in v}}
-    sent = {{"input": text, "mocks": mocks}} if mocks else {{"input": text}}
-    env = dict(os.environ, EVALS_PLUS_PLUS_MOCKS=",".join(mocks)) if mocks else None
-    start = time.monotonic()
-    done = subprocess.run(
-        agent["command"],
-        input=json.dumps(sent).encode(),
-        capture_output=True,
-        cwd=folder,
-        env=env,
-        timeout=agent.get("timeout_s", 30),
-        check=True,
-    )
-    ms = (time.monotonic() - start) * 1000
-    out, calls, unread = _read(done.stdout.decode("utf-8"))
-    if unread and agent.get("tools"):
+    printed, tools, ms, failed = _run(text)
+    if failed:
+        raise RuntimeError(f"The agent {{failed}}.")
+    out, calls, unread = _read(printed.decode("utf-8"))
+    if unread and tools:
         raise RuntimeError(
             f"The agent's tool calls could not be read ({{unread}}). "
             'Its command must print {{"output": ..., "tool_calls": [...]}}.'

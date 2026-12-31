@@ -134,10 +134,10 @@ def reason_of(test: ast.FunctionDef) -> str:
     return ast.literal_eval(next(k.value for k in mark.keywords if k.arg == "reason"))
 
 
-def pytest_on(work: Path, path: str) -> subprocess.CompletedProcess:
+def pytest_on(work: Path, path: str, *more: str) -> subprocess.CompletedProcess:
     """Their pytest on our written file, as a developer runs it."""
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rxX", path],
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rxX", path, *more],
         cwd=work,
         capture_output=True,
         text=True,
@@ -255,7 +255,54 @@ def test_a_broken_agent_call_fails_their_suite_and_never_hides_as_xfailed(
 
     assert ran.returncode == 1, ran.stdout + ran.stderr
     assert "4 failed" in ran.stdout and "xfailed" not in ran.stdout
-    assert "CalledProcessError" in ran.stdout
+    assert "RuntimeError: The agent exited with status 2." in ran.stdout
+
+
+@pytest.mark.parametrize(
+    ("agent", "limit", "said"),
+    [
+        ("import sys; sys.exit(3)", 30, "The agent exited with status 3."),
+        ("import time; time.sleep(60)", 0.5, "The agent gave no answer in 0.5 s."),
+        (None, 30, "The agent could not be run: No such file or directory."),
+    ],
+)
+def test_a_kept_test_never_prints_the_command_when_the_agent_fails(
+    rounded, monkeypatch, capsys, agent, limit, said
+):
+    secret = "hunt" + "er2"
+    work, path = rounded({"tests/test_agent.py": PYTEST["tests/test_agent.py"]})
+    assert run_cli(monkeypatch, "keep", path, *BROKE, "--write") == 0
+    config = work / "evals-plus-plus.json"
+    data = json.loads(config.read_text())
+    program = [sys.executable, "agent.py"] if agent else ["./nowhere"]
+    data["agent"].update(command=[*program, "--api-key", secret], timeout_s=limit)
+    config.write_text(json.dumps(data))
+    (work / "agent.py").write_text(agent or "")
+    for how in ("long", "short", "native", "line", "auto"):
+        # With each frame's own variables, too, and in the file a CI job keeps.
+        report = f"--junitxml={work / 'junit.xml'}"
+        ran = pytest_on(work, "tests/test_evals_plus_plus.py", f"--tb={how}", "-l", report, "-x")
+        text = ran.stdout + ran.stderr + (work / "junit.xml").read_text()
+        assert ran.returncode == 1 and said in text, text
+        assert secret not in text, (how, text)
+
+
+def test_a_file_0_3_0_kept_is_made_anew_as_security_says(rounded, monkeypatch, capsys):
+    old = Path(__file__).parent / "golden" / "kept_0_3_0" / "pytest.txt"
+    work, path = rounded({"tests/test_agent.py": PYTEST["tests/test_agent.py"]})
+    assert run_cli(monkeypatch, "keep", path, *BROKE, "--write") == 0
+    file = work / "tests" / "test_evals_plus_plus.py"
+    file.write_text(old.read_text())
+    # Kept beside what is there, 0.3.0's own call stays, so the file has to go first.
+    run_cli(monkeypatch, "keep", "evals/cases", *BROKE, "--write")
+    assert "check=True" in file.read_text()
+
+    file.unlink()
+    run_cli(monkeypatch, "run")
+    assert run_cli(monkeypatch, "keep", "evals/cases", *BROKE, "--write") == 0
+    made = file.read_text()
+    assert "check=True" not in made and "def _run(text):" in made
+    assert len(known_failure_tests(made)) == len(BROKE)
 
 
 def test_deepeval_gets_its_test_case_and_its_own_tool_check(rounded, tmp_path, monkeypatch, capsys):
