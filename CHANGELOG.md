@@ -45,6 +45,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The README says what they show and what they do not. Run by hand on the sample agent; not yet
   drafted in a live round.
 
+### Fixed
+
+- The layout tests open their page in Chrome with its encoding named. Chrome had to guess it, and
+  when it guessed wrong, arrows and dots became three letters each and the tests failed on a
+  correct report. The CI test job may now take 20 minutes, not 10: on macOS the suite had reached
+  the limit and was cut off with no test failing.
+
 ## [0.3.0]
 
 ### Changed
