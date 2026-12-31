@@ -4,8 +4,9 @@ Evals++ runs your AI agent's saved eval cases twice, checks each answer with pla
 the cases your agent failed both times or answered two different ways.
 
 This package is the Evals++ engine as a command, `evals++` (also `evals-plus-plus`). It runs your
-saved cases and lists the failure modes it knows. Finding the agents in a repo and drafting new hard
-inputs for one of them happen inside Claude Code, in the Evals++ plug-in: the
+saved cases, lists the failure modes it knows, and reads your code for agents, their tools and
+common mistakes. Drafting new hard inputs for an agent happens inside Claude Code, in the Evals++
+plug-in: the
 [repository](https://github.com/AISquare-Studio/evals-plus-plus) has the two lines that install it.
 
 ## Run it
@@ -61,6 +62,11 @@ no model.
   is exit 2, before any call. `--max-calls N` refuses a run that needs more than N calls: exit 2,
   before any call, with the number it needs. Not run as a CI gate yet: see
   [Use it as a gate](https://github.com/AISquare-Studio/evals-plus-plus#use-it-as-a-gate).
+- `evals++ scan` lists the agents in the folder's Python, TypeScript and JavaScript code with their
+  tools, and flags common mistakes, such as a tool argument that reaches a shell. It imports and
+  runs nothing, and says what it cannot read. Each file gets 3 seconds of processor time and the
+  whole scan 60. It exits 0; `--strict` exits 1 on a red flag, and
+  `--json` prints one JSON object.
 - `evals++ catalogue` lists the 37 failure modes of the failure library; `--json` prints them whole.
 - It exits 1 when a case failed both runs, leaked in one run (a case of a failure mode
   labelled `leaks`, such as the card entry), or acted in one run (a call to a tool that changes

@@ -9,6 +9,10 @@ yet. The README says what works today.
 - `plugins/claude-code/engine/evals_plus_plus/` is the Python package, inside the plug-in so the
   plug-in carries its own engine: `engine.py` runs the cases and checks them,
   `cli.py` is the `evals++` and `evals-plus-plus` commands. The core uses the standard library only.
+  `evals++ scan` is `steps.py` and `jsagents.py` (agents and their tools, in Python and in
+  TypeScript), `uses.py` (every use of an agent and its list), `flags.py` (the rules), `flow.py` and
+  `jsflow.py` (where a tool's argument goes), `keys.py` (what a key looks like), and `source.py` and
+  `jstext.py` (how code is read, and for how long).
 - `plugins/claude-code/` is the Claude Code plug-in, and `.claude-plugin/marketplace.json`
   lists it. It stays thin: skills explain, the package does the work.
   See [docs/claude-code-plugin.md](docs/claude-code-plugin.md).
@@ -114,6 +118,16 @@ such as `4242 4242 4242 4242` is fine.
 **Review.** A maintainer reviews every entry sent from outside the project before it is merged:
 the check, the two answers, the source and the words. An entry may be reworded or merged
 with one close to it; the credit line stays.
+
+## Add a rule to the scan
+
+A rule in `flags.py` names one mistake the code itself spells out. It needs an entry in `RULES`, and
+fixtures in `tests/scan_fixtures.py`: `hits`, code it must flag, and `misses`, code close to it that
+it must leave alone, such as the same call made the right way. A rule about a tool's argument has a
+third side, `checked`, for code where something reads the argument first: orange, not red. When a
+rule cannot tell, it stays quiet, and a count of tools that is not sure says `at least`.
+A rule that cannot pass its misses does not get in. All sample code is made up, and a made-up key is
+built from parts, so `scripts/scan.py` does not take it for a real one.
 
 ## Reporting bugs, proposing features
 

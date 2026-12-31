@@ -76,3 +76,5 @@ known-first-party = ["evals_plus_plus", "tests"]
 [tool.ruff.lint.per-file-ignores]
 # The engine's printed table, quoted whole.
 "tests/test_engine.py" = ["E501"]
+# One made-up shape of code a line.
+"tests/scan_shapes.py" = ["E501"]

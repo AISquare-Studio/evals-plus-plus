@@ -119,6 +119,21 @@ when one was tried, for the machine the run was on; and `card.svg`, the share ca
 the same names and counts as `evals/report.html`, with no input and no answer. Neither page loads
 anything from anywhere. The local page's one script only switches which case shows.
 
+**Reads**, with `evals++ scan`: the names of the files under the folder you run it in, and the text
+of its Python, TypeScript and JavaScript files. When it finds an agent, it also reads the files of
+yours that agent's file imports, and `.md`, `.txt`, `.yaml`, `.json` and template files with
+`prompt` in their path, to look for secrets. It follows no link, enters no folder such as `.git`,
+`node_modules` or `.venv`, opens no `.env` or key file, and leaves out a file over 1 MB. It imports
+and runs none of what it reads, starts no program, writes nothing and calls no model. A secret it
+finds is printed as its kind, file and line, never its value; `--json` is the same. A name, a file's
+or a tool's say, with anything like a key in it is not printed at all, not even in part: the output
+has `[secret not shown]` in its place. It knows a key by its vendor's prefix, by what it is set to,
+or as a run of 20 or more letters and digits mixed as a made key is, so a short or unusual one used
+as a name can still show.
+A flag shows a tool's name, a file and a line, so a CI log that keeps its output shows where a red
+flag is. The scan is a set of cautious rules, not a security review: no flag does not mean an agent
+has no hole.
+
 **Reads** of your own evals: a break round, `evals++ report` and `evals++ coverage` look through the
 folder for promptfoo, DeepEval, pytest and LangSmith tests, and for imports of Phoenix/Arize, ragas,
 inspect_ai and braintrust. They read files as text, run and import none, and skip `.env`, key files

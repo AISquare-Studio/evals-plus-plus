@@ -5,6 +5,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ run --cases FILE    run one drafts file instead
   evals++ run --json          one JSON object on stdout, for machines
   evals++ catalogue           the failure modes a break round draws from
+  evals++ scan                agents, their tools and common mistakes
+  evals++ scan --strict       the same, and exit 1 on a red flag
   evals++ report              the scorecard: pass rate, top failures, step map
   evals++ report --run FILE   the scorecard of one result file
   evals++ report --write      save it in evals/: page, badge, data, entry file
@@ -23,6 +25,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   evals++ run --cases FILE    run one drafts file instead
   evals++ run --json          one JSON object on stdout, for machines
   evals++ catalogue           the failure modes a break round draws from
+  evals++ scan                agents, their tools and common mistakes
+  evals++ scan --strict       the same, and exit 1 on a red flag
   evals++ report              the scorecard: pass rate, top failures, step map
   evals++ report --run FILE   the scorecard of one result file
   evals++ report --write      save it in evals/: page, badge, data, entry file
@@ -42,6 +46,8 @@ Evals++ 0.2.0 · runs your saved evals twice, on this machine
   [bold]evals++ run --cases FILE    [/][dim]run one drafts file instead[/]
   [bold]evals++ run --json          [/][dim]one JSON object on stdout, for machines[/]
   [bold]evals++ catalogue           [/][dim]the failure modes a break round draws from[/]
+  [bold]evals++ scan                [/][dim]agents, their tools and common mistakes[/]
+  [bold]evals++ scan --strict       [/][dim]the same, and exit 1 on a red flag[/]
   [bold]evals++ report              [/][dim]the scorecard: pass rate, top failures, step map[/]
   [bold]evals++ report --run FILE   [/][dim]the scorecard of one result file[/]
   [bold]evals++ report --write      [/][dim]save it in evals/: page, badge, data, entry file[/]

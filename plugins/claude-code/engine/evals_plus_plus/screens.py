@@ -19,6 +19,8 @@ HELP_ROWS = (
     ("evals++ run --cases FILE", "run one drafts file instead"),
     ("evals++ run --json", "one JSON object on stdout, for machines"),
     ("evals++ catalogue", "the failure modes a break round draws from"),
+    ("evals++ scan", "agents, their tools and common mistakes"),
+    ("evals++ scan --strict", "the same, and exit 1 on a red flag"),
     ("evals++ report", "the scorecard: pass rate, top failures, step map"),
     ("evals++ report --run FILE", "the scorecard of one result file"),
     ("evals++ report --write", "save it in evals/: page, badge, data, entry file"),
@@ -330,3 +332,137 @@ def against_base(look: Look, a: dict) -> list[str]:
     rule = look.prose(" " * len(GATE), AGAINST_RULE, len(GATE))
     out += [look.paint("dim", line) for line in rule]
     return out
+
+
+# `evals++ scan`: what the code says, before any call to an agent.
+SCAN_RULE = (
+    "A flag is a place to look at. No flag is not a pass: the scan reads code for a few common "
+    "mistakes, and only a round shows what an agent answers."
+)
+# More rows than this of one kind are counted: --json has them all.
+SCAN_ROWS = 8
+SCAN_SAME = 3  # a reason with more places than this is one row, with their count
+
+
+def _at_least(n: int, more: bool, noun: str) -> str:
+    return ("at least " if more else "") + _many(n, noun)
+
+
+def _where(row: dict) -> str:
+    folder = row["file"].endswith("/")
+    return row["file"] if folder else f"{row['file']}:{row['line']}"
+
+
+def _flag(look: Look, f: dict) -> list[str]:
+    red = f["severity"] == "red"
+    mark = look.paint("bad" if red else "flip", look.g("bad" if red else "err"))
+    out = [f"  {mark} {_where(f)}"]
+    out += look.prose(PAD, f["says"], len(PAD))
+    return out + _fix(look, f["fix"])
+
+
+def _agent(look: Look, a: dict) -> list[str]:
+    count = _at_least(a["tool_count"], a["at_least"], "tool")
+    facts = [a["library"], count, _where(a)]
+    out = _pack(look, ["  " + look.paint("strong", a["name"]), *facts])
+    out[1:] = [PAD + line for line in out[1:]]
+    if a["tools"]:
+        names = ", ".join(t["name"] for t in a["tools"])
+        out += [look.paint("dim", line) for line in look.prose(PAD, names, len(PAD))]
+    for u in a["cannot_read"]:
+        out += look.prose(PAD, f"cannot read {_where(u)}: {u['why']}", len(PAD) + 2)
+    if a["hands_off_to"]:
+        out += look.prose(PAD, "hands off to " + ", ".join(a["hands_off_to"]), len(PAD) + 2)
+    return out
+
+
+def _listed(look: Look, head: str, rows: list[str]) -> list[str]:
+    """A head with its count, then its rows, the ones past SCAN_ROWS counted."""
+    out = [look.paint("strong", f"{head} ({len(rows)})")]
+    for row in rows[:SCAN_ROWS]:
+        out += look.prose("  ", row, 4)
+    if len(rows) > SCAN_ROWS:
+        out.append(f"  and {len(rows) - SCAN_ROWS} more: evals++ scan --json lists them")
+    return [*out, ""]
+
+
+def _unread(look: Look, places: list[dict]) -> list[str]:
+    """What could not be read, a reason that many places share on one line of its own."""
+    shared: dict[str, list[dict]] = {}
+    for u in places:
+        shared.setdefault(u["why"], []).append(u)
+    rows = []
+    for why, at in shared.items():
+        if len(at) > SCAN_SAME:
+            rows.append(f"{_where(at[0])} and {len(at) - 1} more places: {why}")
+        else:
+            rows += [f"{_where(u)}: {why}" for u in at]
+    out = _listed(look, "CANNOT READ", rows)
+    out[0] = look.paint("strong", f"CANNOT READ ({len(places)})")
+    if len(rows) <= SCAN_ROWS and len(rows) < len(places):
+        out.insert(-1, "  evals++ scan --json lists every place")
+    return out
+
+
+@shown
+def scan(look: Look, r: dict) -> str:
+    """The flags, red first, then each agent with its tools and what could not be read."""
+    agents, flags = r["agents"], r["flags"]
+    red = [f for f in flags if f["severity"] == "red"]
+    orange = [f for f in flags if f["severity"] == "orange"]
+    tools = sum(a["tool_count"] for a in agents)
+    more = any(a["at_least"] for a in agents)
+    read = r["read"]
+    title = [look.paint("strong", "Evals++") + " " + r["version"] + look.g("sep") + "scan"]
+    title += [_many(len(agents), "agent"), _at_least(tools, more, "tool")]
+    kinds = [(read["python"], "Python"), (read["javascript"], "JS or TS")]
+    said = " and ".join(f"{n} {kind}" for n, kind in kinds if n) or "0"
+    one = "file" if read["python"] + read["javascript"] == 1 else "files"
+    title.append(f"{said} {one} read, none run")
+    out = _pack(look, title)
+    counts = [
+        look.paint("bad" if red else "dim", f"{look.g('bad')} {len(red)} red"),
+        look.paint("flip" if orange else "dim", f"{look.g('err')} {len(orange)} orange"),
+    ]
+    out += ["  ".join(counts), ""]
+    for head, rows in (("RED", red), ("ORANGE", orange)):
+        if rows:
+            out.append(look.paint("strong", f"{head} ({len(rows)})"))
+            for f in rows:
+                out += _flag(look, f)
+            out.append("")
+    if agents:
+        out.append(look.paint("strong", f"AGENTS ({len(agents)})"))
+        for a in agents:
+            out += _agent(look, a)
+        out.append("")
+    else:
+        out += [*look.prose("", "No agent found in the libraries this scan reads.", 0), ""]
+    for head, rows in (
+        (
+            "TOOLS NO AGENT HERE LISTS",
+            [f"{t['name']} {_where(t)}" for t in r["tools_no_agent_lists"]],
+        ),
+        ("MODEL CALLS WITH NO TOOLS", [_where(c) for c in r["model_calls_with_no_tools"]]),
+    ):
+        if rows:
+            out += _listed(look, head, rows)
+    if r["cannot_read"]:
+        out += _unread(look, r["cannot_read"])
+    if r["libraries_not_read"]:
+        rows = [f"{o['name']}, first in {_where(o)}" for o in r["libraries_not_read"]]
+        out += _listed(look, "LIBRARIES NOT READ", rows)
+    left = r["left_out"]
+    skipped = [_many(left["test_files"], "test file")] if left["test_files"] else []
+    skipped += [_many(left["notebooks"], "notebook")] if left["notebooks"] else []
+    skipped += [_many(len(left["over_1_mb"]), "file") + " over 1 MB"] if left["over_1_mb"] else []
+    if skipped:
+        out += look.prose("", "Left out: " + ", ".join(skipped) + ".", 2)
+    if left["stopped_at"]:
+        out += look.prose("", f"Stopped at {left['stopped_at']:,} files: the rest is not read.", 2)
+    if left["agent_files_past_the_limit"]:
+        more = _many(left["agent_files_past_the_limit"], "more file")
+        out += look.prose("", f"{more} that may hold an agent not read: too many for one scan.", 2)
+    out += [look.paint("dim", line) for line in look.prose("", SCAN_RULE, 0)]
+    out.append(SENT_NOTHING)
+    return "\n".join(out)
